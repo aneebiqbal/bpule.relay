@@ -26,7 +26,7 @@ const CRON_SYSTEM_REP: Rep = {
 }
 
 /**
- * Off-peak scheduled trigger for the eval harness (see vercel.json). Vercel
+ * Off-peak scheduled trigger for the eval harness (external cron).
  * Cron always sends GET with `Authorization: Bearer $CRON_SECRET`; there is
  * no rep session on a scheduled invocation, so this runs on the service-role
  * client (bypasses RLS) with a synthetic system rep, admin-equivalent for

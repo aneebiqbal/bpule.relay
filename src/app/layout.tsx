@@ -132,11 +132,6 @@ export default function RootLayout({
           />
         )}
         <Providers>{children}</Providers>
-        <script
-          src="https://github-variety.vercel.app/widget.js"
-          data-project="bprelay"
-          async
-        />
       </body>
     </html>
   );

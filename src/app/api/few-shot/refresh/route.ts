@@ -23,7 +23,7 @@ export async function POST() {
 }
 
 /**
- * Off-peak scheduled trigger (see vercel.json). Vercel Cron always sends GET
+ * Off-peak scheduled trigger (external cron). Cron always sends GET
  * with `Authorization: Bearer $CRON_SECRET`; there is no rep session on a
  * scheduled invocation, so this runs on the service-role client instead of
  * the per-rep RLS client the POST handler above uses. Never reachable

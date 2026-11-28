@@ -3492,14 +3492,3 @@
   .lg3-movecard--executing { animation: none !important; }
 }
 
-/* Third-party Feedback widget (widget.js, .gv-button): on small screens it
-   sat on top of the fixed bottom navigation. Lift it above the nav and the
-   safe area, and make it compact. */
-@media (max-width: 1023.98px) {
-  .gv-button {
-    bottom: calc(4.25rem + env(safe-area-inset-bottom)) !important;
-    right: 12px !important;
-    padding: 7px 12px !important;
-    font-size: 12px !important;
-  }
-}
