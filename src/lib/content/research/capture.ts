@@ -1,19 +1,21 @@
+import { randomUUID } from 'node:crypto'
 import type { ContentPersona, ContentProfile, ContentResearchFinding } from '@/lib/domain/types'
 import type { TrendCandidate } from '@/lib/trends/types'
 import type { ScoutStore } from '@/lib/store/types'
-import { startResearchRun, type ResearchFinding } from './run'
+import type { DbClient } from '@/lib/db/types'
+import { serviceDbClient } from '@/lib/db/client'
+import type { ResearchFinding } from './run'
 
 /**
  * Research capture for the Studio daily brief.
  *
- * The research executor is only useful if its findings reach the brief that the
- * rep actually works from. This module runs the executor for the persona's
- * profession, persists the verified findings in `content_research_findings`
- * (the canonical research table), and returns the persona's unused findings so
- * the daily-brief engine can ground ideas and posts in them.
+ * Research is an asynchronous operational job, never work the brief request
+ * waits on: the daily-brief POST enqueues a `CONTENT_RESEARCH` job (deduped per
+ * persona/day/profession/query) and immediately reads whatever verified
+ * findings already exist. The operational worker runs the executor, persists
+ * new findings in `content_research_findings`, and records every stage in
+ * `content_research_runs`.
  */
-
-const RESEARCH_TIMEOUT_MS = 60_000
 
 const PROFESSION_KEYWORDS: Array<[string, string[]]> = [
   ['software-engineer', ['engineer', 'developer', 'devops', 'sre', 'architect', 'programmer', 'software']],
@@ -49,6 +51,18 @@ export function buildResearchQuery(
   return persona.personaRole ?? profile?.role ?? ''
 }
 
+/** The research a persona needs, or null when the profession is unknown. */
+export function planResearch(
+  persona: ContentPersona,
+  profile: ContentProfile | null,
+  trendCandidates: TrendCandidate[],
+): { profession: string; query: string } | null {
+  const profession = resolvePersonaProfession(persona, profile)
+  const query = buildResearchQuery(trendCandidates, persona, profile).trim()
+  if (!profession || !query) return null
+  return { profession, query }
+}
+
 /** A prompt block that makes verified research part of the approved facts. */
 export function researchFindingsBlock(findings: ContentResearchFinding[]): string {
   if (findings.length === 0) return ''
@@ -59,64 +73,170 @@ export function researchFindingsBlock(findings: ContentResearchFinding[]): strin
 }
 
 /**
- * Run research for the persona and persist new findings. Failures are
- * non-fatal: the daily brief still generates from trends and profile.
+ * Enqueue one research run. The outbox is unique on (organization_id,
+ * dedupe_key), so a repeated click or two overlapping requests produce one job;
+ * a dead job is re-armed rather than duplicated.
+ */
+export async function enqueueResearchRun(
+  client: DbClient,
+  input: { organizationId: string; personaId: string; profession: string; query: string; businessDate: string },
+): Promise<{ runId: string; enqueued: boolean }> {
+  const runId = randomUUID()
+  const query = input.query.toLowerCase().replace(/\s+/g, ' ').trim()
+  const dedupeKey = `${input.personaId}:${input.businessDate}:${input.profession}:${query}`
+
+  const { data: existing, error: lookupError } = await client
+    .from('operational_jobs')
+    .select('id, state, payload')
+    .eq('organization_id', input.organizationId)
+    .eq('dedupe_key', dedupeKey)
+    .maybeSingle()
+  if (lookupError) throw lookupError
+  const existingRunId = (existing?.payload as { runId?: unknown } | null)?.runId
+  const runnableRunId = typeof existingRunId === 'string' ? existingRunId : runId
+
+  if (existing) {
+    if (existing.state === 'dead') {
+      await client
+        .from('operational_jobs')
+        .update({ state: 'pending', attempt: 0, next_attempt_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+        .eq('id', existing.id)
+      return { runId: runnableRunId, enqueued: true }
+    }
+    return { runId: runnableRunId, enqueued: false }
+  }
+
+  const { error } = await client.from('operational_jobs').insert({
+    organization_id: input.organizationId,
+    business_date: input.businessDate,
+    rep_id: null,
+    job_kind: 'CONTENT_RESEARCH',
+    time_bucket: 'research',
+    dedupe_key: dedupeKey,
+    state: 'pending',
+    payload: { personaId: input.personaId, profession: input.profession, query: input.query, runId },
+    next_attempt_at: new Date().toISOString(),
+  })
+  if (error) {
+    // Lost an enqueue race: the winner's job is the run, so return its id.
+    if (/duplicate key|unique/i.test(error.message)) {
+      const { data: winner } = await client
+        .from('operational_jobs')
+        .select('payload')
+        .eq('organization_id', input.organizationId)
+        .eq('dedupe_key', dedupeKey)
+        .maybeSingle()
+      const winnerRunId = (winner?.payload as { runId?: unknown } | null)?.runId
+      return { runId: typeof winnerRunId === 'string' ? winnerRunId : runId, enqueued: false }
+    }
+    throw error
+  }
+  return { runId, enqueued: true }
+}
+
+/**
+ * Persist a run's verified findings. A first-time persona may have no topic
+ * cluster yet; create one so the findings are never dropped for a schema
+ * technicality. Deduped by source URL.
+ */
+export async function persistResearchFindings(
+  client: DbClient,
+  organizationId: string,
+  personaId: string,
+  findings: ResearchFinding[],
+): Promise<number> {
+  if (findings.length === 0) return 0
+  const clusterId = await ensureResearchCluster(client, organizationId, personaId)
+  if (!clusterId) return 0
+
+  const { data: existing, error: lookupError } = await client
+    .from('content_research_findings')
+    .select('source_url')
+    .eq('persona_id', personaId)
+  if (lookupError) throw lookupError
+  const seen = new Set((existing ?? []).map((row) => row.source_url))
+
+  let persisted = 0
+  for (const finding of findings) {
+    const url = finding.sourceUrls[0]
+    if (!url || seen.has(url)) continue
+    const { error } = await client.from('content_research_findings').insert({
+      organization_id: organizationId,
+      persona_id: personaId,
+      topic_cluster_id: clusterId,
+      finding: researchFindingText(finding),
+      source_label: finding.title,
+      source_url: url,
+    })
+    if (!error) {
+      seen.add(url)
+      persisted += 1
+    }
+  }
+  return persisted
+}
+
+async function ensureResearchCluster(
+  client: DbClient,
+  organizationId: string,
+  personaId: string,
+): Promise<string | null> {
+  const { data: clusters, error: lookupError } = await client
+    .from('topic_clusters')
+    .select('id')
+    .eq('persona_id', personaId)
+    .limit(1)
+  if (lookupError) throw lookupError
+  if (clusters?.[0]?.id) return clusters[0].id
+
+  const { data: created, error } = await client
+    .from('topic_clusters')
+    .insert({
+      organization_id: organizationId,
+      persona_id: personaId,
+      cluster_name: 'General research',
+      description: '',
+      source_type: 'research',
+    })
+    .select('id')
+    .single()
+  if (!error?.message) return created?.id ?? null
+
+  // Lost a create race: re-read instead of failing the run.
+  const { data: again } = await client
+    .from('topic_clusters')
+    .select('id')
+    .eq('persona_id', personaId)
+    .limit(1)
+  return again?.[0]?.id ?? null
+}
+
+/**
+ * Queue research for the persona and return the findings the brief can use
+ * right now. Never awaits the run: the worker owns execution, progress and
+ * retries.
  */
 export async function ensureResearchFindings(
   store: ScoutStore,
   persona: ContentPersona,
   profile: ContentProfile | null,
   trendCandidates: TrendCandidate[],
+  businessDate: string,
 ): Promise<ContentResearchFinding[]> {
-  const profession = resolvePersonaProfession(persona, profile)
-  const query = buildResearchQuery(trendCandidates, persona, profile).trim()
-  if (!profession || !query) return []
-
-  // Research is an enhancement to the brief, not a prerequisite: bound it so a
-  // slow feed cannot push the daily-brief request past its own max duration.
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), RESEARCH_TIMEOUT_MS)
-  try {
-    const { run } = await startResearchRun({
-      personaId: persona.id,
-      organizationId: persona.organizationId,
-      profession,
-      query,
-      signal: controller.signal,
-    })
-    if (run.status !== 'succeeded' || run.findings.length === 0) {
-      return store.listResearchFindings(persona.id, { unusedOnly: true, limit: 20 })
+  const plan = planResearch(persona, profile, trendCandidates)
+  if (plan) {
+    try {
+      await enqueueResearchRun(serviceDbClient(), {
+        organizationId: persona.organizationId,
+        personaId: persona.id,
+        profession: plan.profession,
+        query: plan.query,
+        businessDate,
+      })
+    } catch {
+      // Enqueueing is best-effort; the brief still generates.
     }
-
-    const clusters = await store.listTopicClusters(persona.id).catch(() => [])
-    const clusterId = clusters[0]?.id
-    const existing = await store.listResearchFindings(persona.id, { limit: 200 }).catch(() => [])
-    const seen = new Set(existing.map((finding) => finding.sourceUrl))
-
-    if (clusterId) {
-      for (const finding of run.findings) {
-        const url = finding.sourceUrls[0]
-        if (!url || seen.has(url)) continue
-        try {
-          await store.createResearchFinding({
-            personaId: persona.id,
-            topicClusterId: clusterId,
-            finding: researchFindingText(finding),
-            sourceLabel: finding.title,
-            sourceUrl: url,
-          })
-          seen.add(url)
-        } catch {
-          // A duplicate or transient write must not fail the brief.
-        }
-      }
-    }
-  } catch {
-    // Research is an enhancement; the brief must still generate.
-  } finally {
-    clearTimeout(timer)
   }
-
   return store.listResearchFindings(persona.id, { unusedOnly: true, limit: 20 }).catch(() => [])
 }
 
