@@ -323,6 +323,9 @@ export function StudioHome({
               </div>
               <div className="px-4 py-4">
                 <h2 className="text-[18px] font-medium leading-snug text-ink">{activeIdea.title}</h2>
+                <p className="mt-1 text-[11px] font-medium uppercase tracking-[0.08em] text-stone">
+                  Topic · {activeIdea.territory ?? 'General'}
+                </p>
                 {activeIdea.angle && <p className="mt-2 text-[13px] leading-relaxed text-graphite">{activeIdea.angle}</p>}
                 {activeIdea.whyNow && (
                   <p className="mt-3 border-l-2 border-orange/40 pl-3 text-[12px] text-graphite">

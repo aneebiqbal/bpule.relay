@@ -35,6 +35,7 @@ create policy content_personas_insert on content_personas for insert
 
 -- ── Tables that only had the legacy policy: replace with an org-scoped one ─
 drop policy if exists topic_clusters_owner on topic_clusters;
+drop policy if exists topic_clusters_org on topic_clusters;
 create policy topic_clusters_org on topic_clusters for all
   using (
     organization_id = current_org_id()
@@ -52,6 +53,7 @@ create policy topic_clusters_org on topic_clusters for all
   );
 
 drop policy if exists content_interview_answers_owner on content_interview_answers;
+drop policy if exists content_interview_answers_org on content_interview_answers;
 create policy content_interview_answers_org on content_interview_answers for all
   using (
     session_id in (
@@ -75,6 +77,7 @@ create policy content_interview_answers_org on content_interview_answers for all
   );
 
 drop policy if exists content_evaluations_owner on content_evaluations;
+drop policy if exists content_evaluations_org on content_evaluations;
 create policy content_evaluations_org on content_evaluations for all
   using (
     draft_id in (

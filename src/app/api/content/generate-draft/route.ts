@@ -149,6 +149,7 @@ export async function POST(req: NextRequest) {
     },
     sourceMaterial: buildSourceMaterial(body.idea, profile, history),
     platform,
+    requireFirstPerson: true,
   })
 
   let qualityPassed = qualityResult.passed
@@ -404,6 +405,7 @@ async function attemptCorrectiveRetry(
       },
       sourceMaterial: buildSourceMaterial(body.idea, profile, []),
       platform,
+      requireFirstPerson: true,
     })
 
     if (newQuality.passed) {

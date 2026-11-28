@@ -57,7 +57,7 @@ export function generateDailyIdeas(input: {
         if (!alreadyCovered) {
           ideas.push({
             id: `exp-${exp.area}`,
-            title: `Something most people get wrong about ${exp.area}`,
+            title: `The ${exp.area} mistake I see most often`,
             angle: `Teach a counterintuitive lesson or common misconception in ${exp.area} that only someone with your experience would know.`,
             whyYou: `You have ${exp.level} expertise in ${exp.area}${exp.evidence ? ` — ${exp.evidence}` : ''}.`,
             whyAudience: `Your audience faces this daily but likely hasn't heard your perspective.`,
@@ -172,7 +172,7 @@ export function generateDailyIdeas(input: {
     if (!alreadyCovered) {
       ideas.push({
         id: `cluster-${cluster.id}`,
-        title: `Your take on ${cluster.clusterName}`,
+        title: `The ${cluster.clusterName} decision most people postpone`,
         angle: cluster.description
           ? `Share your perspective on this topic: ${cluster.description}`
           : `What do you know about ${cluster.clusterName} that others might not?`,
