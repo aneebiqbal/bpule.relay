@@ -1,9 +1,20 @@
 'use client'
 
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ContentProfile, ContentIdeaCard } from '@/lib/domain/types'
 import { generateDailyIdeas } from '@/lib/content/daily-ideas'
+import {
+  applyEvidenceApprovals,
+  collectEvidenceFacts,
+  clearOnboardingDraft,
+  loadOnboardingDraft,
+  saveOnboardingDraft,
+  type EvidenceApprovals,
+  type EvidenceDecision,
+  type EvidenceFact,
+  type EvidenceKind,
+} from '@/lib/content/onboarding-evidence'
 
 interface OnboardingState {
   displayName: string
@@ -31,17 +42,20 @@ interface OnboardingState {
   selectedTerritories: string[]
   voiceSelection: string
   selectedComfort: string[]
+  evidenceApprovals: EvidenceApprovals
+  topicsToAvoid: string[]
 }
 
-type OnboardingStep = 'identity' | 'import' | 'understanding' | 'goals' | 'audience' | 'interests' | 'territories' | 'voice' | 'comfort' | 'complete'
+type OnboardingStep = 'identity' | 'import' | 'understanding' | 'evidence' | 'goals' | 'audience' | 'interests' | 'territories' | 'voice' | 'comfort' | 'complete'
 
-const STEPS: OnboardingStep[] = ['identity', 'import', 'understanding', 'goals', 'audience', 'interests', 'territories', 'voice', 'comfort']
+const STEPS: OnboardingStep[] = ['identity', 'import', 'understanding', 'evidence', 'goals', 'audience', 'interests', 'territories', 'voice', 'comfort']
 
 const ROLE_OPTIONS = [
   'Software Engineer', 'Senior Software Engineer', 'Staff Engineer',
   'Founder', 'CEO', 'CTO', 'VP Engineering',
   'Product Manager', 'Designer', 'Consultant',
-  'Marketing Professional', 'Sales Professional', 'Other',
+  'Marketing Professional', 'Sales Professional',
+  'HR / People', 'Recruiter', 'Writer', 'Other',
 ]
 
 const GOAL_OPTIONS = [
@@ -70,7 +84,7 @@ const VOICE_OPTIONS = [
   { id: 'educational', label: 'Educational', example: 'Teaching something useful.' },
 ]
 
-const ONBOARDING_STORAGE_KEY = 'studio-onboarding-v2'
+
 
 export function OnboardingWizard() {
   const router = useRouter()
@@ -91,6 +105,8 @@ export function OnboardingWizard() {
      selectedTerritories: [],
      voiceSelection: '',
      selectedComfort: [],
+    evidenceApprovals: {},
+    topicsToAvoid: [],
   })
   const [extracting, setExtracting] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -99,18 +115,15 @@ export function OnboardingWizard() {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(ONBOARDING_STORAGE_KEY)
-      if (!raw) {
+      const draft = loadOnboardingDraft(localStorage)
+      if (!draft) {
         hydratedRef.current = true
         return
       }
-      const parsed = JSON.parse(raw) as { step?: OnboardingStep; state?: OnboardingState }
-      if (parsed.step && STEPS.includes(parsed.step)) {
-        setStep(parsed.step)
+      if (STEPS.includes(draft.step as OnboardingStep)) {
+        setStep(draft.step as OnboardingStep)
       }
-      if (parsed.state) {
-        setState((prev) => ({ ...prev, ...parsed.state }))
-      }
+      setState((prev) => ({ ...prev, ...draft.state }))
     } catch {
       // Ignore malformed local data and continue with defaults.
     } finally {
@@ -121,7 +134,7 @@ export function OnboardingWizard() {
   useEffect(() => {
     if (!hydratedRef.current || step === 'complete') return
     try {
-      localStorage.setItem(ONBOARDING_STORAGE_KEY, JSON.stringify({ step, state }))
+      saveOnboardingDraft(localStorage, { step, state })
     } catch {
       // Ignore storage failures.
     }
@@ -144,6 +157,10 @@ export function OnboardingWizard() {
       case 'identity': return state.displayName.trim().length > 0
       case 'import': return true // Can skip
       case 'understanding': return true // Can proceed after viewing
+      case 'evidence': {
+        if (!state.identity) return true
+        return collectEvidenceFacts(state.identity).every((f) => state.evidenceApprovals[f.id])
+      }
       case 'goals': return state.selectedGoals.length > 0
       case 'audience': return state.selectedAudiences.length > 0
       case 'interests': return state.selectedInterests.length > 0
@@ -176,6 +193,7 @@ export function OnboardingWizard() {
       if (data.identity) {
         update({
           identity: data.identity,
+          evidenceApprovals: {},
           selectedGoals: data.identity.contentGoals?.slice(0, 3) ?? [],
           selectedAudiences: data.identity.audiences?.slice(0, 4) ?? [],
           selectedTerritories: data.identity.territories?.slice(0, 5) ?? [],
@@ -186,6 +204,17 @@ export function OnboardingWizard() {
     }
     setExtracting(false)
     setStep('understanding')
+  }
+
+  // Materialize the rulings before anything downstream reads the identity.
+  // Unapproved facts are dropped here and again on the server, so the gate
+  // holds even if this client is bypassed.
+  const handleEvidenceContinue = () => {
+    if (state.identity) {
+      const review = applyEvidenceApprovals(state.identity, state.evidenceApprovals)
+      update({ identity: review.identity })
+    }
+    goNext()
   }
 
   const handleComplete = async () => {
@@ -213,6 +242,8 @@ export function OnboardingWizard() {
           voiceSelection: state.voiceSelection,
           humorStyle: state.voiceSelection,
           identity: state.identity,
+          evidenceApprovals: state.evidenceApprovals,
+          topicsToAvoid: state.topicsToAvoid,
         }),
       })
       const data = await res.json().catch(() => null)
@@ -236,7 +267,7 @@ export function OnboardingWizard() {
         }
 
         try {
-          localStorage.removeItem(ONBOARDING_STORAGE_KEY)
+          clearOnboardingDraft(localStorage)
         } catch {
           // Ignore storage failures.
         }
@@ -321,10 +352,13 @@ export function OnboardingWizard() {
           <StepIdentity state={state} update={update} />
         )}
         {step === 'import' && (
-          <StepImport state={state} update={update} onExtract={handleExtractSource} extracting={extracting} />
+          <StepImport state={state} update={update} onExtract={handleExtractSource} onSkip={goNext} extracting={extracting} />
         )}
         {step === 'understanding' && (
           <StepUnderstanding state={state} update={update} />
+        )}
+        {step === 'evidence' && (
+          <StepEvidence state={state} update={update} />
         )}
         {step === 'goals' && (
           <StepGoals state={state} update={update} />
@@ -367,6 +401,14 @@ export function OnboardingWizard() {
             className="rounded-lg bg-solid px-6 py-2.5 text-sm font-medium text-on-solid hover:bg-solid/90 disabled:opacity-50"
           >
             {creating ? 'Creating...' : 'Complete setup'}
+          </button>
+        ) : step === 'evidence' ? (
+          <button
+            onClick={handleEvidenceContinue}
+            disabled={!canProceed()}
+            className="rounded-lg bg-solid px-6 py-2.5 text-sm font-medium text-on-solid hover:bg-solid/90 disabled:opacity-50"
+          >
+            Use approved facts
           </button>
         ) : (
           <button
@@ -435,7 +477,7 @@ function StepIdentity({ state, update }: { state: OnboardingState; update: (p: P
   )
 }
 
-function StepImport({ state, update, onExtract, extracting }: { state: OnboardingState; update: (p: Partial<OnboardingState>) => void; onExtract: () => void; extracting: boolean }) {
+function StepImport({ state, update, onExtract, onSkip, extracting }: { state: OnboardingState; update: (p: Partial<OnboardingState>) => void; onExtract: () => void; onSkip: () => void; extracting: boolean }) {
   return (
     <div className="space-y-6">
       <div>
@@ -458,7 +500,7 @@ function StepImport({ state, update, onExtract, extracting }: { state: Onboardin
           {extracting ? 'Analyzing...' : 'Analyze'}
         </button>
         <button
-          onClick={() => update({ identity: state.identity })}
+          onClick={onSkip}
           className="text-sm text-graphite underline underline-offset-2 hover:text-ink"
         >
           Skip this step
@@ -474,7 +516,9 @@ function StepUnderstanding({ state, update: _update }: { state: OnboardingState;
     <div className="space-y-6">
       <div>
         <h2 className="text-xl font-semibold text-ink">Here&apos;s what Relay understood</h2>
-        <p className="mt-1 text-sm text-graphite">Review and continue. You can edit everything later.</p>
+        <p className="mt-1 text-sm text-graphite">
+          Draft only — next you&apos;ll approve or correct each fact before it can be used.
+        </p>
       </div>
       {!identity ? (
         <div className="rounded-lg border border-dashed border-ink/20 p-6 text-center">
@@ -528,6 +572,180 @@ function StepUnderstanding({ state, update: _update }: { state: OnboardingState;
   )
 }
 
+const EVIDENCE_KIND_ORDER: Array<[EvidenceKind, string]> = [
+  ['role', 'Role'],
+  ['seniority', 'Seniority'],
+  ['company', 'Employer'],
+  ['industry', 'Industries'],
+  ['technology', 'Technologies'],
+  ['expertise', 'Expertise'],
+  ['opinion', 'Opinions'],
+  ['project', 'Projects'],
+  ['achievement', 'Achievements'],
+  ['experience', 'Experiences'],
+  ['metric', 'Metrics'],
+  ['date', 'Dates'],
+]
+
+/**
+ * The confirmation gate. Every extracted claim is listed for an explicit
+ * approve / correct / reject before it can reach research or writing.
+ */
+function StepEvidence({ state, update }: { state: OnboardingState; update: (p: Partial<OnboardingState>) => void }) {
+  const facts = useMemo(
+    () => (state.identity ? collectEvidenceFacts(state.identity) : []),
+    [state.identity],
+  )
+  const [corrections, setCorrections] = useState<Record<string, string>>({})
+  const decisions = state.evidenceApprovals
+  const pendingCount = facts.filter((f) => !decisions[f.id]).length
+
+  const decide = (fact: EvidenceFact, patch: Partial<EvidenceDecision>) => {
+    update({
+      evidenceApprovals: { ...decisions, [fact.id]: { ...decisions[fact.id], ...patch } },
+    })
+  }
+
+  if (!state.identity || facts.length === 0) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h2 className="text-xl font-semibold text-ink">Confirm your experience</h2>
+          <p className="mt-1 text-sm text-graphite">Nothing was imported, so there is nothing to confirm.</p>
+        </div>
+      </div>
+    )
+  }
+
+  const applyToAll = (status: EvidenceDecision['status']) => {
+    const next: EvidenceApprovals = { ...decisions }
+    for (const fact of facts) next[fact.id] = { status }
+    update({ evidenceApprovals: next })
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-xl font-semibold text-ink">Confirm what Relay understood</h2>
+        <p className="mt-1 text-sm text-graphite">
+          These facts came from your import. Approve only what is true — corrected or rejected
+          facts are never used for research or writing.
+        </p>
+      </div>
+      <div className="flex items-center justify-between">
+        <p className="text-xs text-graphite">
+          {pendingCount === 0 ? 'All facts decided' : `${pendingCount} fact${pendingCount === 1 ? '' : 's'} needs a decision`}
+        </p>
+        <div className="flex gap-2">
+          <button onClick={() => applyToAll('approved')} className="rounded-lg border border-ink/15 px-3 py-1.5 text-xs hover:border-ink/30">
+            Approve all
+          </button>
+          <button onClick={() => applyToAll('rejected')} className="rounded-lg border border-ink/15 px-3 py-1.5 text-xs hover:border-ink/30">
+            Reject all
+          </button>
+        </div>
+      </div>
+
+      {EVIDENCE_KIND_ORDER.map(([kind, heading]) => {
+        const group = facts.filter((f) => f.kind === kind)
+        if (group.length === 0) return null
+        return (
+          <div key={kind} className="space-y-2">
+            <p className="text-xs font-medium uppercase tracking-wider text-graphite">{heading}</p>
+            {group.map((fact) => {
+              const decision = decisions[fact.id]
+              const correcting = corrections[fact.id] !== undefined
+              return (
+                <div key={fact.id} className="rounded-lg border border-ink/10 p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-ink">{decision?.status === 'corrected' && decision.value ? decision.value : fact.value}</p>
+                      <p className="text-xs text-graphite">
+                        {fact.label}
+                        {fact.inferred && ' · inferred, not stated in your source'}
+                      </p>
+                      {fact.quote && (
+                        <p className="mt-1 line-clamp-2 text-xs italic text-graphite">&ldquo;{fact.quote}&rdquo;</p>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 gap-1">
+                      <button
+                        onClick={() => decide(fact, { status: 'approved' })}
+                        className={`rounded-full px-3 py-1 text-xs transition-colors ${
+                          decision?.status === 'approved' || decision?.status === 'corrected'
+                            ? 'bg-status-success/15 text-status-success'
+                            : 'border border-ink/15 hover:border-ink/30'
+                        }`}
+                      >
+                        Approve
+                      </button>
+                      <button
+                        onClick={() => {
+                          setCorrections((prev) => ({ ...prev, [fact.id]: fact.value }))
+                          decide(fact, { status: 'corrected' })
+                        }}
+                        className="rounded-full border border-ink/15 px-3 py-1 text-xs hover:border-ink/30"
+                      >
+                        Correct
+                      </button>
+                      <button
+                        onClick={() => decide(fact, { status: 'rejected' })}
+                        className={`rounded-full px-3 py-1 text-xs transition-colors ${
+                          decision?.status === 'rejected'
+                            ? 'bg-status-danger/15 text-status-danger'
+                            : 'border border-ink/15 hover:border-ink/30'
+                        }`}
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                  {correcting && (
+                    <div className="mt-2 flex gap-2">
+                      <input
+                        type="text"
+                        value={corrections[fact.id]}
+                        onChange={(e) => setCorrections((prev) => ({ ...prev, [fact.id]: e.target.value }))}
+                        className="flex-1 rounded-lg border border-ink/15 px-3 py-1.5 text-sm focus:border-ink/30 focus:outline-none"
+                      />
+                      <button
+                        onClick={() => decide(fact, { status: 'corrected', value: corrections[fact.id] })}
+                        className="rounded-lg bg-solid px-3 py-1.5 text-xs font-medium text-on-solid"
+                      >
+                        Save
+                      </button>
+                      <button
+                        onClick={() => setCorrections((prev) => {
+                          const next = { ...prev }
+                          delete next[fact.id]
+                          return next
+                        })}
+                        className="rounded-lg border border-ink/15 px-3 py-1.5 text-xs hover:border-ink/30"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+                  {(decision?.status === 'approved' || decision?.status === 'corrected') && (
+                    <label className="mt-2 flex items-center gap-2 text-xs text-graphite">
+                      <input
+                        type="checkbox"
+                        checked={!!decision.private}
+                        onChange={(e) => decide(fact, { private: e.target.checked })}
+                      />
+                      Keep private — confirm as true, but never use in generated text
+                    </label>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 function StepGoals({ state, update }: { state: OnboardingState; update: (p: Partial<OnboardingState>) => void }) {
   return (
     <div className="space-y-6">
@@ -574,7 +792,11 @@ function defaultAudiences(role: string): string[] {
 }
 
 function StepAudience({ state, update }: { state: OnboardingState; update: (p: Partial<OnboardingState>) => void }) {
-  const suggested = state.identity?.audiences ?? defaultAudiences(state.personaRole)
+  // An extractor that returned an empty list must not hide the role defaults:
+  // `[] ?? default` keeps the empty array and the step renders no options.
+  const suggested = state.identity?.audiences?.length
+    ? state.identity.audiences
+    : defaultAudiences(state.personaRole)
   const [custom, setCustom] = useState('')
 
   const toggleAudience = (aud: string) => {
@@ -709,7 +931,9 @@ function StepInterests({ state, update }: { state: OnboardingState; update: (p: 
 }
 
 function StepTerritories({ state, update }: { state: OnboardingState; update: (p: Partial<OnboardingState>) => void }) {
-  const suggested = state.identity?.territories ?? defaultTerritories(state.personaRole)
+  const suggested = state.identity?.territories?.length
+    ? state.identity.territories
+    : defaultTerritories(state.personaRole)
   const [custom, setCustom] = useState('')
 
   const toggleTerritory = (terr: string) => {
@@ -730,7 +954,7 @@ function StepTerritories({ state, update }: { state: OnboardingState; update: (p
     <div className="space-y-6">
       <div>
         <h2 className="text-xl font-semibold text-ink">What do you want to become known for?</h2>
-        <p className="mt-1 text-sm text-graphite">Select 3–6 topics.</p>
+        <p className="mt-1 text-sm text-graphite">Select at least 2 topics.</p>
       </div>
       {suggested.length === 0 && state.selectedTerritories.length === 0 && (
         <p className="rounded-lg border border-dashed border-ink/20 p-4 text-sm text-graphite">
@@ -799,6 +1023,16 @@ function StepVoice({ state, update }: { state: OnboardingState; update: (p: Part
 }
 
 function StepComfort({ state, update }: { state: OnboardingState; update: (p: Partial<OnboardingState>) => void }) {
+  const [avoid, setAvoid] = useState('')
+
+  const addAvoid = () => {
+    const topic = avoid.trim()
+    if (topic && !state.topicsToAvoid.includes(topic)) {
+      update({ topicsToAvoid: [...state.topicsToAvoid, topic] })
+    }
+    setAvoid('')
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -825,6 +1059,39 @@ function StepComfort({ state, update }: { state: OnboardingState; update: (p: Pa
             </button>
           )
         })}
+      </div>
+      <div className="space-y-2 border-t border-ink/10 pt-5">
+        <p className="text-xs font-medium uppercase tracking-wider text-graphite">Topics to avoid</p>
+        <p className="text-xs text-graphite">Never research or write about these for this persona.</p>
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={avoid}
+            onChange={(e) => setAvoid(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') addAvoid() }}
+            placeholder="e.g. competitor name, client project"
+            className="flex-1 rounded-lg border border-ink/15 px-3 py-2 text-sm focus:border-ink/30 focus:outline-none"
+          />
+          <button onClick={addAvoid} className="rounded-lg border border-ink/15 px-3 py-2 text-sm hover:border-ink/30">
+            Add
+          </button>
+        </div>
+        {state.topicsToAvoid.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {state.topicsToAvoid.map((topic) => (
+              <span key={topic} className="flex items-center gap-1 rounded-full bg-status-danger/10 px-2.5 py-1 text-xs text-status-danger">
+                {topic}
+                <button
+                  onClick={() => update({ topicsToAvoid: state.topicsToAvoid.filter((t) => t !== topic) })}
+                  aria-label={`Remove ${topic}`}
+                  className="text-status-danger/70 hover:text-status-danger"
+                >
+                  &times;
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

@@ -2725,7 +2725,7 @@ export class SupabaseStore implements ScoutStore {
             project_summary: input.projectSummary,
             review_quote: input.reviewQuote ?? null,
             tags: input.tags ?? [],
-            embedding: input.embedding ?? null,
+            embedding: toVectorLiteral(input.embedding),
           })
           .eq('id', input.id)
           .eq('profile_id', input.profileId)
@@ -2742,7 +2742,7 @@ export class SupabaseStore implements ScoutStore {
             project_summary: input.projectSummary,
             review_quote: input.reviewQuote ?? null,
             tags: input.tags ?? [],
-            embedding: input.embedding ?? null,
+            embedding: toVectorLiteral(input.embedding),
           })
           .select('*')
           .single()
@@ -2783,7 +2783,7 @@ export class SupabaseStore implements ScoutStore {
             project_summary: input.projectSummary,
             review_quote: input.reviewQuote ?? null,
             tags: input.tags ?? [],
-            embedding: input.embedding ?? null,
+            embedding: toVectorLiteral(input.embedding),
           })
           .eq('id', input.id)
           .select('*')
@@ -2799,7 +2799,7 @@ export class SupabaseStore implements ScoutStore {
             project_summary: input.projectSummary,
             review_quote: input.reviewQuote ?? null,
             tags: input.tags ?? [],
-            embedding: input.embedding ?? null,
+            embedding: toVectorLiteral(input.embedding),
           })
           .select('*')
           .single()
@@ -3129,7 +3129,7 @@ export class SupabaseStore implements ScoutStore {
   ): Promise<Array<{ item: ProofItem; similarity: number }>> {
     if (!profileId) return []
     const { data, error } = await this.client.rpc('match_proofs_by_embedding', {
-      query_embedding: embedding,
+      query_embedding: toVectorLiteral(embedding),
       match_threshold: 0.72,
       match_count: limit,
     })
@@ -5513,7 +5513,7 @@ export class SupabaseStore implements ScoutStore {
         content: input.content,
         source_draft_id: input.sourceDraftId ?? null,
         source_history_id: input.sourceHistoryId ?? null,
-        embedding: input.embedding ?? null,
+        embedding: toVectorLiteral(input.embedding),
         content_fingerprint: input.embedding ? null : null,
       })
       .select('*')
@@ -5542,7 +5542,7 @@ export class SupabaseStore implements ScoutStore {
     limit = 5,
   ): Promise<Array<{ id: string; content: string; memoryType: string; similarity: number; createdAt: string }>> {
     const { data, error } = await this.client.rpc('match_memories_by_embedding', {
-      query_embedding: embedding,
+      query_embedding: toVectorLiteral(embedding),
       match_persona_id: personaId,
       match_threshold: threshold,
       match_count: limit,
@@ -9226,17 +9226,17 @@ export class SupabaseStore implements ScoutStore {
         angle: input.angle ?? null,
         why_now: input.whyNow ?? null,
         source_ids: input.sourceIds ?? [],
-        source_freshness: input.sourceFreshness ?? null,
+        source_freshness: toSourceFreshness(input.sourceFreshness),
         format_suggestion: input.formatSuggestion ?? null,
         territory: input.territory ?? null,
-        novelty_score: input.noveltyScore ?? null,
-        relevance_score: input.relevanceScore ?? null,
-        credibility_score: input.credibilityScore ?? null,
-        insight_score: input.insightScore ?? null,
+        novelty_score: clampScore(input.noveltyScore),
+        relevance_score: clampScore(input.relevanceScore),
+        credibility_score: clampScore(input.credibilityScore),
+        insight_score: clampScore(input.insightScore),
         trend_grounded: input.trendGrounded ?? false,
         post_caption: input.postCaption ?? null,
         post_platform: input.postPlatform ?? 'linkedin',
-         visual_type: input.visualType ?? null,
+         visual_type: toVisualType(input.visualType),
          visual_concept: input.visualConcept ?? null,
          visual_prompt: input.visualPrompt ?? null,
          visual_communication_goal: input.visualCommunicationGoal ?? null,
@@ -9530,6 +9530,63 @@ function mapDailyContentBrief(r: Record<string, unknown>): DailyContentBrief {
     createdAt: r.created_at as string,
     updatedAt: r.updated_at as string,
   }
+}
+
+/**
+ * The score columns carry CHECK (score >= 0 AND score <= 1). A model that
+ * answers on a 0-10 scale would otherwise abort the whole idea insert, so the
+ * persistence boundary clamps instead of rejecting.
+ */
+function clampScore(value: number | null | undefined): number | null {
+  if (value === null || value === undefined || !Number.isFinite(value)) return null
+  return Math.min(1, Math.max(0, value))
+}
+
+/**
+ * pgvector reads its text input as `[a,b,c]`; left as a JS array the driver
+ * sends a Postgres array literal `{a,b,c}`, which vector rejects with
+ * "invalid input syntax for type vector".
+ */
+function toVectorLiteral(value: number[] | null | undefined): string | null {
+  if (!value || value.length === 0) return null
+  return `[${value.map((n) => (Number.isFinite(n) ? String(n) : '0')).join(',')}]`
+}
+
+/**
+ * The visual director names strategies (EDITORIAL_PHOTOGRAPH, UI_COMPOSITION,
+ * …) that are not the column's enum. Map them; anything unrecognised becomes
+ * null rather than aborting the idea insert.
+ */
+const VISUAL_TYPE_MAP: Record<string, VisualType> = {
+  NO_VISUAL: 'NO_VISUAL',
+  EDITORIAL_PHOTOGRAPH: 'EDITORIAL_GRAPHIC',
+  CONCEPTUAL_PHOTOGRAPH: 'EDITORIAL_GRAPHIC',
+  PRODUCT_ENVIRONMENT: 'PRODUCT_SCREENSHOT',
+  UI_COMPOSITION: 'PRODUCT_SCREENSHOT',
+  DATA_COMPOSITION: 'DATA_VISUAL',
+  TYPOGRAPHIC_STATEMENT: 'TYPOGRAPHIC_CONCEPT',
+  TECHNICAL_COMPOSITION: 'TECHNICAL_DIAGRAM',
+  PRODUCT_SCREENSHOT: 'PRODUCT_SCREENSHOT',
+  EDITORIAL_GRAPHIC: 'EDITORIAL_GRAPHIC',
+  TECHNICAL_DIAGRAM: 'TECHNICAL_DIAGRAM',
+  TYPOGRAPHIC_CONCEPT: 'TYPOGRAPHIC_CONCEPT',
+  DATA_VISUAL: 'DATA_VISUAL',
+  GENERATED_IMAGE: 'GENERATED_IMAGE',
+}
+
+function toVisualType(value: string | null | undefined): VisualType | null {
+  if (!value) return null
+  return VISUAL_TYPE_MAP[value.trim().toUpperCase()] ?? null
+}
+
+const SOURCE_FRESHNESS: SourceFreshness[] = [
+  'new_today', 'recent', 'active_discussion', 'growing_attention', 'fresh_announcement', 'evergreen',
+]
+
+function toSourceFreshness(value: string | null | undefined): SourceFreshness | null {
+  if (!value) return null
+  const normalized = value.trim().toLowerCase().replace(/[\s-]+/g, '_')
+  return (SOURCE_FRESHNESS as string[]).includes(normalized) ? (normalized as SourceFreshness) : null
 }
 
 function mapDailyContentIdea(r: Record<string, unknown>): DailyContentIdea {
