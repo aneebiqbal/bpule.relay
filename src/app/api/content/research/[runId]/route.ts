@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getCurrentUser } from '@/lib/auth/current'
-import { JsonFileResearchStore, cancelResearchRun } from '@/lib/content/research/run'
+import { dbClientFor } from '@/lib/db/client'
+import { createDbResearchStore } from '@/lib/content/research/db-store'
+import { cancelResearchRun } from '@/lib/content/research/run'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,8 +15,8 @@ export async function GET(
   if (!user) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
 
   const { runId } = await params
-  const store = new JsonFileResearchStore()
-  const run = (await store.list(user.organization.id)).find(entry => entry.id === runId)
+  const store = createDbResearchStore(dbClientFor(user.authUserId))
+  const run = (await store.list(user.organization.id)).find((entry) => entry.id === runId)
   if (!run) return NextResponse.json({ error: 'Research run not found' }, { status: 404 })
 
   if (req.nextUrl.searchParams.get('cancel')) {

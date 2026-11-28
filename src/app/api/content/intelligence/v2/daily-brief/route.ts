@@ -4,6 +4,7 @@ import { getCurrentUser } from '@/lib/auth/current'
 import type { TrendRelevanceProfile } from '@/lib/trends/types'
 import { rankTrendsForPersona } from '@/lib/trends/engine'
 import { generateDailyBrief } from '@/lib/content/intelligence/v2/daily-brief-engine'
+import { buildResearchSignalBlock, runPersonaResearch } from '@/lib/content/research/persona-research'
 import type { ContentPersona, ContentProfile, DailyContentIdea } from '@/lib/domain/types'
 import type { ScoutStore } from '@/lib/store/types'
 
@@ -100,6 +101,11 @@ async function generateAndRespond(
       explorationRatio: 0.25,
     })
 
+    // Durable research grounds the ideas in verified sources. A research failure
+    // is reported honestly and never blocks idea generation.
+    const research = await runPersonaResearch({ persona, client: store.getSupabaseClient() }).catch(
+      (error) => ({ run: null, fromCache: false, reused: false, error: error instanceof Error ? error.message : String(error) }),
+    )
     try {
       const result = await generateDailyBrief(store, {
          persona,
@@ -112,6 +118,7 @@ async function generateAndRespond(
          tasteProfile,
          memories,
          trendCandidates,
+         researchSignalBlock: research.run ? buildResearchSignalBlock(research.run) : '',
          recentIdeas,
          localDate,
          timezone,
@@ -122,7 +129,19 @@ async function generateAndRespond(
         throw new Error('AI returned 0 ideas')
       }
 
-      return NextResponse.json({ brief: result.brief, ideas: result.ideas, cost: result.cost })
+      return NextResponse.json({
+        brief: result.brief,
+        ideas: result.ideas,
+        cost: result.cost,
+        research: {
+          status: research.run?.status ?? 'failed',
+          error: research.error,
+          fromCache: research.fromCache,
+          reused: research.reused,
+          sources: research.run?.sources.length ?? 0,
+          findings: research.run?.findings.length ?? 0,
+        },
+      })
     } catch (aiErr) {
       console.error('[daily-brief] AI generation failed:', aiErr instanceof Error ? aiErr.message : JSON.stringify(aiErr))
       // AI providers failed — fall back to deterministic brief from trends + profile

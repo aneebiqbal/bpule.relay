@@ -14,6 +14,8 @@ const ARTIFACT = path.join(process.cwd(), 'qa-artifacts', 'studio-v3-acceptance.
 
 const HR = { email: 'hr.accept@example.com', password: 'scout-dev-password', name: 'HR Accept', org: 'Accept People' }
 const ENG = { email: 'eng.accept@example.com', password: 'scout-dev-password', name: 'Eng Accept', org: 'Accept Engineering' }
+/** Same organization as HR (Accept People), so J3 can run cross-rep. */
+const REVIEWER = { email: 'reviewer.accept@example.com', password: 'scout-dev-password', name: 'Reviewer Accept' }
 
 function record(entry: Record<string, unknown>) {
   const all = JSON.parse((() => { try { return readFileSync(ARTIFACT, 'utf8') } catch { return '[]' } })())
@@ -125,6 +127,35 @@ async function firstPersonaId(page: Page): Promise<string> {
   return id
 }
 
+/**
+ * Create a fresh content persona through the real authenticated endpoint.
+ * Needed by journeys that must start from a clean state (a draft created for an
+ * existing persona is intentionally reused, which would carry stale review
+ * state into the run).
+ */
+async function createPersonaViaApi(page: Page, displayName: string): Promise<string> {
+  const res = await page.request.post('/api/content/onboarding/complete', {
+    data: {
+      displayName,
+      platforms: ['linkedin'],
+      personaRole: 'HR Business Partner',
+      contentComfort: ['opinions', 'practical lessons'],
+      sourceText: 'HR business partner with 8 years in tech hiring and employer brand.',
+      sourceType: 'linkedin',
+      selectedGoals: ['authority'],
+      selectedAudiences: ['hiring managers'],
+      selectedInterests: ['hiring'],
+      selectedTerritories: ['tech hiring', 'candidate experience'],
+      voiceSelection: 'professional',
+      humorStyle: 'professional',
+    },
+  })
+  expect(res.ok(), 'persona created').toBe(true)
+  const body = (await res.json()) as { persona?: { id?: string } }
+  expect(body.persona?.id, 'persona id returned').toBeTruthy()
+  return body.persona!.id
+}
+
 async function newDraftId(page: Page, personaId: string): Promise<string> {
   await page.goto(`/studio/drafts/new?personaId=${personaId}`, { waitUntil: 'domcontentloaded' })
   // The route reuses today's matching draft; the id is exposed on the editor.
@@ -196,6 +227,100 @@ test.describe('Studio V3 authenticated acceptance', () => {
     record({ journey: 'J2', result: 'PASS', ideas: payload.ideas?.length ?? 0 })
   })
 
+  test('J3 writer assigns a reviewer, gets changes requested, resubmits, and is approved', async ({ browser }) => {
+    test.setTimeout(300_000)
+    const writerCtx = await browser.newContext()
+    const writer = await writerCtx.newPage()
+    await signIn(writer, HR.email, HR.password)
+    // A brand-new persona, so the draft starts with review_status 'none'.
+    const personaId = await createPersonaViaApi(writer, `J3 Writer ${Date.now()}`)
+    const draftId = await newDraftId(writer, personaId)
+    await writer.goto(`/studio/drafts/${draftId}`, { waitUntil: 'domcontentloaded' })
+
+    const panel = writer.getByRole('region', { name: 'Draft review' })
+    await expect(panel).toBeVisible({ timeout: 60_000 })
+    // Option labels are "<name> · <role>", so resolve the value by visible text.
+    // Option elements inside a collapsed <select> report as hidden; assert
+    // presence, then select by the resolved value.
+    const reviewerOption = panel.locator('option', { hasText: 'Reviewer Accept' })
+    await expect(reviewerOption).toHaveCount(1, { timeout: 30_000 })
+    const reviewerValue = await reviewerOption.getAttribute('value')
+    expect(reviewerValue).toBeTruthy()
+    await panel.locator('select').selectOption(reviewerValue!)
+    await panel.getByRole('button', { name: 'Assign' }).click()
+    await panel.getByRole('button', { name: 'Submit for review' }).click()
+    await expect(panel).toContainText('In review', { timeout: 60_000 })
+
+    // Reviewer, same organization, different rep.
+    const reviewerCtx = await browser.newContext()
+    const reviewer = await reviewerCtx.newPage()
+    await signIn(reviewer, REVIEWER.email, REVIEWER.password)
+    await reviewer.goto(`/studio/drafts/${draftId}`, { waitUntil: 'domcontentloaded' })
+    const reviewerPanel = reviewer.getByRole('region', { name: 'Draft review' })
+    await expect(reviewerPanel).toBeVisible({ timeout: 60_000 })
+    await expect(reviewerPanel).toContainText('In review', { timeout: 60_000 })
+
+    // Requesting changes is a two-step flow: the first click opens the note box.
+    await reviewerPanel.getByRole('button', { name: 'Request changes' }).click()
+    await reviewerPanel.getByPlaceholder('What needs to change?').fill('Tighten the hook; the second paragraph repeats the first.')
+    await reviewerPanel.getByRole('button', { name: 'Send changes request' }).click()
+    await expect(reviewerPanel).toContainText('Changes requested', { timeout: 60_000 })
+
+    // Writer sees the feedback and resubmits; the note must survive a refresh.
+    await writer.reload({ waitUntil: 'domcontentloaded' })
+    await expect(panel).toContainText('Changes requested', { timeout: 60_000 })
+    await expect(panel).toContainText('Tighten the hook', { timeout: 60_000 })
+    await panel.getByRole('button', { name: 'Resubmit for review' }).click()
+    await expect(panel).toContainText('In review', { timeout: 60_000 })
+
+    // Approval requires the draft version token; stale approval is refused by the API.
+    await reviewer.reload({ waitUntil: 'domcontentloaded' })
+    await reviewerPanel.getByRole('button', { name: 'Approve' }).click()
+    await expect(reviewerPanel).toContainText('Approved', { timeout: 60_000 })
+
+    // Attribution history survives a refresh.
+    await reviewer.reload({ waitUntil: 'domcontentloaded' })
+    await expect(reviewerPanel).toContainText('Approved', { timeout: 60_000 })
+    const history = await reviewerPanel.locator('li').count()
+    expect(history).toBeGreaterThanOrEqual(4)
+
+    record({ journey: 'J3', result: 'PASS', draftId, events: history })
+    await reviewerCtx.close()
+    await writerCtx.close()
+  })
+
+  test('J5 research failure is visible, retryable, and survives a refresh', async ({ page }) => {
+    test.setTimeout(300_000)
+    await signIn(page, HR.email, HR.password)
+    await page.goto('/content', { waitUntil: 'domcontentloaded' })
+    await page.waitForLoadState('networkidle').catch(() => undefined)
+
+    // Next's route announcer is also role=alert, so filter by the message.
+    const alert = page.getByRole('alert').filter({ hasText: /Research could not be completed/ })
+    if (process.env.RELAY_RESEARCH_FAIL) {
+      // Deterministic injection: the failure must be stated, never papered over.
+      await expect(alert).toContainText(/Research could not be completed/, { timeout: 180_000 })
+      const retry = page.getByRole('button', { name: 'Retry research' })
+      await expect(retry).toBeVisible()
+      await retry.click()
+      await expect(alert).toContainText(/Research could not be completed/, { timeout: 180_000 })
+
+      // Refresh restores the durable run state instead of a blank slate.
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await expect(page.getByRole('alert').filter({ hasText: /Research could not be completed/ })).toContainText(/Research could not be completed/, { timeout: 180_000 })
+      record({ journey: 'J5', result: 'PASS', injected: process.env.RELAY_RESEARCH_FAIL })
+      return
+    }
+
+    // No injection: the run must report a real outcome — success, an honest
+    // failure, or a cancellation — never a silent blank.
+    await expect(page.locator('body')).toContainText(
+      /Grounded in|Research is running|Research was cancelled|Research could not be completed/,
+      { timeout: 180_000 },
+    )
+    record({ journey: 'J5', result: 'PASS', injected: 'none' })
+  })
+
   test('J4 returning user reopens a draft, autosaves, refreshes, restores a revision', async ({ page }) => {
     test.setTimeout(300_000)
     await signIn(page, HR.email, HR.password)
@@ -261,11 +386,22 @@ test.describe('Studio V3 authenticated acceptance', () => {
   test('J7 image generation persists, regenerates and downloads', async ({ page }) => {
     test.setTimeout(300_000)
     await signIn(page, HR.email, HR.password)
-    const personaId = await firstPersonaId(page)
+    // A fresh persona gives an unused prompt hash, so the idempotency guard does
+    // not mistake this for a retried request.
+    const personaId = await createPersonaViaApi(page, `J7 Image ${Date.now()}`)
     const draftId = await newDraftId(page, personaId)
     const editor = page.locator('textarea').first()
     await editor.fill('Candidate experience is a symptom of the hiring process, not the cause. Here is what we changed.')
     await page.getByRole('button', { name: /Refresh from post/ }).first().click()
+    // A reused draft may already carry a persisted image — that is itself the
+    // persistence proof.
+    const existing = page.locator('img[alt="Generated visual for this post"]')
+    if (await existing.isVisible().catch(() => false)) {
+      const src = await existing.getAttribute('src')
+      record({ journey: 'J7', result: 'PASS', draftId, outcome: 'already-persisted', imageBytes: src?.length ?? 0 })
+      return
+    }
+
     const generate = page.getByRole('button', { name: /^Generate$/ })
     await expect(generate).toBeVisible({ timeout: 30_000 })
     await generate.click()

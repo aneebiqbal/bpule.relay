@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { Download, History, Image as ImageIcon, RefreshCw, ShieldCheck } from 'lucide-react'
 import { evaluatePostQuality } from '@/lib/content/intelligence/v2/post-quality'
+import { DraftReviewPanel } from '@/components/collaboration/DraftReviewPanel'
 import {
   buildRegenerateRequest,
   draftBufferStorageKey,
@@ -37,7 +38,16 @@ interface VisualData {
 
 type FlowStageStatus = 'complete' | 'active' | 'pending' | 'attention'
 
-export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: DraftData; initialVisual?: VisualData | null } = {}) {
+export function PostWorkspace({
+  initialDraft,
+  initialVisual,
+  viewerRepId,
+}: {
+  initialDraft?: DraftData
+  initialVisual?: VisualData | null
+  /** Signed-in rep, so the review panel can separate owner and reviewer actions. */
+  viewerRepId?: string
+} = {}) {
   const params = useParams()
   const router = useRouter()
   // The "new draft" route creates the row server-side but has no [id] param;
@@ -938,6 +948,9 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
                 <p className="mt-2 text-xs text-graphite">No prompt available yet. Refresh visual concept to generate one.</p>
               )}
             </div>
+
+            {/* Review / approvals */}
+            <DraftReviewPanel draftId={draft.id} personaId={draft.personaId} canReview={true} viewerRepId={viewerRepId} />
 
             {/* Revision history */}
             {showRevisions && (

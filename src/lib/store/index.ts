@@ -9,6 +9,8 @@ import { isDemoMode } from '@/lib/ai/config'
 import { getCurrentUser } from '@/lib/auth/current'
 import { getAuthContext } from '@/lib/auth/organization'
 import { currentDbProvider, getDbClient } from '@/lib/db/provider'
+import { createSupabaseAssignmentStore } from '@/lib/store/assignment-store'
+import { configureAssignmentStore } from '@/lib/content/collaboration/store'
 
 /**
  * Request-scoped store. Cached so a layout, page and any nested callers share
@@ -43,6 +45,10 @@ export const createScoutStore = cache(async (): Promise<ScoutStore> => {
       auth.capabilities.has('MANAGE_REVENUE_IDENTITIES')
     ),
   )
+  // Draft collaboration binds the canonical identity-bound client to the
+  // assignment store. Idempotent: re-binding the same client is harmless.
+  configureAssignmentStore(createSupabaseAssignmentStore(client))
+
   return new SupabaseStore(
     user.rep,
     client,
