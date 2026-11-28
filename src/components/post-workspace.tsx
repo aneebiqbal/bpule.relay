@@ -445,7 +445,13 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
     try {
       const res = await fetch('/api/content/intelligence/v2/daily-brief/image', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          // A fresh key per deliberate attempt: a retry reusing a key is refused
+          // as a duplicate (no double charge), while an explicit regenerate is
+          // allowed to reserve a new image.
+          'Idempotency-Key': `${draft.id}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+        },
         body: JSON.stringify({ prompt: visual.imagePrompt, draftId: draft.id }),
       })
       const data = await res.json().catch(() => null)
@@ -619,7 +625,7 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
   ]
 
   return (
-    <div className="min-h-screen bg-bone">
+    <div className="min-h-screen bg-bone" data-draft-id={draftId}>
       <div className="mx-auto max-w-6xl px-4 py-6 lg:px-6">
         {/* Header */}
         <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
