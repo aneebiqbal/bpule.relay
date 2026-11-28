@@ -39,7 +39,7 @@ versioning, and the release gates a prompt change must pass.
 | Remote | `github.com/aneebiqbal/bpule.relay.git` |
 | Branch / HEAD | `main` · `56566b59` (2026-11-13) · 1129 commits · clean |
 | App version | `0.8.0` (`src/lib/version.ts`) |
-| Stack | Next.js 16.3.4 · React 19.2.8 · TypeScript 5 · Tailwind 4 · Better Auth · Postgres · Vercel |
+| Stack | Next.js 16.3.4 · React 19.2.8 · TypeScript 5 · Tailwind 4 · Better Auth · Postgres · self-hosted VPS (pm2) |
 | Tests | Vitest 5 · Playwright 1.63 · 405 test files · 61 e2e specs |
 | DB migrations | 188 files in `supabase/migrations/` |
 | Docs | 46 top-level `docs/*.md` + `docs/archive/` (historical) |
@@ -240,7 +240,7 @@ contracts.
 | Rollback | `RELAY_DB_PROVIDER=supabase` / `neon` + redeploy previous SHA |
 
 `GET /api/version` reports `sha`, `databaseProvider`, `authProvider` — the
-quickest truth check. Deployment is Vercel; custom domain `relay.bpulse.dev`.
+quickest truth check. Deployment is a self-hosted VPS running the Next.js standalone build under pm2; custom domain `relay.bpulse.dev`.
 
 ---
 
@@ -251,7 +251,7 @@ quickest truth check. Deployment is Vercel; custom domain `relay.bpulse.dev`.
 | `56566b59` | **Team execution heatmap** — Team Today shows who worked when, per rep, per business date. `teamHourlyActivitySql` aggregate on `action_events` (executed weighted actions, failures excluded), org-timezone hours, batched read with PostgREST fallback, grid + sr-only table + text readout (never colour-only). Verified live on Aiven (UTC 11:00 → Karachi 16:00). |
 | `80f9442a` | **Operator contribution allocations (SHARED vs ALLOCATED)** — optional per-operator expectation under a shared channel plan; requirement counted once. `daily_plan_allocations` table, `plan-model` allocation math + over-allocation guard, `GET/POST /api/admin/targets/[id]/allocations` (idempotent replace), SHARED/ALLOCATED toggle in the targets editor, "your target X · your contribution Y" on rep cards. |
 | `76fe8732` | **Chore** — removed historical `upwork.pdf` from the tree, gitignored it, dropped the migration reference. |
-| `55a11849` | **DB capacity fix** — 10s connect timeout, 30s idle timeout, Better Auth pool 4→2. A Vercel burst had driven Aiven to its connection limit; sign-in returned 500. |
+| `55a11849` | **DB capacity fix** — 10s connect timeout, 30s idle timeout, Better Auth pool 4→2. A traffic burst had driven Aiven to its connection limit; sign-in returned 500. |
 | `d38146af` | **Perf fix** — aggregation fast path gated on `provider === 'neon'`; now gates on `raw()` presence so the Postgres/Aiven provider uses SQL aggregates instead of fetching raw `action_events` rows and tallying in memory. |
 | `05829176` | **Team** — empty state for the schedule tab. |
 | `4a363080` | **Team Today** — surfaces working-now / next shift / coverage gap via the same time-aware resolver as the rest of the product (one authority). |
