@@ -23,14 +23,17 @@ export default async function DraftWorkspacePage({
   const persona = await store.getContentPersona(draft.personaId)
   if (!persona) redirect('/content')
 
-  const concept = generateVisualConcept({
-    postText: draft.caption,
-    platform: draft.platform as 'linkedin' | 'x',
-    angle: draft.sourceMaterial,
-    topic: draft.sourceMaterial,
-    coreDetail: draft.caption.slice(0, 100),
-    tone: 'confident',
-  })
+  const hasCaption = draft.caption.trim().length > 0
+  const concept = hasCaption
+    ? generateVisualConcept({
+        postText: draft.caption,
+        platform: draft.platform as 'linkedin' | 'x',
+        angle: draft.sourceMaterial,
+        topic: draft.sourceMaterial,
+        coreDetail: draft.caption.slice(0, 100),
+        tone: 'confident',
+      })
+    : null
 
   return (
     <PostWorkspace
@@ -46,7 +49,7 @@ export default async function DraftWorkspacePage({
         updatedAt: draft.updatedAt,
         imageUrl: draft.imageUrl,
       }}
-      initialVisual={{ idea: concept.visualIdea, imagePrompt: concept.imagePrompt }}
+      initialVisual={concept ? { idea: concept.visualIdea, imagePrompt: concept.imagePrompt } : null}
     />
   )
 }

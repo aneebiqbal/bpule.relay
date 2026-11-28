@@ -380,7 +380,11 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
         body: JSON.stringify({
           personaId: draft.personaId,
           idea: {
-            title: variant === 'hook' ? `Different hook for: ${draft.sourceMaterial}` : draft.sourceMaterial,
+            // A draft can have no source note (e.g. an older import). Fall back
+            // to the current caption so regeneration still has an anchor.
+            title: variant === 'hook'
+              ? `Different hook for: ${draft.sourceMaterial.trim() || caption.trim()}`
+              : (draft.sourceMaterial.trim() || caption.trim()),
             angle: regenerateRequest.angle,
             territory: 'authority',
             sourceKind: 'idea',
@@ -1117,6 +1121,9 @@ function normalizeCaptionForVisual(caption: string): string {
 
 function buildVisualData(caption: string, sourceMaterial: string, platform: string): VisualData {
   const safeCaption = caption.trim()
+  // An empty post has no visual concept. Returning an empty package keeps the
+  // flow stage "pending" instead of showing a broken "focused on ." prompt.
+  if (!safeCaption) return { idea: '', imagePrompt: '' }
   const concept = generateVisualConcept({
     postText: safeCaption,
     platform: normalizeDraftWorkspacePlatform(platform),

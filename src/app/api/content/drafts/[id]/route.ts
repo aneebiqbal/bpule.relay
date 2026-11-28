@@ -10,6 +10,7 @@ function buildDraftVisual(caption: string, sourceMaterial: string, platform: str
   visual: { idea: string; imagePrompt: string; platform: 'linkedin' | 'x' } | null
   visualError: string | null
 } {
+  if (!caption.trim()) return { visual: null, visualError: null }
   try {
     const normalizedPlatform = normalizeDraftWorkspacePlatform(platform)
     const concept = generateVisualConcept({

@@ -111,11 +111,16 @@ function buildConcept(input: VisualConceptInput, style: NonNullable<VisualConcep
   const mechanism = deriveCompositionHint(input, style)
 
   switch (style) {
-    case 'editorial-illustration':
+    case 'editorial-illustration': {
+      // The mechanism is already the core detail for this style; repeating it
+      // as "Context:" produced "focused on X. Context: X.".
+      const context = summarizeForImage(input.coreDetail)
+      const contextClause = context && context !== mechanism ? ` Context: ${context}.` : ''
       return {
         visualIdea: `Editorial illustration focused on this mechanism: ${mechanism}`,
-        imagePrompt: `Minimal editorial tech illustration focused on ${mechanism}. Context: ${summarizeForImage(input.coreDetail)}. ${input.tone === 'serious' ? 'Muted, serious palette' : 'Restrained, focused palette'}. Clean lines, precise technical-diagram sensibility. Dark graphite background, warm off-white elements, one restrained accent color. ${baseConstraints} Premium software editorial style. ${aspectRatio}.`,
+        imagePrompt: `Minimal editorial tech illustration focused on ${mechanism}.${contextClause} ${input.tone === 'serious' ? 'Muted, serious palette' : 'Restrained, focused palette'}. Clean lines, precise technical-diagram sensibility. Dark graphite background, warm off-white elements, one restrained accent color. ${baseConstraints} Premium software editorial style. ${aspectRatio}.`,
       }
+    }
 
     case 'technical-diagram':
       return {

@@ -45,7 +45,7 @@ describe('api error toasts', () => {
   })
 
   it('uses the server error string for ordinary failures', () => {
-    expect(toastFromApiError(422, { error: 'NOT ENOUGH INFORMATION.' }).title).toBe('Not enough to save')
+    expect(toastFromApiError(422, { error: 'NOT ENOUGH INFORMATION.' }).title).toBe("That didn't go through")
     expect(toastFromApiError(500, { error: 'Lead was not created. Please try again.' }).description).toContain(
       'Lead was not created',
     )
