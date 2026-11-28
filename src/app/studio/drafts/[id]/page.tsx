@@ -37,6 +37,7 @@ export default async function DraftWorkspacePage({
 
   return (
     <PostWorkspace
+      viewerRepId={user.rep.id}
       initialDraft={{
         id: draft.id,
         personaId: draft.personaId,

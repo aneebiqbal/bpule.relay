@@ -77,6 +77,8 @@ export function StudioHome({
   // Honest provenance: a fallback brief is labelled, never passed off as live
   // research.
   const [fromFallback, setFromFallback] = useState(false)
+  // Durable research state: status, stage progress and honest failure reasons.
+  const [research, setResearch] = useState<{ status: string; error: string | null; sources: number; findings: number } | null>(null)
   const [copied, setCopied] = useState(false)
   const [posted, setPosted] = useState(false)
   const [activeIdeaId, setActiveIdeaId] = useState<string | null>(null)
@@ -125,6 +127,14 @@ export function StudioHome({
       if (json.ideas?.length > 0) {
         setIdeas(json.ideas)
         setFromFallback(Boolean(json.fromFallback))
+        if (json.research) {
+          setResearch({
+            status: json.research.status,
+            error: json.research.error ?? null,
+            sources: json.research.sources ?? 0,
+            findings: json.research.findings ?? 0,
+          })
+        }
         setActiveIdeaId(json.ideas.find((i: StudioIdea) => i.ideaType === 'recommended')?.id ?? json.ideas[0].id)
       }
     } catch {
@@ -139,6 +149,25 @@ export function StudioHome({
     setLoading(true)
     fetchBrief().finally(() => setLoading(false))
   }, [fetchBrief, initialIdeas.length])
+
+  // Restore the durable research run so a refresh or a return visit shows the
+  // real state instead of a blank slate.
+  useEffect(() => {
+    let cancelled = false
+    fetch(`/api/content/research?personaId=${persona.id}&start=1`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.run) return
+        setResearch({
+          status: data.run.status,
+          error: data.run.error ?? null,
+          sources: Array.isArray(data.run.sources) ? data.run.sources.length : 0,
+          findings: Array.isArray(data.run.findings) ? data.run.findings.length : 0,
+        })
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [persona.id])
 
   async function tryAnother() {
     if (ideas.length === 0) return
@@ -284,6 +313,38 @@ export function StudioHome({
           >
             Try live research again
           </button>
+        </div>
+      )}
+
+      {research?.status === 'running' && (
+        <div role="status" className="flex items-center gap-3 rounded-lg border border-cobalt/30 bg-cobalt/[0.05] px-4 py-3">
+          <span className="size-3 animate-spin rounded-full border-2 border-cobalt/30 border-t-cobalt" />
+          <p className="text-[13px] text-graphite">Research is running. Ideas appear as soon as it completes.</p>
+        </div>
+      )}
+
+      {research?.status === 'failed' && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-status-danger/30 bg-status-danger/5 px-4 py-3">
+          <p className="flex-1 text-[13px] text-graphite">
+            Research could not be completed{research.error ? `: ${research.error}` : ''}. Ideas below use your approved profile rather than live sources.
+          </p>
+          <button type="button" onClick={() => void generateBrief()} disabled={generating} className="text-[13px] font-medium text-ink hover:underline disabled:opacity-50">
+            Retry research
+          </button>
+        </div>
+      )}
+
+      {research?.status === 'cancelled' && (
+        <div role="status" className="rounded-lg border border-line bg-bone-raised px-4 py-3">
+          <p className="text-[13px] text-graphite">Research was cancelled. Any verified sources already found are kept.</p>
+        </div>
+      )}
+
+      {research?.status === 'succeeded' && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-bone-raised px-4 py-3">
+          <p className="text-[13px] text-graphite">
+            Grounded in {research.sources} verified source{research.sources === 1 ? '' : 's'} · {research.findings} verified finding{research.findings === 1 ? '' : 's'}.
+          </p>
         </div>
       )}
 

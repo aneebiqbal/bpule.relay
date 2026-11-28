@@ -70,6 +70,8 @@ export interface DailyBriefInput {
   } | null
   memories: ContentMemory[]
   trendCandidates: TrendCandidate[]
+  /** Verified sources from the durable research run; grounds the writing. */
+  researchSignalBlock?: string
   recentIdeas: Array<{ title: string; territory: string; angle: string }>
   localDate: string
   timezone: string
@@ -117,7 +119,9 @@ export async function generateDailyBrief(
        velocityAnalyses.set(tc.item.id, vel)
        return applyVelocityScoring(tc, vel)
      })
-     const trendSignals = buildTrendSignals(candidatesWithVelocity.slice(0, 8))
+     const trendSignals = input.researchSignalBlock
+       ? `${input.researchSignalBlock}\n\n${buildTrendSignals(candidatesWithVelocity.slice(0, 8))}`
+       : buildTrendSignals(candidatesWithVelocity.slice(0, 8))
 
      const trendPoolWeak = isTrendPoolWeak(candidatesWithVelocity.slice(0, 5))
      const contentStrategy = trendPoolWeak ? 'evergreen' : 'trend-led'

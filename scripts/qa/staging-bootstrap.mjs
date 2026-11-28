@@ -122,6 +122,16 @@ async function main() {
       try {
         await db.query(sql)
         applied.push(base)
+        // Record the version so scripts/apply-migrations.mjs treats the
+        // database as up to date instead of replaying every file.
+        const version = base.match(/^(\d+)/)?.[1]
+        if (version) {
+          await db.query(
+            `insert into supabase_migrations.schema_migrations (version, name) values ($1, $2)
+             on conflict (version) do nothing`,
+            [version, base],
+          ).catch(() => {})
+        }
       } catch (error) {
         // A failed multi-statement simple query leaves an aborted transaction.
         await db.query('ROLLBACK').catch(() => {})
