@@ -71,6 +71,11 @@ export default async function NewDraftPage({
     caption: initialCaption,
   }))
 
+  // Canonicalize immediately: without this the editor lives on a URL with no
+  // draft id, so a refresh mints a second empty draft instead of reopening the
+  // one being written.
+  redirect(`/studio/drafts/${draft.id}`)
+
   const concept = generateVisualConcept({
     postText: draft.caption || initialCaption,
     platform: 'linkedin',
@@ -82,6 +87,7 @@ export default async function NewDraftPage({
 
   return (
     <PostWorkspace
+      draftId={draft.id}
       initialDraft={{
         id: draft.id,
         personaId: draft.personaId,

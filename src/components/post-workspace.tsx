@@ -37,10 +37,19 @@ interface VisualData {
 
 type FlowStageStatus = 'complete' | 'active' | 'pending' | 'attention'
 
-export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: DraftData; initialVisual?: VisualData | null } = {}) {
+export function PostWorkspace({
+  initialDraft,
+  initialVisual,
+  draftId: draftIdProp,
+}: {
+  initialDraft?: DraftData
+  initialVisual?: VisualData | null
+  /** Present on /studio/drafts/new, where the route has no [id] param. */
+  draftId?: string
+} = {}) {
   const params = useParams()
   const router = useRouter()
-  const draftId = params.id as string
+  const draftId = (draftIdProp ?? (params.id as string | undefined)) as string
 
   const [draft, setDraft] = useState<DraftData | null>(initialDraft ?? null)
   const [caption, setCaption] = useState(initialDraft?.caption ?? '')
@@ -501,6 +510,14 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
       lastKnownUpdatedAtRef.current = restored.updatedAt
       setSavedAt(restored.updatedAt)
       pendingSaveCaptionRef.current = null
+      // The buffer restore effect re-runs when `draft` changes; if it still
+      // holds the pre-restore text it would immediately save that over the
+      // restoration.
+      try {
+        localStorage.setItem(storageKey, restored.caption)
+      } catch {
+        // Ignore local storage failures.
+      }
       setSaving('saved')
       setConflict('')
     } catch (err) {
@@ -604,7 +621,7 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
   ]
 
   return (
-    <div className="min-h-screen bg-bone">
+    <div className="min-h-screen bg-bone" data-draft-id={draftId}>
       <div className="mx-auto max-w-6xl px-4 py-6 lg:px-6">
         {/* Header */}
         <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
