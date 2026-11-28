@@ -3,6 +3,12 @@ import { getCurrentUser } from '@/lib/auth/current'
 import { createScoutStore } from '@/lib/store'
 import type { ContentPersona, ContentProfile } from '@/lib/domain/types'
 import { normalizeOnboardingPayload } from '@/lib/content/onboarding-normalize'
+import {
+  applyEvidenceApprovals,
+  isEvidenceApprovals,
+  normalizeTopicsToAvoid,
+  type EvidenceApprovals,
+} from '@/lib/content/onboarding-evidence'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,6 +23,7 @@ interface CompleteOnboardingBody {
   sourceType: string
   selectedGoals: string[]
   selectedAudiences: string[]
+  selectedInterests: string[]
   selectedTerritories: string[]
   voiceSelection: string
   humorStyle: string
@@ -33,6 +40,9 @@ interface CompleteOnboardingBody {
     territories: string[]
     contentGoals: string[]
   } | null
+  /** Per-fact approve/correct/reject rulings from the confirmation step. */
+  evidenceApprovals?: EvidenceApprovals
+  topicsToAvoid?: string[]
 }
 
 /**
@@ -58,7 +68,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid request body' }, { status: 400 })
   }
 
-  const normalized = normalizeOnboardingPayload(body)
+  // Evidence gate: without a ruling, an extracted fact is rejected. Applied
+  // here as well as in the wizard so the rule holds even off the happy path.
+  const approvals = isEvidenceApprovals(body.evidenceApprovals) ? body.evidenceApprovals : {}
+  const gated = applyEvidenceApprovals(body.identity ?? {}, approvals)
+
+  const normalized = normalizeOnboardingPayload({ ...body, identity: gated.identity })
   if (!normalized.displayName) {
     return NextResponse.json({ error: 'displayName required' }, { status: 400 })
   }
@@ -90,6 +105,7 @@ export async function POST(req: NextRequest) {
      const audiences = normalized.selectedAudiences
      const goals = normalized.selectedGoals
      const interests = normalized.selectedInterests
+     const topicsToAvoid = normalizeTopicsToAvoid(body.topicsToAvoid)
 
      await store.updateContentProfile(profile.id, {
        expertise: normalized.identity.expertise,
@@ -114,6 +130,7 @@ export async function POST(req: NextRequest) {
        audiences,
        territories: [...territories, ...interests],
        voiceSelection: normalized.voiceSelection,
+       topicsAvoided: topicsToAvoid.map((topic) => ({ topic, intensity: 'casual' as const, source: 'onboarding' as const })),
      })
 
     for (const territory of territories.slice(0, 6)) {
@@ -148,10 +165,16 @@ export async function POST(req: NextRequest) {
 
     const updatedPersona = await store.getContentPersona(persona.id)
 
+    // The approval ledger (including private-but-true facts) is returned for
+    // the coordinator to persist; private facts are never written to the
+    // profile that feeds research and generation.
     return NextResponse.json({
       persona: updatedPersona,
       profile: await store.getContentProfile(profile.id),
       redirectTo: `/content?persona=${persona.id}`,
+      evidenceApprovals: approvals,
+      heldPrivateFacts: gated.privateFacts.map((f) => ({ id: f.id, kind: f.kind, value: f.value })),
+      topicsAvoided: topicsToAvoid,
     })
   } catch (err) {
     const detail = err instanceof Error ? err.message : (err && typeof err === 'object' ? JSON.stringify(err) : String(err))
