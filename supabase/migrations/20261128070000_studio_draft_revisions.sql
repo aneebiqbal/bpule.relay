@@ -24,38 +24,57 @@ create index if not exists content_draft_revisions_org_idx
 
 alter table content_draft_revisions enable row level security;
 
--- RLS is the authorization boundary. Roles differ between Supabase
--- (authenticated) and the Aiven deployment (relay_app); create the policy for
--- whichever exist. Idempotent: the policy is dropped first.
+-- RLS is the authorization boundary, and revisions are append-only:
+--     select / insert  -> the application roles (org-scoped)
+--     delete           -> the application roles (retention prune) and services
+--     update           -> nobody (no policy; no grant)
+-- Roles differ between Supabase (authenticated) and Aiven (relay_app); the
+-- policies are created for whichever exist. Idempotent.
 drop policy if exists "content_draft_revisions_owner" on content_draft_revisions;
+drop policy if exists "content_draft_revisions_select" on content_draft_revisions;
+drop policy if exists "content_draft_revisions_insert" on content_draft_revisions;
+drop policy if exists "content_draft_revisions_delete" on content_draft_revisions;
+drop policy if exists "content_draft_revisions_service_delete" on content_draft_revisions;
 do $$
 declare
-  role_list text;
+  app_roles text;
+  service_roles text;
 begin
-  select string_agg(role, ', ' order by role) into role_list
+  select string_agg(role, ', ' order by role) into app_roles
   from (
     select 'authenticated'::text as role where exists (select 1 from pg_roles where rolname = 'authenticated')
     union all
     select 'relay_app'::text as role where exists (select 1 from pg_roles where rolname = 'relay_app')
   ) r;
-  if role_list is not null then
-    execute format(
-      'create policy "content_draft_revisions_owner" on content_draft_revisions for all to %s using (organization_id = current_org_id())',
-      role_list
-    );
+  select string_agg(role, ', ' order by role) into service_roles
+  from (
+    select 'service_role'::text as role where exists (select 1 from pg_roles where rolname = 'service_role')
+    union all
+    select 'relay_service'::text as role where exists (select 1 from pg_roles where rolname = 'relay_service')
+  ) r;
+
+  if app_roles is not null then
+    execute format('create policy "content_draft_revisions_select" on content_draft_revisions for select to %s using (organization_id = current_org_id())', app_roles);
+    execute format('create policy "content_draft_revisions_insert" on content_draft_revisions for insert to %s with check (organization_id = current_org_id())', app_roles);
+    execute format('create policy "content_draft_revisions_delete" on content_draft_revisions for delete to %s using (organization_id = current_org_id())', app_roles);
+  end if;
+  if service_roles is not null then
+    execute format('create policy "content_draft_revisions_service_delete" on content_draft_revisions for delete to %s using (organization_id = current_org_id())', service_roles);
   end if;
 end
 $$;
 
 -- Table-level privileges. The disposable/Aiven bootstrap grants existing
--- tables explicitly, so a new table must grant its own access.
+-- tables explicitly, so a new table must grant its own access. No update
+-- privilege is granted: the table is append-only.
 do $$
 declare
   role_name text;
 begin
   foreach role_name in array array['authenticated', 'relay_app', 'service_role', 'relay_service'] loop
     if exists (select 1 from pg_roles where rolname = role_name) then
-      execute format('grant select, insert, update, delete on content_draft_revisions to %I', role_name);
+      execute format('revoke update on content_draft_revisions from %I', role_name);
+      execute format('grant select, insert, delete on content_draft_revisions to %I', role_name);
     end if;
   end loop;
 end
