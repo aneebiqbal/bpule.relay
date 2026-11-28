@@ -22,7 +22,8 @@ import { analyzeTrendVelocity, applyVelocityScoring, isTrendPoolWeak, type Veloc
 import { scoreReachPotential, applyReachScoring } from '../reach'
 import { buildSourceProvenance, buildSourcePromptBlock, groundIdeaAgainstSources } from '../sources'
 import { getPersonaAngleProfile, generateDiversifiedAngle, buildDiversificationPromptBlock } from '../diversification'
-import { BANNED_PHRASES, evaluatePostQuality, type PostQualityResult } from './post-quality'
+import { BANNED_PHRASES, evaluatePostQuality, isMalformedSentence, type PostQualityResult } from './post-quality'
+import { describeError } from '@/lib/errors'
 
 
 const IDEA_CANDIDATES_SCHEMA: ShapeSchema = {
@@ -89,10 +90,20 @@ export async function generateDailyBrief(
 ): Promise<DailyBriefResult> {
   const costTracking = { total: 0 }
 
+  // One brief per persona per local date per version. Regenerating the same day
+  // must bump the version instead of colliding with
+  // daily_brief_persona_date_ver_idx (persona_id, local_date, generation_version).
+  const latestBrief = await store.getLatestDailyContentBrief(input.persona.id).catch(() => null)
+  const generationVersion =
+    latestBrief && latestBrief.localDate === input.localDate
+      ? (latestBrief.generationVersion ?? 1) + 1
+      : 1
+
   const brief = await store.createDailyContentBrief({
     organizationId: input.persona.organizationId,
     personaId: input.persona.id,
     localDate: input.localDate,
+    generationVersion,
     promptVersion: DAILY_BRIEF_PROMPT_VERSION,
   })
 
@@ -231,7 +242,7 @@ export async function generateDailyBrief(
           : null
         const diversificationBlock = diversifiedAngle ? buildDiversificationPromptBlock(diversifiedAngle) : ''
 
-        let postCaption: string
+        let postCaption: string | null
         try {
           const gateResult = await generatePostWithQualityGate({
             idea,
@@ -241,16 +252,22 @@ export async function generateDailyBrief(
             platform: input.platform,
             diversificationBlock,
           })
-          postCaption = gateResult.caption
+          // A structurally broken caption must never ship, even if the idea
+          // itself is sound. Persist the idea without a caption and let the rep
+          // write it, rather than publishing dropped words.
+          const structural = gateResult.gateResult.failures.some((failure) =>
+            ['MALFORMED_SENTENCE', 'GRAMMAR_ERROR', 'TRUNCATED', 'INCOMPLETE_END'].includes(failure),
+          )
+          postCaption = structural ? null : gateResult.caption
         } catch {
-          // All AI providers failed — use angle as fallback caption
-          postCaption = idea.angle || idea.title
+          // All AI providers failed — the idea survives without a caption.
+          postCaption = null
         }
 
 
          // Premium quality scoring
          const qualityResult = scorePostQuality({
-           caption: postCaption,
+           caption: postCaption ?? '',
            title: idea.title,
            angle: idea.angle,
            personaRole: input.persona.personaRole ?? input.profile?.role ?? '',
@@ -292,7 +309,7 @@ export async function generateDailyBrief(
          // Platform-aware hashtags: append a small relevant set beneath the
          // post body for LinkedIn; for X, keep them inline within char budget.
          if (postCaption && input.platform === 'linkedin') {
-            const tags = generateHashtags(postCaption, idea, input.persona.personaRole ?? '')
+            const tags = generateHashtags(postCaption, idea, input.persona.personaRole ?? '').slice(0, 2)
            if (tags.length > 0) {
              postCaption = postCaption.trimEnd() + '\n\n' + tags.map(t => `#${t}`).join(' ')
            }
@@ -351,7 +368,7 @@ export async function generateDailyBrief(
 
          if (idea === recommended) recommendedIdea = ideaRecord
       } catch (ideaErr) {
-        console.error('[daily-brief] Failed to process idea:', idea.title, ideaErr instanceof Error ? ideaErr.message : String(ideaErr))
+        console.error('[daily-brief] Failed to process idea:', idea.title, describeError(ideaErr))
         // Skip this idea — don't let one failure crash the entire batch
         continue
       }
@@ -386,7 +403,7 @@ export async function generateDailyBrief(
            })
          }
        } catch (memErr) {
-         console.warn('[daily-brief] Content memory recording failed:', memErr instanceof Error ? memErr.message : String(memErr))
+         console.warn('[daily-brief] Content memory recording failed:', describeError(memErr))
        }
     }
 
@@ -499,8 +516,8 @@ ${divBlock}
 ${input.repairHint ? `REPAIR REQUIRED: ${input.repairHint}` : ''}
 
 QUALITY BAR — every post MUST pass these tests:
-1. HOOK: First line must contain a surprising number, a contrarian claim, or a specific story detail. NOT "I believe...", "In my opinion...", or any filler.
-2. SPECIFICITY: Use the persona's real tools, real projects, real numbers. "3 years", "40%", "TypeScript", "AWS", "$12k". No vague claims.
+1. HOOK: First line must contain a surprising, specific detail from APPROVED FACTS or the idea. A number belongs here ONLY if it appears verbatim in APPROVED FACTS. Never invent one.
+2. SPECIFICITY: Use the persona's real tools and real projects from APPROVED FACTS. If a quantity is not listed there, describe it qualitatively ("a small team", "most weeks"). No invented statistics.
 3. INSIGHT: The reader should learn something they didn't know. What's the counterintuitive take? What did you discover the hard way?
 4. VOICE: Like a smart professional at a bar explaining something real. Not a brand. Not a journalist. Not a motivational speaker.
 
@@ -526,7 +543,8 @@ RULES:
 - NO listicles, no numbered lists, no "here are X tips".
 - NO filler: "Here's the thing", "Let that sink in", "Game changer", "In today's fast-paced world", "leverage", "synergy", "overlooked power", "critical importance".
 - 80-200 words for LinkedIn. Short paragraphs.
-- Named tools/metrics REQUIRED. No post without at least one specific number or tool name.
+- Named tools REQUIRED. A number is OPTIONAL, and only when it appears in APPROVED FACTS.
+- NEVER state a number, percentage, salary, cost, or timeframe that is not in APPROVED FACTS. An invented statistic fails the post.
 - NO hashtags, NO emojis, NO exclamation marks, NO sign-off.
 - REJECT generic marketing language. If it reads like a LinkedIn bot wrote it, start over.
 
@@ -595,7 +613,7 @@ RULES:
 - NO em dashes. Use commas or periods.
 - NO filler: "In today's fast-paced...", "leveraging", "synergy", "game-changer".
 - NO hashtags, NO emojis, NO exclamation marks, NO sign-off.
-- Max 280 chars. Never fabricate numbers.
+- Max 280 chars. NEVER state a number, percentage, or timeframe that is not in APPROVED FACTS.
 - Controversial takes welcome IF the persona can credibly hold the opinion.
 
 TONE: Confident, specific, human. A peer sharing a real insight — not presenting.
@@ -804,6 +822,13 @@ async function generatePostWithQualityGate(input: {
         wordCount: gate.wordCount,
         attempt,
       })
+      // Never ship an invented number. If the model still asserts an
+      // unsupported metric after a repair attempt, drop that sentence rather
+      // than fabricate support for it.
+      const repaired = removeUnsupportedMetricSentences(caption)
+      if (repaired !== caption) {
+        return { caption: repaired, gateResult: evaluateQuality(repaired) }
+      }
       return { caption, gateResult: gate }
     }
   }
@@ -812,6 +837,36 @@ async function generatePostWithQualityGate(input: {
 }
 
 export { evaluatePostQuality, type PostQualityResult } from './post-quality'
+
+/** A metric is only credible when the same sentence anchors it to the persona's
+ *  own measurement, their organisation, or a cited source. */
+const METRIC_ANCHOR =
+  /\b(?:(?:I|we|my|our team)\s+(?:\w+\s+){0,3}?(?:found|measured|noticed|observed|ran|saw|built|shipped|deployed|migrated|reduced|cut|increased|improved|learned)|in our case|in production|at [A-Z][a-z]+|according to|data from)\b/i
+const METRIC_PATTERN =
+  /\b\d+(?:[.,]\d+)?\s?(?:%|percent|x\b)|(?:\b\d+(?:[.,]\d+)?\s+(?:minutes?|hours?|days?|weeks?|months?|years?|people|candidates|engineers|teams|interviews?))\b/i
+
+/**
+ * Remove sentences that assert a number with no anchor. Used as the last resort
+ * when the writer still invents a statistic: the honest repair is to drop the
+ * claim, never to invent support for it.
+ */
+export function removeUnsupportedMetricSentences(text: string): string {
+  return text
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => {
+      // A sentence that asserts a number with no anchor is an invented claim.
+      if (METRIC_PATTERN.test(sentence) && !METRIC_ANCHOR.test(sentence)) return false
+      // A sentence with a dropped word ("an ATS that to streamline",
+      // "taking an of 10") is malformed and must not ship.
+      if (isMalformedSentence(sentence)) return false
+      return true
+    })
+    .join(' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+
 
 function buildRepairHint(gate: PostQualityResult): string {
   if (gate.failures.length === 0) return ''
@@ -948,6 +1003,32 @@ function buildRecentContentSummary(
   return parts.length > 0 ? parts.join('\n\n') : 'No previous content.'
 }
 
+/**
+ * The only facts a post is allowed to assert. Everything here came from the
+ * persona's approved profile, so the writer cannot invent a firsthand story,
+ * a client, or a metric the person never reported.
+ */
+function buildApprovedFacts(profile: ContentProfile): string {
+  const lines: string[] = []
+
+  for (const project of (profile.projects ?? []).slice(0, 6)) {
+    const outcome = [project.outcome, ...(project.lessons ?? [])].filter(Boolean).join('; ')
+    lines.push(`- Project ${project.name} (${project.role}): ${project.description}. ${outcome}`.trim())
+  }
+  for (const experience of (profile.experiences ?? []).slice(0, 6)) {
+    lines.push(`- ${experience.type}: ${experience.description}. Lesson: ${experience.lesson}`.trim())
+  }
+  const evidenced = (profile.expertise ?? []).filter(e => e.evidence).slice(0, 5)
+  for (const e of evidenced) lines.push(`- Expertise ${e.area}: ${e.evidence}`)
+  const topicsAvoided = (profile.topicsAvoided ?? [])
+    .map(t => (typeof t === 'object' && t && 'topic' in t ? String(t.topic) : String(t)))
+    .filter(Boolean)
+  if (topicsAvoided.length) lines.push(`- NEVER write about: ${topicsAvoided.join(', ')}`)
+
+  if (lines.length === 0) return ''
+  return `APPROVED FACTS (the ONLY facts, numbers and firsthand claims you may use):\n${lines.join('\n')}`
+}
+
 function buildPersonaContext(
   persona: ContentPersona,
   profile: ContentProfile,
@@ -1001,6 +1082,9 @@ function buildPersonaContext(
     else if (tasteProfile.preferences.shortVsDeep < -0.3) dims.push('deep-dive')
     if (dims.length > 0) parts.push(`Style preference: ${dims.join(', ')}`)
   }
+
+  const approvedFacts = buildApprovedFacts(profile)
+  if (approvedFacts) parts.push(approvedFacts)
 
   return parts.join('\n')
 }

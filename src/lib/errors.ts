@@ -20,7 +20,7 @@ export interface ErrorContext {
  * which is what actually happened here before this fix (see the messages
  * idempotency race-condition investigation, TEAM-003).
  */
-function describeError(error: unknown): string {
+export function describeError(error: unknown): string {
   if (error instanceof Error) return error.message
   if (error && typeof error === 'object' && 'message' in error && typeof (error as { message: unknown }).message === 'string') {
     return (error as { message: string }).message
