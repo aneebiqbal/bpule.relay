@@ -163,6 +163,7 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
     secondary: [
       { id: 'studio', label: 'Studio', href: '/content' },
       { id: 'ideas', label: 'Ideas', href: '/content/ideas' },
+      { id: 'drafts', label: 'Drafts', href: '/content/drafts' },
       { id: 'growth', label: 'Growth', href: '/content/growth', visible: adminUp },
     ],
   },

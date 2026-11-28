@@ -74,6 +74,9 @@ export function StudioHome({
   const [loading, setLoading] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState('')
+  // Honest provenance: a fallback brief is labelled, never passed off as live
+  // research.
+  const [fromFallback, setFromFallback] = useState(false)
   const [copied, setCopied] = useState(false)
   const [posted, setPosted] = useState(false)
   const [activeIdeaId, setActiveIdeaId] = useState<string | null>(null)
@@ -98,6 +101,7 @@ export function StudioHome({
       const json = await res.json()
       if (json.ideas?.length > 0) {
         setIdeas(json.ideas)
+        setFromFallback(false)
         setActiveIdeaId(json.ideas.find((i: StudioIdea) => i.ideaType === 'recommended')?.id ?? json.ideas[0].id)
         return true
       }
@@ -120,6 +124,7 @@ export function StudioHome({
       if (!res.ok) throw new Error(json.error || 'Failed')
       if (json.ideas?.length > 0) {
         setIdeas(json.ideas)
+        setFromFallback(Boolean(json.fromFallback))
         setActiveIdeaId(json.ideas.find((i: StudioIdea) => i.ideaType === 'recommended')?.id ?? json.ideas[0].id)
       }
     } catch {
@@ -262,6 +267,22 @@ export function StudioHome({
           <p className="flex-1 text-[13px] text-graphite">{error}</p>
           <button type="button" onClick={() => void generateBrief()} className="text-[13px] font-medium text-ink hover:underline">
             Retry
+          </button>
+        </div>
+      )}
+
+      {fromFallback && !error && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-bone-raised px-4 py-3">
+          <p className="flex-1 text-[13px] text-graphite">
+            Research providers could not be reached, so these ideas come from your approved profile rather than live trends.
+          </p>
+          <button
+            type="button"
+            onClick={() => void generateBrief()}
+            disabled={generating}
+            className="text-[13px] font-medium text-ink hover:underline disabled:opacity-50"
+          >
+            Try live research again
           </button>
         </div>
       )}

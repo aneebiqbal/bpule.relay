@@ -1,8 +1,14 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { buildRegenerateRequest, draftBufferStorageKey, normalizeDraftWorkspacePlatform } from '@/lib/content/draft-workspace'
+import { Download, History, Image as ImageIcon, RefreshCw, ShieldCheck } from 'lucide-react'
+import { evaluatePostQuality } from '@/lib/content/intelligence/v2/post-quality'
+import {
+  buildRegenerateRequest,
+  draftBufferStorageKey,
+  normalizeDraftWorkspacePlatform,
+} from '@/lib/content/draft-workspace'
 import { generateVisualConcept } from '@/lib/writing/visual'
 
 interface DraftData {
@@ -14,6 +20,14 @@ interface DraftData {
   hookScore: number
   selfCheckPassed: boolean
   sourceMaterial: string
+  updatedAt?: string
+  imageUrl?: string | null
+}
+
+interface DraftRevision {
+  id: string
+  caption: string
+  createdAt: string
 }
 
 interface VisualData {
@@ -51,16 +65,25 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
   const [showFeedback, setShowFeedback] = useState(false)
   const [feedbackSent, setFeedbackSent] = useState(false)
   const [feedbackReason, setFeedbackReason] = useState('')
+  const [imageUrl, setImageUrl] = useState<string | null>(initialDraft?.imageUrl ?? null)
+  const [imageBusy, setImageBusy] = useState(false)
+  const [imageError, setImageError] = useState('')
+  const [conflict, setConflict] = useState('')
+  const [savedAt, setSavedAt] = useState<string | undefined>(initialDraft?.updatedAt)
+  const [revisions, setRevisions] = useState<DraftRevision[]>([])
+  const [showRevisions, setShowRevisions] = useState(false)
+  const [restoring, setRestoring] = useState(false)
 
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const saveInFlightRef = useRef(false)
   const pendingSaveCaptionRef = useRef<string | null>(null)
   const lastSavedCaptionRef = useRef(initialDraft?.caption ?? '')
+  const lastKnownUpdatedAtRef = useRef<string | undefined>(initialDraft?.updatedAt)
 
   const storageKey = draftBufferStorageKey(draftId)
   const actionsLocked = posting || Boolean(regenerating)
 
-  const processPendingSave = useCallback(async () => {
+  const processPendingSave = useCallback(async (force = false) => {
     if (saveInFlightRef.current) return
     const nextCaption = pendingSaveCaptionRef.current
     if (nextCaption === null) return
@@ -73,21 +96,49 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
     pendingSaveCaptionRef.current = null
     saveInFlightRef.current = true
     setSaving('saving')
+    let saved = false
 
     try {
       const res = await fetch(`/api/content/drafts/${draftId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ caption: nextCaption }),
+        body: JSON.stringify({
+          caption: nextCaption,
+          // Omit on an explicit "keep my version" so the user can resolve a
+          // conflict deliberately instead of being blocked forever.
+          ...(force ? {} : { expectedUpdatedAt: lastKnownUpdatedAtRef.current }),
+        }),
       })
-      if (!res.ok) throw new Error('Save failed')
+      const data = await res.json().catch(() => null)
+      if (res.status === 409) {
+        setConflict(data?.message || 'This draft changed in another session.')
+        setSaving('error')
+        return
+      }
+      if (!res.ok) throw new Error(data?.error || 'Save failed')
       lastSavedCaptionRef.current = nextCaption
+      if (data?.draft?.updatedAt) {
+        lastKnownUpdatedAtRef.current = data.draft.updatedAt
+        setSavedAt(data.draft.updatedAt)
+      }
       setSaving('saved')
+      setConflict('')
+      saved = true
     } catch {
       pendingSaveCaptionRef.current = nextCaption
       setSaving('error')
     } finally {
       saveInFlightRef.current = false
+      // An edit can land while a save is in flight; without this the pending
+      // caption would sit unsaved until the next keystroke. Only chain after a
+      // SUCCESS — chaining after a failure would retry forever.
+      if (
+        saved &&
+        pendingSaveCaptionRef.current !== null &&
+        pendingSaveCaptionRef.current !== lastSavedCaptionRef.current
+      ) {
+        void processPendingSave()
+      }
     }
   }, [draftId])
 
@@ -111,6 +162,8 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
   useEffect(() => {
     if (initialDraft) {
       lastSavedCaptionRef.current = initialDraft.caption
+      lastKnownUpdatedAtRef.current = initialDraft.updatedAt
+      setSavedAt(initialDraft.updatedAt)
       return
     }
     fetch(`/api/content/drafts/${draftId}`)
@@ -121,6 +174,9 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
           setDraft(nextDraft)
           setCaption(nextDraft.caption)
           lastSavedCaptionRef.current = nextDraft.caption
+          lastKnownUpdatedAtRef.current = nextDraft.updatedAt
+          setSavedAt(nextDraft.updatedAt)
+          setImageUrl(nextDraft.imageUrl ?? null)
 
           const visualFromApi = isVisualData(data.visual) ? data.visual : null
           if (typeof data.visualError === 'string' && data.visualError.trim().length > 0) {
@@ -163,10 +219,38 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
     }
   }, [caption, storageKey])
 
+  // Flush the debounced edit whenever the editor goes away. Without this the
+  // 800ms debounce is cancelled on unmount and the rep's last keystroke is lost.
   useEffect(() => {
-    return () => {
+    const flush = () => {
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
+      const pending = pendingSaveCaptionRef.current
+      if (pending !== null && pending !== lastSavedCaptionRef.current) {
+        void processPendingSave()
+      }
     }
+    const onVisibilityHidden = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onVisibilityHidden)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onVisibilityHidden)
+      flush()
+    }
+  }, [processPendingSave])
+
+  // Browser-level guard: never silently discard an unsaved edit.
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (pendingSaveCaptionRef.current !== null && pendingSaveCaptionRef.current !== lastSavedCaptionRef.current) {
+        e.preventDefault()
+        e.returnValue = ''
+      }
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [])
 
   const handleCaptionChange = (newCaption: string) => {
@@ -329,6 +413,112 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
     setRegenerating(null)
   }
 
+  const persistImageUrl = async (nextUrl: string | null) => {
+    try {
+      const res = await fetch(`/api/content/drafts/${draftId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageUrl: nextUrl }),
+      })
+      const data = await res.json().catch(() => null)
+      if (data?.draft?.updatedAt) {
+        lastKnownUpdatedAtRef.current = data.draft.updatedAt
+        setSavedAt(data.draft.updatedAt)
+      }
+    } catch {
+      // The image is already shown; a failed persist only means it will not
+      // survive a reload. The next generate will store it.
+    }
+  }
+
+  const handleGenerateImage = async () => {
+    if (!draft || !visual?.imagePrompt || imageBusy) return
+    setImageBusy(true)
+    setImageError('')
+    try {
+      const res = await fetch('/api/content/intelligence/v2/daily-brief/image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: visual.imagePrompt, draftId: draft.id }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(data?.error || 'Image generation failed')
+      setImageUrl(data.url)
+      void persistImageUrl(data.url)
+    } catch (err) {
+      setImageError(err instanceof Error ? err.message : 'Image generation failed')
+    } finally {
+      setImageBusy(false)
+    }
+  }
+
+  const handleDownloadImage = async () => {
+    if (!imageUrl) return
+    if (imageUrl.startsWith('data:')) {
+      const a = document.createElement('a')
+      a.href = imageUrl
+      a.download = `relay-studio-${draftId}.png`
+      a.click()
+      return
+    }
+    window.open(imageUrl, '_blank', 'noopener')
+  }
+
+  const loadRevisions = async () => {
+    if (!draft) return
+    try {
+      const res = await fetch(`/api/content/drafts/${draftId}/revisions`)
+      const data = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(data?.error || 'Could not load revisions')
+      setRevisions(data.revisions ?? [])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load revisions')
+    }
+  }
+
+  const toggleRevisions = async () => {
+    const next = !showRevisions
+    setShowRevisions(next)
+    if (next && revisions.length === 0) void loadRevisions()
+  }
+
+  const handleRestoreRevision = async (revisionId: string) => {
+    if (!draft || restoring) return
+    setRestoring(true)
+    setError('')
+    try {
+      const res = await fetch(`/api/content/drafts/${draftId}/revisions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revisionId }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(data?.error || 'Restore failed')
+      const restored = data.draft
+      setCaption(restored.caption)
+      setDraft((prev) => (prev ? { ...prev, caption: restored.caption, updatedAt: restored.updatedAt } : prev))
+      lastSavedCaptionRef.current = restored.caption
+      lastKnownUpdatedAtRef.current = restored.updatedAt
+      setSavedAt(restored.updatedAt)
+      pendingSaveCaptionRef.current = null
+      setSaving('saved')
+      setConflict('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Restore failed')
+    } finally {
+      setRestoring(false)
+    }
+  }
+
+  const handleKeepMyVersion = () => {
+    pendingSaveCaptionRef.current = caption
+    setConflict('')
+    void processPendingSave(true)
+  }
+
+  const review = useMemo(() => evaluatePostQuality(caption), [caption])
+  const reviewOpen = review.failures.length > 0 || review.warnings.length > 0
+
   const isVisualStale = Boolean(visual) && normalizeCaptionForVisual(caption) !== visualForCaption
 
   if (loading) {
@@ -426,10 +616,23 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
               <span className="rounded-full bg-ink/10 px-2 py-0.5 text-xs font-medium uppercase">
                 {draft.platform}
               </span>
-              <SaveStatus status={saving} onRetry={() => autosave(caption, true)} />
+              <SaveStatus
+                status={saving}
+                savedAt={savedAt}
+                onRetry={() => autosave(caption, true)}
+              />
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => void toggleRevisions()}
+              disabled={actionsLocked}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs hover:border-ink"
+              aria-expanded={showRevisions}
+            >
+              <History className="size-3.5" aria-hidden />
+              History
+            </button>
             <button
               onClick={() => setShowFeedback(true)}
               disabled={actionsLocked}
@@ -447,12 +650,35 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
             <button
               onClick={handlePosting}
               disabled={posting || caption.length < 10 || Boolean(regenerating)}
+              title="Relay never auto-publishes. Copy the post, publish it yourself, then record it here."
               className="rounded-lg bg-solid px-4 py-1.5 text-xs font-medium text-on-solid hover:bg-solid/90 disabled:opacity-50"
             >
-              {posting ? 'Posting...' : 'Posting this'}
+              {posting ? 'Saving...' : 'Mark as posted'}
             </button>
           </div>
         </header>
+
+        {conflict && (
+          <div role="alert" className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border border-status-warning/40 bg-status-warning/5 px-4 py-3">
+            <p className="flex-1 text-[13px] text-graphite">
+              {conflict} Your edit was not overwritten.
+            </p>
+            <button
+              type="button"
+              onClick={handleKeepMyVersion}
+              className="rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-bone hover:opacity-90"
+            >
+              Keep my version
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadRevisions()}
+              className="rounded-lg border border-line px-3 py-1.5 text-xs text-graphite hover:text-ink"
+            >
+              Compare saved versions
+            </button>
+          </div>
+        )}
 
         <section className="mb-5 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
           {flowStages.map((stage) => (
@@ -509,6 +735,44 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
             </section>
 
             {error && <p className="rounded-lg bg-status-danger/5 p-2 text-xs text-status-danger">{error}</p>}
+
+            {/* Editorial review: real checks, no arbitrary score */}
+            {caption.trim().length > 0 && (
+              <section className="rounded-xl border border-line bg-bone-raised p-4" aria-label="Editorial review">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-graphite">
+                    <ShieldCheck className="size-3.5" aria-hidden />
+                    Review
+                  </h3>
+                  <span className="text-[11px] text-stone">{review.wordCount} words</span>
+                </div>
+
+                {!reviewOpen ? (
+                  <p className="mt-2 text-[12px] text-status-success">
+                    No malformed sentences, placeholders, banned phrases or unsupported claims detected.
+                  </p>
+                ) : (
+                  <ul className="mt-2 space-y-1.5">
+                    {review.failures.map((failure) => (
+                      <li key={failure} className="text-[12px] text-status-danger">
+                        {reviewLabel(failure)}
+                      </li>
+                    ))}
+                    {review.warnings.map((warning) => (
+                      <li key={warning} className="text-[12px] text-status-warning">
+                        {reviewLabel(warning)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {review.failures.includes('UNVERIFIED_METRIC') && (
+                  <p className="mt-2 border-t border-line pt-2 text-[11px] text-graphite">
+                    Numbers are only credible when you measured them or cite the source in the same sentence.
+                    Add the evidence or remove the claim.
+                  </p>
+                )}
+              </section>
+            )}
 
             {/* Feedback */}
             {showFeedback && !feedbackSent && (
@@ -572,22 +836,62 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
             <div className="rounded-xl border border-line bg-bone-raised p-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h3 className="text-xs font-medium uppercase tracking-wider text-graphite">04 / Image prompt</h3>
-                  <p className="mt-0.5 text-[11px] text-graphite">Use this in your preferred image model.</p>
+                  <h3 className="text-xs font-medium uppercase tracking-wider text-graphite">04 / Image</h3>
+                  <p className="mt-0.5 text-[11px] text-graphite">Generate an original visual from the prompt.</p>
                 </div>
                 <button
-                  onClick={() => setShowImagePrompt(!showImagePrompt)}
-                  className="text-[10px] font-medium uppercase tracking-wide text-ink underline underline-offset-2"
-                  disabled={!visual?.imagePrompt}
+                  onClick={() => void handleGenerateImage()}
+                  disabled={!visual?.imagePrompt || isVisualStale || imageBusy || actionsLocked}
+                  title={isVisualStale ? 'Refresh the visual concept first so the prompt matches this post.' : undefined}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-2.5 py-1.5 text-[11px] font-medium text-bone transition-transform active:scale-[0.98] hover:opacity-90 disabled:opacity-50"
                 >
-                  {showImagePrompt ? 'Hide' : 'Show'} prompt
+                  <ImageIcon className="size-3.5" aria-hidden />
+                  {imageBusy ? 'Generating…' : imageUrl ? 'Regenerate' : 'Generate'}
                 </button>
               </div>
 
+              {imageError && (
+                <p role="alert" className="mt-2 text-[11px] text-status-danger">{imageError}</p>
+              )}
+
+              {imageUrl ? (
+                <div className="mt-3 overflow-hidden rounded-lg border border-line bg-bone">
+                  <img src={imageUrl} alt="Generated visual for this post" className="max-h-56 w-full object-cover" />
+                  <div className="flex items-center gap-3 px-2.5 py-2">
+                    <button
+                      onClick={() => void handleDownloadImage()}
+                      className="inline-flex items-center gap-1 text-[10px] font-medium text-ink hover:text-ink/70"
+                    >
+                      <Download className="size-3" aria-hidden />
+                      Download
+                    </button>
+                    <button
+                      onClick={() => void persistImageUrl(null).then(() => setImageUrl(null))}
+                      className="text-[10px] font-medium text-graphite hover:text-status-danger"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-2 text-xs text-graphite">
+                  No image yet. Generate one here, or copy the prompt and use your own tool.
+                </p>
+              )}
+
               {visual?.imagePrompt ? (
                 <>
+                  <div className="mt-3 flex items-center justify-between">
+                    <p className="text-[10px] font-medium uppercase tracking-wider text-stone">Prompt</p>
+                    <button
+                      onClick={() => setShowImagePrompt(!showImagePrompt)}
+                      className="text-[10px] font-medium uppercase tracking-wide text-ink underline underline-offset-2"
+                    >
+                      {showImagePrompt ? 'Hide' : 'Show'}
+                    </button>
+                  </div>
                   {showImagePrompt && (
-                    <div className="mt-2 rounded-lg bg-bone p-2.5">
+                    <div className="mt-1.5 rounded-lg bg-bone p-2.5">
                       <p className="whitespace-pre-wrap text-xs leading-relaxed text-graphite">{visual.imagePrompt}</p>
                     </div>
                   )}
@@ -613,6 +917,38 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
                 <p className="mt-2 text-xs text-graphite">No prompt available yet. Refresh visual concept to generate one.</p>
               )}
             </div>
+
+            {/* Revision history */}
+            {showRevisions && (
+              <div className="rounded-xl border border-line bg-bone-raised p-4">
+                <h3 className="text-xs font-medium uppercase tracking-wider text-graphite">Saved versions</h3>
+                {revisions.length === 0 ? (
+                  <p className="mt-2 text-[12px] text-graphite">No saved versions yet.</p>
+                ) : (
+                  <ul className="mt-2 max-h-64 space-y-1.5 overflow-y-auto">
+                    {revisions.map((rev, idx) => (
+                      <li key={rev.id} className="rounded-lg bg-bone px-2.5 py-2">
+                        <p className="line-clamp-2 text-[12px] text-ink">{rev.caption || '(empty)'}</p>
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                          <span className="text-[10px] text-stone">
+                            {new Date(rev.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                            {idx === 0 ? ' · latest' : ''}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleRestoreRevision(rev.id)}
+                            disabled={restoring}
+                            className="text-[10px] font-medium text-cobalt-ink hover:underline disabled:opacity-50"
+                          >
+                            Restore
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
             {/* Quick Actions */}
             <div className="rounded-xl border border-line bg-bone-raised p-4">
@@ -661,9 +997,45 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
   )
 }
 
-function SaveStatus({ status, onRetry }: { status: 'idle' | 'saving' | 'saved' | 'error'; onRetry: () => void }) {
+const REVIEW_LABELS: Record<string, string> = {
+  UNVERIFIED_METRIC: 'A number is not tied to your own measurement or a cited source.',
+  INSTRUCTION_LEAKAGE: 'Writing instructions leaked into the post. Remove the meta commentary.',
+  TEMPLATE_MARKER: 'A placeholder or template marker was left in the text.',
+  EM_DASH: 'Em dash found. Use a comma or a period.',
+  NEEDS_PARAGRAPHS: 'Add blank lines between paragraphs so the post is readable.',
+  PARAGRAPH_TOO_LONG: 'A paragraph runs longer than three sentences.',
+  TOO_SHORT: 'The post is too short to be useful. Add the specific detail.',
+  TOO_LONG: 'The post is too long. Cut to the insight.',
+  TRUNCATED: 'A sentence appears to be cut off mid-thought.',
+  BAD_SPACING: 'A number is jammed against a word ("under10"). Add a space.',
+  GRAMMAR_ERROR: 'A repeated-word grammar error (for example "each additional added").',
+  INCOMPLETE_END: 'The post does not end with punctuation.',
+  LISTICLE: 'This reads as a numbered listicle. Rewrite as a single argument.',
+  LISTICLE_OPENER: 'This opens with "here are…". Lead with the insight instead.',
+  EMOJI: 'Emojis were found. Remove them.',
+  HASHTAGS: 'More than two hashtags. Remove them.',
+  EXCLAMATION: 'The post ends with an exclamation mark.',
+}
+
+function reviewLabel(code: string): string {
+  if (REVIEW_LABELS[code]) return REVIEW_LABELS[code]
+  if (code.startsWith('BANNED:')) return `Banned phrase ${code.slice(6).trim()} — remove it.`
+  if (code.startsWith('HOOK:')) return 'This hook matches a banned pattern. Try a different opening.'
+  return code
+}
+
+function formatSavedAt(iso: string): string {
+  const t = Date.parse(iso)
+  if (!Number.isFinite(t)) return ''
+  return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+function SaveStatus({ status, savedAt, onRetry }: { status: 'idle' | 'saving' | 'saved' | 'error'; savedAt?: string; onRetry: () => void }) {
   if (status === 'saving') return <span className="text-xs text-status-warning">Saving…</span>
-  if (status === 'saved') return <span className="text-xs text-status-success">Saved</span>
+  if (status === 'saved') {
+    const at = savedAt ? formatSavedAt(savedAt) : ''
+    return <span className="text-xs text-status-success">{at ? `Saved · ${at}` : 'Saved'}</span>
+  }
   if (status === 'error') {
     return (
       <span className="text-xs text-status-danger">

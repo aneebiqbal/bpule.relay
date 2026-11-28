@@ -744,6 +744,17 @@ export interface ContentDraft {
   status: ContentDraftStatus
   createdAt: string
   updatedAt?: string
+  /** Generated or attached visual for this draft. Null when text-only. */
+  imageUrl: string | null
+}
+
+/** One append-only caption snapshot. Newest last. */
+export interface ContentDraftRevision {
+  id: string
+  organizationId: string
+  draftId: string
+  caption: string
+  createdAt: string
 }
 
 /** A real, logged performance snapshot — always optional, always manual entry. */

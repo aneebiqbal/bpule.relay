@@ -10,11 +10,13 @@ import { determineFollowup } from '@/lib/relay/followup-engine'
 import { isTerminalStoredStage, isTerminalLeadStatus, checkOutreachAllowed } from '@/lib/conversation/terminal'
 import { evaluateFollowUpPolicy } from '@/lib/conversation/follow-up-policy'
 import { LeadAccessDeniedError } from '@/lib/errors'
+import { DraftConflictError } from '@/lib/content/draft-workspace'
 import { classifyInboundReply, storedStageForOutcome } from '@/lib/sales/outcomes'
 import { extractConversationFacts } from '@/lib/conversation/conversation-intelligence-v2'
 import type {
   ContentDraft,
   ContentDraftFeedback,
+  ContentDraftRevision,
   ContentDraftStatus,
   ContentHistoryEntry,
   ContentPersona,
@@ -4756,6 +4758,7 @@ export class SupabaseStore implements ScoutStore {
     selfCheckNote?: string
     specificityHit?: boolean
     status?: ContentDraftStatus
+    imageUrl?: string | null
   }): Promise<ContentDraft> {
     const payload = {
       organization_id: this.orgId,
@@ -4774,6 +4777,7 @@ export class SupabaseStore implements ScoutStore {
       self_check_note: input.selfCheckNote ?? '',
       specificity_hit: input.specificityHit ?? false,
       status: input.status ?? 'draft',
+      image_url: input.imageUrl ?? null,
     }
 
     let { data, error } = await this.client
@@ -4795,7 +4799,11 @@ export class SupabaseStore implements ScoutStore {
     }
 
     if (error) throw error
-    return mapContentDraft(data)
+    const draft = mapContentDraft(data)
+    // Record the starting state too, so the generated post is recoverable after
+    // the first edit rather than only the states that follow it.
+    await this.recordDraftRevision(draft.id, draft.organizationId, draft.caption)
+    return draft
   }
 
   async listContentDrafts(personaId: string): Promise<ContentDraft[]> {
@@ -4820,14 +4828,7 @@ export class SupabaseStore implements ScoutStore {
   }
 
   async updateContentDraftCaption(draftId: string, caption: string): Promise<ContentDraft> {
-    const { data, error } = await this.client
-      .from('content_drafts')
-      .update({ caption })
-      .eq('id', draftId)
-      .select('*')
-      .single()
-    if (error) throw error
-    return mapContentDraft(data)
+    return this.updateContentDraft({ draftId, caption })
   }
 
   async updateContentDraftStatus(draftId: string, status: ContentDraftStatus): Promise<ContentDraft> {
@@ -4861,8 +4862,10 @@ export class SupabaseStore implements ScoutStore {
     selfCheckPassed?: boolean
     selfCheckNote?: string
     specificityHit?: boolean
+    imageUrl?: string | null
+    expectedUpdatedAt?: string
   }): Promise<ContentDraft> {
-    const patch: Record<string, unknown> = {}
+    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
     if (input.caption !== undefined) patch.caption = input.caption
     if (input.status !== undefined) patch.status = input.status
     if (input.hookScore !== undefined) patch.hook_score = input.hookScore
@@ -4870,6 +4873,23 @@ export class SupabaseStore implements ScoutStore {
     if (input.selfCheckPassed !== undefined) patch.self_check_passed = input.selfCheckPassed
     if (input.selfCheckNote !== undefined) patch.self_check_note = input.selfCheckNote
     if (input.specificityHit !== undefined) patch.specificity_hit = input.specificityHit
+    if (input.imageUrl !== undefined) patch.image_url = input.imageUrl
+
+    // Optimistic concurrency is checked in JS, not with a PostgREST equality
+    // filter: `updated_at` is a timestamptz, and an exact string match would be
+    // brittle against precision/timezone formatting. A stale writer must lose.
+    if (input.expectedUpdatedAt) {
+      const { data: currentRow, error: readError } = await this.client
+        .from('content_drafts')
+        .select('updated_at')
+        .eq('id', input.draftId)
+        .maybeSingle()
+      if (readError) throw readError
+      const stored = currentRow?.updated_at as string | null
+      if (stored && Date.parse(stored) !== Date.parse(input.expectedUpdatedAt)) {
+        throw new DraftConflictError(stored)
+      }
+    }
 
     const { data, error } = await this.client
       .from('content_drafts')
@@ -4878,7 +4898,84 @@ export class SupabaseStore implements ScoutStore {
       .select()
       .single()
     if (error) throw error
-    return mapContentDraft(data)
+
+    const draft = mapContentDraft(data)
+    if (input.caption !== undefined) {
+      // Snapshot the saved state. Best-effort by design: a revision write must
+      // never fail the autosave it accompanies.
+      await this.recordDraftRevision(draft.id, draft.organizationId, draft.caption)
+    }
+    return draft
+  }
+
+  /**
+   * Append a revision holding the caption we just saved, so a rep can recover
+   * any earlier saved state. Deduped against the newest revision so a burst of
+   * autosaves for unchanged text does not flood the trail.
+   *
+   * shortcut: revisions are pruned to the newest 100 per draft on a best-effort
+   * async pass; upgrade to a cron prune if a draft ever outlives that bound.
+   */
+  private async recordDraftRevision(draftId: string, organizationId: string, caption: string): Promise<void> {
+    try {
+      const { data: latest } = await this.client
+        .from('content_draft_revisions')
+        .select('id, caption')
+        .eq('draft_id', draftId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (latest && latest.caption === caption) return
+
+      await this.client.from('content_draft_revisions').insert({
+        organization_id: organizationId,
+        draft_id: draftId,
+        caption,
+      })
+
+      const { data: old } = await this.client
+        .from('content_draft_revisions')
+        .select('id')
+        .eq('draft_id', draftId)
+        .order('created_at', { ascending: false })
+        .range(100, 100 + 500)
+      if (old && old.length > 0) {
+        await this.client
+          .from('content_draft_revisions')
+          .delete()
+          .in('id', old.map((row) => (row as { id: string }).id))
+      }
+    } catch (err) {
+      console.warn('[content] revision snapshot failed', err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  async listContentDraftRevisions(draftId: string): Promise<ContentDraftRevision[]> {
+    const { data, error } = await this.client
+      .from('content_draft_revisions')
+      .select('*')
+      .eq('draft_id', draftId)
+      .order('created_at', { ascending: false })
+      .limit(100)
+    if (error) throw error
+    return (data ?? []).map((row) => ({
+      id: row.id as string,
+      organizationId: row.organization_id as string,
+      draftId: row.draft_id as string,
+      caption: row.caption as string,
+      createdAt: row.created_at as string,
+    }))
+  }
+
+  async restoreContentDraftRevision(revisionId: string): Promise<ContentDraft> {
+    const { data: revision, error: revisionError } = await this.client
+      .from('content_draft_revisions')
+      .select('draft_id, caption')
+      .eq('id', revisionId)
+      .maybeSingle()
+    if (revisionError) throw revisionError
+    if (!revision) throw new Error('Revision not found')
+    return this.updateContentDraft({ draftId: revision.draft_id as string, caption: revision.caption as string })
   }
 
   async listContentHistory(personaId: string, limit = 20): Promise<ContentHistoryEntry[]> {
@@ -9719,6 +9816,8 @@ function mapContentDraft(r: Record<string, unknown>): ContentDraft {
     specificityHit: Boolean(r.specificity_hit),
     status: (r.status as ContentDraftStatus) ?? 'draft',
     createdAt: r.created_at as string,
+    updatedAt: r.updated_at as string | undefined,
+    imageUrl: (r.image_url as string) ?? null,
   }
 }
 
