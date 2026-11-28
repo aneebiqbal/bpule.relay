@@ -226,7 +226,7 @@ export async function loadCanonicalProfileAssignments(
   const facts = await loadFacts(client, orgId)
   // Business date is organization-local; never the server's UTC clock.
   const policy = await loadOperatingPolicy(orgId, client).catch(() => null)
-  const businessDate = orgDate(currentInstant(), policy?.timezone ?? 'UTC')
+  const businessDate = orgDate(currentInstant(), policy?.timezone ?? 'UTC', policy?.dailyResetTime ?? '00:00')
 
   const identitiesByProfile = new Map<string, typeof facts.identities>()
   for (const identity of facts.identities) {

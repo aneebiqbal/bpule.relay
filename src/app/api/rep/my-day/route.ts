@@ -11,7 +11,7 @@ export async function GET() {
   const supabase = await createServerSupabase()
   const policy = await loadOperatingPolicy(ctx.orgId)
   const now = currentInstant()
-  const today = orgDate(now, policy.timezone)
+  const today = orgDate(now, policy.timezone, policy.dailyResetTime)
 
   const { data: contracts } = await supabase
     .from('revenue_identity_contracts')

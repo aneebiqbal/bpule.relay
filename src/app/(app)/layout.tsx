@@ -156,7 +156,11 @@ export default async function AppLayout({
         }}
       />
       <AnalyticsProvider />
-      <BusinessDayRefresh timezone={policy.timezone} businessDate={orgDate(currentInstant(), policy.timezone)} />
+      <BusinessDayRefresh
+        timezone={policy.timezone}
+        dailyResetTime={policy.dailyResetTime}
+        businessDate={orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)}
+      />
       <AppIdentifyWrapper
         userId={user.rep.id}
         orgId={user.organization.id}

@@ -17,9 +17,11 @@ import { currentInstant, nextDateBoundary, orgDate } from '@/lib/org-clock'
  */
 export function BusinessDayRefresh({
   timezone,
+  dailyResetTime,
   businessDate,
 }: {
   timezone: string
+  dailyResetTime: string
   businessDate: string
 }) {
   const router = useRouter()
@@ -30,12 +32,12 @@ export function BusinessDayRefresh({
 
     const refreshIfRolledOver = () => {
       if (cancelled) return
-      if (orgDate(currentInstant(), timezone) !== businessDate) router.refresh()
+      if (orgDate(currentInstant(), timezone, dailyResetTime) !== businessDate) router.refresh()
     }
 
     const schedule = () => {
       if (cancelled) return
-      const { milliseconds } = nextDateBoundary(timezone)
+      const { milliseconds } = nextDateBoundary(timezone, currentInstant(), dailyResetTime)
       // Cap the wait so a suspended laptop cannot leave a stale timer; the
       // callback re-arms until the boundary actually passes.
       timer = setTimeout(() => {
@@ -54,7 +56,7 @@ export function BusinessDayRefresh({
       window.removeEventListener('focus', refreshIfRolledOver)
       document.removeEventListener('visibilitychange', refreshIfRolledOver)
     }
-  }, [timezone, businessDate, router])
+  }, [timezone, dailyResetTime, businessDate, router])
 
   return null
 }

@@ -99,11 +99,12 @@ export async function listAssignedProfilesForRep(
 
   // Canonical execution scope: PRIMARY ownership plus active coverage, minus
   // any profile under REPLACE coverage. Backup eligibility is not execution.
+  const policy = await loadOperatingPolicy(orgId)
   const executable = await listExecutableIdentitiesForRep(
     client,
     orgId,
     repId,
-    orgDate(currentInstant(), (await loadOperatingPolicy(orgId)).timezone),
+    orgDate(currentInstant(), policy.timezone, policy.dailyResetTime),
   )
   if (executable.length === 0) return []
 

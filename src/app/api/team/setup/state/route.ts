@@ -26,7 +26,7 @@ export async function GET() {
 
   const client = await createServerSupabase()
   const policy = await loadOperatingPolicy(ctx.orgId, client)
-  const businessDate = orgDate(currentInstant(), policy.timezone)
+  const businessDate = orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)
 
   const [canonical, progress, repRows] = await Promise.all([
     loadCanonicalProfileAssignments(ctx.orgId, { client }),

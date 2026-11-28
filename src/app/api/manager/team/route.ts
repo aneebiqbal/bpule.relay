@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
 
   const policy = await loadOperatingPolicy(ctx.orgId)
   const now = currentInstant()
-  const date = req.nextUrl.searchParams.get('date') ?? orgDate(now, policy.timezone)
+  const date = req.nextUrl.searchParams.get('date') ?? orgDate(now, policy.timezone, policy.dailyResetTime)
   const supabase = await createServerSupabase()
 
   const { data: memberships } = await supabase

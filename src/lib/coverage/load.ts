@@ -84,7 +84,7 @@ export async function loadCoverageFacts(
   // request-scoped client (which throws outside a request once the TTL expires).
   const policy = await loadOperatingPolicy(orgId, options.client)
   const now = currentInstant()
-  const today = orgDate(now, policy.timezone)
+  const today = orgDate(now, policy.timezone, policy.dailyResetTime)
   const businessDate = options.date && /^\d{4}-\d{2}-\d{2}$/.test(options.date) ? options.date : today
   const isWorkingDay = isOrgWorkingDay(policy, businessDate)
 
@@ -255,7 +255,7 @@ export async function loadCoverageFacts(
   const leadStateResult = leadRows.length > 0
     ? await supabase
         .from('conversation_states')
-        .select('lead_id, stage, last_sent_at, last_reply_at, next_followup_at, won_at, lost_at')
+        .select('lead_id, stage, last_sent_at, last_reply_at, next_followup_at, followup_count, won_at, lost_at')
         .eq('organization_id', orgId)
         .in('lead_id', leadRows.map((row) => row.id))
         .limit(5000)
@@ -267,6 +267,7 @@ export async function loadCoverageFacts(
       last_sent_at: string | null
       last_reply_at: string | null
       next_followup_at: string | null
+      followup_count: number | null
       won_at: string | null
       lost_at: string | null
     }>).map((row) => [row.lead_id, row]),
@@ -297,6 +298,7 @@ export async function loadCoverageFacts(
             lastSentAt: state.last_sent_at,
             lastReplyAt: state.last_reply_at,
             nextFollowupAt: state.next_followup_at,
+            followupCount: state.followup_count,
             wonAt: state.won_at,
             lostAt: state.lost_at,
           }
@@ -549,7 +551,7 @@ async function loadRecentReturningCoverage(
   const supabase = options.client ?? (await createServerSupabase())
   const policy = await loadOperatingPolicy(orgId, options.client)
   const now = currentInstant()
-  const today = orgDate(now, policy.timezone)
+  const today = orgDate(now, policy.timezone, policy.dailyResetTime)
   const businessDate = options.date && /^\d{4}-\d{2}-\d{2}$/.test(options.date) ? options.date : today
   const since = new Date(`${businessDate}T00:00:00Z`)
   since.setUTCDate(since.getUTCDate() - 7)
@@ -744,7 +746,7 @@ export async function loadCoverageReview(
   const supabase = await createServerSupabase()
   const policy = await loadOperatingPolicy(orgId)
   const now = currentInstant()
-  const today = orgDate(now, policy.timezone)
+  const today = orgDate(now, policy.timezone, policy.dailyResetTime)
   const to = options.to ?? today
   const from = options.from ?? to
 

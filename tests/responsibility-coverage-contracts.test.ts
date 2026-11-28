@@ -171,6 +171,7 @@ describe('EXPIRED_COVERAGE_NOT_EXECUTABLE', () => {
 describe('UPWORK_ALWAYS_SUPPORTS_APPLICATIONS_AND_PROPOSALS', () => {
   it('the canonical Upwork pack contains both actions', () => {
     expect(defaultTargetsForChannel('upwork')).toEqual([
+      { activityType: 'job_extracted', targetCount: 10 },
       { activityType: 'application', targetCount: 10 },
       { activityType: 'proposal', targetCount: 2 },
     ])

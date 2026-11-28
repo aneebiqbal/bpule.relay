@@ -32,7 +32,7 @@ export async function buildSendDecision(
   input: SendDecisionInput,
 ): Promise<EmailSendDecision> {
   const now = input.now ?? currentInstant()
-  const businessDate = orgDate(now, input.policy.timezone)
+  const businessDate = orgDate(now, input.policy.timezone, input.policy.dailyResetTime)
 
   const [
     leadResult,

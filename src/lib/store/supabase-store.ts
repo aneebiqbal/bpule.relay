@@ -603,9 +603,10 @@ export class SupabaseStore implements ScoutStore {
     return this._policyCache
   }
 
-  /** The organization-local business date. Never the UTC date. */
+  /** The organization-local business date. Never the UTC date or server-local midnight. */
   async businessDate(): Promise<string> {
-    return orgDate(currentInstant(), (await this.getOperatingPolicy()).timezone)
+    const policy = await this.getOperatingPolicy()
+    return orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)
   }
 
   private _ratesCache: RateBucket[] | undefined = undefined
@@ -771,15 +772,16 @@ export class SupabaseStore implements ScoutStore {
   }
 
   private async countTodaysSends(type?: string): Promise<number> {
-    const start = new Date()
-    start.setHours(0, 0, 0, 0)
-    const end = new Date(start.getTime() + 86_400_000)
+    // BUG-45: the send limit must roll over on the SAME organization clock as
+    // every other daily surface. Server-local midnight made a rep's ceiling
+    // reset hours away from their displayed usage.
+    const { start, end } = await this.todayRange()
     let q = this.client
       .from('messages')
       .select('id', { count: 'exact', head: true })
       .eq('rep_id', this.rep.id)
-      .gte('sent_at', start.toISOString())
-      .lt('sent_at', end.toISOString())
+      .gte('sent_at', start)
+      .lt('sent_at', end)
     if (type) q = q.eq('type', type)
     const { count, error } = await q
     if (error) throw error
@@ -5039,16 +5041,15 @@ export class SupabaseStore implements ScoutStore {
   }
 
   async countContentDraftsToday(personaId: string): Promise<number> {
-    const start = new Date()
-    start.setHours(0, 0, 0, 0)
-    const end = new Date()
-    end.setHours(23, 59, 59, 999)
+    // BUG-45: the content day rolls over on the organization clock, not the
+    // server's midnight, so every profile refreshes at the configured time.
+    const { start, end } = await this.todayRange()
     const { count, error } = await this.client
       .from('content_drafts')
       .select('id', { count: 'exact', head: true })
       .eq('persona_id', personaId)
-      .gte('created_at', start.toISOString())
-      .lte('created_at', end.toISOString())
+      .gte('created_at', start)
+      .lt('created_at', end)
     if (error) throw error
     return count ?? 0
   }

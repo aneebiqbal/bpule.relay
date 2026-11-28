@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
   const identityId = req.nextUrl.searchParams.get('identityId')
   const policy = await loadOperatingPolicy(ctx.orgId)
   const now = currentInstant()
-  const today = orgDate(now, policy.timezone)
+  const today = orgDate(now, policy.timezone, policy.dailyResetTime)
   const timezone = policy.timezone
   const supabase = await createServerSupabase()
 

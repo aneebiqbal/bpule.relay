@@ -40,7 +40,7 @@ export async function GET() {
     const client = auth.store.getSupabaseClient()
     // The business date is the organization's, never the server's UTC clock.
     const policy = await loadOperatingPolicy(auth.authCtx.orgId, client).catch(() => null)
-    const today = orgDate(currentInstant(), policy?.timezone ?? 'UTC')
+    const today = orgDate(currentInstant(), policy?.timezone ?? 'UTC', policy?.dailyResetTime ?? '00:00')
     const [targets, identities, assignments, reps, coverage, coverageAssignments] = await Promise.all([
       auth.store.listDailyTargetsAdmin(),
       auth.store.listRevenueIdentitiesAdmin(),

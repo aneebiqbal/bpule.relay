@@ -2,10 +2,18 @@
  * Regression contracts for the Nov 27 bug sheet.
  */
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { normalizeClientGreeting } from '@/lib/ai/draft'
 import type { DraftInput } from '@/lib/ai/draft'
 import { deriveConversationRow } from '@/lib/operations/conversations'
 import { ACTIVITY_REGISTRY } from '@/lib/responsibility/activity-registry'
+import {
+  businessDateRange,
+  nextDateBoundary,
+  orgDate,
+  orgTodayRange,
+} from '@/lib/org-clock'
+import { defaultTargetsForChannel } from '@/lib/accountability/default-targets'
 
 function draftInput(overrides: Partial<DraftInput> = {}): DraftInput {
   return {
@@ -24,12 +32,12 @@ function draftInput(overrides: Partial<DraftInput> = {}): DraftInput {
 describe('BUG-47 greeting consistency', () => {
   it('normalizes a model draft that opens with a different greeting', () => {
     expect(normalizeClientGreeting('Hi Aneeb — noticed the hiring search.', draftInput()))
-      .toBe('Hey Aneeb — noticed the hiring search.')
+      .toBe('Hey Aneeb, noticed the hiring search.')
   })
 
   it('adds the client name when the draft opened without any greeting', () => {
     expect(normalizeClientGreeting('Noticed the hiring search at your company.', draftInput()))
-      .toMatch(/^Hey Aneeb — noticed the hiring search/)
+      .toMatch(/^Hey Aneeb, noticed the hiring search/)
   })
 
   it('uses the configured greeting when present', () => {
@@ -82,5 +90,111 @@ describe('BUG-44 extraction action', () => {
     expect(ACTIVITY_REGISTRY.job_extracted.targetable).toBe(true)
     expect(ACTIVITY_REGISTRY.job_extracted.sourceEventTypes).toContain('UPWORK_JOB_EXTRACTED')
     expect(ACTIVITY_REGISTRY.application_submitted.key).toBe('application_submitted')
+  })
+
+  it('is a default Upwork target lane, so the credit has somewhere to land', () => {
+    expect(defaultTargetsForChannel('upwork')).toEqual(
+      expect.arrayContaining([{ activityType: 'job_extracted', targetCount: 10 }]),
+    )
+  })
+})
+
+describe('BUG-45 configured daily reset', () => {
+  // Asia/Karachi is UTC+5; the reset is 12:00 local.
+  const tz = 'Asia/Karachi'
+  const reset = '12:00'
+  const at = (iso: string) => new Date(iso)
+
+  it('keeps the pre-reset instant on the previous operating day', () => {
+    // 2026-11-28 06:00 UTC = 11:00 PKT — still Nov 27 by the configured reset.
+    expect(orgDate(at('2026-11-28T06:00:00Z'), tz, reset)).toBe('2026-11-27')
+    // 07:00 UTC = 12:00 PKT — the new operating day has opened.
+    expect(orgDate(at('2026-11-28T07:00:00Z'), tz, reset)).toBe('2026-11-28')
+  })
+
+  it('spans business-date ranges reset-to-reset, not midnight-to-midnight', () => {
+    const range = businessDateRange('2026-11-28', tz, reset)
+    expect(range.start).toBe('2026-11-28T07:00:00.000Z')
+    expect(range.end).toBe('2026-11-29T07:00:00.000Z')
+  })
+
+  it('schedules the next refresh at the next configured reset', () => {
+    const before = nextDateBoundary(tz, at('2026-11-28T06:00:00Z'), reset)
+    expect(before.date).toBe('2026-11-28')
+    expect(before.startIso).toBe('2026-11-28T07:00:00.000Z')
+
+    const after = nextDateBoundary(tz, at('2026-11-28T08:00:00Z'), reset)
+    expect(after.date).toBe('2026-11-29')
+    expect(after.startIso).toBe('2026-11-29T07:00:00.000Z')
+  })
+
+  it('uses the org clock for the today range every surface shares', () => {
+    const policy = { timezone: tz, dailyResetTime: reset } as Parameters<typeof orgTodayRange>[0]
+    expect(orgTodayRange(policy, at('2026-11-28T06:00:00Z'))).toEqual({
+      start: '2026-11-27T07:00:00.000Z',
+      end: '2026-11-28T07:00:00.000Z',
+    })
+  })
+
+  it('does not fall back to server-local midnight in the send-limit path', () => {
+    const store = readFileSync('src/lib/store/supabase-store.ts', 'utf8')
+    const method = store.slice(store.indexOf('private async countTodaysSends('))
+    const body = method.slice(0, method.indexOf('private async todayRange'))
+    expect(body).toContain('this.todayRange()')
+    expect(body).not.toContain('setHours(0')
+  })
+})
+
+describe('BUG-46 loader coverage', () => {
+  const files = [
+    'src/lib/operations/conversations.ts',
+    'src/lib/operations/inbox-counts.ts',
+    'src/lib/operations/chat-intelligence.ts',
+    'src/lib/rep-day/team.ts',
+    'src/lib/coverage/load.ts',
+    'src/lib/operations/accounts.ts',
+  ]
+
+  it('every conversation loader passes the live follow-up count', () => {
+    for (const file of files) {
+      const source = readFileSync(file, 'utf8')
+      expect(source, file).toMatch(/followup_count|followupCount/)
+    }
+  })
+})
+
+describe('BUG-47 production draft path', () => {
+  it('normalizes the greeting in the streaming variants and fallback', () => {
+    const source = readFileSync('src/lib/ai/draft-stream.ts', 'utf8')
+    expect(source).toContain('normalizeClientGreeting')
+    expect(source.match(/normalizeClientGreeting\(/g)?.length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('BUG-48 back navigation', () => {
+  it('the thread detail always shows a back link to the active view', () => {
+    const source = readFileSync('src/app/(app)/chats/page.tsx', 'utf8')
+    expect(source).toContain('backLabel')
+    expect(source).toContain('Back to follow-ups')
+    expect(source).not.toMatch(/md:hidden[^>]*>\s*<ArrowLeft/)
+  })
+
+  it('the lead follow-up mode links back to the due-follow-up list', () => {
+    const source = readFileSync('src/components/lead-workspace-simple.tsx', 'utf8')
+    expect(source).toContain('href="/leads?stage=follow_up_due"')
+  })
+})
+
+describe('BUG-43 automatic retry', () => {
+  it('retries prospect extraction before surfacing an error', () => {
+    const analyze = readFileSync('src/app/api/prospect/analyze/route.ts', 'utf8')
+    expect(analyze).toContain('produceWithRetry')
+    expect(analyze).toContain('Transient extraction failure')
+  })
+
+  it('retries Upwork job extraction on transient provider failures', () => {
+    const extract = readFileSync('src/app/api/upwork/extract/route.ts', 'utf8')
+    expect(extract).toContain('retrying once')
+    expect(extract).toContain('AI_PROVIDER_FAILURE')
   })
 })

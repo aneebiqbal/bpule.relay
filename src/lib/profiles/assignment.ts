@@ -187,7 +187,7 @@ async function planSummary(client: DbClient, orgId: string, identityId: string):
 
 async function orgBusinessDate(client: DbClient, orgId: string): Promise<string> {
   const policy = await loadOperatingPolicy(orgId, client)
-  return orgDate(currentInstant(), policy.timezone)
+  return orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)
 }
 
 /**

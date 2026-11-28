@@ -24,7 +24,7 @@ async function operatorScopeRepIds(
 ): Promise<string[]> {
   const client = store.getSupabaseClient()
   const policy = await loadOperatingPolicy(authCtx.orgId, client)
-  const businessDate = orgDate(currentInstant(), policy.timezone)
+  const businessDate = orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)
   const executable = await listExecutableIdentitiesForRep(client, authCtx.orgId, authCtx.repId, businessDate)
   const profileIds = [
     ...new Set(executable.map((row) => row.profileId).filter((id): id is string => Boolean(id))),

@@ -18,7 +18,7 @@ export async function GET() {
   // rep work". Reading `identity_assignments` directly also surfaced eligibility
   // with no coverage seat — assignments the rep could see but not execute.
   const policy = await loadOperatingPolicy(org.id, supabase)
-  const businessDate = orgDate(currentInstant(), policy.timezone)
+  const businessDate = orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)
   const executable = await listExecutableIdentitiesForRep(supabase, org.id, rep.id, businessDate)
 
   const identityIds = executable.map((row) => row.id).filter(Boolean)

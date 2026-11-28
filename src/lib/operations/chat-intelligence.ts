@@ -158,11 +158,11 @@ export function canOpenConversationLead(
   const [stateRes, ownerRes, identityRes, tasksRes, noteCountRes, historyRes] = await Promise.all([
     client
       .from('conversation_states')
-      .select('stage, last_sent_at, last_reply_at, next_followup_at, won_at, lost_at, facts:memory->facts, analysis:memory->lastClientAnalysis')
+      .select('stage, last_sent_at, last_reply_at, next_followup_at, followup_count, won_at, lost_at, facts:memory->facts, analysis:memory->lastClientAnalysis')
       .eq('organization_id', auth.orgId)
       .eq('lead_id', leadId)
       .maybeSingle()
-      .then((r) => (r.error ? client.from('conversation_states').select('stage, last_sent_at, last_reply_at, next_followup_at, won_at, lost_at').eq('organization_id', auth.orgId).eq('lead_id', leadId).maybeSingle() : r)),
+      .then((r) => (r.error ? client.from('conversation_states').select('stage, last_sent_at, last_reply_at, next_followup_at, followup_count, won_at, lost_at').eq('organization_id', auth.orgId).eq('lead_id', leadId).maybeSingle() : r)),
     ownerRepId ? client.from('reps').select('name').eq('organization_id', auth.orgId).eq('id', ownerRepId).maybeSingle() : Promise.resolve({ data: null }),
     identityId ? client.from('revenue_identities').select('identity_name').eq('organization_id', auth.orgId).eq('id', identityId).maybeSingle() : Promise.resolve({ data: null }),
     opts.tasks
@@ -213,6 +213,7 @@ export function canOpenConversationLead(
           lastSentAt: (state.last_sent_at as string | null) ?? null,
           lastReplyAt: (state.last_reply_at as string | null) ?? null,
           nextFollowupAt: (state.next_followup_at as string | null) ?? null,
+          followupCount: (state.followup_count as number | null) ?? null,
           wonAt: (state.won_at as string | null) ?? null,
           lostAt: (state.lost_at as string | null) ?? null,
         }

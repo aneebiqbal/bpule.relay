@@ -78,7 +78,7 @@ export async function loadManagerHomeTeam(): Promise<{
     const teamLive = filterTeamLiveToRepIds(teamLiveFull, allowed)
 
     const client = store.getSupabaseClient()
-    const today = businessDateRange(teamDay.businessDate, teamDay.timezone)
+    const today = businessDateRange(teamDay.businessDate, teamDay.timezone, teamDay.dailyResetTime)
     const [teamNames, activity, overdueTasksByRep, outcomeEvents] = await Promise.all([
       Promise.all(
         ctx.managedTeamIds.map(async (teamId) => {
@@ -160,9 +160,9 @@ async function loadRecentTeamActivity(
   const supabase = await createServerSupabase()
   const policy = await loadOperatingPolicy(orgId)
   const now = currentInstant()
-  const businessDate = orgDate(now, policy.timezone)
+  const businessDate = orgDate(now, policy.timezone, policy.dailyResetTime)
   // Look back 7 business-calendar days via ISO range on the org clock day.
-  const { start } = businessDateRange(businessDate, policy.timezone)
+  const { start } = businessDateRange(businessDate, policy.timezone, policy.dailyResetTime)
   const startDate = new Date(start)
   startDate.setUTCDate(startDate.getUTCDate() - 7)
 

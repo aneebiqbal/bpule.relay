@@ -27,7 +27,7 @@ export async function loadTeamProfileDetail(
 ): Promise<TeamProfileDetail | null> {
   const supabase = await createServerSupabase()
   const policy = await loadOperatingPolicy(orgId)
-  const businessDate = orgDate(currentInstant(), policy.timezone)
+  const businessDate = orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)
 
   const { data: profile } = await supabase
     .from('profiles')

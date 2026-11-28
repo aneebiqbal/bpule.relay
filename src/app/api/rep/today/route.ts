@@ -16,7 +16,7 @@ export async function GET() {
 
   const policy: OperatingPolicy = await loadOperatingPolicy(org.id)
   const now = currentInstant()
-  const businessDate = orgDate(now, policy.timezone)
+  const businessDate = orgDate(now, policy.timezone, policy.dailyResetTime)
   const isWorking = isOrgWorkingDay(policy, businessDate)
 
   // Canonical execution scope: active PRIMARY ownership plus active coverage,

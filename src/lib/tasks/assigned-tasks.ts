@@ -88,7 +88,7 @@ export async function resolveTaskAssigneeScope(
   // A plain rep also sees the tasks of every operator sharing their profiles:
   // the profile's work is channel work, not one person's private list.
   const policy = await loadOperatingPolicy(auth.orgId, client)
-  const businessDate = orgDate(currentInstant(), policy.timezone)
+  const businessDate = orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)
   const executable = await listExecutableIdentitiesForRep(client, auth.orgId, auth.repId, businessDate)
   const profileIds = [
     ...new Set(executable.map((row) => row.profileId).filter((id): id is string => Boolean(id))),

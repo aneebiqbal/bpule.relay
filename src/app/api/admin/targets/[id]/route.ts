@@ -64,7 +64,7 @@ export async function PATCH(
     ) {
       const client = auth.store.getSupabaseClient()
       const policy = await loadOperatingPolicy(auth.authCtx.orgId, client).catch(() => null)
-      const businessDate = orgDate(currentInstant(), policy?.timezone ?? 'UTC')
+      const businessDate = orgDate(currentInstant(), policy?.timezone ?? 'UTC', policy?.dailyResetTime ?? '00:00')
       await client.from('notifications').insert({
         organization_id: auth.authCtx.orgId,
         recipient_id: before.repId,

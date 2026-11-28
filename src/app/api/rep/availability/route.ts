@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
   const businessDate =
     typeof body.businessDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.businessDate)
       ? body.businessDate
-      : orgDate(currentInstant(), policy.timezone)
+      : orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)
 
   const result = await setRepAvailability({
     organizationId: ctx.orgId,

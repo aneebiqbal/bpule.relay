@@ -321,6 +321,7 @@ export default async function ChatsPage({
                   repIds={repIds}
                   authorizedIdentityIds={authorizedIdentityIds}
                   backHref={opsHref('/chats', linkState, { lead: null })}
+                  backLabel={view === 'followups' ? 'Back to follow-ups' : 'All conversations'}
                   tasksAvailable={capabilities.assignedTasks}
                 />
               </Suspense>
@@ -366,6 +367,7 @@ async function SelectedThread({
   repIds,
   authorizedIdentityIds,
   backHref,
+  backLabel,
   tasksAvailable,
 }: {
   ctx: OpsPageContext
@@ -375,6 +377,7 @@ async function SelectedThread({
   repIds: readonly string[] | null
   authorizedIdentityIds: readonly string[] | null
   backHref: string
+  backLabel: string
   tasksAvailable: boolean
 }) {
   const intel = await getIntelligence(leadId, repIds, authorizedIdentityIds)
@@ -415,8 +418,10 @@ async function SelectedThread({
     }
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
-      <Link href={backHref} scroll={false} className="inline-flex items-center gap-1 text-[12px] text-graphite hover:text-ink md:hidden">
-        <ArrowLeft className="size-3.5" aria-hidden="true" /> All conversations
+      {/* BUG-48: the detail view always has a way back to the list it came from,
+          not only on mobile. The href preserves the active view (Follow-ups). */}
+      <Link href={backHref} scroll={false} className="inline-flex items-center gap-1 text-[12px] text-graphite transition-colors hover:text-ink">
+        <ArrowLeft className="size-3.5" aria-hidden="true" /> {backLabel}
       </Link>
       <ThreadHeader
         row={headerRow}

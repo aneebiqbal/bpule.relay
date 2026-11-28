@@ -412,7 +412,7 @@ async function load(): Promise<AccountabilityDashboardData | null> {
   const supabase = await createServerSupabase()
   const policy = await loadOperatingPolicy(ctx.orgId)
   const now = currentInstant()
-  const today = orgDate(now, policy.timezone)
+  const today = orgDate(now, policy.timezone, policy.dailyResetTime)
   const timezone = policy.timezone
 
   // Auto-create day_close rows for all assigned identities (non-fatal)

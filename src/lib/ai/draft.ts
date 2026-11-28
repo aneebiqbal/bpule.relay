@@ -992,10 +992,10 @@ export function normalizeClientGreeting(draft: string, input: DraftInput): strin
       rest = rest.replace(new RegExp(`^${rawName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b[\\s,–—-]*`, 'i'), '')
     }
     const body = rest ? rest.charAt(0).toLowerCase() + rest.slice(1) : ''
-    return `${greeting} ${name}${body ? ` — ${body}` : ''}`
+    return `${greeting} ${name}${body ? `, ${body}` : ''}`
   }
   const body = trimmed.charAt(0).toLowerCase() + trimmed.slice(1)
-  return `${greeting} ${name} — ${body}`
+  return `${greeting} ${name}, ${body}`
 }
 
 function firstName(name: string | null | undefined): string {

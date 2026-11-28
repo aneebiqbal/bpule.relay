@@ -39,8 +39,8 @@ export async function GET() {
   // midnight must be summed on the day they actually worked.
   const policy = await loadOperatingPolicy(authCtx.orgId)
   const now = currentInstant()
-  const businessDate = orgDate(now, policy.timezone)
-  const { start: startOfDay, end: endOfDay } = businessDateRange(businessDate, policy.timezone)
+  const businessDate = orgDate(now, policy.timezone, policy.dailyResetTime)
+  const { start: startOfDay, end: endOfDay } = businessDateRange(businessDate, policy.timezone, policy.dailyResetTime)
 
   const [
     { data: events },

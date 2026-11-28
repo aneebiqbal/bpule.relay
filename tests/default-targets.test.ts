@@ -34,6 +34,7 @@ describe('default daily target packs', () => {
       { activityType: 'prospect_extracted', targetCount: 15 },
     ])
     expect(defaultTargetsForChannel('upwork')).toEqual([
+      { activityType: 'job_extracted', targetCount: 10 },
       { activityType: 'application', targetCount: 10 },
       { activityType: 'proposal', targetCount: 2 },
     ])

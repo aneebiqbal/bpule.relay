@@ -54,7 +54,7 @@ export async function POST(
     // The policy is org configuration; read it with the service boundary so a
     // rep without a direct policy read still gets the correct business date.
     const policy = await loadOperatingPolicy(authCtx.orgId, createServiceSupabase())
-    const businessDate = orgDate(new Date(), policy.timezone)
+    const businessDate = orgDate(new Date(), policy.timezone, policy.dailyResetTime)
     const executable = await listExecutableIdentitiesForRep(client, authCtx.orgId, authCtx.repId, businessDate)
     const executableIds = new Set(executable.map((row) => row.id))
     const executableProfiles = new Set(executable.map((row) => row.profileId).filter(Boolean))

@@ -84,6 +84,7 @@ export async function getInboxCountsForRepIds(
     last_sent_at: string | null
     last_reply_at: string | null
     next_followup_at: string | null
+    followup_count: number | null
     won_at: string | null
     lost_at: string | null
   }>(
@@ -91,7 +92,7 @@ export async function getInboxCountsForRepIds(
     (chunk) =>
       client
         .from('conversation_states')
-        .select('lead_id, stage, last_sent_at, last_reply_at, next_followup_at, won_at, lost_at')
+        .select('lead_id, stage, last_sent_at, last_reply_at, next_followup_at, followup_count, won_at, lost_at')
         .eq('organization_id', input.orgId)
         .in('lead_id', chunk),
   )
@@ -148,6 +149,7 @@ export async function getInboxCountsForRepIds(
             lastSentAt: state.last_sent_at,
             lastReplyAt: state.last_reply_at,
             nextFollowupAt: state.next_followup_at,
+            followupCount: state.followup_count,
             wonAt: state.won_at,
             lostAt: state.lost_at,
           }
