@@ -110,8 +110,8 @@ describe('V3 Studio', () => {
     expect(copyFeedbackLabel(true)).toBe('Copied')
     expect(saveFeedbackLabel(false)).toBe('Save draft')
     expect(saveFeedbackLabel(true)).toBe('Draft saved')
-    expect(publishFeedbackLabel(false)).toBe('Mark published')
-    expect(publishFeedbackLabel(true)).toBe('Marked published')
+    expect(publishFeedbackLabel(false)).toBe('Mark as posted')
+    expect(publishFeedbackLabel(true)).toBe('Marked as posted')
   })
 
   it('V3_STUDIO_GENERATION_FALLBACK — the deterministic engine still returns five ideas', () => {
@@ -208,12 +208,12 @@ describe('V3 Growth', () => {
 })
 
 describe('V3 Content navigation', () => {
-  it('V3_STUDIO_NAV_VISIBLE — Studio, Ideas and Growth are reachable for every role', () => {
+  it('V3_STUDIO_NAV_VISIBLE — Studio, Ideas, Drafts and Growth are reachable for every role', () => {
     expect(visibleDomains(rep).map((i) => i.id)).toContain('content')
     expect(visibleDomains(admin).map((i) => i.id)).toContain('content')
     // The bottom bar has five slots; Content lives in the More sheet on mobile.
     expect(moreSheetSections(rep).map((s) => s.id)).toContain('content')
-    expect(secondaryItems('content', rep).map((i) => i.href)).toEqual(['/content', '/content/ideas'])
+    expect(secondaryItems('content', rep).map((i) => i.href)).toEqual(['/content', '/content/ideas', '/content/drafts'])
     expect(secondaryItems('content', admin).map((i) => i.href)).toContain('/content/growth')
   })
 })

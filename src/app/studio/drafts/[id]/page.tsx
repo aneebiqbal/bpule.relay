@@ -43,6 +43,8 @@ export default async function DraftWorkspacePage({
         hookScore: draft.hookScore ?? 0,
         selfCheckPassed: draft.selfCheckPassed,
         sourceMaterial: draft.sourceMaterial,
+        updatedAt: draft.updatedAt,
+        imageUrl: draft.imageUrl,
       }}
       initialVisual={{ idea: concept.visualIdea, imagePrompt: concept.imagePrompt }}
     />

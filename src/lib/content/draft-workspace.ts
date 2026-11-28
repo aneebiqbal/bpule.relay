@@ -28,3 +28,15 @@ export function buildRegenerateRequest(variant: string, currentPlatform: string)
 export function draftBufferStorageKey(draftId: string): string {
   return `studio:draft-buffer:${draftId}`
 }
+
+/**
+ * Raised when an autosave carries an `expectedUpdatedAt` that no longer matches
+ * the stored draft — another session wrote first. The API turns this into a 409
+ * so the editor can surface a conflict instead of silently overwriting.
+ */
+export class DraftConflictError extends Error {
+  constructor(readonly currentUpdatedAt: string) {
+    super('This draft was changed in another session.')
+    this.name = 'DraftConflictError'
+  }
+}

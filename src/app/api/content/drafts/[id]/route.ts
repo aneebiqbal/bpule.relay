@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getCurrentUser } from '@/lib/auth/current'
 import { createScoutStore } from '@/lib/store'
 import { generateVisualConcept } from '@/lib/writing/visual'
-import { normalizeDraftWorkspacePlatform } from '@/lib/content/draft-workspace'
+import { DraftConflictError, normalizeDraftWorkspacePlatform } from '@/lib/content/draft-workspace'
 
 export const dynamic = 'force-dynamic'
 
@@ -78,8 +78,18 @@ export async function PATCH(
   const { id } = await params
   const body = await req.json().catch(() => null)
   const caption = body?.caption as string | undefined
+  const imageUrl = body?.imageUrl as string | null | undefined
+  const expectedUpdatedAt = body?.expectedUpdatedAt as string | undefined
 
-  if (typeof caption !== 'string') return NextResponse.json({ error: 'caption must be a string' }, { status: 400 })
+  if (caption !== undefined && typeof caption !== 'string') {
+    return NextResponse.json({ error: 'caption must be a string' }, { status: 400 })
+  }
+  if (imageUrl !== undefined && imageUrl !== null && typeof imageUrl !== 'string') {
+    return NextResponse.json({ error: 'imageUrl must be a string or null' }, { status: 400 })
+  }
+  if (caption === undefined && imageUrl === undefined) {
+    return NextResponse.json({ error: 'Nothing to save' }, { status: 400 })
+  }
 
   const store = await createScoutStore()
 
@@ -93,9 +103,21 @@ export async function PATCH(
   }
 
   try {
-    const draft = await store.updateContentDraft({ draftId: id, caption })
+    const draft = await store.updateContentDraft({
+      draftId: id,
+      caption,
+      imageUrl,
+      expectedUpdatedAt,
+    })
     return NextResponse.json({ draft })
-  } catch {
+  } catch (err) {
+    if (err instanceof DraftConflictError) {
+      return NextResponse.json(
+        { error: 'conflict', message: err.message, updatedAt: err.currentUpdatedAt },
+        { status: 409 },
+      )
+    }
+    console.error('[content/drafts] save failed:', err instanceof Error ? err.message : String(err))
     return NextResponse.json({ error: 'Failed to save' }, { status: 500 })
   }
 }

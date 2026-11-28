@@ -1,6 +1,7 @@
 import type {
   ContentDraft,
   ContentDraftFeedback,
+  ContentDraftRevision,
   ContentHistoryEntry,
   ContentPersona,
   ContentPillar,
@@ -94,6 +95,7 @@ import type {
 } from '@/lib/store/types'
 import { companyFuzzyKey, companyKey, contactKey, normalizeLeadUrl } from '@/lib/leads/normalize'
 import { LeadAccessDeniedError } from '@/lib/errors'
+import { DraftConflictError } from '@/lib/content/draft-workspace'
 import { dailyConnectionSendLimit, dailySendLimit, messageTypeLimit } from '@/lib/ai/config'
 import { resolveSendPolicy, type EffectiveSendPolicy } from '@/lib/email/effective-policy'
 import { currentInstant, normalizePolicy } from '@/lib/org-clock'
@@ -600,6 +602,7 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
   const contentPillars: ContentPillar[] = []
   const topicClusters: TopicCluster[] = []
   const contentDrafts: ContentDraft[] = []
+  const contentDraftRevisions: ContentDraftRevision[] = []
   const contentDraftFeedback: ContentDraftFeedback[] = []
   const contentHistoryEntries: ContentHistoryEntry[] = []
   const trendingAngles: TrendingAngle[] = []
@@ -2340,8 +2343,19 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
         specificityHit: input.specificityHit ?? false,
         status: input.status ?? 'draft',
         createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        imageUrl: input.imageUrl ?? null,
       }
       contentDrafts.push(draft)
+      if (draft.caption) {
+        contentDraftRevisions.push({
+          id: nextId('cdr'),
+          organizationId: draft.organizationId,
+          draftId: draft.id,
+          caption: draft.caption,
+          createdAt: new Date().toISOString(),
+        })
+      }
       return draft
     },
     async listContentDrafts(personaId) {
@@ -2353,15 +2367,13 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
       return contentDrafts.find((d) => d.id === draftId) ?? null
     },
     async updateContentDraftCaption(draftId, caption) {
-      const draft = contentDrafts.find((d) => d.id === draftId)
-      if (!draft) throw new Error('Draft not found')
-      draft.caption = caption
-      return draft
+      return this.updateContentDraft({ draftId, caption })
     },
     async updateContentDraftStatus(draftId, status) {
       const draft = contentDrafts.find((d) => d.id === draftId)
       if (!draft) throw new Error('Draft not found')
       draft.status = status
+      draft.updatedAt = new Date().toISOString()
       if (status === 'posted' && draft.platform) {
         contentHistoryEntries.push({
           id: nextId('ch'),
@@ -2419,6 +2431,9 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
     async updateContentDraft(input) {
       const draft = contentDrafts.find((d) => d.id === input.draftId)
       if (!draft) throw new Error('Draft not found')
+      if (input.expectedUpdatedAt && draft.updatedAt && Date.parse(draft.updatedAt) !== Date.parse(input.expectedUpdatedAt)) {
+        throw new DraftConflictError(draft.updatedAt)
+      }
       if (input.caption !== undefined) draft.caption = input.caption
       if (input.status !== undefined) draft.status = input.status
       if (input.hookScore !== undefined) draft.hookScore = input.hookScore
@@ -2426,7 +2441,39 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
       if (input.selfCheckPassed !== undefined) draft.selfCheckPassed = input.selfCheckPassed
       if (input.selfCheckNote !== undefined) draft.selfCheckNote = input.selfCheckNote
       if (input.specificityHit !== undefined) draft.specificityHit = input.specificityHit
+      if (input.imageUrl !== undefined) draft.imageUrl = input.imageUrl
+      draft.updatedAt = new Date().toISOString()
+      if (input.caption !== undefined) {
+        const latest = contentDraftRevisions
+          .filter((r) => r.draftId === draft.id)
+          .map((revision, index) => ({ revision, index }))
+          .sort((a, b) => b.revision.createdAt.localeCompare(a.revision.createdAt) || b.index - a.index)[0]?.revision
+        if (!latest || latest.caption !== draft.caption) {
+          contentDraftRevisions.push({
+            id: nextId('cdr'),
+            organizationId: draft.organizationId,
+            draftId: draft.id,
+            caption: draft.caption,
+            createdAt: new Date().toISOString(),
+          })
+        }
+      }
       return draft
+    },
+    async listContentDraftRevisions(draftId) {
+      // Millisecond timestamps can tie in-memory; the later insert is the newer
+      // save, so use the array index as the tiebreaker (Postgres has no ties).
+      return contentDraftRevisions
+        .filter((r) => r.draftId === draftId)
+        .map((revision, index) => ({ revision, index }))
+        .sort((a, b) => b.revision.createdAt.localeCompare(a.revision.createdAt) || b.index - a.index)
+        .slice(0, 100)
+        .map(({ revision }) => revision)
+    },
+    async restoreContentDraftRevision(revisionId) {
+      const revision = contentDraftRevisions.find((r) => r.id === revisionId)
+      if (!revision) throw new Error('Revision not found')
+      return this.updateContentDraft({ draftId: revision.draftId, caption: revision.caption })
     },
     async listContentHistory(personaId, limit = 20) {
       return contentHistoryEntries

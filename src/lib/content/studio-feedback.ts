@@ -8,5 +8,7 @@ export function saveFeedbackLabel(saved: boolean): string {
 }
 
 export function publishFeedbackLabel(posted: boolean): string {
-  return posted ? 'Marked published' : 'Mark published'
+  // Honest copy: Relay never publishes to LinkedIn, so the action is the rep
+  // recording that they posted it themselves.
+  return posted ? 'Marked as posted' : 'Mark as posted'
 }

@@ -3,6 +3,7 @@ import type { PipelineStageCounts, PipelineStageScope } from '@/lib/store/pipeli
 import type {
   ContentDraft,
   ContentDraftFeedback,
+  ContentDraftRevision,
   ContentDraftStatus,
   ContentHistoryEntry,
   ContentPersona,
@@ -756,6 +757,7 @@ export interface ScoutStore {
     selfCheckNote?: string
     specificityHit?: boolean
     status?: ContentDraftStatus
+    imageUrl?: string | null
   }): Promise<ContentDraft>
   listContentDrafts(personaId: string): Promise<ContentDraft[]>
   getContentDraft(draftId: string): Promise<ContentDraft | null>
@@ -771,7 +773,17 @@ export interface ScoutStore {
     selfCheckPassed?: boolean
     selfCheckNote?: string
     specificityHit?: boolean
+    imageUrl?: string | null
+    /**
+     * Optimistic concurrency: when supplied, the write only succeeds if the
+     * stored draft still carries this `updated_at`. A mismatch means another
+     * session saved first, and the caller gets a 409 instead of a silent
+     * overwrite.
+     */
+    expectedUpdatedAt?: string
   }): Promise<ContentDraft>
+  listContentDraftRevisions(draftId: string): Promise<ContentDraftRevision[]>
+  restoreContentDraftRevision(revisionId: string): Promise<ContentDraft>
   listContentHistory(personaId: string, limit?: number): Promise<ContentHistoryEntry[]>
   getContentHistoryEntry(historyId: string): Promise<ContentHistoryEntry | null>
   logContentPosted(input: {
