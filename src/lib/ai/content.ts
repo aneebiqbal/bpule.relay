@@ -29,6 +29,19 @@ const BANNED_PHRASES = [
   'i wish i knew this sooner',
   'stop scrolling',
   'read that again',
+  // Generic startup/AI post tells — the Studio exists to avoid exactly these.
+  'silver bullet',
+  "here's the twist",
+  'the twist is',
+  'game changer',
+  'game-changer',
+  'streamline',
+  'cutting-edge',
+  'revolutionary',
+  'synergy',
+  'unlock the',
+  'leverage ai',
+  'in today\'s fast-paced',
 ]
 
 const BANNED_HOOK_PATTERNS = [
@@ -121,6 +134,9 @@ export async function generateContent(
   const specificityHit = checkSpecificity(hook + '\n' + caption, input.sourceMaterial)
   const repeats = checkRepetition(hook, input.recentOpenings)
   const fabricatedPersonalClaim = checkFabricatedPersonalClaim(caption, input.generationMode ?? 'personal')
+  // A personal-brand post must be about the person. "We/our" is only valid when
+  // the source material itself is explicitly about a team or company.
+  const firstPersonPlural = /\b(we|our|us)\b/i.test(caption) && !/\b(we|our|us)\b/i.test(input.sourceMaterial)
 
   let humanizationTells: string[] = []
   let humanizationPassed = true
@@ -141,6 +157,7 @@ export async function generateContent(
     && specificityHit
     && !repeats
     && !fabricatedPersonalClaim
+    && !firstPersonPlural
     && humanizationPassed
   let selfCheckNote = result.data.self_check_note
 
@@ -154,6 +171,8 @@ export async function generateContent(
     selfCheckNote = 'Too similar to a recent opening line.'
   } else if (fabricatedPersonalClaim) {
     selfCheckNote = 'Opinion mode cannot claim a specific personal event.'
+  } else if (firstPersonPlural) {
+    selfCheckNote = 'Use first person (I/my), not we/our, for a personal brand.'
   } else if (!humanizationPassed) {
     selfCheckNote = `Humanization tell(s): ${humanizationTells.join('; ')}.`
   }
@@ -200,6 +219,7 @@ HARD RULES:
 6. If mode is opinion, do not claim a specific personal incident happened to ${input.personaName}.
 7. The suggested shape above, if given, is structural scaffolding only. Never let it override rule 3 — do not invent a moment, a number, or a quote just to fit the shape.
 8. ONLY make personal claims that are explicitly ALLOWED below. Never invent team events, client conversations, or specific meetings.
+9. Write in the first person singular (I/my/me) about the persona's own experience. Use "we/our" only when the source material explicitly says the persona is writing on behalf of a team or company — a personal brand post is about the person, not a generic company.
 
 MODE: ${mode}
 

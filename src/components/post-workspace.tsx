@@ -40,7 +40,10 @@ type FlowStageStatus = 'complete' | 'active' | 'pending' | 'attention'
 export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: DraftData; initialVisual?: VisualData | null } = {}) {
   const params = useParams()
   const router = useRouter()
-  const draftId = params.id as string
+  // The "new draft" route creates the row server-side but has no [id] param;
+  // without the initialDraft fallback every autosave would target
+  // /api/content/drafts/undefined.
+  const draftId = (params.id as string) || initialDraft?.id || ''
 
   const [draft, setDraft] = useState<DraftData | null>(initialDraft ?? null)
   const [caption, setCaption] = useState(initialDraft?.caption ?? '')
@@ -499,6 +502,14 @@ export function PostWorkspace({ initialDraft, initialVisual }: { initialDraft?: 
       const data = await res.json().catch(() => null)
       if (!res.ok) throw new Error(data?.error || 'Restore failed')
       const restored = data.draft
+      // The browser buffer is a convenience for crash recovery, but it must not
+      // clobber an explicit restore: drop it so the restored state survives.
+      try {
+        if (restored.caption) localStorage.setItem(storageKey, restored.caption)
+        else localStorage.removeItem(storageKey)
+      } catch {
+        // Ignore local storage failures.
+      }
       setCaption(restored.caption)
       setDraft((prev) => (prev ? { ...prev, caption: restored.caption, updatedAt: restored.updatedAt } : prev))
       lastSavedCaptionRef.current = restored.caption

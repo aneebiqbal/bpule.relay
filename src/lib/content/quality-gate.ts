@@ -57,6 +57,12 @@ const GENERIC_INSIGHT_PATTERNS = [
   /\b(I'?ve? been thinking)\b/i,
   /\b(sometimes the simplest)\b/i,
   /\b(the other day)\b/i,
+  /\b(silver bullet)\b/i,
+  /\b(here'?s the twist|the twist is)\b/i,
+  /\b(game[- ]changer)\b/i,
+  /\b(streamline|cutting-edge|revolutionary|synergy)\b/i,
+  /\b(unlock the|leverage ai)\b/i,
+  /\bin today'?s fast-paced\b/i,
 ]
 
 const FABRICATED_EXPERIENCE_PATTERNS = [
@@ -118,6 +124,8 @@ export function evaluatePostQuality(input: {
   }
   sourceMaterial: string
   platform: string
+  /** Personal-brand mode: the post must be about the person, not a generic "we". */
+  requireFirstPerson?: boolean
 }): QualityCheckResult {
   const { caption, personaContext, sourceMaterial } = input
   const failures: QualityFailure[] = []
@@ -132,6 +140,18 @@ export function evaluatePostQuality(input: {
       message: 'Post contains personal experience claims without confirmed supporting evidence.',
       severity: 'critical',
     })
+  }
+
+  if (input.requireFirstPerson) {
+    const plural = /\b(we|our|us)\b/i.test(caption)
+    const sourceIsTeamContext = /\b(we|our|us|team|company|agency)\b/i.test(sourceMaterial)
+    if (plural && !sourceIsTeamContext) {
+      failures.push({
+        code: 'FIRST_PERSON_PLURAL',
+        message: 'Post uses "we/our" for a personal brand. Write in first person (I/my).',
+        severity: 'critical',
+      })
+    }
   }
 
   const genericInsights = GENERIC_INSIGHT_PATTERNS.filter((p) => p.test(lower))

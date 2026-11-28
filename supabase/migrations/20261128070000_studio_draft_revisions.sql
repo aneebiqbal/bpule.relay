@@ -24,11 +24,42 @@ create index if not exists content_draft_revisions_org_idx
 
 alter table content_draft_revisions enable row level security;
 
+-- RLS is the authorization boundary. Roles differ between Supabase
+-- (authenticated) and the Aiven deployment (relay_app); create the policy for
+-- whichever exist. Idempotent: the policy is dropped first.
 drop policy if exists "content_draft_revisions_owner" on content_draft_revisions;
-create policy "content_draft_revisions_owner" on content_draft_revisions
-  for all using (
-    organization_id = current_org_id()
-  );
+do $$
+declare
+  role_list text;
+begin
+  select string_agg(role, ', ' order by role) into role_list
+  from (
+    select 'authenticated'::text as role where exists (select 1 from pg_roles where rolname = 'authenticated')
+    union all
+    select 'relay_app'::text as role where exists (select 1 from pg_roles where rolname = 'relay_app')
+  ) r;
+  if role_list is not null then
+    execute format(
+      'create policy "content_draft_revisions_owner" on content_draft_revisions for all to %s using (organization_id = current_org_id())',
+      role_list
+    );
+  end if;
+end
+$$;
+
+-- Table-level privileges. The disposable/Aiven bootstrap grants existing
+-- tables explicitly, so a new table must grant its own access.
+do $$
+declare
+  role_name text;
+begin
+  foreach role_name in array array['authenticated', 'relay_app', 'service_role', 'relay_service'] loop
+    if exists (select 1 from pg_roles where rolname = role_name) then
+      execute format('grant select, insert, update, delete on content_draft_revisions to %I', role_name);
+    end if;
+  end loop;
+end
+$$;
 
 comment on table content_draft_revisions is 'Append-only caption snapshots for a Studio draft; newest last.';
 comment on column content_drafts.updated_at is 'Last successful autosave, set by the store on every caption write.';

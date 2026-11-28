@@ -71,14 +71,17 @@ export default async function NewDraftPage({
     caption: initialCaption,
   }))
 
-  const concept = generateVisualConcept({
-    postText: draft.caption || initialCaption,
-    platform: 'linkedin',
-    angle: draft.sourceMaterial,
-    topic: draft.sourceMaterial,
-    coreDetail: draft.caption.slice(0, 100) || initialCaption,
-    tone: 'confident',
-  })
+  const caption = draft.caption || initialCaption
+  const concept = caption.trim()
+    ? generateVisualConcept({
+        postText: caption,
+        platform: 'linkedin',
+        angle: draft.sourceMaterial,
+        topic: draft.sourceMaterial,
+        coreDetail: caption.slice(0, 100),
+        tone: 'confident',
+      })
+    : null
 
   return (
     <PostWorkspace
@@ -94,7 +97,7 @@ export default async function NewDraftPage({
         updatedAt: draft.updatedAt,
         imageUrl: draft.imageUrl,
       }}
-      initialVisual={{ idea: concept.visualIdea, imagePrompt: concept.imagePrompt }}
+      initialVisual={concept ? { idea: concept.visualIdea, imagePrompt: concept.imagePrompt } : null}
     />
   )
 }

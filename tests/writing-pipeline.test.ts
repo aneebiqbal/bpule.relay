@@ -528,3 +528,58 @@ describe('PostPlan: Build Plan', () => {
     expect(plan.structure).toBe('observation')
   })
 })
+
+describe('Quality Gate: personal-brand voice', () => {
+  const personaContext = {
+    expertise: ['Rails', 'System Architecture'],
+    audiences: ['Software Engineers'],
+    goals: ['build_authority'],
+    projects: [],
+    opinions: [],
+    territories: ['Rails Architecture'],
+    role: 'Senior Software Engineer',
+  }
+
+  it('rejects we/our for a personal brand when the source is not a team context', () => {
+    const result = evaluatePostQuality({
+      caption: 'We rebuilt our deploy pipeline last quarter. Our old script took 40 minutes. We measured the new path at 6 minutes.',
+      personaContext,
+      sourceMaterial: 'deploy pipeline timing measurement',
+      platform: 'linkedin',
+      requireFirstPerson: true,
+    })
+    expect(result.failures.map((f) => f.code)).toContain('FIRST_PERSON_PLURAL')
+  })
+
+  it('accepts I/my for a personal brand', () => {
+    const result = evaluatePostQuality({
+      caption: 'I rebuilt my deploy pipeline last quarter. My old script took 40 minutes. I measured the new path at 6 minutes.',
+      personaContext,
+      sourceMaterial: 'deploy pipeline timing measurement',
+      platform: 'linkedin',
+      requireFirstPerson: true,
+    })
+    expect(result.failures.map((f) => f.code)).not.toContain('FIRST_PERSON_PLURAL')
+  })
+
+  it('allows we/our when the source material is explicitly a team context', () => {
+    const result = evaluatePostQuality({
+      caption: 'We rebuilt our deploy pipeline last quarter because our team measured 40-minute deploys.',
+      personaContext,
+      sourceMaterial: 'our team deploy pipeline measurement',
+      platform: 'linkedin',
+      requireFirstPerson: true,
+    })
+    expect(result.failures.map((f) => f.code)).not.toContain('FIRST_PERSON_PLURAL')
+  })
+
+  it('rejects the generic silver-bullet tell', () => {
+    const result = evaluatePostQuality({
+      caption: 'Microservices are not a silver bullet. Here is the twist: the right boundary depends on your team.',
+      personaContext,
+      sourceMaterial: 'microservices boundaries',
+      platform: 'linkedin',
+    })
+    expect(result.failures.map((f) => f.code)).toContain('GENERIC_INSIGHT')
+  })
+})
