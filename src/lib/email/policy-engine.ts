@@ -121,7 +121,7 @@ function clock(minutes: number | null): string {
  */
 export function evaluateSendPolicy(input: SendPolicyContext): EffectiveSendPolicyDecision {
   const blockers: string[] = []
-  const businessDate = orgDate(input.now, input.operating.timezone)
+  const businessDate = orgDate(input.now, input.operating.timezone, input.operating.dailyResetTime)
   const sendWindowOpen =
     isOrgWorkingDay(input.operating, businessDate) && isWithinWorkday(input.now, input.operating, businessDate)
 
@@ -265,8 +265,8 @@ export async function loadMailboxPolicyState(
     }
   }
 
-  const businessDate = orgDate(now, operating.timezone)
-  const nextDate = orgDate(new Date(now.getTime() + 86_400_000), operating.timezone)
+  const businessDate = orgDate(now, operating.timezone, operating.dailyResetTime)
+  const nextDate = orgDate(new Date(now.getTime() + 86_400_000), operating.timezone, operating.dailyResetTime)
 
   const [mailboxResult, policyResult, sentResult, failedResult, lastResult] = await Promise.all([
     client

@@ -288,13 +288,15 @@ function seedInbox(): FakeSupabase {
       { id: 'l7', organization_id: ORG, owner_rep_id: REP, revenue_identity_id: 'id-1', status: 'replied', archived: true, is_test: false, contact_name: 'G', company: 'Gco', company_key: 'gco', sender_profile_id: null },
     ],
     conversation_states: [
-      { lead_id: 'l1', organization_id: ORG, stage: 'replied', last_sent_at: hoursAgo(20), last_reply_at: hoursAgo(2), next_followup_at: null, won_at: null, lost_at: null },
-      { lead_id: 'l2', organization_id: ORG, stage: 'contacted', last_sent_at: hoursAgo(20), last_reply_at: null, next_followup_at: hoursAgo(1), won_at: null, lost_at: null },
-      { lead_id: 'l3', organization_id: ORG, stage: 'contacted', last_sent_at: hoursAgo(20), last_reply_at: null, next_followup_at: hoursAgo(-20), won_at: null, lost_at: null },
-      { lead_id: 'l4', organization_id: ORG, stage: 'replied', last_sent_at: hoursAgo(20), last_reply_at: hoursAgo(2), next_followup_at: null, won_at: null, lost_at: null },
-      { lead_id: 'l5', organization_id: ORG, stage: 'won', last_sent_at: hoursAgo(20), last_reply_at: hoursAgo(2), next_followup_at: null, won_at: hoursAgo(1), lost_at: null },
-      { lead_id: 'l6', organization_id: ORG, stage: 'replied', last_sent_at: hoursAgo(20), last_reply_at: hoursAgo(2), next_followup_at: null, won_at: null, lost_at: null },
-      { lead_id: 'l7', organization_id: ORG, stage: 'replied', last_sent_at: hoursAgo(20), last_reply_at: hoursAgo(2), next_followup_at: null, won_at: null, lost_at: null },
+      { lead_id: 'l1', organization_id: ORG, stage: 'replied', last_sent_at: hoursAgo(20), last_reply_at: hoursAgo(2), next_followup_at: null, followup_count: 0, won_at: null, lost_at: null },
+      // Four days since the last send: genuinely due under the canonical
+      // 3-day first follow-up cadence, not merely a past snapshot.
+      { lead_id: 'l2', organization_id: ORG, stage: 'contacted', last_sent_at: hoursAgo(96), last_reply_at: null, next_followup_at: hoursAgo(1), followup_count: 0, won_at: null, lost_at: null },
+      { lead_id: 'l3', organization_id: ORG, stage: 'contacted', last_sent_at: hoursAgo(20), last_reply_at: null, next_followup_at: hoursAgo(-20), followup_count: 0, won_at: null, lost_at: null },
+      { lead_id: 'l4', organization_id: ORG, stage: 'replied', last_sent_at: hoursAgo(20), last_reply_at: hoursAgo(2), next_followup_at: null, followup_count: 0, won_at: null, lost_at: null },
+      { lead_id: 'l5', organization_id: ORG, stage: 'won', last_sent_at: hoursAgo(20), last_reply_at: hoursAgo(2), next_followup_at: null, followup_count: 0, won_at: hoursAgo(1), lost_at: null },
+      { lead_id: 'l6', organization_id: ORG, stage: 'replied', last_sent_at: hoursAgo(20), last_reply_at: hoursAgo(2), next_followup_at: null, followup_count: 0, won_at: null, lost_at: null },
+      { lead_id: 'l7', organization_id: ORG, stage: 'replied', last_sent_at: hoursAgo(20), last_reply_at: hoursAgo(2), next_followup_at: null, followup_count: 0, won_at: null, lost_at: null },
     ],
   })
 }

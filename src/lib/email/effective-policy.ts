@@ -14,7 +14,7 @@ import type { DbClient } from '@/lib/db/types'
  * resolver, because a second resolver is how the split returns.
  */
 import type { OperatingPolicy } from '@/lib/org-clock'
-import { isWithinWorkday, isOrgWorkingDay, orgDate } from '@/lib/org-clock'
+import { businessDateRange, isWithinWorkday, isOrgWorkingDay, orgDate } from '@/lib/org-clock'
 import { dailyConnectionSendLimit, dailySendLimit } from '@/lib/ai/config'
 import { DEFAULT_EMAIL_AUTONOMY_MODE, isEmailAutonomyMode, type EmailAutonomyMode } from './autonomy'
 import { SEND_LIMIT_MAX } from './send-limits'
@@ -124,7 +124,7 @@ function minutes(value: number | null): string | null {
  * send path reads, because they are literally the same function.
  */
 export function resolveSendPolicy(input: SendPolicyInput): EffectiveSendPolicy {
-  const businessDate = orgDate(input.now, input.operating.timezone)
+  const businessDate = orgDate(input.now, input.operating.timezone, input.operating.dailyResetTime)
   const withinSendWindow =
     isOrgWorkingDay(input.operating, businessDate) && isWithinWorkday(input.now, input.operating, businessDate)
 
@@ -252,6 +252,11 @@ export async function loadSendPolicyInput(
   // outage. Everything else still resolves with the safe defaults.
   const emailPolicy = isMissingRelation(emailPolicyResult.error) ? null : emailPolicyResult.data
 
+  const todayRange = businessDateRange(
+    orgDate(now, operating.timezone, operating.dailyResetTime),
+    operating.timezone,
+    operating.dailyResetTime,
+  )
   const mailboxPolicies = await Promise.all(
     ((mailboxResult.data ?? []) as Array<Record<string, unknown>>).map(async (row) => {
       const [sentResult, lastResult] = await Promise.all([
@@ -260,8 +265,8 @@ export async function loadSendPolicyInput(
           .select('id', { count: 'exact', head: true })
           .eq('organization_id', organizationId)
           .eq('revenue_identity_id', row.revenue_identity_id as string)
-          .gte('sent_at', `${orgDate(now, operating.timezone)}T00:00:00`)
-          .lt('sent_at', `${orgDate(new Date(now.getTime() + 86_400_000), operating.timezone)}T00:00:00`),
+          .gte('sent_at', todayRange.start)
+          .lt('sent_at', todayRange.end),
         client
           .from('email_messages')
           .select('sent_at')

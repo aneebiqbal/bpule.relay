@@ -9,7 +9,7 @@ import type { DbClient } from '@/lib/db/types'
 import { chunkedIn } from '@/lib/supabase/chunked-in'
 import { leadLabel } from '@/lib/operations/labels'
 import { MEETING_OR_LATER_STAGES } from '@/lib/sales/stage-vocabulary'
-import { evaluateFollowUpPolicy } from '@/lib/conversation/follow-up-policy'
+import { evaluateFollowUpPolicy, followupDueInDays } from '@/lib/conversation/follow-up-policy'
 import { ageLabel } from '@/components/operations/ops-primitives'
 
 export type ConversationState = 'waiting_on_rep' | 'waiting_on_prospect' | 'follow_up_due' | 'meeting' | 'closed'
@@ -82,6 +82,8 @@ export interface ConversationRow {
   href: string
 }
 
+const DAY_MS = 1000 * 60 * 60 * 24
+
 const CLOSED_STATUSES = new Set(['won', 'lost', 'dead', 'no'])
 const MEETING_STAGES = new Set<string>(MEETING_OR_LATER_STAGES)
 
@@ -133,6 +135,10 @@ export function deriveConversationRow(
   let followUpDue = Boolean(
     !inboundIsLatest && state?.nextFollowupAt && Date.parse(state.nextFollowupAt) <= now,
   )
+  // The schedule rendered in the UI. Always the live policy's clock, never the
+  // stored snapshot: a snapshot written by an older cadence (or before a
+  // correction) must not make a 6-day follow-up read as 5 days.
+  let followUpSchedule = state?.nextFollowupAt ?? null
   // BUG-46: the stored next_followup_at is a snapshot and can outlive its
   // meaning (e.g. all follow-ups already used, later status changes). Re-decide
   // from the canonical policy using live count + timestamps; a stale "past"
@@ -144,10 +150,20 @@ export function deriveConversationRow(
       lastInboundAt: lastIn,
       followupCount: state.followupCount ?? 0,
       channel: 'linkedin',
+      now: new Date(now),
     })
-    if (policy.eligible) followUpDue = true
-    else if (policy.nextFollowupAt) followUpDue = Date.parse(policy.nextFollowupAt) <= now
-    else followUpDue = false
+    if (policy.eligible) {
+      followUpDue = true
+      followUpSchedule = lastOut
+        ? new Date(Date.parse(lastOut) + followupDueInDays(state.followupCount ?? 0) * DAY_MS).toISOString()
+        : state.nextFollowupAt
+    } else if (policy.nextFollowupAt) {
+      followUpDue = Date.parse(policy.nextFollowupAt) <= now
+      followUpSchedule = policy.nextFollowupAt
+    } else {
+      followUpDue = false
+      followUpSchedule = null
+    }
   }
 
   let conv: ConversationState
@@ -185,7 +201,7 @@ export function deriveConversationRow(
     lastOutboundAt: lastOut,
     waitingOn,
     ageHours,
-    followUpLabel: followUpWhenLabel(state?.nextFollowupAt ?? null, now),
+    followUpLabel: followUpWhenLabel(followUpSchedule, now),
     nextAction,
     href: `/chats?lead=${lead.id}`,
   }
@@ -326,12 +342,13 @@ export async function loadConversationRows(
       last_sent_at: string | null
       last_reply_at: string | null
       next_followup_at: string | null
+      followup_count: number | null
       won_at: string | null
       lost_at: string | null
     }>(leads.map((l) => l.id), (chunk) =>
       client
         .from('conversation_states')
-        .select('lead_id, stage, last_sent_at, last_reply_at, next_followup_at, won_at, lost_at')
+        .select('lead_id, stage, last_sent_at, last_reply_at, next_followup_at, followup_count, won_at, lost_at')
         .eq('organization_id', query.orgId)
         .in('lead_id', chunk),
     ),
@@ -365,6 +382,7 @@ export async function loadConversationRows(
             lastSentAt: s.last_sent_at,
             lastReplyAt: s.last_reply_at,
             nextFollowupAt: s.next_followup_at,
+            followupCount: s.followup_count,
             wonAt: s.won_at,
             lostAt: s.lost_at,
           }

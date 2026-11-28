@@ -116,5 +116,5 @@ export async function businessDateForOrg(
   client?: DbClient,
 ): Promise<string> {
   const policy = await loadOperatingPolicy(organizationId, client)
-  return orgDate(currentInstant(), policy.timezone)
+  return orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)
 }

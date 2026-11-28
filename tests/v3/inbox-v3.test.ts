@@ -96,7 +96,8 @@ describe('V3_INBOX_FOLLOWUP', () => {
   it('V3_INBOX_FOLLOWUP: follows the canonical follow-up clock', () => {
     const r = deriveConversationRow(
       { id: 'c', contactName: 'Diego Alvarez', company: 'Framely', companyKey: 'framely', ownerRepId: 'rep-1', profileName: 'Mehak LinkedIn', status: 'followed_up' },
-      { stage: 'contacted', lastSentAt: hoursAgo(3), lastReplyAt: null, nextFollowupAt: hoursAgo(1), wonAt: null, lostAt: null },
+      // Genuinely due under the canonical 3-day first follow-up cadence.
+      { stage: 'contacted', lastSentAt: hoursAgo(80), lastReplyAt: null, nextFollowupAt: hoursAgo(1), followupCount: 0, wonAt: null, lostAt: null },
       'Mehak',
       NOW,
     )
@@ -263,7 +264,9 @@ describe('V3_INBOX_MOBILE', () => {
     expect(page).toContain('md:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]')
     expect(page).toContain("leadId && 'hidden md:block'")
     expect(page).toContain("!leadId && 'hidden md:block'")
-    expect(page).toContain('md:hidden')
+    // BUG-48: the thread's back link is always visible; the queue/thread split
+    // is what collapses below md.
+    expect(page).not.toContain('md:hidden')
   })
 })
 

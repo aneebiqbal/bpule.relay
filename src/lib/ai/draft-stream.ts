@@ -1,6 +1,6 @@
 import type { Profile, ProofItem } from '@/lib/domain/types'
 import type { SelfCheck, DraftResult, DraftInput, DraftVariant, DraftCallLog } from '@/lib/ai/draft'
-import { baseDraftSystem, buildCorrectiveFeedback, buildUserPrompt, generateDraft } from '@/lib/ai/draft'
+import { baseDraftSystem, buildCorrectiveFeedback, buildUserPrompt, generateDraft, normalizeClientGreeting } from '@/lib/ai/draft'
 import type { CostTierName } from '@/lib/ai/routing'
 import { hasProvider } from '@/lib/ai/config'
 import { sanitizeDraft } from '@/lib/facts/sanitize'
@@ -299,9 +299,8 @@ function emptyDraftResult(input: DraftInput): DraftResult {
 }
 
 function buildDeterministicFallback(input: DraftInput, callLog: DraftCallLog[]): DraftResult {
-  let draftText = fallbackText(input)
-  // Safety net: fix any em-dash after name pattern
-  draftText = fixEmDashNameFormat(draftText, input.extracted.name ?? input.lead.contactName ?? null)
+  // BUG-47: the greeting carries the client's first name on every fallback too.
+  const draftText = normalizeClientGreeting(fallbackText(input), input)
   const codeChecks = deterministicChecks(draftText, {
     company: input.lead.company,
     evidence: input.extracted.signalEvidence,
@@ -446,7 +445,9 @@ function normalizeVariant(
   hadExclamation: boolean
   requestedCall: boolean
 } {
-  const cleaned = (raw.draft ?? '').trim() || fallbackText(input)
+  // BUG-47: normalize the greeting once, after generation, for every variant —
+  // the model path and the deterministic fallback must behave identically.
+  const cleaned = normalizeClientGreeting((raw.draft ?? '').trim() || fallbackText(input), input)
   const codeChecks = deterministicChecks(cleaned, {
     company: input.lead.company,
     evidence: input.extracted.signalEvidence,

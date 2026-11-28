@@ -20,7 +20,7 @@ export async function GET() {
     return NextResponse.json({ error: 'Not authorized.' }, { status: 403 })
   }
   const policy = await loadOperatingPolicy(auth.orgId).catch(() => null)
-  const businessDate = orgDate(currentInstant(), policy?.timezone ?? 'UTC')
+  const businessDate = orgDate(currentInstant(), policy?.timezone ?? 'UTC', policy?.dailyResetTime ?? '00:00')
   const client = await createServerSupabase()
   const [summary, ledger] = await Promise.all([
     getOrganizationDailySummary(client, {

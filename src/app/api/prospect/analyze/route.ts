@@ -347,6 +347,19 @@ async function handlePost(request: Request) {
       }
     } else {
       emit({ type: 'status', message: 'Extracting prospect intelligence' })
+      // BUG-43: a transient provider/dependency hiccup surfaced as a hard
+      // "extraction failed" for the rep. One transparent retry makes it
+      // self-healing before any error is shown.
+      const produceWithRetry = async <T>(fn: () => Promise<T>): Promise<T> => {
+        try {
+          return await fn()
+        } catch {
+          emit({ type: 'status', message: 'Transient extraction failure — retrying once…' })
+          await new Promise((resolve) => setTimeout(resolve, 600))
+          return await fn()
+        }
+      }
+
       try {
         const dedupKey = `analyze:${rawText.slice(0, 200)}`
 
@@ -354,7 +367,7 @@ async function handlePost(request: Request) {
           // V3 is canonical: V3 bridge runs its own extraction + decision pipeline
           const senderCaps: string[] = []
           const profileId = typeof body.profileId === 'string' ? body.profileId : null
-          const v3Result = await produceV3Intelligence(rawText, {
+          const v3Result = await produceWithRetry(() => produceV3Intelligence(rawText, {
             senderCapabilities: senderCaps,
             onStatus: (msg) => emit({ type: 'status', message: msg }),
             profileId,
@@ -366,7 +379,7 @@ async function handlePost(request: Request) {
                   return v3Packet ?? null
                 }
               : undefined,
-          })
+          }))
           canonicalResult = {
             intelligence: v3Result.intelligence,
             gatePassed: true,
@@ -377,18 +390,20 @@ async function handlePost(request: Request) {
           }
         } else {
           // Legacy V2 path
-          canonicalResult = await deduplicated(dedupKey, () =>
-            produceCanonicalIntelligence(rawText, {
-              onStatus: (msg) => emit({ type: 'status', message: msg }),
-              forceReanalyze: body.forceReanalyze === true,
-              reuseIfUnchanged: store
-                ? async (hash) => {
-                    const existing = await store!.findLeadByIntelligenceInputHash(hash)
-                    const canonical = existing?.canonicalIntelligence as CanonicalProspectIntelligence | null | undefined
-                    return canonical ?? null
-                  }
-                : undefined,
-            }),
+          canonicalResult = await produceWithRetry(() =>
+            deduplicated(dedupKey, () =>
+              produceCanonicalIntelligence(rawText, {
+                onStatus: (msg) => emit({ type: 'status', message: msg }),
+                forceReanalyze: body.forceReanalyze === true,
+                reuseIfUnchanged: store
+                  ? async (hash) => {
+                      const existing = await store!.findLeadByIntelligenceInputHash(hash)
+                      const canonical = existing?.canonicalIntelligence as CanonicalProspectIntelligence | null | undefined
+                      return canonical ?? null
+                    }
+                  : undefined,
+              }),
+            ),
           )
         }
       } catch {

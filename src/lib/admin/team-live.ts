@@ -114,6 +114,7 @@ export type TeamLiveRows = {
   now: Date
   businessDate?: string
   timezone?: string
+  dailyResetTime?: string | null
   reps: RepRow[]
   identities: IdentityRow[]
   assignments: AssignmentRow[]
@@ -148,7 +149,7 @@ export function leadScore(row: { canonical_score: number | null; score: number |
 }
 
 export function assembleTeamLive(rows: TeamLiveRows): TeamLivePayload {
-  const date = rows.businessDate ?? orgDate(rows.now, rows.timezone ?? 'UTC')
+  const date = rows.businessDate ?? orgDate(rows.now, rows.timezone ?? 'UTC', rows.dailyResetTime ?? '00:00')
   const identities = rows.identities ?? []
   const profileNameById = new Map(
     (rows.profiles ?? []).map((p) => [

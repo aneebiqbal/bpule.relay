@@ -176,7 +176,7 @@ export async function ensureRepDays(
   // A row created mid-day must reflect work that already happened. Otherwise a
   // rep who has been active all morning without a row would appear NOT_STARTED
   // until their next check-in.
-  const range = businessDateRange(businessDate, policy.timezone)
+  const range = businessDateRange(businessDate, policy.timezone, policy.dailyResetTime)
   const { data: activity, error: activityError } = await client
     .from('action_events')
     .select('actor_id')
@@ -459,8 +459,8 @@ async function emitEscalations(
     .select('recipient_id, notification_type')
     .eq('organization_id', organizationId)
     .in('notification_type', ['rep_day_critical', 'rep_day_recovered'])
-    .gte('created_at', businessDateRange(businessDate, policy.timezone).start)
-    .lt('created_at', businessDateRange(businessDate, policy.timezone).end)
+    .gte('created_at', businessDateRange(businessDate, policy.timezone, policy.dailyResetTime).start)
+    .lt('created_at', businessDateRange(businessDate, policy.timezone, policy.dailyResetTime).end)
 
   const escalated = new Set<string>()
   const alreadyRecovered = new Set<string>()
@@ -896,7 +896,7 @@ export async function runOperationalScheduler(options: {
     summary.organizations += 1
 
     const policy = await loadOperatingPolicy(organizationId, client)
-    const businessDate = orgDate(now, policy.timezone)
+    const businessDate = orgDate(now, policy.timezone, policy.dailyResetTime)
     const jobs = [
       ...planOperationalJobs({ policy, businessDate, now }),
       // Provider discovery is external and calendar-daily, so it is planned even

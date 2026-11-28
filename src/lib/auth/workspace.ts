@@ -146,7 +146,7 @@ async function resolveCurrentRepWorkspace(): Promise<RepWorkspace | null> {
     repName: user.rep.name,
     orgId: user.organization.id,
     timezone: policy.timezone,
-    isWorkingDay: isOrgWorkingDay(policy, orgDate(now, policy.timezone)),
+    isWorkingDay: isOrgWorkingDay(policy, orgDate(now, policy.timezone, policy.dailyResetTime)),
     identities,
     hasAssignments: identities.length > 0,
   }
@@ -213,7 +213,7 @@ async function resolveDailyWorkspace(): Promise<{
   // never from the server's UTC date or the browser's timezone.
   const policy = await loadOperatingPolicy(org.id)
   const now = currentInstant()
-  const businessDate = orgDate(now, policy.timezone)
+  const businessDate = orgDate(now, policy.timezone, policy.dailyResetTime)
   const workingDay = isOrgWorkingDay(policy, businessDate)
   const identities = await getAuthorizedIdentities()
 

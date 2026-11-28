@@ -317,7 +317,7 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
     <div className="space-y-6">
       {mode === 'followup' && (
         <Link
-          href="/chats?view=followups"
+          href="/leads?stage=follow_up_due"
           className="inline-flex items-center gap-1.5 text-[12px] font-medium text-graphite transition-colors hover:text-ink"
         >
           <ArrowLeft className="size-3.5" aria-hidden /> Back to follow-ups

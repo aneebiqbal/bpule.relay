@@ -15,6 +15,7 @@ import { readAllPages } from '@/lib/operations/paged-read'
 import { qualifyCanonicalScore } from '@/lib/scoring/qualification'
 import { furthestStage, type FunnelStep } from '@/lib/operations/performance'
 import { sourceBucket } from '@/lib/operations/filters'
+import { evaluateFollowUpPolicy } from '@/lib/conversation/follow-up-policy'
 
 export interface AccountLead {
   id: string
@@ -35,6 +36,7 @@ export interface AccountLead {
   lastSentAt: string | null
   lastReplyAt: string | null
   nextFollowupAt: string | null
+  followupCount: number | null
   wonAt: string | null
 }
 
@@ -96,8 +98,20 @@ export function accountNextAction(leads: readonly AccountLead[], now = Date.now(
     .sort((a, b) => (a.lastReplyAt! < b.lastReplyAt! ? -1 : 1))[0]
   if (waiting) return { label: `Reply to ${personName(waiting)}`, href: `/chats?lead=${waiting.id}` }
   const followUp = open
-    .filter((l) => l.nextFollowupAt && Date.parse(l.nextFollowupAt) <= now)
-    .sort((a, b) => (a.nextFollowupAt! < b.nextFollowupAt! ? -1 : 1))[0]
+    .filter((l) => {
+      if (!l.lastSentAt) return false
+      // The live cadence, not the stored snapshot: an old 5-day schedule must
+      // not make a 6-day follow-up look due (BUG-46).
+      return evaluateFollowUpPolicy({
+        leadStatus: l.status,
+        lastOutboundAt: l.lastSentAt,
+        lastInboundAt: l.lastReplyAt,
+        followupCount: l.followupCount ?? 0,
+        channel: 'linkedin',
+        now: new Date(now),
+      }).eligible
+    })
+    .sort((a, b) => (a.lastSentAt! < b.lastSentAt! ? -1 : 1))[0]
   if (followUp) return { label: `Follow up with ${personName(followUp)}`, href: `/leads/${followUp.id}` }
   const untouched = open.filter((l) => !l.lastSentAt).sort((a, b) => (b.score ?? -1) - (a.score ?? -1))[0]
   if (untouched) return { label: `Contact ${personName(untouched)}`, href: `/leads/${untouched.id}` }
@@ -269,11 +283,12 @@ async function hydrate(client: DbClient, orgId: string, raw: RawLead[]): Promise
       last_sent_at: string | null
       last_reply_at: string | null
       next_followup_at: string | null
+      followup_count: number | null
       won_at: string | null
     }>(keyed.map((l) => l.id), (chunk) =>
       client
         .from('conversation_states')
-        .select('lead_id, stage, last_sent_at, last_reply_at, next_followup_at, won_at')
+        .select('lead_id, stage, last_sent_at, last_reply_at, next_followup_at, followup_count, won_at')
         .eq('organization_id', orgId)
         .in('lead_id', chunk),
     ).catch(() => []),
@@ -308,6 +323,7 @@ async function hydrate(client: DbClient, orgId: string, raw: RawLead[]): Promise
       lastSentAt: s?.last_sent_at ?? null,
       lastReplyAt: s?.last_reply_at ?? null,
       nextFollowupAt: s?.next_followup_at ?? null,
+      followupCount: s?.followup_count ?? null,
       wonAt: s?.won_at ?? null,
     }
   })

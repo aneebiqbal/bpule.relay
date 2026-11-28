@@ -93,6 +93,7 @@ function emptyAdmin(orgName: string, isOwner: boolean): AdminCommandCenterData {
     teamDay: {
       businessDate: '',
       timezone: 'UTC',
+      dailyResetTime: '00:00',
       isWorkingDay: false,
       workdayProgress: 0,
       minutesRemaining: 0,
@@ -140,10 +141,10 @@ export async function loadAdminCommandCenter(): Promise<{
     const supabase = await perfTrace('admin:createClient', () => createServerSupabase())
     const policy = await perfTrace('admin:operatingPolicy', () => loadOperatingPolicy(ctx.orgId))
     const now = currentInstant()
-    const businessDate = orgDate(now, policy.timezone)
-    const dayRange = businessDateRange(businessDate, policy.timezone)
+    const businessDate = orgDate(now, policy.timezone, policy.dailyResetTime)
+    const dayRange = businessDateRange(businessDate, policy.timezone, policy.dailyResetTime)
     const yesterdayDate = addDays(businessDate, -1)
-    const yesterdayRange = businessDateRange(yesterdayDate, policy.timezone)
+    const yesterdayRange = businessDateRange(yesterdayDate, policy.timezone, policy.dailyResetTime)
     const weekStart = new Date(dayRange.start)
     weekStart.setUTCDate(weekStart.getUTCDate() - 7)
 

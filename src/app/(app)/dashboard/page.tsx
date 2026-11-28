@@ -443,9 +443,9 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
     const policy = await perfTrace('rep:operatingPolicy', () =>
       loadOperatingPolicy(user.organization.id).catch(() => null))
     if (policy) {
-      const businessDate = orgDate(currentInstant(), policy.timezone)
-      const dayRange = businessDateRange(businessDate, policy.timezone)
-      const trendStart = businessDateRange(addDays(businessDate, -29), policy.timezone).start
+      const businessDate = orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)
+      const dayRange = businessDateRange(businessDate, policy.timezone, policy.dailyResetTime)
+      const trendStart = businessDateRange(addDays(businessDate, -29), policy.timezone, policy.dailyResetTime).start
       const [daily, tasksByDay] = await perfTrace('rep:visual-batch', () => Promise.all([
         perfTrace('rep:activityDaily', () =>
           loadRepActivityDaily(user.organization.id, user.rep.id, businessDate, policy.timezone).catch(() => null)),
@@ -593,8 +593,8 @@ async function countOutcomeEventsToday(orgId: string, repId: string): Promise<Re
   try {
     const supabase = await createServerSupabase()
     const policy = await loadOperatingPolicy(orgId)
-    const businessDate = orgDate(currentInstant(), policy.timezone)
-    const { start, end } = businessDateRange(businessDate, policy.timezone)
+    const businessDate = orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)
+    const { start, end } = businessDateRange(businessDate, policy.timezone, policy.dailyResetTime)
     const { aggregateMetrics, PERFORMANCE_ACTION_TYPES } = await import('@/lib/operations/performance')
     const { data, error } = await supabase
       .from('action_events')
@@ -618,8 +618,8 @@ async function countProfilesPulled(orgId: string, repId: string): Promise<number
     const supabase = await createServerSupabase()
     // Operating policy timezone is the only authority for the business day.
     const policy = await loadOperatingPolicy(orgId)
-    const businessDate = orgDate(currentInstant(), policy.timezone)
-    const { start, end } = businessDateRange(businessDate, policy.timezone)
+    const businessDate = orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)
+    const { start, end } = businessDateRange(businessDate, policy.timezone, policy.dailyResetTime)
     const { count } = await supabase
       .from('extraction_runs')
       .select('id', { count: 'exact', head: true })

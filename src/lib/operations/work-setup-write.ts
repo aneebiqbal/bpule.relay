@@ -25,6 +25,7 @@ export const WORK_SETUP_ACTIVITIES = [
   'followup',
   'application',
   'proposal',
+  'job_extracted',
   'prospect_extracted',
   'other',
 ] as const

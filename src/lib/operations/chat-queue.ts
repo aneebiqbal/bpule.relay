@@ -350,11 +350,15 @@ export async function loadChatQueue(
   const { data: policyRow } = needsCoverageContext
     ? await client
         .from('organization_operating_policy')
-        .select('timezone')
+        .select('timezone, daily_reset_time')
         .eq('organization_id', query.orgId)
         .maybeSingle()
     : { data: null }
-  const businessDate = orgDate(new Date(), (policyRow?.timezone as string | null) ?? 'UTC')
+  const businessDate = orgDate(
+    new Date(),
+    (policyRow?.timezone as string | null) ?? 'UTC',
+    (policyRow?.daily_reset_time as string | null)?.slice(0, 5) ?? '00:00',
+  )
   const [coverageRes, primaryRes] = profileIds.length
     ? await Promise.all([
         client

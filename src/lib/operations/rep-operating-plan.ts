@@ -85,8 +85,8 @@ export async function loadRepOperatingPlan(
 ): Promise<RepOperatingPlan> {
   const now = input.now ?? currentInstant()
   const policy = await loadOperatingPolicy(input.orgId, client)
-  const businessDate = orgDate(now, policy.timezone)
-  const range = businessDateRange(businessDate, policy.timezone)
+  const businessDate = orgDate(now, policy.timezone, policy.dailyResetTime)
+  const range = businessDateRange(businessDate, policy.timezone, policy.dailyResetTime)
 
   const executable = await listExecutableIdentitiesForRep(client, input.orgId, input.repId, businessDate)
   const executableByIdentity = new Map(executable.map((row) => [row.id, row]))

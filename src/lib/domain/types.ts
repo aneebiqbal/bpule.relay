@@ -1286,7 +1286,7 @@ export interface RevenueIdentityWithAssignment extends RevenueIdentity {
   access: 'assigned' | 'coverage'
 }
 
-export type ActivityType = 'dm' | 'email' | 'connection_request' | 'followup' | 'application' | 'proposal' | 'prospect_extracted' | 'other'
+export type ActivityType = 'dm' | 'email' | 'connection_request' | 'followup' | 'application' | 'proposal' | 'job_extracted' | 'prospect_extracted' | 'other'
 
 export type ContactPointType = 'email' | 'linkedin' | 'contact_form' | 'phone' | 'other'
 export type ContactPointSource =

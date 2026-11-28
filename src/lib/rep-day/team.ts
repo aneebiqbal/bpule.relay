@@ -62,6 +62,7 @@ export interface TeamDayRow {
 export interface TeamDaySummary {
   businessDate: string
   timezone: string
+  dailyResetTime: string
   isWorkingDay: boolean
   workdayProgress: number
   minutesRemaining: number
@@ -119,10 +120,12 @@ function emptySummary(
   isWorkingDay: boolean,
   workdayStart = '09:00',
   workdayEnd = '18:00',
+  dailyResetTime = '00:00',
 ): TeamDaySummary {
   return {
     businessDate,
     timezone,
+    dailyResetTime,
     isWorkingDay,
     workdayProgress: 0,
     minutesRemaining: 0,
@@ -160,7 +163,7 @@ export async function loadTeamDay(options: { date?: string } = {}): Promise<Team
 
   const policy: OperatingPolicy = await loadOperatingPolicy(ctx.orgId)
   const now = currentInstant()
-  const today = orgDate(now, policy.timezone)
+  const today = orgDate(now, policy.timezone, policy.dailyResetTime)
   // A date at or after today is "now"; only a genuinely past day is judged as
   // of its close. Passing today's date must not make the day read as missed.
   const requestedDate = options.date && /^\d{4}-\d{2}-\d{2}$/.test(options.date) && options.date < today
@@ -168,7 +171,7 @@ export async function loadTeamDay(options: { date?: string } = {}): Promise<Team
     : null
   const businessDate = requestedDate ?? today
   const isWorkingDay = isOrgWorkingDay(policy, businessDate)
-  const base = emptySummary(businessDate, policy.timezone, isWorkingDay, policy.workdayStart, policy.workdayEnd)
+  const base = emptySummary(businessDate, policy.timezone, isWorkingDay, policy.workdayStart, policy.workdayEnd, policy.dailyResetTime)
 
   if (!ctx.isAdmin && !ctx.isManager) return base
 
@@ -176,7 +179,7 @@ export async function loadTeamDay(options: { date?: string } = {}): Promise<Team
   if (scope !== 'all' && scope.size === 0) return base
 
   const supabase = await createServerSupabase()
-  const range = businessDateRange(businessDate, policy.timezone)
+  const range = businessDateRange(businessDate, policy.timezone, policy.dailyResetTime)
   // A selected past day is judged as of that day's close, not the current clock.
   const asOf = requestedDate ? new Date(range.end) : now
 
@@ -378,6 +381,7 @@ export async function loadTeamDay(options: { date?: string } = {}): Promise<Team
   return {
     businessDate,
     timezone: policy.timezone,
+    dailyResetTime: policy.dailyResetTime,
     isWorkingDay,
     workdayProgress: workdayProgress(asOf, policy, businessDate),
     minutesRemaining: minutesRemainingIn(asOf, policy, businessDate),
@@ -436,12 +440,12 @@ export async function loadRepDayDetail(repId: string, options: { date?: string }
   const supabase = await createServerSupabase()
   const policy = await loadOperatingPolicy(ctx.orgId)
   const now = currentInstant()
-  const today = orgDate(now, policy.timezone)
+  const today = orgDate(now, policy.timezone, policy.dailyResetTime)
   const requestedDate = options.date && /^\d{4}-\d{2}-\d{2}$/.test(options.date) && options.date < today
     ? options.date
     : null
   const businessDate = requestedDate ?? today
-  const range = businessDateRange(businessDate, policy.timezone)
+  const range = businessDateRange(businessDate, policy.timezone, policy.dailyResetTime)
   // A selected past day is judged as of that day's close, not the current clock.
   const asOf = requestedDate ? new Date(range.end) : now
 
@@ -606,6 +610,7 @@ export async function loadRepDayDetail(repId: string, options: { date?: string }
         last_sent_at: string | null
         last_reply_at: string | null
         next_followup_at: string | null
+        followup_count: number | null
         won_at: string | null
         lost_at: string | null
       }>(
@@ -613,7 +618,7 @@ export async function loadRepDayDetail(repId: string, options: { date?: string }
         (chunk) =>
           supabase
             .from('conversation_states')
-            .select('lead_id, stage, last_sent_at, last_reply_at, next_followup_at, won_at, lost_at')
+            .select('lead_id, stage, last_sent_at, last_reply_at, next_followup_at, followup_count, won_at, lost_at')
             .in('lead_id', chunk),
       )
     : []
@@ -638,6 +643,7 @@ export async function loadRepDayDetail(repId: string, options: { date?: string }
             lastSentAt: state.last_sent_at,
             lastReplyAt: state.last_reply_at,
             nextFollowupAt: state.next_followup_at,
+            followupCount: state.followup_count,
             wonAt: state.won_at,
             lostAt: state.lost_at,
           }

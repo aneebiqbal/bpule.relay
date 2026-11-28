@@ -169,9 +169,27 @@ export function orgParts(instant: Date, timeZone: string): OrgInstantParts {
   }
 }
 
-/** 'YYYY-MM-DD' in the organization's zone. The one business-date function. */
-export function orgDate(instant: Date, timeZone: string): string {
-  return orgParts(instant, timeZone).date
+/**
+ * Minutes after local midnight when the operating day opens. The policy's
+ * `dailyResetTime`; 0 keeps the historical midnight boundary.
+ */
+function resetMinutes(dailyResetTime: string | null | undefined): number {
+  return parseClock(dailyResetTime) ?? 0
+}
+
+/**
+ * 'YYYY-MM-DD' in the organization's zone. The ONE business-date function.
+ *
+ * BUG-45: the business date rolls over at the configured daily reset, not at
+ * a hardcoded midnight. Before the reset time the instant still belongs to
+ * the previous operating day, so every profile and account type shares the
+ * same boundary.
+ */
+export function orgDate(instant: Date, timeZone: string, dailyResetTime = '00:00'): string {
+  const parts = orgParts(instant, timeZone)
+  const reset = resetMinutes(dailyResetTime)
+  if (reset > 0 && parts.minutesOfDay < reset) return addDays(parts.date, -1)
+  return parts.date
 }
 
 /** 0 = Sunday … 6 = Saturday in the organization's zone. */
@@ -186,7 +204,7 @@ export function orgNow(): Date {
 
 /** The current business date for a policy. */
 export function orgToday(policy: OperatingPolicy, now: Date = orgNow()): string {
-  return orgDate(now, policy.timezone)
+  return orgDate(now, policy.timezone, policy.dailyResetTime)
 }
 
 export interface WorkdayWindow {
@@ -234,7 +252,7 @@ export function isOrgWorkingDay(policy: OperatingPolicy, businessDate: string): 
  * Before the window opens it is 0; after it closes it is 1.
  */
 export function workdayProgress(now: Date, policy: OperatingPolicy, businessDate?: string): number {
-  const date = businessDate ?? orgDate(now, policy.timezone)
+  const date = businessDate ?? orgDate(now, policy.timezone, policy.dailyResetTime)
   const window = workdayWindow(policy, date)
   const span = window.end.getTime() - window.start.getTime()
   if (span <= 0) return 0
@@ -246,34 +264,34 @@ export function workdayProgress(now: Date, policy: OperatingPolicy, businessDate
 
 /** Whole minutes until the workday ends, floored at 0. */
 export function minutesRemaining(now: Date, policy: OperatingPolicy, businessDate?: string): number {
-  const date = businessDate ?? orgDate(now, policy.timezone)
+  const date = businessDate ?? orgDate(now, policy.timezone, policy.dailyResetTime)
   const window = workdayWindow(policy, date)
   return Math.max(0, Math.ceil((window.end.getTime() - now.getTime()) / MS_PER_MINUTE))
 }
 
 /** Whole minutes until the workday opens, floored at 0. */
 export function minutesUntilWorkdayStart(now: Date, policy: OperatingPolicy, businessDate?: string): number {
-  const date = businessDate ?? orgDate(now, policy.timezone)
+  const date = businessDate ?? orgDate(now, policy.timezone, policy.dailyResetTime)
   const window = workdayWindow(policy, date)
   return Math.max(0, Math.ceil((window.start.getTime() - now.getTime()) / MS_PER_MINUTE))
 }
 
 /** True while the instant is inside the workday window. */
 export function isWithinWorkday(now: Date, policy: OperatingPolicy, businessDate?: string): boolean {
-  const date = businessDate ?? orgDate(now, policy.timezone)
+  const date = businessDate ?? orgDate(now, policy.timezone, policy.dailyResetTime)
   const window = workdayWindow(policy, date)
   return now.getTime() >= window.start.getTime() && now.getTime() < window.end.getTime()
 }
 
 /** True once the workday has ended on that date. */
 export function isAfterWorkday(now: Date, policy: OperatingPolicy, businessDate?: string): boolean {
-  const date = businessDate ?? orgDate(now, policy.timezone)
+  const date = businessDate ?? orgDate(now, policy.timezone, policy.dailyResetTime)
   return now.getTime() >= workdayWindow(policy, date).end.getTime()
 }
 
 /** True before the workday has opened on that date. */
 export function isBeforeWorkday(now: Date, policy: OperatingPolicy, businessDate?: string): boolean {
-  const date = businessDate ?? orgDate(now, policy.timezone)
+  const date = businessDate ?? orgDate(now, policy.timezone, policy.dailyResetTime)
   return now.getTime() < workdayWindow(policy, date).start.getTime()
 }
 
@@ -301,18 +319,23 @@ export function previousOperatingDay(policy: OperatingPolicy, fromDate: string, 
 }
 
 /** The UTC half-open range [start, end) that a business date covers. */
-export function businessDateRange(businessDate: string, timeZone: string): { start: string; end: string } {
+export function businessDateRange(
+  businessDate: string,
+  timeZone: string,
+  dailyResetTime = '00:00',
+): { start: string; end: string } {
+  const reset = resetMinutes(dailyResetTime)
   const { year, month, day } = dateParts(businessDate)
-  const start = zonedWallClockToUtc(year, month, day, 0, 0, timeZone)
+  const start = zonedWallClockToUtc(year, month, day, Math.floor(reset / 60), reset % 60, timeZone)
   const next = addDays(businessDate, 1)
   const np = dateParts(next)
-  const end = zonedWallClockToUtc(np.year, np.month, np.day, 0, 0, timeZone)
+  const end = zonedWallClockToUtc(np.year, np.month, np.day, Math.floor(reset / 60), reset % 60, timeZone)
   return { start: start.toISOString(), end: end.toISOString() }
 }
 
-/** Today in the organization's timezone. Never the server's or browser's. */
+/** Today in the organization's timezone and reset. Never the server's or browser's. */
 export function orgTodayRange(policy: OperatingPolicy, now: Date = orgNow()): { start: string; end: string } {
-  return businessDateRange(orgDate(now, policy.timezone), policy.timezone)
+  return businessDateRange(orgDate(now, policy.timezone, policy.dailyResetTime), policy.timezone, policy.dailyResetTime)
 }
 
 /**
@@ -322,14 +345,19 @@ export function orgTodayRange(policy: OperatingPolicy, now: Date = orgNow()): { 
 export function nextDateBoundary(
   timeZone: string,
   now: Date = orgNow(),
+  dailyResetTime = '00:00',
 ): { date: string; start: Date; startIso: string; milliseconds: number } {
-  const next = addDays(orgDate(now, timeZone), 1)
+  const reset = resetMinutes(dailyResetTime)
+  // The next boundary always opens the NEXT operating day: today's business
+  // date already started at the most recent reset.
+  const next = addDays(orgDate(now, timeZone, dailyResetTime), 1)
+  const np = dateParts(next)
   const start = zonedWallClockToUtc(
-    Number(next.slice(0, 4)),
-    Number(next.slice(5, 7)),
-    Number(next.slice(8, 10)),
-    0,
-    0,
+    np.year,
+    np.month,
+    np.day,
+    Math.floor(reset / 60),
+    reset % 60,
     timeZone,
   )
   return { date: next, start, startIso: start.toISOString(), milliseconds: Math.max(0, start.getTime() - now.getTime()) }
@@ -337,11 +365,11 @@ export function nextDateBoundary(
 
 /** The rolling 7-day window ending today, in the organization's timezone. */
 export function orgWeekRange(policy: OperatingPolicy, now: Date = orgNow()): { start: string; end: string } {
-  const today = orgDate(now, policy.timezone)
+  const today = orgDate(now, policy.timezone, policy.dailyResetTime)
   const weekStart = addDays(today, -6)
   return {
-    start: businessDateRange(weekStart, policy.timezone).start,
-    end: businessDateRange(today, policy.timezone).end,
+    start: businessDateRange(weekStart, policy.timezone, policy.dailyResetTime).start,
+    end: businessDateRange(today, policy.timezone, policy.dailyResetTime).end,
   }
 }
 
@@ -357,7 +385,7 @@ export function formatDuration(totalMinutes: number): string {
 
 /** The business date an instant belongs to, with an explicit zone. */
 export function businessDateFor(instant: Date, policy: OperatingPolicy): string {
-  return orgDate(instant, policy.timezone)
+  return orgDate(instant, policy.timezone, policy.dailyResetTime)
 }
 
 /** True when the business date is at or after the policy cutover. */

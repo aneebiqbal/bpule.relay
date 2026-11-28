@@ -233,7 +233,7 @@ export async function loadPeopleDirectory(
 
   const teams = teamsRes.error ? [] : ((teamsRes.data ?? []) as Array<{ id: string; name: string; description: string | null }>)
   const teamIds = teams.map((t) => t.id)
-  const today = businessDateRange(teamDay.businessDate, teamDay.timezone)
+  const today = businessDateRange(teamDay.businessDate, teamDay.timezone, teamDay.dailyResetTime)
   const [membershipRes, overdueTasksByRep, outcomeEvents] = await Promise.all([
     teamIds.length
       ? client

@@ -159,6 +159,7 @@ function accountLead(over: Partial<AccountLead>): AccountLead {
     lastSentAt: hoursAgo(50),
     lastReplyAt: null,
     nextFollowupAt: null,
+    followupCount: 0,
     wonAt: null,
     ...over,
   }
@@ -560,7 +561,9 @@ describe('ACCOUNT_360', () => {
 
   it('ACCOUNT_NEXT_ACTION: reply beats follow-up beats first contact', () => {
     expect(accountNextAction([accountLead({ lastSentAt: null })], NOW).label).toBe('Contact Sarah Chen')
-    expect(accountNextAction([accountLead({ nextFollowupAt: hoursAgo(1) })], NOW).label).toBe('Follow up with Sarah Chen')
+    // Four days since the last send: due under the canonical 3-day first
+    // follow-up cadence, regardless of what a stale snapshot claims.
+    expect(accountNextAction([accountLead({ lastSentAt: hoursAgo(96), nextFollowupAt: hoursAgo(1) })], NOW).label).toBe('Follow up with Sarah Chen')
     expect(accountNextAction([accountLead({ status: 'won' })], NOW).label).toBe('No open opportunity')
   })
 

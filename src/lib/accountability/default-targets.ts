@@ -12,6 +12,7 @@ export const ACTIVITY_LABELS: Record<ActivityType, string> = {
   followup: 'Follow-ups',
   application: 'Applications',
   proposal: 'Proposals',
+  job_extracted: 'Jobs extracted',
   prospect_extracted: 'Prospects captured',
   other: 'Other',
 }
@@ -46,6 +47,9 @@ const EMAIL_PACK: DefaultDailyTarget[] = [
 // are real work a rep does, so both are targetable — the pack is the single
 // authority every target surface reads.
 const UPWORK_PACK: DefaultDailyTarget[] = [
+  // Saving an extraction is its own action (BUG-44), counted separately from
+  // the application it may later become.
+  { activityType: 'job_extracted', targetCount: 10 },
   { activityType: 'application', targetCount: 10 },
   { activityType: 'proposal', targetCount: 2 },
 ]

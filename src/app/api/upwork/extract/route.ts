@@ -46,7 +46,17 @@ export async function POST(request: Request) {
       try {
         send({ type: 'status', message: 'Extracting job data...' })
 
-        const result = await extractUpworkJob({ rawText, url: rawUrl })
+        // BUG-43: transient provider failures are retried once before the rep
+        // ever sees "Extraction failed".
+        let result = await extractUpworkJob({ rawText, url: rawUrl })
+        if (
+          (!result.job || result.error === 'AI_PROVIDER_FAILURE' || result.error === 'TIMEOUT') &&
+          result.error !== 'INVALID_INPUT'
+        ) {
+          send({ type: 'status', message: 'Transient extraction failure — retrying once…' })
+          await new Promise((resolve) => setTimeout(resolve, 600))
+          result = await extractUpworkJob({ rawText, url: rawUrl })
+        }
         if (result.error || !result.job) {
           const errorMessages: Record<string, string> = {
             INVALID_INPUT: 'Job text is too short or invalid.',

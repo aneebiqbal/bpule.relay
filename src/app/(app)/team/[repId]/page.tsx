@@ -480,7 +480,9 @@ async function WorkTab({
     getInboxCountsForRepIds(ctx.client, {
       orgId: ctx.auth.orgId,
       repIds: [repId],
-      businessDate: orgDate(currentInstant(), await loadOperatingPolicy(ctx.auth.orgId).then((p) => p.timezone).catch(() => 'UTC')),
+      businessDate: await loadOperatingPolicy(ctx.auth.orgId).then(
+        (p) => orgDate(currentInstant(), p.timezone, p.dailyResetTime),
+      ).catch(() => orgDate(currentInstant(), 'UTC')),
     }).catch(() => new Map<string, { needsReply: number; waitingOnClient: number; followups: number }>()),
   ])
   // The "Assigned overdue" metric deep-links here; honour it instead of ignoring it.

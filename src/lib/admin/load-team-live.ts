@@ -9,8 +9,8 @@ const OPEN_STATUSES = ['new', 'contacted', 'followed_up', 'replied']
 export async function loadTeamLive(orgId: string, now = currentInstant()): Promise<TeamLivePayload> {
   const supabase = await createServerSupabase()
   const policy = await loadOperatingPolicy(orgId, supabase)
-  const businessDate = orgDate(now, policy.timezone)
-  const { start: startOfDay, end: endOfDay } = businessDateRange(businessDate, policy.timezone)
+  const businessDate = orgDate(now, policy.timezone, policy.dailyResetTime)
+  const { start: startOfDay, end: endOfDay } = businessDateRange(businessDate, policy.timezone, policy.dailyResetTime)
 
   const [
     reps,
@@ -111,6 +111,7 @@ export async function loadTeamLive(orgId: string, now = currentInstant()): Promi
     now,
     businessDate,
     timezone: policy.timezone,
+    dailyResetTime: policy.dailyResetTime,
     reps: reps.data ?? [],
     identities: identities.data ?? [],
     assignments: [...((assignments.data ?? []) as Array<{ revenue_identity_id?: string | null; rep_id: string }>), ...seatAssignments],
