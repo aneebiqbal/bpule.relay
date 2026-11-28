@@ -6,6 +6,7 @@ import { rankTrendsForPersona } from '@/lib/trends/engine'
 import { generateDailyBrief } from '@/lib/content/intelligence/v2/daily-brief-engine'
 import type { ContentPersona, ContentProfile, DailyContentIdea } from '@/lib/domain/types'
 import type { ScoutStore } from '@/lib/store/types'
+import { ensureResearchFindings } from '@/lib/content/research/capture'
 
 export const dynamic = 'force-dynamic'
  export const runtime = 'nodejs'
@@ -100,6 +101,10 @@ async function generateAndRespond(
       explorationRatio: 0.25,
     })
 
+    // Real research feeds the brief: verified findings are persisted to
+    // content_research_findings and injected as approved facts below.
+    const researchFindings = await ensureResearchFindings(store, persona, profile, trendCandidates)
+
     try {
       const result = await generateDailyBrief(store, {
          persona,
@@ -116,6 +121,7 @@ async function generateAndRespond(
          localDate,
          timezone,
          platform,
+         researchFindings,
        })
 
       if (!result.ideas || result.ideas.length === 0) {

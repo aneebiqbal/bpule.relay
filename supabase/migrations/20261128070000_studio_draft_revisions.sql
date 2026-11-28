@@ -25,8 +25,8 @@ create index if not exists content_draft_revisions_org_idx
 alter table content_draft_revisions enable row level security;
 
 -- RLS is the authorization boundary, and revisions are append-only:
---     select / insert  -> the application roles (org-scoped)
---     delete           -> the application roles (retention prune) and services
+--     select / insert  -> the application roles, for their own personas' drafts
+--     delete           -> services only (retention prune)
 --     update           -> nobody (no policy; no grant)
 -- Roles differ between Supabase (authenticated) and Aiven (relay_app); the
 -- policies are created for whichever exist. Idempotent.
@@ -54,9 +54,11 @@ begin
   ) r;
 
   if app_roles is not null then
-    execute format('create policy "content_draft_revisions_select" on content_draft_revisions for select to %s using (organization_id = current_org_id())', app_roles);
-    execute format('create policy "content_draft_revisions_insert" on content_draft_revisions for insert to %s with check (organization_id = current_org_id())', app_roles);
-    execute format('create policy "content_draft_revisions_delete" on content_draft_revisions for delete to %s using (organization_id = current_org_id())', app_roles);
+    -- Same ownership predicate content_drafts uses, resolved through the draft:
+    -- a rep can only read/append revisions for a persona they own. Retention
+    -- deletion stays service-only (no app policy, no app grant).
+    execute format('create policy "content_draft_revisions_select" on content_draft_revisions for select to %s using (organization_id = current_org_id() and (draft_id in (select id from content_drafts where persona_id in (select id from content_personas where rep_id = auth.uid())) or is_org_admin()))', app_roles);
+    execute format('create policy "content_draft_revisions_insert" on content_draft_revisions for insert to %s with check (organization_id = current_org_id() and (draft_id in (select id from content_drafts where persona_id in (select id from content_personas where rep_id = auth.uid())) or is_org_admin()))', app_roles);
   end if;
   if service_roles is not null then
     execute format('create policy "content_draft_revisions_service_delete" on content_draft_revisions for delete to %s using (organization_id = current_org_id())', service_roles);
@@ -71,7 +73,13 @@ do $$
 declare
   role_name text;
 begin
-  foreach role_name in array array['authenticated', 'relay_app', 'service_role', 'relay_service'] loop
+  foreach role_name in array array['authenticated', 'relay_app'] loop
+    if exists (select 1 from pg_roles where rolname = role_name) then
+      execute format('revoke update, delete on content_draft_revisions from %I', role_name);
+      execute format('grant select, insert on content_draft_revisions to %I', role_name);
+    end if;
+  end loop;
+  foreach role_name in array array['service_role', 'relay_service'] loop
     if exists (select 1 from pg_roles where rolname = role_name) then
       execute format('revoke update on content_draft_revisions from %I', role_name);
       execute format('grant select, insert, delete on content_draft_revisions to %I', role_name);

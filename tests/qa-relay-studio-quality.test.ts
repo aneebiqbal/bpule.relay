@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { evaluatePostQuality } from '@/lib/content/intelligence/v2/daily-brief-engine'
+import { CRITIQUE_LABELS, evaluatePostQuality as evaluatePostQualityDirect } from '@/lib/content/intelligence/v2/post-quality'
 
 const BASE = `We rebuilt our deploy pipeline last quarter.
 
@@ -39,5 +40,11 @@ describe('Studio post quality gate — QA BUG-11-11', () => {
   it('accepts a metric the persona measured themselves', () => {
     const r = evaluatePostQuality(`${BASE}\n\nWe measured 6 minutes per deploy, down from 40.`)
     expect(r.failures).not.toContain('UNVERIFIED_METRIC')
+  })
+
+  it('re-exports the same gate from post-quality and adds critique labels', () => {
+    expect(evaluatePostQualityDirect(BASE).failures).toEqual(evaluatePostQuality(BASE).failures)
+    expect(CRITIQUE_LABELS).toContain('INCOMPLETE_SENTENCE')
+    expect(CRITIQUE_LABELS).toContain('UNSUPPORTED_METRIC')
   })
 })
