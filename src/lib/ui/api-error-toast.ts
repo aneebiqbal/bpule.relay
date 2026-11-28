@@ -67,7 +67,9 @@ export function toastFromApiError(status: number, body: unknown): ToastInput {
     return { title: 'Not allowed', description: message ?? 'You do not have access to do that.', variant: 'destructive' }
   }
   if (status === 422) {
-    return { title: 'Not enough to save', description: message ?? 'Add more prospect detail, then try again.', variant: 'destructive' }
+    // 422 is used by both prospect validation and content quality gates, so the
+    // title must not claim the user was saving a prospect.
+    return { title: "That didn't go through", description: message ?? 'Add more detail, then try again.', variant: 'destructive' }
   }
   if (status === 409) {
     return { title: 'Not saved', description: clip(message ?? 'That conflicts with something already saved.'), variant: 'destructive' }
