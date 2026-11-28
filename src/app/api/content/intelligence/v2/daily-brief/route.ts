@@ -101,9 +101,10 @@ async function generateAndRespond(
       explorationRatio: 0.25,
     })
 
-    // Real research feeds the brief: verified findings are persisted to
-    // content_research_findings and injected as approved facts below.
-    const researchFindings = await ensureResearchFindings(store, persona, profile, trendCandidates)
+    // Research is asynchronous: enqueue a durable CONTENT_RESEARCH job and use
+    // whatever verified findings already exist. The worker persists new
+    // findings to content_research_findings; they feed the next brief.
+    const researchFindings = await ensureResearchFindings(store, persona, profile, trendCandidates, localDate)
 
     try {
       const result = await generateDailyBrief(store, {

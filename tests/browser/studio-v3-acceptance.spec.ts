@@ -14,6 +14,7 @@ const ARTIFACT = path.join(process.cwd(), 'qa-artifacts', 'studio-v3-acceptance.
 
 const HR = { email: 'hr.accept@example.com', password: 'scout-dev-password', name: 'HR Accept', org: 'Accept People' }
 const ENG = { email: 'eng.accept@example.com', password: 'scout-dev-password', name: 'Eng Accept', org: 'Accept Engineering' }
+const J3 = { email: 'j3.accept@example.com', password: 'scout-dev-password', name: 'J3 Accept', org: 'Accept Evidence' }
 
 function record(entry: Record<string, unknown>) {
   const all = JSON.parse((() => { try { return readFileSync(ARTIFACT, 'utf8') } catch { return '[]' } })())
@@ -123,6 +124,28 @@ async function firstPersonaId(page: Page): Promise<string> {
   const id = data.personas?.[0]?.id
   if (!id) throw new Error('no content persona available')
   return id
+}
+
+/** Drive the real operational worker through its authenticated cron route. */
+async function runResearchWorker(page: Page): Promise<void> {
+  const secret = process.env.E2E_CRON_SECRET
+  if (!secret) throw new Error('E2E_CRON_SECRET is required to drive the research worker')
+  const res = await page.request.get('/api/cron/operational-scheduler', {
+    headers: { authorization: `Bearer ${secret}` },
+  })
+  expect(res.ok(), `research worker responded ${res.status()}`).toBeTruthy()
+}
+
+async function pollResearchRun(page: Page, runId: string, timeoutMs = 120_000) {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const res = await page.request.get(`/api/content/research/${runId}`)
+    const body = (await res.json().catch(() => null)) as { run?: { status: string; stages: Array<{ stage: string; status: string }>; error: string | null } } | null
+    const run = body?.run
+    if (run && (run.status === 'succeeded' || run.status === 'failed' || run.status === 'cancelled')) return run
+    if (Date.now() > deadline) throw new Error(`research run ${runId} did not finish (last: ${run?.status ?? 'missing'})`)
+    await page.waitForTimeout(1_000)
+  }
 }
 
 async function newDraftId(page: Page, personaId: string): Promise<string> {
@@ -289,5 +312,92 @@ test.describe('Studio V3 authenticated acceptance', () => {
       record({ journey: 'J7', result: 'PROVIDER_UNAVAILABLE', draftId, outcome })
       test.skip(true, `image provider unavailable in this environment (${outcome})`)
     }
+  })
+
+  test('J3 evidence approvals gate the persona', async ({ page }) => {
+    test.setTimeout(300_000)
+    await signIn(page, J3.email, J3.password)
+    await page.goto('/content/new', { waitUntil: 'domcontentloaded' })
+    await page.waitForLoadState('networkidle').catch(() => undefined)
+
+    await page.getByRole('button', { name: 'HR / People', exact: true }).click()
+    await page.getByPlaceholder(/Your name/).fill(J3.name)
+    await continueFrom(page, 'identity')
+
+    await page.getByPlaceholder(/Paste your LinkedIn/).fill(
+      'HR business partner with 8 years in tech hiring, employer brand and people analytics. Built a structured interview loop that cut time-to-feedback.',
+    )
+    await page.getByRole('button', { name: 'Analyze' }).click()
+    await expect(page.getByText(/Here's what Relay understood/)).toBeVisible({ timeout: 120_000 })
+    await continueFrom(page, 'understanding')
+    await expect(page.getByText('Confirm what Relay understood')).toBeVisible({ timeout: 30_000 })
+
+    // The gate stays closed until every extracted fact has a decision.
+    const useApproved = page.getByRole('button', { name: 'Use approved facts' })
+    await expect(useApproved).toBeDisabled({ timeout: 30_000 })
+    await page.getByRole('button', { name: 'Reject all' }).click()
+    await expect(useApproved).toBeEnabled({ timeout: 30_000 })
+    await useApproved.click()
+    await page.waitForTimeout(400)
+
+    for (const step of ['goals', 'audience', 'interests']) {
+      const options = page.locator('div[class="min-h-[400px]"] button:visible')
+      await options.first().click()
+      await continueFrom(page, step)
+    }
+    const topicInput = page.getByPlaceholder('Add a topic...')
+    await expect(topicInput).toBeVisible({ timeout: 30_000 })
+    for (const topic of ['hiring strategy', 'employer branding']) {
+      await topicInput.fill(topic)
+      await page.getByRole('button', { name: 'Add', exact: true }).click()
+      await page.waitForTimeout(250)
+    }
+    await continueFrom(page, 'territories')
+    const voice = page.locator('div[class="min-h-[400px]"] button:visible')
+    await voice.first().click()
+    await continueFrom(page, 'voice')
+    await page.getByRole('button', { name: 'Complete setup' }).click()
+    await page.waitForURL((url) => url.pathname.startsWith('/content'), { timeout: 120_000 })
+
+    const personaId = await firstPersonaId(page)
+    expect(personaId).toBeTruthy()
+    record({ journey: 'J3', result: 'PASS', personaId })
+  })
+
+  test('J5 research runs asynchronously with progress and an honest failure', async ({ page }) => {
+    test.setTimeout(300_000)
+    await signIn(page, HR.email, HR.password)
+    const personaId = await firstPersonaId(page)
+
+    const started = await page.request.post('/api/content/research', {
+      data: { personaId, profession: 'hr', query: 'hiring strategy' },
+    })
+    expect(started.ok()).toBeTruthy()
+    const startBody = (await started.json()) as { runId: string; enqueued: boolean }
+    expect(startBody.runId).toBeTruthy()
+
+    await runResearchWorker(page)
+    const run = await pollResearchRun(page, startBody.runId)
+    expect(run.status).toBe('succeeded')
+    expect(run.stages.map((s) => s.stage)).toEqual(['PLAN', 'SEARCH', 'RETRIEVE', 'VERIFY', 'CLUSTER', 'RANK'])
+    expect(run.stages.every((s) => s.status === 'done')).toBe(true)
+
+    const findingsRes = await page.request.get(`/api/content/research-findings?personaId=${personaId}`)
+    const findingsBody = (await findingsRes.json()) as { findings?: Array<{ id: string; sourceUrl: string }> }
+    expect((findingsBody.findings ?? []).length).toBeGreaterThan(0)
+
+    // A query no real source covers must fail honestly, with the failed stage visible.
+    const bad = await page.request.post('/api/content/research', {
+      data: { personaId, profession: 'hr', query: 'zzqxnotarealtopic' },
+    })
+    expect(bad.ok()).toBeTruthy()
+    const badBody = (await bad.json()) as { runId: string }
+    await runResearchWorker(page)
+    const failed = await pollResearchRun(page, badBody.runId)
+    expect(failed.status).toBe('failed')
+    expect(failed.error).toBeTruthy()
+    expect(failed.stages.some((s) => s.status === 'failed')).toBe(true)
+
+    record({ journey: 'J5', result: 'PASS', runId: startBody.runId, findings: findingsBody.findings?.length ?? 0 })
   })
 })

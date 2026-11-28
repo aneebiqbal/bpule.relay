@@ -208,6 +208,8 @@ export interface StartResearchRunInput {
   organizationId: string
   profession: string
   query: string
+  /** Pre-assigned run id (the operational job's run id), so clients can poll it. */
+  runId?: string
   freshnessWindowHours?: number
   fetchSource?: ResearchFetcher
   store?: ResearchStore
@@ -230,7 +232,7 @@ interface PipelineContext {
 function newRun(input: StartResearchRunInput, profession: string, query: string, now: number): ResearchRun {
   const iso = new Date(now).toISOString()
   return {
-    id: randomUUID(), organizationId: input.organizationId, personaId: input.personaId,
+    id: input.runId ?? randomUUID(), organizationId: input.organizationId, personaId: input.personaId,
     profession, query, status: 'running', createdAt: iso, updatedAt: iso, completedAt: null,
     stages: RESEARCH_STAGES.map(stage => ({ stage, status: 'pending' as StageStatus, progress: 0 })),
     sources: [], findings: [], error: null, cancelRequested: false,

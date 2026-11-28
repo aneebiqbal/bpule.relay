@@ -1,10 +1,22 @@
 
 name: Deploy Relay
 
+# Production deployment is manual and gated. A push or merge to main runs CI
+# (ci.yml) but can never start this workflow: there is no `on: push` trigger.
+# Deploying requires a manual dispatch with the explicit "I APPROVE"
+# confirmation, and the `production` environment's required reviewers must
+# approve the job before any step runs.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      confirm_production_release:
+        description: 'Type I APPROVE to deploy to production'
+        required: true
+        type: string
+      release_sha:
+        description: 'Commit SHA to deploy (defaults to the dispatched ref)'
+        required: false
+        type: string
 
 concurrency:
   group: relay-production
@@ -13,10 +25,20 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 30
 
     steps:
+      - name: Production approval gate
+        run: |
+          if [ "${{ github.event.inputs.confirm_production_release }}" != "I APPROVE" ]; then
+            echo "::error::Production deployment requires the explicit 'I APPROVE' confirmation."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.release_sha || github.sha }}
 
       - uses: pnpm/action-setup@v4
         with:
