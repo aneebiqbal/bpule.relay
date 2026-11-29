@@ -82,8 +82,8 @@ export async function POST(request: Request) {
     })
 
     if (!res.ok) {
-      await res.text()
-      return NextResponse.json({ error: imageFailureReason(res.status) }, { status: 502 })
+      const providerMessage = await res.text()
+      return NextResponse.json({ error: imageFailureReason(res.status, providerMessage) }, { status: 502 })
     }
 
     const json = await res.json()

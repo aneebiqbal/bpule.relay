@@ -34,6 +34,7 @@ export type OperationalJobKind =
   | 'PROCESS_INBOUND_EMAIL'
   | 'RETRY_EMAIL'
   | 'DISCOVER_PROSPECTS'
+  | 'CONTENT_RESEARCH'
 
 export type DayStage = 'early' | 'midday' | 'at_risk' | 'final' | 'end'
 

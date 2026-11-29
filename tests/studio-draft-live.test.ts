@@ -237,4 +237,74 @@ describeLive('Studio draft persistence (live Postgres)', () => {
     expect(directDrafts.error).toBeNull()
     expect(directDrafts.data ?? []).toHaveLength(0)
   })
+
+  it('keeps revision history append-only and private to the draft owner (RLS)', async () => {
+    // Realistic identity: reps.id == auth user id (as production seeds them).
+    // A plain rep (not admin) must only touch revisions of their own drafts.
+    const OWNER = 'c1111111-1111-4111-8111-111111111111'
+    const OTHER = 'c2222222-2222-4222-8222-222222222222'
+    const PERSONA_ID = 'c3333333-3333-4333-8333-333333333333'
+    const svc = serviceDbClient()
+    for (const [id, name] of [[OWNER, 'Owner RL'], [OTHER, 'Other RL']] as const) {
+      await svc.raw(
+        `insert into neon_auth."user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
+         values ($1, $2, $3, true, now(), now()) on conflict (id) do nothing`,
+        [id, name, `${id}@example.com`],
+      )
+    }
+    const { error: repError } = await svc.raw(
+      `insert into reps (id, name, role, organization_id, auth_user_id) values
+         ($1, 'Owner RL', 'rep', $3, $1), ($2, 'Other RL', 'rep', $3, $2)
+       on conflict (id) do update set auth_user_id = excluded.auth_user_id, role = excluded.role`,
+      [OWNER, OTHER, ORG_B],
+    )
+    if (repError) throw new Error(`live fixture: rep upsert failed: ${repError.message}`)
+
+    const persona = await store.createContentPersona({ repId: OWNER, displayName: 'RL owner persona', platforms: ['linkedin'] })
+    createdPersonaIds.push(persona.id)
+    const draft = await store.createContentDraft({
+      personaId: persona.id,
+      sourceKind: 'idea',
+      sourceMaterial: 'rls source',
+      platform: 'linkedin',
+      caption: 'owner draft',
+    })
+    createdDraftIds.push(draft.id)
+
+    const owner = dbClientFor(OWNER)
+    const other = dbClientFor(OTHER)
+
+    const inserted = await owner
+      .from('content_draft_revisions')
+      .insert({ organization_id: ORG_B, draft_id: draft.id, caption: 'owner revision' })
+      .select('id')
+      .single()
+    expect(inserted.error).toBeNull()
+    expect(inserted.data?.id).toBeTruthy()
+
+    const ownView = await owner.from('content_draft_revisions').select('id').eq('draft_id', draft.id)
+    expect(ownView.error).toBeNull()
+    expect(ownView.data ?? []).toHaveLength(2)
+
+    // A different rep in the same org can neither read nor forge history.
+    const otherView = await other.from('content_draft_revisions').select('id').eq('draft_id', draft.id)
+    expect(otherView.error).toBeNull()
+    expect(otherView.data ?? []).toHaveLength(0)
+
+    const forged = await other
+      .from('content_draft_revisions')
+      .insert({ organization_id: ORG_B, draft_id: draft.id, caption: 'forged' })
+      .select('id')
+    expect(forged.error).toBeTruthy()
+    expect(forged.data ?? []).toHaveLength(0)
+
+    // Delete is a trusted service operation: no app role holds the grant.
+    const ownerDelete = await owner.from('content_draft_revisions').delete().eq('draft_id', draft.id)
+    expect(ownerDelete.error).toBeTruthy()
+    const otherDelete = await other.from('content_draft_revisions').delete().eq('draft_id', draft.id)
+    expect(otherDelete.error).toBeTruthy()
+
+    const serviceDelete = await svc.from('content_draft_revisions').delete().eq('draft_id', draft.id)
+    expect(serviceDelete.error).toBeNull()
+  })
 })
