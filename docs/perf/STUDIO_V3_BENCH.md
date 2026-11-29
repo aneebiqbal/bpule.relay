@@ -219,3 +219,11 @@ cannot clear it because the initial insert still collides with the stale row.
 Items to fix (not changed here, per instructions): opaque research-race error serialization;
 silent `fromFallback` 200s; racy draft version check; missing reaper; `relay_app` write grants on
 newly migrated tables.
+
+**Follow-up applied 2026-11-29 (release commit `0b74d930` + `20261129110000`):** the racy draft
+version check is now an atomic conditional `UPDATE`; stale `running` research rows are reaped;
+concurrent brief winners report `reused: true` instead of `fromFallback: true`; and the limits
+in the table above are enforced durably by `content_work_claims` (research ≤2 global, briefs
+≤2/persona and ≤3/org, images ≤2/org). The `relay_app` write grants are explicit in the
+migrations. The research-race error is still a raw DB message on the POST route, but it is now
+preceded by the global claim and returns 429 when the ceiling is reached.

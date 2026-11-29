@@ -43,6 +43,7 @@ function usageClient(reserve: FakeResult = { data: [{ outcome: 'reserved', reser
       else if (sql.includes("status = 'released'")) result = { data: [{ used: 0 }] }
       else if (sql.includes("status = 'committed'")) result = { data: [{ id: 'r1' }] }
       else if (sql.includes('content_image_generation_logs')) result = { data: [{ id: 'log1' }] }
+      else if (sql.includes('content_work_claim')) result = { data: [{ ok: true }] }
       else result = { data: [] }
       return Promise.resolve(result)
     },

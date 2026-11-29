@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { randomUUID } from 'node:crypto'
 import { getCurrentUser } from '@/lib/auth/current'
 import { dbClientFor } from '@/lib/db/client'
 import { createScoutStore } from '@/lib/store'
@@ -6,6 +7,7 @@ import { createDbResearchStore } from '@/lib/content/research/db-store'
 import { resolveResearchIo, runPersonaResearch } from '@/lib/content/research/persona-research'
 import { researchFailureMode } from '@/lib/content/research/persona-research'
 import { startResearchRun } from '@/lib/content/research/run'
+import { claimWork, researchWorkLimit, resolveWorkLimits } from '@/lib/content/work-limits'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,7 +35,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Not authorized' }, { status: 403 })
   }
 
-  const io = resolveResearchIo(dbClientFor(user.authUserId))
+  const dbClient = dbClientFor(user.authUserId)
+  const io = resolveResearchIo(dbClient)
+  const claim = await claimWork(
+    dbClient,
+    [researchWorkLimit(resolveWorkLimits())],
+    `research:${user.organization.id}:${randomUUID()}`,
+  )
+  if (!claim) {
+    return NextResponse.json(
+      { error: 'Research concurrency limit reached. Try again shortly.' },
+      { status: 429 },
+    )
+  }
   try {
     const started = await startResearchRun({
       personaId,
@@ -58,6 +72,8 @@ export async function POST(req: NextRequest) {
       },
       { status: 502 },
     )
+  } finally {
+    await claim.release()
   }
 }
 

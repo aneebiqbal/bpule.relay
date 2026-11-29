@@ -48,6 +48,8 @@ export type ImageReservationOutcome =
   | { outcome: 'reserved'; reservation: ImageUsageReservation; used: number; limit: number }
   | { outcome: 'duplicate'; reservation: ImageUsageReservation | null; used: number; limit: number }
   | { outcome: 'exhausted'; used: number; limit: number }
+  /** The organisation already has its ceiling of image jobs in flight. */
+  | { outcome: 'busy'; used: number; limit: number }
 
 export interface ReserveImageInput {
   organizationId: string

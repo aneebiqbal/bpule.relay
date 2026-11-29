@@ -139,6 +139,16 @@ export async function POST(request: Request) {
       { status: 409 },
     )
   }
+  if (reservation.outcome === 'busy') {
+    return NextResponse.json(
+      {
+        error: 'Too many image generations in progress for this organization. Try again shortly.',
+        used: reservation.used,
+        limit: reservation.limit,
+      },
+      { status: 429 },
+    )
+  }
 
   const reservationId = reservation.reservation.id
   const quota = { used: reservation.used, limit: reservation.limit }
