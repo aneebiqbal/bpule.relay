@@ -462,7 +462,14 @@ export function PostWorkspace({
       setImageUrl(data.url)
       void persistImageUrl(data.url)
     } catch (err) {
-      setImageError(err instanceof Error ? err.message : 'Image generation failed')
+      const message = err instanceof Error ? err.message : 'Image generation failed'
+      // A network-level failure must not surface as a raw "Failed to fetch";
+      // the rep should see the same honest, temporary-unavailability wording.
+      setImageError(
+        /failed to fetch|network|abort/i.test(message)
+          ? 'Image generation is temporarily unavailable. Try again later.'
+          : message,
+      )
     } finally {
       setImageBusy(false)
     }
