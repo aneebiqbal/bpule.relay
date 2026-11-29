@@ -100,6 +100,11 @@ export interface CommandCenterData {
   coverage: CoveragePlan
   profiles: CommandProfileFact[]
   timeline: TimelineRow[] | null
+  /** Canonical inputs already loaded for this request, exposed so a surface can
+   *  merge them without a second query wave. */
+  team: TeamDaySummary
+  directory: PeopleDirectory
+  accountability: OrganizationDailySummary | null
 }
 
 export interface CommandCenterInput {
@@ -434,6 +439,9 @@ export function deriveCommandCenter(input: CommandCenterInput): CommandCenterDat
     coverage: input.plan,
     profiles: input.profiles,
     timeline: input.timeline,
+    team: input.team,
+    directory: input.directory,
+    accountability: input.accountability ?? null,
   }
 }
 
