@@ -80,7 +80,7 @@ const JSONB_COLUMNS = new Set([
   'content_personas.trend_interest_profile', 'content_profiles.experiences', 'content_profiles.expertise', 'content_profiles.field_confidence',
   'content_profiles.goals', 'content_profiles.opinions', 'content_profiles.projects', 'content_profiles.sources',
   'content_profiles.storytelling_tendencies', 'content_profiles.technologies', 'content_profiles.topics_avoided', 'content_profiles.topics_cared',
-  'content_profiles.voice_samples', 'content_profiles.writing_characteristics', 'content_quick_captures.suggested_angles', 'content_taste_profiles.short_term',
+  'content_profiles.voice_samples', 'content_profiles.writing_characteristics', 'content_quick_captures.suggested_angles', 'content_research_runs.findings', 'content_research_runs.sources', 'content_research_runs.stages', 'content_taste_profiles.short_term',
   'content_taste_profiles.territory_affinity', 'conversation_states.commercial_state', 'conversation_states.composer_draft', 'conversation_states.memory',
   'csv_imports.details', 'daily_content_briefs.trend_snapshot', 'daily_content_ideas.quality_result', 'daily_growth_briefs.alternate_ideas',
   'daily_growth_briefs.quality_result', 'daily_growth_briefs.trend_snapshot', 'day_closes.completion_snapshot', 'email_delivery_events.payload',
