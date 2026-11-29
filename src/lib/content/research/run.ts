@@ -208,6 +208,8 @@ export interface StartResearchRunInput {
   organizationId: string
   profession: string
   query: string
+  /** Pin the run id (the operational-jobs worker passes the job's run id). */
+  runId?: string
   freshnessWindowHours?: number
   fetchSource?: ResearchFetcher
   store?: ResearchStore
@@ -230,7 +232,7 @@ interface PipelineContext {
 function newRun(input: StartResearchRunInput, profession: string, query: string, now: number): ResearchRun {
   const iso = new Date(now).toISOString()
   return {
-    id: randomUUID(), organizationId: input.organizationId, personaId: input.personaId,
+    id: input.runId ?? randomUUID(), organizationId: input.organizationId, personaId: input.personaId,
     profession, query, status: 'running', createdAt: iso, updatedAt: iso, completedAt: null,
     stages: RESEARCH_STAGES.map(stage => ({ stage, status: 'pending' as StageStatus, progress: 0 })),
     sources: [], findings: [], error: null, cancelRequested: false,
@@ -469,7 +471,9 @@ export async function startResearchRun(input: StartResearchRunInput): Promise<St
   const cached = await findCachedRun(
     store, input.organizationId, input.personaId, profession, query, freshnessWindowHours, now(),
   )
-  if (cached) return { runId: cached.id, run: cached, fromCache: true }
+  if (cached && (!input.runId || cached.id === input.runId)) {
+    return { runId: cached.id, run: cached, fromCache: true }
+  }
 
   const run = newRun(input, profession, query, now())
   const ctx: PipelineContext = { store, fetcher, sleep, now, signal: input.signal, plans: [], raw: [] }
