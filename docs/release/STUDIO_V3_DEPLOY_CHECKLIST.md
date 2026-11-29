@@ -1,8 +1,8 @@
 # Studio V3 — Deployment Checklist
 
-**Branch:** `release/studio-v3` · **Pipeline:** `.github/workflows/deploy.yml` (push to
-`main`, or `workflow_dispatch`) · **Migration set:** 7 files, see
-[`STUDIO_V3_MIGRATION_RUNBOOK.md`](./STUDIO_V3_MIGRATION_RUNBOOK.md).
+**Branch:** `release/studio-v3` · **Pipeline:** `.github/workflows/deploy.yml`
+(manual `workflow_dispatch` only; CI runs on push/PR) · **Migration set:** 7
+files, see [`STUDIO_V3_MIGRATION_RUNBOOK.md`](./STUDIO_V3_MIGRATION_RUNBOOK.md).
 
 This is the run-for-the-record checklist. Nothing here is executed by the agent:
 merge, deploy and the production migration stay owner-authorised.
@@ -34,6 +34,9 @@ to this environment (Settings → Secrets and variables → Actions).
 | `RELAY_DDL_DATABASE_URL` | Activate release (schema) | owner-level; **not** equal to `DATABASE_URL` / `SERVICE_DATABASE_URL` |
 
 - [ ] All three secrets present.
+- [ ] The `Production` environment exists and has the required reviewers the
+      owner wants; the deploy job targets it (`environment: Production`), so
+      the dispatch cannot bypass that review.
 - [ ] `RELAY_DDL_DATABASE_URL` is an owner role with `CREATE` on `public`
       (the runner prints `migration role: … (schema public CREATE=true)`).
 - [ ] `deploy.yml` concurrency group `relay-production` with
@@ -94,10 +97,19 @@ psql "$RELAY_DDL_DATABASE_URL" -Atc \
 
 ## 3. Deploy (schema first, then activation)
 
-`deploy.yml` already orders this correctly: `node scripts/apply-migrations.mjs`
-runs **before** the `relay-current` symlink flip and before `pm2 start`.
+`deploy.yml` is **manual-only**: there is no `on: push` trigger, so merging to
+`main` runs CI but never deploys. Deployment requires a `workflow_dispatch`
+with the explicit `I APPROVE` input and passes the protected `Production`
+environment review. `tests/release-approval-gate.test.ts` pins this gate.
 
-- [ ] Push/merge to `main`; the workflow runs on the merge commit.
+Within the workflow, `node scripts/apply-migrations.mjs` runs **before** the
+`relay-current` symlink flip and before `pm2 start`.
+
+- [ ] Merge to `main` only after the owner authorises the merge; CI must be
+      green on the merge commit.
+- [ ] In GitHub Actions, run **Deploy Relay** → **Run workflow** with
+      `confirm_production_release` = `I APPROVE` and `release_sha` = the exact
+      merge SHA. Approve the `Production` environment review when prompted.
 - [ ] Watch the `Activate release` step: the runner must report `failed=0`.
       Record `applied` / `skipped`.
 - [ ] If the runner reports pending work but no owner URL, it fails closed by
