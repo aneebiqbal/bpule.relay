@@ -296,7 +296,7 @@ test.describe('Studio V3 authenticated acceptance', () => {
     // The image provider is an external service. Acceptance requires an honest
     // outcome either way: a persisted image, or a visible reason it failed.
     const img = page.locator('img[alt="Generated visual for this post"]')
-    const failure = page.locator('[role="alert"]', { hasText: /image/i })
+    const failure = page.locator('[role="alert"]', { hasText: /temporarily unavailable|image generation failed/i })
     const outcome = await Promise.race([
       img.waitFor({ state: 'visible', timeout: 180_000 }).then(() => 'generated' as const),
       failure.waitFor({ state: 'visible', timeout: 180_000 }).then(() => 'provider-unavailable' as const),
