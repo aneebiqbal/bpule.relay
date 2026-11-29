@@ -15,8 +15,13 @@ export const MAX_PROMPT_LENGTH = 4000
 /** Per-organization daily ceiling when STUDIO_IMAGE_DAILY_LIMIT is unset. */
 export const DEFAULT_DAILY_IMAGE_LIMIT = 20
 
-/** The image model actually available to this account. `gpt-image-1` 400s. */
-export const DEFAULT_IMAGE_MODEL = 'gpt-image-1.5'
+/**
+ * The image model actually available to this account. `gpt-image-1` 400s, and
+ * `gpt-image-1.5` / `gpt-image-1-mini` are retired 2026-12-01. Verified against
+ * `GET /v1/models`; override with OPENAI_IMAGE_MODEL. See
+ * src/lib/content/image-provider-model-matrix.md.
+ */
+export const DEFAULT_IMAGE_MODEL = 'gpt-image-2.6-flare'
 
 export type ImageAttemptStatus = 'succeeded' | 'failed'
 export type ImageReservationStatus = 'reserved' | 'committed' | 'released'

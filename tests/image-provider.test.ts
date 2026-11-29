@@ -128,9 +128,9 @@ describe('provider failure classification', () => {
 
 describe('model + limit resolution', () => {
   it('defaults to the model this account can actually use', () => {
-    expect(resolveImageModel({} as NodeJS.ProcessEnv)).toBe('gpt-image-1.5')
+    expect(resolveImageModel({} as NodeJS.ProcessEnv)).toBe('gpt-image-2.6-flare')
     expect(resolveImageModel({ OPENAI_IMAGE_MODEL: 'gpt-image-2.6-flare' } as NodeJS.ProcessEnv)).toBe('gpt-image-2.6-flare')
-    expect(resolveImageModel({ OPENAI_IMAGE_MODEL: '   ' } as NodeJS.ProcessEnv)).toBe('gpt-image-1.5')
+    expect(resolveImageModel({ OPENAI_IMAGE_MODEL: '   ' } as NodeJS.ProcessEnv)).toBe('gpt-image-2.6-flare')
   })
 })
 
@@ -155,10 +155,10 @@ describe('image route quota + telemetry', () => {
 
     const res = await post({ prompt: 'a plain white square' })
     expect(res.status).toBe(200)
-    await expect(res.json()).resolves.toMatchObject({ url: 'data:image/png;base64,abc123', model: 'gpt-image-1.5' })
+    await expect(res.json()).resolves.toMatchObject({ url: 'data:image/png;base64,abc123', model: 'gpt-image-2.6-flare' })
 
     const record = calls.find((c) => c.sql.includes('content_image_generation_logs'))
-    expect(record?.params).toContain('gpt-image-1.5')
+    expect(record?.params).toContain('gpt-image-2.6-flare')
     expect(record?.params).toContain('succeeded')
     expect(record?.params).toContain(imagePromptHash('a plain white square'))
     expect(JSON.stringify(record?.params)).not.toContain('a plain white square')

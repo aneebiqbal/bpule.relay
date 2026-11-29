@@ -83,6 +83,16 @@ export default async function NewDraftPage({
       })
     : null
 
+  // Canonicalize before rendering. The reuse check above matches the draft's
+  // ORIGINAL caption, so once the rep has typed, a refresh on this URL would
+  // not match and would mint a second, empty draft. The editor must live at a
+  // stable /studio/drafts/<id> URL.
+  // Resolve the visual before the redirect: `redirect` returns `never`, and
+  // TypeScript drops narrowing in the unreachable code that follows it.
+  const visual = concept ? { idea: concept.visualIdea, imagePrompt: concept.imagePrompt } : null
+
+  redirect(`/studio/drafts/${draft.id}`)
+
   return (
     <PostWorkspace
       initialDraft={{
@@ -97,7 +107,7 @@ export default async function NewDraftPage({
         updatedAt: draft.updatedAt,
         imageUrl: draft.imageUrl,
       }}
-      initialVisual={concept ? { idea: concept.visualIdea, imagePrompt: concept.imagePrompt } : null}
+      initialVisual={visual}
     />
   )
 }

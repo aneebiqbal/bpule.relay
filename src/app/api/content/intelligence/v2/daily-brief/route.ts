@@ -152,7 +152,10 @@ async function generateAndRespond(
          // the unique constraint — reuse the existing brief instead.
          const existing = await store.getDailyContentBriefWithIdeas(persona.id, localDate).catch(() => null)
          if (existing && existing.ideas.length > 0) {
-           return NextResponse.json({ brief: existing.brief, ideas: existing.ideas, fromFallback: true })
+           // Another request won the same persona+date race and already produced
+           // ideas. Reuse them and say so, rather than labelling a real brief as
+           // a profile-based fallback the client cannot distinguish.
+           return NextResponse.json({ brief: existing.brief, ideas: existing.ideas, reused: true, fromFallback: false })
          }
          const brief = existing?.brief ?? await store.createDailyContentBrief({
            organizationId: persona.organizationId,

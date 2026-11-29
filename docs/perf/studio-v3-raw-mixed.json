@@ -1,0 +1,350 @@
+{
+ "generatedAt": "2026-11-29T00:10:15.203Z",
+ "base": "http://127.0.0.1:3310",
+ "results": {
+  "mixed": {
+   "task": "mixed",
+   "base": "http://127.0.0.1:3310",
+   "seconds": 60,
+   "serverPid": 29704,
+   "monitoredPids": [
+    29704,
+    60360
+   ],
+   "perUser": [
+    {
+     "calls": 2528,
+     "ok": 2528,
+     "errors": [],
+     "statuses": {
+      "200": 2528
+     },
+     "maxMs": 249,
+     "totalMs": 59998
+    },
+    {
+     "calls": 1952,
+     "ok": 1952,
+     "errors": [],
+     "statuses": {
+      "200": 1952
+     },
+     "maxMs": 272,
+     "totalMs": 60003
+    },
+    {
+     "calls": 1942,
+     "ok": 1942,
+     "errors": [],
+     "statuses": {
+      "200": 1942
+     },
+     "maxMs": 250,
+     "totalMs": 59997
+    },
+    {
+     "calls": 1942,
+     "ok": 1942,
+     "errors": [],
+     "statuses": {
+      "200": 1942
+     },
+     "maxMs": 265,
+     "totalMs": 59975
+    },
+    {
+     "calls": 1942,
+     "ok": 1942,
+     "errors": [],
+     "statuses": {
+      "200": 1942
+     },
+     "maxMs": 264,
+     "totalMs": 60014
+    }
+   ],
+   "samples": [
+    {
+     "t": 1795910953990,
+     "nextCpuPct": 133.3,
+     "nextRssMb": 430,
+     "nextProcs": 2,
+     "pgRelayAppConnections": 0,
+     "pgOurServerConnections": 5,
+     "pgWaiting": 0
+    },
+    {
+     "t": 1795910956032,
+     "nextCpuPct": 109.8,
+     "nextRssMb": 1181,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 3
+    },
+    {
+     "t": 1795910958075,
+     "nextCpuPct": 119.9,
+     "nextRssMb": 1316,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 6
+    },
+    {
+     "t": 1795910960120,
+     "nextCpuPct": 102.7,
+     "nextRssMb": 1331,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 1
+    },
+    {
+     "t": 1795910962163,
+     "nextCpuPct": 102.3,
+     "nextRssMb": 1352,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 0
+    },
+    {
+     "t": 1795910964205,
+     "nextCpuPct": 102.7,
+     "nextRssMb": 1344,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 1
+    },
+    {
+     "t": 1795910966249,
+     "nextCpuPct": 118.8,
+     "nextRssMb": 1408,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 0
+    },
+    {
+     "t": 1795910968293,
+     "nextCpuPct": 105,
+     "nextRssMb": 1511,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 1
+    },
+    {
+     "t": 1795910970337,
+     "nextCpuPct": 106.6,
+     "nextRssMb": 1547,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 0
+    },
+    {
+     "t": 1795910972379,
+     "nextCpuPct": 101.6,
+     "nextRssMb": 1605,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 0
+    },
+    {
+     "t": 1795910974422,
+     "nextCpuPct": 102.9,
+     "nextRssMb": 1668,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 3
+    },
+    {
+     "t": 1795910976463,
+     "nextCpuPct": 105.9,
+     "nextRssMb": 1635,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 1
+    },
+    {
+     "t": 1795910978503,
+     "nextCpuPct": 132.7,
+     "nextRssMb": 1640,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 2
+    },
+    {
+     "t": 1795910980543,
+     "nextCpuPct": 97.8,
+     "nextRssMb": 1666,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 4
+    },
+    {
+     "t": 1795910982585,
+     "nextCpuPct": 102.7,
+     "nextRssMb": 1697,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 0
+    },
+    {
+     "t": 1795910984627,
+     "nextCpuPct": 105.6,
+     "nextRssMb": 1642,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 2
+    },
+    {
+     "t": 1795910986668,
+     "nextCpuPct": 123.3,
+     "nextRssMb": 1634,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 0
+    },
+    {
+     "t": 1795910988709,
+     "nextCpuPct": 188.5,
+     "nextRssMb": 1629,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 3
+    },
+    {
+     "t": 1795910990750,
+     "nextCpuPct": 106.8,
+     "nextRssMb": 1659,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 3
+    },
+    {
+     "t": 1795910992792,
+     "nextCpuPct": 111.2,
+     "nextRssMb": 1661,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 2
+    },
+    {
+     "t": 1795910994832,
+     "nextCpuPct": 113.4,
+     "nextRssMb": 1641,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 6
+    },
+    {
+     "t": 1795910996874,
+     "nextCpuPct": 121.7,
+     "nextRssMb": 1570,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 1
+    },
+    {
+     "t": 1795910998915,
+     "nextCpuPct": 213.9,
+     "nextRssMb": 1507,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 3
+    },
+    {
+     "t": 1795911000956,
+     "nextCpuPct": 99.6,
+     "nextRssMb": 1517,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 0
+    },
+    {
+     "t": 1795911002998,
+     "nextCpuPct": 103.4,
+     "nextRssMb": 1515,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 0
+    },
+    {
+     "t": 1795911005040,
+     "nextCpuPct": 106.3,
+     "nextRssMb": 1499,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 5
+    },
+    {
+     "t": 1795911007081,
+     "nextCpuPct": 119.8,
+     "nextRssMb": 1489,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 0
+    },
+    {
+     "t": 1795911009121,
+     "nextCpuPct": 213.2,
+     "nextRssMb": 1454,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 4
+    },
+    {
+     "t": 1795911011161,
+     "nextCpuPct": 99.4,
+     "nextRssMb": 1465,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 2
+    },
+    {
+     "t": 1795911013202,
+     "nextCpuPct": 100.2,
+     "nextRssMb": 1464,
+     "nextProcs": 1,
+     "pgRelayAppConnections": 12,
+     "pgOurServerConnections": null,
+     "pgWaiting": 0
+    }
+   ],
+   "totals": {
+    "calls": 10306,
+    "ok": 10306,
+    "errors": 0,
+    "peakNextRssMb": 1697,
+    "peakNextCpuPct": 213.9,
+    "peakPgConnections": 12,
+    "peakOurServerConnections": 5,
+    "peakPgWaiting": 6
+   }
+  }
+ }
+}

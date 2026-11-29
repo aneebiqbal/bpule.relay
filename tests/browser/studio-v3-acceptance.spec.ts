@@ -158,7 +158,9 @@ async function createPersonaViaApi(page: Page, displayName: string): Promise<str
 
 async function newDraftId(page: Page, personaId: string): Promise<string> {
   await page.goto(`/studio/drafts/new?personaId=${personaId}`, { waitUntil: 'domcontentloaded' })
-  // The route reuses today's matching draft; the id is exposed on the editor.
+  // The route canonicalizes to /studio/drafts/<id>; the editor also exposes the
+  // id, so the helper works whichever form the URL takes.
+  await page.waitForURL(/\/studio\/drafts\/[0-9a-f-]{36}$/, { timeout: 60_000 }).catch(() => {})
   const holder = page.locator('[data-draft-id]')
   await expect(holder).toBeVisible({ timeout: 60_000 })
   const id = await holder.getAttribute('data-draft-id')
