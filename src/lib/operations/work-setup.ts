@@ -1,7 +1,7 @@
 import type { DbClient } from '@/lib/db/types'
 import type { RevenueIdentityChannel } from '@/lib/domain/types'
 import { normalizeChannel } from '@/lib/profiles/channel'
-import { getAccountabilityLedger, reconcilePopulations } from '@/lib/execution/accountability'
+import { getAccountabilityLedger, lanePersonalTarget, reconcilePopulations } from '@/lib/execution/accountability'
 import { loadCanonicalProfileAssignments } from '@/lib/profiles/canonical'
 import { defaultTargetsForChannel, type DefaultDailyTarget } from '@/lib/accountability/default-targets'
 import { countOverdueAssignedByRep } from '@/lib/tasks/assigned-tasks'
@@ -132,6 +132,8 @@ export function assembleWorkSetup(input: {
     targetable: boolean
     completed: number
     allocations: Array<{ repId: string; repName: string; targetCount: number }>
+    /** Active seats on the lane; needed so a solo-lane owner is counted. */
+    seats?: string[]
   }>
   profiles: Array<{
     profileId: string
@@ -176,14 +178,21 @@ export function assembleWorkSetup(input: {
   // Per-rep personal workload. Uses the canonical assigned/completed figures;
   // completion % is null when there is no personal target, never invented.
   const people: WorkSetupPerson[] = (input.repSummaries ?? []).map((rep) => {
-    const repLanes = input.lanes.filter((lane) => lane.allocations.some((allocation) => allocation.repId === rep.repId))
-    const assignedUnits = repLanes.reduce(
-      (sum, lane) => sum + (lane.allocations.find((allocation) => allocation.repId === rep.repId)?.targetCount ?? 0),
-      0,
+    // A rep's personal expectation is the canonical lane rule: an explicit
+    // allocation, or the whole lane when they are its only seat. Filtering by
+    // allocation rows alone understated every solo-lane owner to zero.
+    const repLanes = input.lanes.filter((lane) =>
+      lane.seats ? lane.seats.includes(rep.repId) : lane.allocations.some((allocation) => allocation.repId === rep.repId),
     )
+    const assignedUnits = rep.assigned
     const estimatedEffortMinutes = repLanes.reduce(
       (sum, lane) =>
-        sum + (lane.allocations.find((allocation) => allocation.repId === rep.repId)?.targetCount ?? 0) * effortFor(lane.activityType),
+        sum +
+        lanePersonalTarget(
+          { targetCount: lane.targetCount, seats: lane.seats ?? [], allocations: lane.allocations },
+          rep.repId,
+        ) *
+          effortFor(lane.activityType),
       0,
     )
     const availableMinutes = input.capacityByRep?.[rep.repId] ?? null
@@ -390,6 +399,7 @@ export async function loadWorkSetup(
       targetable: lane.targetable,
       completed: lane.completed,
       allocations: lane.allocations,
+      seats: lane.seats,
     })),
     profiles: canonical.profiles.map((profile) => ({
       profileId: profile.profileId,
