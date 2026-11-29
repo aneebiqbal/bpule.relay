@@ -10,7 +10,7 @@
  */
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { cn } from 'cn'
 import { V4Chip, V4Empty, V4StatStrip } from '@/components/v4/primitives'
 import { ChannelLogo } from '@/components/ui/channel-logo'
@@ -19,6 +19,7 @@ import { ManagePeopleDialog } from '@/components/coverage/manage-people-dialog'
 import { LifecycleDialog } from './lifecycle-dialog'
 import { TeamProfilesTable } from './team-profiles-table'
 import { AddProfileWizard } from './add-profile-wizard'
+import { useProfileChannelAdmin } from './use-profile-channel-admin'
 import type { TeamProfileDirectoryRow, TeamProfileChannelDetail } from '@/lib/team/profiles'
 
 type Density = 'cards' | 'table'
@@ -82,8 +83,12 @@ function WorkspaceInner({
   canManageIdentities: boolean
 }) {
   const searchParams = useSearchParams()
+  const pathname = usePathname()
+  const router = useRouter()
+  const channelAdmin = useProfileChannelAdmin()
   const [density, setDensity] = useState<Density>('cards')
   const [view, setView] = useState<View>(() => (searchParams.get('view') === 'unassigned' ? 'unassigned' : 'all'))
+  const [showArchived, setShowArchived] = useState(() => searchParams.get('archived') === '1')
   const [channel, setChannel] = useState('')
   const [search, setSearch] = useState('')
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -159,6 +164,25 @@ function WorkspaceInner({
           {canManageIdentities && (
             <button
               type="button"
+              onClick={() => {
+                const params = new URLSearchParams(searchParams.toString())
+                if (showArchived) params.delete('archived')
+                else params.set('archived', '1')
+                setShowArchived(!showArchived)
+                router.push(`${pathname}?${params.toString()}`)
+              }}
+              aria-pressed={showArchived}
+              className={cn(
+                'rounded-lg border px-3 py-2 text-[12px] font-medium transition-colors',
+                showArchived ? 'border-line bg-bone text-ink' : 'border-line text-graphite hover:text-ink',
+              )}
+            >
+              {showArchived ? 'Hide archived' : 'Show archived'}
+            </button>
+          )}
+          {canManageIdentities && (
+            <button
+              type="button"
               onClick={() => setWizardOpen(true)}
               className="rounded-lg bg-solid px-3.5 py-2 text-[13px] font-medium text-on-solid transition-transform active:scale-[0.98]"
             >
@@ -173,6 +197,12 @@ function WorkspaceInner({
       {error && (
         <div role="alert" className="rounded-xl border border-status-warning/30 bg-status-warning/5 px-4 py-3 text-[12px] text-graphite">
           Profile data is temporarily unavailable. Try again in a moment.
+        </div>
+      )}
+
+      {channelAdmin.error && (
+        <div role="alert" className="rounded-xl border border-status-danger/30 bg-status-danger/5 px-4 py-3 text-[12px] text-graphite">
+          {channelAdmin.error}
         </div>
       )}
 
@@ -215,7 +245,16 @@ function WorkspaceInner({
       </div>
 
       {density === 'table' ? (
-        <TeamProfilesTable profiles={filtered} businessDate={businessDate} error={error} reps={reps} canManageIdentities={canManageIdentities} />
+        <TeamProfilesTable
+          profiles={filtered}
+          businessDate={businessDate}
+          error={error}
+          reps={reps}
+          canManageIdentities={canManageIdentities}
+          onDeleteChannel={channelAdmin.deleteChannel}
+          onUnarchiveChannel={channelAdmin.unarchiveChannel}
+          pendingId={channelAdmin.pendingId}
+        />
       ) : filtered.length === 0 ? (
         <V4Empty title="No people match this view" body="Adjust the filters or add an account." />
       ) : (
@@ -228,6 +267,9 @@ function WorkspaceInner({
               onToggle={() => toggleExpand(profile.profileId)}
               onAssign={(channel) => setAssign({ channel, profileId: profile.profileId })}
               canManageIdentities={canManageIdentities}
+              onDeleteChannel={channelAdmin.deleteChannel}
+              onUnarchiveChannel={channelAdmin.unarchiveChannel}
+              pendingId={channelAdmin.pendingId}
             />
           ))}
         </div>
@@ -263,12 +305,18 @@ function PersonCard({
   onToggle,
   onAssign,
   canManageIdentities,
+  onDeleteChannel,
+  onUnarchiveChannel,
+  pendingId,
 }: {
   profile: TeamProfileDirectoryRow
   expanded: boolean
   onToggle: () => void
   onAssign: (channel: TeamProfileChannelDetail) => void
   canManageIdentities: boolean
+  onDeleteChannel: (channel: TeamProfileChannelDetail) => void
+  onUnarchiveChannel: (channel: TeamProfileChannelDetail) => void
+  pendingId: string | null
 }) {
   const [lifecycle, setLifecycle] = useState<{ identityId: string; identityName: string; channel: string; status: string } | null>(null)
   const issues: string[] = []
@@ -324,6 +372,11 @@ function PersonCard({
                       {channel.status}
                     </span>
                   )}
+                  {channel.archived && (
+                    <span className="rounded-full border border-line bg-bone px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-[0.1em] text-stone">
+                      archived
+                    </span>
+                  )}
                   <span className="truncate text-[11px] text-stone">{channel.channel}</span>
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
@@ -375,6 +428,26 @@ function PersonCard({
                         className="rounded-md border border-line px-2.5 py-1 text-[11px] font-medium text-graphite transition-colors hover:text-ink"
                       >
                         Status
+                      </button>
+                    )}
+                    {canManageIdentities && channel.archived && (
+                      <button
+                        type="button"
+                        onClick={() => onUnarchiveChannel(channel)}
+                        disabled={pendingId === channel.identityId}
+                        className="rounded-md border border-line px-2.5 py-1 text-[11px] font-medium text-graphite transition-colors hover:text-ink disabled:opacity-50"
+                      >
+                        Unarchive
+                      </button>
+                    )}
+                    {canManageIdentities && !channel.archived && channel.profileId && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteChannel(channel)}
+                        disabled={pendingId === channel.identityId}
+                        className="rounded-md border border-status-danger/40 px-2.5 py-1 text-[11px] font-medium text-status-danger transition-colors hover:bg-status-danger/5 disabled:opacity-50"
+                      >
+                        Delete
                       </button>
                     )}
                     <Link href={`/team/profiles/${profile.profileId}?tab=execution`} className="rounded-md border border-line px-2.5 py-1 text-[11px] font-medium text-graphite transition-colors hover:text-ink">

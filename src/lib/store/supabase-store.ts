@@ -2581,7 +2581,7 @@ export class SupabaseStore implements ScoutStore {
   }
 
   async deleteProfileAdmin(id: string): Promise<void> {
-    if (this.rep.role !== 'admin') throw new Error('Admin only')
+    if (!this.isAdmin) throw new Error('Admin only')
     const { data } = await this.client
       .from('profiles')
       .select('*')
@@ -2593,6 +2593,45 @@ export class SupabaseStore implements ScoutStore {
     }
     const { error } = await this.client.from('profiles').delete().eq('id', id)
     if (error) throw error
+  }
+
+  async archiveProfileAdmin(id: string): Promise<void> {
+    if (!this.isAdmin) throw new Error('Admin only')
+    const { error } = await this.client
+      .from('profiles')
+      .update({ archived_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('organization_id', this.orgId)
+    if (error) throw error
+    // Archive the channel identities too, so they leave every operator
+    // workspace instead of lingering as active rows on a retired account.
+    const { error: identityError } = await this.client
+      .from('revenue_identities')
+      .update({ status: 'archived', updated_at: new Date().toISOString() })
+      .eq('profile_id', id)
+      .eq('organization_id', this.orgId)
+      .neq('status', 'archived')
+    if (identityError) throw identityError
+  }
+
+  async unarchiveProfileAdmin(id: string): Promise<void> {
+    if (!this.isAdmin) throw new Error('Admin only')
+    // shortcut: archived identities always come back ACTIVE; a channel that was
+    // SUSPENDED before archiving is reactivated. Upgrade to persist the prior
+    // status if a suspension must survive an archive round-trip.
+    const { error } = await this.client
+      .from('profiles')
+      .update({ archived_at: null, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('organization_id', this.orgId)
+    if (error) throw error
+    const { error: identityError } = await this.client
+      .from('revenue_identities')
+      .update({ status: 'active', updated_at: new Date().toISOString() })
+      .eq('profile_id', id)
+      .eq('organization_id', this.orgId)
+      .eq('status', 'archived')
+    if (identityError) throw identityError
   }
 
   async listProofItems(profileId: string): Promise<ProofItem[]> {
