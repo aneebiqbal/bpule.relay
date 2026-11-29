@@ -1,0 +1,814 @@
+{
+ "generatedAt": "2026-11-28T23:50:04.449Z",
+ "base": "http://127.0.0.1:3310",
+ "results": {
+  "ideas": {
+   "task": "ideas",
+   "base": "http://127.0.0.1:3310",
+   "personaId": "e0e0e0e0-0000-4000-8000-000000000258",
+   "localDate": "2026-11-28",
+   "briefVersionsBefore": [],
+   "briefVersionsAfter": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "researchDuplicateKeyRows": 0,
+   "rounds": [
+    {
+     "round": "A",
+     "n": 1,
+     "latenciesMs": [
+      13383
+     ],
+     "latency": {
+      "n": 1,
+      "min": 13383,
+      "p50": 13383,
+      "p95": 13383,
+      "max": 13383
+     },
+     "statuses": [
+      200
+     ],
+     "failures": [],
+     "results": [
+      {
+       "status": 200,
+       "ms": 13383,
+       "error": null,
+       "message": null,
+       "fromFallback": false,
+       "ideaCount": 4,
+       "cost": 0,
+       "research": {
+        "status": "succeeded",
+        "error": null,
+        "fromCache": true,
+        "reused": true,
+        "sources": 2,
+        "findings": 2
+       }
+      }
+     ],
+     "briefVersionsAfter": [
+      {
+       "v": 1,
+       "status": "ready",
+       "cost": "0.000000"
+      }
+     ],
+     "recentResearchRuns": [
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "failed",
+       "error": "No sources reachable for profession \"recruiting\" (query: \"sourcing hiring v3perf1795909551891s1\"). No results were fabricated."
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "failed",
+       "error": "No sources reachable for profession \"recruiting\" (query: \"sourcing hiring v3perf1795908095442s2\"). No results were fabricated."
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      }
+     ]
+    },
+    {
+     "round": "A",
+     "n": 3,
+     "latenciesMs": [
+      9830,
+      9967,
+      9648
+     ],
+     "latency": {
+      "n": 3,
+      "min": 9648,
+      "p50": 9830,
+      "p95": 9967,
+      "max": 9967
+     },
+     "statuses": [
+      200,
+      200,
+      200
+     ],
+     "failures": [],
+     "results": [
+      {
+       "status": 200,
+       "ms": 9830,
+       "error": null,
+       "message": null,
+       "fromFallback": false,
+       "ideaCount": 4,
+       "cost": 0,
+       "research": {
+        "status": "succeeded",
+        "error": null,
+        "fromCache": true,
+        "reused": true,
+        "sources": 2,
+        "findings": 2
+       }
+      },
+      {
+       "status": 200,
+       "ms": 9967,
+       "error": null,
+       "message": null,
+       "fromFallback": false,
+       "ideaCount": 4,
+       "cost": 0,
+       "research": {
+        "status": "succeeded",
+        "error": null,
+        "fromCache": true,
+        "reused": true,
+        "sources": 2,
+        "findings": 2
+       }
+      },
+      {
+       "status": 200,
+       "ms": 9648,
+       "error": null,
+       "message": null,
+       "fromFallback": false,
+       "ideaCount": 4,
+       "cost": 0,
+       "research": {
+        "status": "succeeded",
+        "error": null,
+        "fromCache": true,
+        "reused": true,
+        "sources": 2,
+        "findings": 2
+       }
+      }
+     ],
+     "briefVersionsAfter": [
+      {
+       "v": 1,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 2,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 3,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 4,
+       "status": "ready",
+       "cost": "0.000000"
+      }
+     ],
+     "recentResearchRuns": [
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "failed",
+       "error": "No sources reachable for profession \"recruiting\" (query: \"sourcing hiring v3perf1795909551891s1\"). No results were fabricated."
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "failed",
+       "error": "No sources reachable for profession \"recruiting\" (query: \"sourcing hiring v3perf1795908095442s2\"). No results were fabricated."
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      }
+     ]
+    },
+    {
+     "round": "A",
+     "n": 5,
+     "latenciesMs": [
+      9668,
+      67,
+      9965,
+      67,
+      68
+     ],
+     "latency": {
+      "n": 5,
+      "min": 67,
+      "p50": 68,
+      "p95": 9965,
+      "max": 9965
+     },
+     "statuses": [
+      200,
+      200,
+      200,
+      200,
+      200
+     ],
+     "failures": [],
+     "results": [
+      {
+       "status": 200,
+       "ms": 9668,
+       "error": null,
+       "message": null,
+       "fromFallback": false,
+       "ideaCount": 13,
+       "cost": 0,
+       "research": {
+        "status": "succeeded",
+        "error": null,
+        "fromCache": true,
+        "reused": true,
+        "sources": 2,
+        "findings": 2
+       }
+      },
+      {
+       "status": 200,
+       "ms": 67,
+       "error": null,
+       "message": null,
+       "fromFallback": true,
+       "ideaCount": 3,
+       "cost": null,
+       "research": null
+      },
+      {
+       "status": 200,
+       "ms": 9965,
+       "error": null,
+       "message": null,
+       "fromFallback": false,
+       "ideaCount": 4,
+       "cost": 0,
+       "research": {
+        "status": "succeeded",
+        "error": null,
+        "fromCache": true,
+        "reused": true,
+        "sources": 2,
+        "findings": 2
+       }
+      },
+      {
+       "status": 200,
+       "ms": 67,
+       "error": null,
+       "message": null,
+       "fromFallback": true,
+       "ideaCount": 3,
+       "cost": null,
+       "research": null
+      },
+      {
+       "status": 200,
+       "ms": 68,
+       "error": null,
+       "message": null,
+       "fromFallback": true,
+       "ideaCount": 3,
+       "cost": null,
+       "research": null
+      }
+     ],
+     "briefVersionsAfter": [
+      {
+       "v": 1,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 2,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 3,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 4,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 5,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 6,
+       "status": "ready",
+       "cost": "0.000000"
+      }
+     ],
+     "recentResearchRuns": [
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "failed",
+       "error": "No sources reachable for profession \"recruiting\" (query: \"sourcing hiring v3perf1795909551891s1\"). No results were fabricated."
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "failed",
+       "error": "No sources reachable for profession \"recruiting\" (query: \"sourcing hiring v3perf1795908095442s2\"). No results were fabricated."
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      }
+     ]
+    },
+    {
+     "round": "B",
+     "n": 1,
+     "latenciesMs": [
+      11445
+     ],
+     "latency": {
+      "n": 1,
+      "min": 11445,
+      "p50": 11445,
+      "p95": 11445,
+      "max": 11445
+     },
+     "statuses": [
+      200
+     ],
+     "failures": [],
+     "results": [
+      {
+       "status": 200,
+       "ms": 11445,
+       "error": null,
+       "message": null,
+       "fromFallback": false,
+       "ideaCount": 4,
+       "cost": 0,
+       "research": {
+        "status": "succeeded",
+        "error": null,
+        "fromCache": true,
+        "reused": true,
+        "sources": 2,
+        "findings": 2
+       }
+      }
+     ],
+     "briefVersionsAfter": [
+      {
+       "v": 1,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 2,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 3,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 4,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 5,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 6,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 7,
+       "status": "ready",
+       "cost": "0.000000"
+      }
+     ],
+     "recentResearchRuns": [
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "failed",
+       "error": "No sources reachable for profession \"recruiting\" (query: \"sourcing hiring v3perf1795909551891s1\"). No results were fabricated."
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "failed",
+       "error": "No sources reachable for profession \"recruiting\" (query: \"sourcing hiring v3perf1795908095442s2\"). No results were fabricated."
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      }
+     ]
+    },
+    {
+     "round": "B",
+     "n": 3,
+     "latenciesMs": [
+      9488,
+      10684,
+      53
+     ],
+     "latency": {
+      "n": 3,
+      "min": 53,
+      "p50": 9488,
+      "p95": 10684,
+      "max": 10684
+     },
+     "statuses": [
+      200,
+      200,
+      200
+     ],
+     "failures": [],
+     "results": [
+      {
+       "status": 200,
+       "ms": 9488,
+       "error": null,
+       "message": null,
+       "fromFallback": false,
+       "ideaCount": 7,
+       "cost": 0,
+       "research": {
+        "status": "succeeded",
+        "error": null,
+        "fromCache": true,
+        "reused": true,
+        "sources": 2,
+        "findings": 2
+       }
+      },
+      {
+       "status": 200,
+       "ms": 10684,
+       "error": null,
+       "message": null,
+       "fromFallback": false,
+       "ideaCount": 4,
+       "cost": 0,
+       "research": {
+        "status": "succeeded",
+        "error": null,
+        "fromCache": true,
+        "reused": true,
+        "sources": 2,
+        "findings": 2
+       }
+      },
+      {
+       "status": 200,
+       "ms": 53,
+       "error": null,
+       "message": null,
+       "fromFallback": true,
+       "ideaCount": 3,
+       "cost": null,
+       "research": null
+      }
+     ],
+     "briefVersionsAfter": [
+      {
+       "v": 1,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 2,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 3,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 4,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 5,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 6,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 7,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 8,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 9,
+       "status": "ready",
+       "cost": "0.000000"
+      }
+     ],
+     "recentResearchRuns": [
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "failed",
+       "error": "No sources reachable for profession \"recruiting\" (query: \"sourcing hiring v3perf1795909551891s1\"). No results were fabricated."
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "failed",
+       "error": "No sources reachable for profession \"recruiting\" (query: \"sourcing hiring v3perf1795908095442s2\"). No results were fabricated."
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      }
+     ]
+    },
+    {
+     "round": "B",
+     "n": 5,
+     "latenciesMs": [
+      10324,
+      10323,
+      90,
+      10319,
+      10376
+     ],
+     "latency": {
+      "n": 5,
+      "min": 90,
+      "p50": 10323,
+      "p95": 10376,
+      "max": 10376
+     },
+     "statuses": [
+      200,
+      200,
+      200,
+      200,
+      200
+     ],
+     "failures": [],
+     "results": [
+      {
+       "status": 200,
+       "ms": 10324,
+       "error": null,
+       "message": null,
+       "fromFallback": false,
+       "ideaCount": 4,
+       "cost": 0,
+       "research": {
+        "status": "succeeded",
+        "error": null,
+        "fromCache": true,
+        "reused": true,
+        "sources": 2,
+        "findings": 2
+       }
+      },
+      {
+       "status": 200,
+       "ms": 10323,
+       "error": null,
+       "message": null,
+       "fromFallback": false,
+       "ideaCount": 7,
+       "cost": 0,
+       "research": {
+        "status": "succeeded",
+        "error": null,
+        "fromCache": true,
+        "reused": true,
+        "sources": 2,
+        "findings": 2
+       }
+      },
+      {
+       "status": 200,
+       "ms": 90,
+       "error": null,
+       "message": null,
+       "fromFallback": true,
+       "ideaCount": 3,
+       "cost": null,
+       "research": null
+      },
+      {
+       "status": 200,
+       "ms": 10319,
+       "error": null,
+       "message": null,
+       "fromFallback": false,
+       "ideaCount": 4,
+       "cost": 0,
+       "research": {
+        "status": "succeeded",
+        "error": null,
+        "fromCache": true,
+        "reused": true,
+        "sources": 2,
+        "findings": 2
+       }
+      },
+      {
+       "status": 200,
+       "ms": 10376,
+       "error": null,
+       "message": null,
+       "fromFallback": false,
+       "ideaCount": 4,
+       "cost": 0,
+       "research": {
+        "status": "succeeded",
+        "error": null,
+        "fromCache": true,
+        "reused": true,
+        "sources": 2,
+        "findings": 2
+       }
+      }
+     ],
+     "briefVersionsAfter": [
+      {
+       "v": 1,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 2,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 3,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 4,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 5,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 6,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 7,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 8,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 9,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 10,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 11,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 12,
+       "status": "ready",
+       "cost": "0.000000"
+      },
+      {
+       "v": 13,
+       "status": "ready",
+       "cost": "0.000000"
+      }
+     ],
+     "recentResearchRuns": [
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "failed",
+       "error": "No sources reachable for profession \"recruiting\" (query: \"sourcing hiring v3perf1795909551891s1\"). No results were fabricated."
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      },
+      {
+       "status": "failed",
+       "error": "No sources reachable for profession \"recruiting\" (query: \"sourcing hiring v3perf1795908095442s2\"). No results were fabricated."
+      },
+      {
+       "status": "succeeded",
+       "error": null
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

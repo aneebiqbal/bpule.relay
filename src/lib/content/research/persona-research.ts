@@ -130,6 +130,23 @@ export async function runPersonaResearch(input: PersonaResearchInput): Promise<P
   if (previous?.status === 'running' && !previous.cancelRequested) {
     const age = Date.now() - Date.parse(previous.createdAt)
     if (age < MAX_RUNNING_AGE_MS) return { run: previous, fromCache: false, reused: true, error: null }
+
+    // A killed process leaves its row `running` forever, and the one-in-flight
+    // unique index then rejects every later attempt with an opaque 502. Reap the
+    // stale row so a new run can start.
+    try {
+      const stale = {
+        ...previous,
+        status: 'failed' as const,
+        error: `Run abandoned after ${Math.round(age / 60_000)} minutes without progress`,
+        updatedAt: new Date().toISOString(),
+        completedAt: new Date().toISOString(),
+      }
+      await io.store.append(previous.organizationId, stale)
+    } catch {
+      // If the reap fails the unique index still blocks; the caller reports the
+      // resulting error rather than hanging.
+    }
   }
 
   try {

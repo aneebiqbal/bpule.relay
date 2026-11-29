@@ -1,0 +1,420 @@
+{
+ "generatedAt": "2026-11-28T23:47:50.286Z",
+ "base": "http://127.0.0.1:3310",
+ "results": {
+  "research": {
+   "task": "research",
+   "base": "http://127.0.0.1:3310",
+   "samples": [
+    {
+     "profession": "hr",
+     "sample": 1,
+     "query": "hiring workplace v3perf1795909537342s1",
+     "wallMs": 8891,
+     "status": 200,
+     "runStatus": "succeeded",
+     "fromCache": false,
+     "sources": 4,
+     "findings": 4,
+     "error": null,
+     "stageDurationsMs": [
+      {
+       "stage": "PLAN",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": 3597
+      },
+      {
+       "stage": "SEARCH",
+       "finalStatus": "done",
+       "observedStartMs": 3597,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "RETRIEVE",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "VERIFY",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "CLUSTER",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "RANK",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      }
+     ],
+     "polls": 5
+    },
+    {
+     "profession": "hr",
+     "sample": 2,
+     "query": "hiring workplace v3perf1795909546271s2",
+     "wallMs": 5570,
+     "status": 200,
+     "runStatus": "succeeded",
+     "fromCache": false,
+     "sources": 4,
+     "findings": 4,
+     "error": null,
+     "stageDurationsMs": [
+      {
+       "stage": "PLAN",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": 63
+      },
+      {
+       "stage": "SEARCH",
+       "finalStatus": "done",
+       "observedStartMs": 63,
+       "observedDoneMs": 5487
+      },
+      {
+       "stage": "RETRIEVE",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": 5487
+      },
+      {
+       "stage": "VERIFY",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": 5487
+      },
+      {
+       "stage": "CLUSTER",
+       "finalStatus": "done",
+       "observedStartMs": 5487,
+       "observedDoneMs": 5557
+      },
+      {
+       "stage": "RANK",
+       "finalStatus": "done",
+       "observedStartMs": 5557,
+       "observedDoneMs": null
+      }
+     ],
+     "polls": 7
+    },
+    {
+     "profession": "recruiting",
+     "sample": 1,
+     "query": "sourcing hiring v3perf1795909551891s1",
+     "wallMs": 31053,
+     "status": 200,
+     "runStatus": "failed",
+     "fromCache": false,
+     "sources": 0,
+     "findings": 0,
+     "error": "No sources reachable for profession \"recruiting\" (query: \"sourcing hiring v3perf1795909551891s1\"). No results were fabricated.",
+     "stageDurationsMs": [
+      {
+       "stage": "PLAN",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": 195
+      },
+      {
+       "stage": "SEARCH",
+       "finalStatus": "failed",
+       "observedStartMs": 195,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "RETRIEVE",
+       "finalStatus": "pending",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "VERIFY",
+       "finalStatus": "pending",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "CLUSTER",
+       "finalStatus": "pending",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "RANK",
+       "finalStatus": "pending",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      }
+     ],
+     "polls": 5
+    },
+    {
+     "profession": "recruiting",
+     "sample": 2,
+     "query": "sourcing hiring v3perf1795909582976s2",
+     "wallMs": 10445,
+     "status": 200,
+     "runStatus": "succeeded",
+     "fromCache": false,
+     "sources": 2,
+     "findings": 2,
+     "error": null,
+     "stageDurationsMs": [
+      {
+       "stage": "PLAN",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": 62
+      },
+      {
+       "stage": "SEARCH",
+       "finalStatus": "done",
+       "observedStartMs": 62,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "RETRIEVE",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "VERIFY",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "CLUSTER",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "RANK",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      }
+     ],
+     "polls": 5
+    },
+    {
+     "profession": "marketing",
+     "sample": 1,
+     "query": "marketing strategy v3perf1795909593452s1",
+     "wallMs": 6427,
+     "status": 200,
+     "runStatus": "succeeded",
+     "fromCache": false,
+     "sources": 23,
+     "findings": 5,
+     "error": null,
+     "stageDurationsMs": [
+      {
+       "stage": "PLAN",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": 62
+      },
+      {
+       "stage": "SEARCH",
+       "finalStatus": "done",
+       "observedStartMs": 62,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "RETRIEVE",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "VERIFY",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "CLUSTER",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "RANK",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      }
+     ],
+     "polls": 5
+    },
+    {
+     "profession": "marketing",
+     "sample": 2,
+     "query": "marketing strategy v3perf1795909599886s2",
+     "wallMs": 3386,
+     "status": 200,
+     "runStatus": "succeeded",
+     "fromCache": false,
+     "sources": 23,
+     "findings": 5,
+     "error": null,
+     "stageDurationsMs": [
+      {
+       "stage": "PLAN",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": 61
+      },
+      {
+       "stage": "SEARCH",
+       "finalStatus": "done",
+       "observedStartMs": 61,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "RETRIEVE",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "VERIFY",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "CLUSTER",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "RANK",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      }
+     ],
+     "polls": 5
+    },
+    {
+     "profession": "software-engineer",
+     "sample": 1,
+     "query": "software engineering v3perf1795909603312s1",
+     "wallMs": 34519,
+     "status": 200,
+     "runStatus": "succeeded",
+     "fromCache": false,
+     "sources": 2,
+     "findings": 2,
+     "error": null,
+     "stageDurationsMs": [
+      {
+       "stage": "PLAN",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": 62
+      },
+      {
+       "stage": "SEARCH",
+       "finalStatus": "done",
+       "observedStartMs": 62,
+       "observedDoneMs": 34513
+      },
+      {
+       "stage": "RETRIEVE",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": 34513
+      },
+      {
+       "stage": "VERIFY",
+       "finalStatus": "done",
+       "observedStartMs": 34513,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "CLUSTER",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "RANK",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      }
+     ],
+     "polls": 7
+    },
+    {
+     "profession": "software-engineer",
+     "sample": 2,
+     "query": "software engineering v3perf1795909637886s2",
+     "wallMs": 32373,
+     "status": 200,
+     "runStatus": "succeeded",
+     "fromCache": false,
+     "sources": 2,
+     "findings": 2,
+     "error": null,
+     "stageDurationsMs": [
+      {
+       "stage": "PLAN",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": 63
+      },
+      {
+       "stage": "SEARCH",
+       "finalStatus": "done",
+       "observedStartMs": 63,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "RETRIEVE",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "VERIFY",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "CLUSTER",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      },
+      {
+       "stage": "RANK",
+       "finalStatus": "done",
+       "observedStartMs": null,
+       "observedDoneMs": null
+      }
+     ],
+     "polls": 6
+    }
+   ]
+  }
+ }
+}

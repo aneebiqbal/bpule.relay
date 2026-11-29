@@ -53,14 +53,36 @@ alter table content_draft_review_events enable row level security;
 
 -- Same org-scoped shape as content_drafts / content_draft_revisions: rows of
 -- another organization are invisible and unwritable by construction.
+--
+-- The trail is append-only: SELECT + INSERT only. A FOR ALL policy would let any
+-- same-org role rewrite or erase who assigned, submitted, approved or requested
+-- changes, which is exactly the attribution the table exists to protect.
 drop policy if exists content_draft_review_events_org on content_draft_review_events;
-create policy content_draft_review_events_org on content_draft_review_events
-  for all using (
-    organization_id = current_org_id()
-  )
-  with check (
+drop policy if exists content_draft_review_events_select on content_draft_review_events;
+drop policy if exists content_draft_review_events_insert on content_draft_review_events;
+create policy content_draft_review_events_select on content_draft_review_events
+  for select using (
     organization_id = current_org_id()
   );
+create policy content_draft_review_events_insert on content_draft_review_events
+  for insert with check (
+    organization_id = current_org_id()
+  );
+
+-- Revoke mutation privileges so the append-only contract holds even if a policy
+-- is later widened. Idempotent.
+do $$
+declare
+  role_name text;
+begin
+  foreach role_name in array array['authenticated', 'relay_app', 'service_role', 'relay_service'] loop
+    if exists (select 1 from pg_roles where rolname = role_name) then
+      execute format('revoke update, delete on content_draft_review_events from %I', role_name);
+      execute format('grant select, insert on content_draft_review_events to %I', role_name);
+    end if;
+  end loop;
+end
+$$;
 
 comment on table content_draft_review_events is
   'Append-only attribution trail for draft review: assignment, submission and decisions.';

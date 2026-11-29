@@ -237,4 +237,36 @@ describeLive('Studio draft persistence (live Postgres)', () => {
     expect(directDrafts.error).toBeNull()
     expect(directDrafts.data ?? []).toHaveLength(0)
   })
+
+  it('30 concurrent saves carrying the same version token produce exactly one winner', async () => {
+    const persona = await store.createContentPersona({
+      repId: REP_B,
+      displayName: 'Concurrency QA',
+      platforms: ['linkedin'],
+    })
+    createdPersonaIds.push(persona.id)
+    const draft = await store.createContentDraft({
+      personaId: persona.id,
+      sourceKind: 'idea',
+      sourceMaterial: 'concurrency',
+      platform: 'linkedin',
+      caption: 'v0',
+    })
+    createdDraftIds.push(draft.id)
+
+    const stamp = draft.updatedAt as string
+    const results = await Promise.all(
+      Array.from({ length: 30 }, (_, i) =>
+        store
+          .updateContentDraft({ draftId: draft.id, caption: `winner-${i}`, expectedUpdatedAt: stamp })
+          .then(() => 'ok' as const)
+          .catch((error) => (error instanceof DraftConflictError ? ('conflict' as const) : ('error' as const))),
+      ),
+    )
+
+    expect(results.filter((r) => r === 'ok')).toHaveLength(1)
+    expect(results.filter((r) => r === 'conflict')).toHaveLength(29)
+    const stored = await store.getContentDraft(draft.id)
+    expect(stored?.caption).toMatch(/^winner-\d+$/)
+  })
 })

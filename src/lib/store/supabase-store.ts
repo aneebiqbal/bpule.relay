@@ -4875,31 +4875,22 @@ export class SupabaseStore implements ScoutStore {
     if (input.specificityHit !== undefined) patch.specificity_hit = input.specificityHit
     if (input.imageUrl !== undefined) patch.image_url = input.imageUrl
 
-    // Optimistic concurrency is checked in JS, not with a PostgREST equality
-    // filter: `updated_at` is a timestamptz, and an exact string match would be
-    // brittle against precision/timezone formatting. A stale writer must lose.
+    // Atomic optimistic concurrency: the version guard is part of the UPDATE's
+    // WHERE clause. A check-then-act implementation lost 17 of 30 concurrent
+    // writes to the same draft, because both writers read the same version and
+    // both then wrote.
+    let query = this.client.from('content_drafts').update(patch).eq('id', input.draftId)
     if (input.expectedUpdatedAt) {
-      const { data: currentRow, error: readError } = await this.client
-        .from('content_drafts')
-        .select('updated_at')
-        .eq('id', input.draftId)
-        .maybeSingle()
-      if (readError) throw readError
-      const stored = currentRow?.updated_at as string | null
-      if (stored && Date.parse(stored) !== Date.parse(input.expectedUpdatedAt)) {
-        throw new DraftConflictError(stored)
-      }
+      query = query.eq('updated_at', input.expectedUpdatedAt)
+    }
+    const { data, error } = await query.select()
+    if (error) throw error
+    if (!data || data.length === 0) {
+      const current = await this.getContentDraft(input.draftId)
+      throw new DraftConflictError(current?.updatedAt ?? new Date().toISOString())
     }
 
-    const { data, error } = await this.client
-      .from('content_drafts')
-      .update(patch)
-      .eq('id', input.draftId)
-      .select()
-      .single()
-    if (error) throw error
-
-    const draft = mapContentDraft(data)
+    const draft = mapContentDraft(data[0])
     if (input.caption !== undefined) {
       // Snapshot the saved state. Best-effort by design: a revision write must
       // never fail the autosave it accompanies.

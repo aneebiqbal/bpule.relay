@@ -6,6 +6,7 @@
 -- approval half of the state machine could never run for the roles it was
 -- designed for. Write access is deliberately NOT granted here: a reviewer can
 -- record a decision through the review route, not edit the caption.
+drop policy if exists content_drafts_reviewer_select on content_drafts;
 create policy content_drafts_reviewer_select on content_drafts
   for select
   using (
