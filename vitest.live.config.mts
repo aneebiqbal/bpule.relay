@@ -30,6 +30,7 @@ export const LIVE_TEST_FILES = [
   'tests/studio-draft-live.test.ts',
   'tests/collaboration-live.test.ts',
   'tests/studio-research-live.test.ts',
+  'tests/studio-research-worker-live.test.ts',
   'tests/research-live.test.ts',
   'tests/studio-rls-adversarial.test.ts',
   'tests/release-rls.test.ts',

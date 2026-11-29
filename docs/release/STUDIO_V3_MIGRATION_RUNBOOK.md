@@ -68,23 +68,37 @@ seven. **Preflight must confirm their status** (§2.1).
 
 ### 1.2 Production ledger reconciliation (2026-11-29)
 
-Read-only against Neon project `relay-production` (`lingering-cell-60275711`),
-branch `main` (`br-wild-glade-aor6j5jj`), database `neondb`:
+Two databases hold a ledger; earlier "28 pending" reports measured the Neon
+mirror, not production. Both measured read-only on 2026-11-29:
+
+**A. Production app database — Aiven `pg-393a7079` / `relay_prod_final`**
+(the `DATABASE_URL` in `.env.production`, `RELAY_DB_PROVIDER=postgres`,
+PostgreSQL 18.7, role `relay_app`; this is the deploy runner's target via the
+owner-level `RELAY_DDL_DATABASE_URL`):
 
 ```bash
-# via psql on an owner connection
-select count(*) from supabase_migrations.schema_migrations;   -- 190
+select count(*) from supabase_migrations.schema_migrations;   -- 210
 select version from supabase_migrations.schema_migrations
  where version <> 'apply' order by version desc limit 5;
--- 20261119140000, 20261119130000, 20261119120000, 20261113140000, 20261113120000
+-- 20261127120000, 20261125200000, 20261125190000, 20261125180000, 20261125170000
 ```
 
-- **Recorded:** 190 rows = 189 numeric versions + the unversioned `apply`
-  helper. Latest numeric version is **`20261119140000`**.
+- **Recorded:** 210 rows = 209 numeric versions + the unversioned `apply`
+  helper. Latest numeric version is **`20261127120000`**.
 - **The ten Phase-8 versions** listed in §2.1 are **all present**.
-- **Pending: 28 numbered files.** The deploy runner sorts by filename and applies
-  every unrecorded version, so production will apply **21 predecessor
-  migrations first**, then the seven release files:
+- **Pending on production: 9 files** — `20261128060000_upwork_job_extracted_backfill`,
+  `20261129000000_content_research_worker` (from `origin/main`, PR #65), and
+  the seven release files (§1). The runner applies them in filename order.
+
+**B. Neon mirror — project `relay-production` (`lingering-cell-60275711`),
+branch `main` (`br-wild-glade-aor6j5jj`), database `neondb`** (Neon cutover is
+*not complete* per `docs/RELAY_NEON_CUTOVER_FINAL.md`, so this lags production):
+
+- **Recorded:** 190 rows = 189 numeric + `apply`. Latest numeric
+  **`20261119140000`**. **Pending here: 29 files** (the 21 predecessors
+  `20261119150000`…`20261128060000`, plus `20261129000000`, plus the seven
+  release files). It lags Aiven by exactly the 20 versions
+  `20261119150000`–`20261127120000`.
 
 | # | Pending version | File |
 |---|-----------------|------|
@@ -109,7 +123,11 @@ select version from supabase_migrations.schema_migrations
 | 19 | `20261125200000` | `rep_capacity_settings.sql` |
 | 20 | `20261127120000` | `upwork_job_extracted_activity.sql` |
 | 21 | `20261128060000` | `upwork_job_extracted_backfill.sql` |
-| 22–28 | `20261128070000` … `20261129110000` | the seven release files (§1) |
+| 22 | `20261129000000` | `content_research_worker.sql` (from `origin/main`) |
+| 23–29 | `20261128070000` … `20261129110000` | the seven release files (§1) |
+
+(On production database A, only rows 21 and 23–29 are pending — row 22 and
+rows 1–20 are already recorded there.)
 
 Dependencies verified read-only on the same ledger: `content_drafts`,
 `content_personas`, `organizations`, `reps`, `operational_jobs`,
@@ -122,9 +140,10 @@ idempotent inserts. Production must apply them in this order — the runner does
 so automatically and records each version in the same transaction.
 
 > The seven-file set is the release scope, **not** the whole production diff:
-> migrations 1–2 are already on `origin/main` (`79eedb3f`, `b7d7f192`) and
-> byte-identical to the copies here; migrations 3–7 are this branch's own delta.
-> The production ledger records neither 1–2 nor 3–7 yet, hence 28 pending files.
+> migrations 1–2 are already on `origin/main` and byte-identical to the copies
+> here; migrations 3–7 are this branch's own delta. The production (Aiven)
+> ledger records none of rows 21–29 yet, hence **9 pending files on
+> production**; the Neon mirror (B) shows 29.
 
 ---
 
@@ -146,8 +165,9 @@ psql "$RELAY_DDL_DATABASE_URL" -Atc \
       20261101130000 20261101135000 20261101140000 20261101150000
       20261101151000 20261101160000`. If any is absent, stop: the runner will
       apply it first and it carries its own write window / data caveats.
-- [ ] Record the count of pending versions. Measured 2026-11-29: **28**
-      (21 predecessors + the seven release files; §1.2).
+- [ ] Record the count of pending versions. Measured 2026-11-29 on the
+      production Aiven DB: **9** (`20261128060000`, `20261129000000`, and the
+      seven release files; §1.2). The Neon mirror shows 29.
 
 ### 2.2 Credentials and target
 

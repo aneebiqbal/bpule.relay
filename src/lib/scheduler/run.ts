@@ -33,6 +33,9 @@ import { buildSendDecision } from '@/lib/email/send-decision'
 import { createStoreForRep } from '@/lib/email/store-context'
 import { sendPreparedEmail } from '@/lib/email/service'
 import { planDiscoveryJobs, planOperationalJobs, recoveredRepIds, type OperationalJobKind } from './plan'
+import { startResearchRun } from '@/lib/content/research/run'
+import { SupabaseResearchStore } from '@/lib/content/research/supabase-store'
+import { persistResearchFindings } from '@/lib/content/research/capture'
 import { emitUpworkLifecycleNotifications } from '@/lib/upwork/sweep'
 import { runSavedSearch } from '@/lib/enrichment/search-service'
 
@@ -857,6 +860,53 @@ async function executeJob(client: DbClient, row: JobRow): Promise<Record<string,
         searchId: typeof row.payload?.searchId === 'string' ? row.payload.searchId : '',
         businessDate,
       }).then((runId) => ({ runId }))
+    case 'CONTENT_RESEARCH':
+      return runContentResearch(client, row)
+  }
+}
+
+/**
+ * Execute one content-research run. The executor owns stage progress, source
+ * retries, cancellation and the honest zero-source failure; the job owns the
+ * durable run row, the attempt/backoff and dead-lettering. Findings are
+ * persisted only on success, and a first-time persona gets a cluster.
+ */
+async function runContentResearch(client: DbClient, row: JobRow): Promise<Record<string, unknown>> {
+  const payload = row.payload ?? {}
+  const personaId = typeof payload.personaId === 'string' ? payload.personaId : ''
+  const profession = typeof payload.profession === 'string' ? payload.profession : ''
+  const query = typeof payload.query === 'string' ? payload.query : ''
+  const runId = typeof payload.runId === 'string' ? payload.runId : undefined
+  if (!personaId || !profession || !query) {
+    throw new Error('CONTENT_RESEARCH job is missing personaId/profession/query')
+  }
+
+  const store = new SupabaseResearchStore(client)
+  const { run } = await startResearchRun({
+    personaId,
+    organizationId: row.organization_id,
+    profession,
+    query,
+    runId,
+    store,
+  })
+
+  if (run.status === 'failed') {
+    // A failed run is a job failure: the outbox retries it with backoff and
+    // dead-letters it after max_attempts. A cancelled run is a user decision.
+    throw new Error(run.error ?? 'Research run failed')
+  }
+
+  const persisted = run.status === 'succeeded'
+    ? await persistResearchFindings(client, row.organization_id, personaId, run.findings)
+    : 0
+
+  return {
+    runId: run.id,
+    status: run.status,
+    findings: run.findings.length,
+    persisted,
+    error: run.error,
   }
 }
 
@@ -938,11 +988,13 @@ export async function runOperationalScheduler(options: {
   summary.reaped += reaped.reaped
   summary.deadLettered += reaped.deadLettered
 
-  const { data: due, error: dueError } = await client
+  let dueQuery = client
     .from('operational_jobs')
     .select('id, organization_id, business_date, rep_id, job_kind, time_bucket, attempt, max_attempts, payload')
     .eq('state', 'pending')
     .lte('next_attempt_at', now.toISOString())
+  if (options.organizationId) dueQuery = dueQuery.eq('organization_id', options.organizationId)
+  const { data: due, error: dueError } = await dueQuery
     .order('next_attempt_at', { ascending: true })
     .limit(limit)
 

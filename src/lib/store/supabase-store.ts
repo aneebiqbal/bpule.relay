@@ -4904,8 +4904,10 @@ export class SupabaseStore implements ScoutStore {
    * any earlier saved state. Deduped against the newest revision so a burst of
    * autosaves for unchanged text does not flood the trail.
    *
-   * shortcut: revisions are pruned to the newest 100 per draft on a best-effort
-   * async pass; upgrade to a cron prune if a draft ever outlives that bound.
+   * Revisions are append-only: the app never updates or deletes them. Retention
+   * deletion is a trusted service-role operation, not an app path.
+   * shortcut: unbounded append-only history; prune from a service-role job if a
+   * draft ever outlives a retention policy.
    */
   private async recordDraftRevision(draftId: string, organizationId: string, caption: string): Promise<void> {
     try {
@@ -4923,19 +4925,6 @@ export class SupabaseStore implements ScoutStore {
         draft_id: draftId,
         caption,
       })
-
-      const { data: old } = await this.client
-        .from('content_draft_revisions')
-        .select('id')
-        .eq('draft_id', draftId)
-        .order('created_at', { ascending: false })
-        .range(100, 100 + 500)
-      if (old && old.length > 0) {
-        await this.client
-          .from('content_draft_revisions')
-          .delete()
-          .in('id', old.map((row) => (row as { id: string }).id))
-      }
     } catch (err) {
       console.warn('[content] revision snapshot failed', err instanceof Error ? err.message : String(err))
     }

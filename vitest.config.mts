@@ -26,6 +26,7 @@ export default defineConfig({
       'tests/studio-draft-live.test.ts',
       'tests/work-limits-live.test.ts',
       'tests/studio-research-live.test.ts',
+      'tests/studio-research-worker-live.test.ts',
       'tests/research-live.test.ts',
       'tests/profile-truth-parity.test.ts',
       'tests/relay-app-integration.test.ts',
