@@ -39,4 +39,12 @@ describe('REL-QA-007 — image failure classification', () => {
   it('an unknown failure still carries the provider message', () => {
     expect(imageFailureReason(500, 'bad payload')).toContain('bad payload')
   })
+
+  it('an out-of-credits provider is temporarily unavailable, not a transient rate limit', () => {
+    const message = '429 You have no credits remaining. Add credits to continue using the API.'
+    expect(imageFailureCategory(429, message)).toBe('unavailable')
+    expect(imageFailureReason(429, message)).toMatch(/temporarily unavailable/i)
+    // A bare 429 with no billing body stays a transient rate limit.
+    expect(imageFailureCategory(429)).toBe('rate_limit')
+  })
 })
