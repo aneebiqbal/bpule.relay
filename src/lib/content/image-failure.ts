@@ -9,6 +9,7 @@
 export type ImageFailureCategory =
   | 'auth'
   | 'provider'
+  | 'unavailable'
   | 'rate_limit'
   | 'timeout'
   | 'invalid_response'
@@ -18,7 +19,12 @@ export type ImageFailureCategory =
 export function imageFailureCategory(status: number | null | undefined, message?: string): ImageFailureCategory {
   if (status === 401 || status === 403) return 'auth'
   if (status === 503) return 'provider'
-  if (status === 429) return 'rate_limit'
+  if (status === 429) {
+    // A 429 can be a transient rate limit or a billed account that is out of
+    // credits. The provider body tells them apart; the rep must not be told to
+    // "retry in a moment" when the account needs funding.
+    return /credit|billing|insufficient|quota/i.test(message ?? '') ? 'unavailable' : 'rate_limit'
+  }
   if (status === 408 || status === 504) return 'timeout'
   if (status === 502) return 'invalid_response'
   if (status === null || status === undefined) {
@@ -34,6 +40,8 @@ export function imageFailureReason(status: number | null | undefined, message?: 
       return 'Image regeneration failed: not signed in. Sign in and retry.'
     case 'provider':
       return 'Image regeneration failed: the image provider is not configured. Check the configuration and retry.'
+    case 'unavailable':
+      return 'Image generation is temporarily unavailable: the provider account needs credits. Try again later.'
     case 'rate_limit':
       return 'Image regeneration failed: rate limit reached. Retry in a moment.'
     case 'timeout':

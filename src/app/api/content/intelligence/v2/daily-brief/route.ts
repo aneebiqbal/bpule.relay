@@ -6,7 +6,8 @@ import { rankTrendsForPersona } from '@/lib/trends/engine'
 import { generateDailyBrief } from '@/lib/content/intelligence/v2/daily-brief-engine'
 import type { ContentPersona, ContentProfile, DailyContentIdea } from '@/lib/domain/types'
 import type { ScoutStore } from '@/lib/store/types'
-import { ensureResearchFindings } from '@/lib/content/research/capture'
+import { ensureResearchFindings, getResearchState } from '@/lib/content/research/capture'
+import { serviceDbClient } from '@/lib/db/client'
 
 export const dynamic = 'force-dynamic'
  export const runtime = 'nodejs'
@@ -39,12 +40,13 @@ export async function GET(request: Request) {
 
    const localDate = getLocalDate(user.rep.timezone ?? 'UTC')
 
+    const research = await getResearchState(serviceDbClient(), persona.organizationId, personaId)
     const existing = await store.getDailyContentBriefWithIdeas(personaId, localDate)
     if (existing && existing.ideas.length > 0) {
-      return NextResponse.json({ brief: existing.brief, ideas: existing.ideas, fromCache: true, platform })
+      return NextResponse.json({ brief: existing.brief, ideas: existing.ideas, fromCache: true, platform, research })
     }
 
-    return NextResponse.json({ brief: null, ideas: [], platform })
+    return NextResponse.json({ brief: null, ideas: [], platform, research })
  }
 
 export async function POST(request: Request) {
@@ -104,7 +106,9 @@ async function generateAndRespond(
     // Research is asynchronous: enqueue a durable CONTENT_RESEARCH job and use
     // whatever verified findings already exist. The worker persists new
     // findings to content_research_findings; they feed the next brief.
-    const researchFindings = await ensureResearchFindings(store, persona, profile, trendCandidates, localDate)
+    const research = await ensureResearchFindings(store, persona, profile, trendCandidates, localDate)
+    const researchFindings = research.findings
+    const researchMeta = { status: research.status, runId: research.runId }
 
     try {
       const result = await generateDailyBrief(store, {
@@ -129,7 +133,7 @@ async function generateAndRespond(
         throw new Error('AI returned 0 ideas')
       }
 
-      return NextResponse.json({ brief: result.brief, ideas: result.ideas, cost: result.cost })
+      return NextResponse.json({ brief: result.brief, ideas: result.ideas, cost: result.cost, research: researchMeta })
     } catch (aiErr) {
       console.error('[daily-brief] AI generation failed:', aiErr instanceof Error ? aiErr.message : JSON.stringify(aiErr))
       // AI providers failed — fall back to deterministic brief from trends + profile
@@ -140,7 +144,7 @@ async function generateAndRespond(
          // the unique constraint — reuse the existing brief instead.
          const existing = await store.getDailyContentBriefWithIdeas(persona.id, localDate).catch(() => null)
          if (existing && existing.ideas.length > 0) {
-           return NextResponse.json({ brief: existing.brief, ideas: existing.ideas, fromFallback: true })
+           return NextResponse.json({ brief: existing.brief, ideas: existing.ideas, fromFallback: true, research: researchMeta })
          }
          const brief = existing?.brief ?? await store.createDailyContentBrief({
            organizationId: persona.organizationId,
@@ -182,7 +186,7 @@ async function generateAndRespond(
         }
         await store.updateDailyContentBriefStatus(brief.id, 'ready')
 
-        return NextResponse.json({ brief, ideas: ideaRecords, fromFallback: true })
+        return NextResponse.json({ brief, ideas: ideaRecords, fromFallback: true, research: researchMeta })
        } catch (fallbackErr) {
          const fallbackMsg = fallbackErr instanceof Error ? fallbackErr.message : (fallbackErr && typeof fallbackErr === 'object' ? JSON.stringify(fallbackErr) : String(fallbackErr))
          console.error('[daily-brief] Fallback also failed:', fallbackMsg)
@@ -202,7 +206,7 @@ async function generateAndRespond(
            postCaption: generateEmergencyCaption(idea, persona),
            createdAt: new Date().toISOString(),
          }))
-         return NextResponse.json({ brief: { id: 'emergency', status: 'ready', localDate }, ideas: emergencyIdeas, fromFallback: true })
+         return NextResponse.json({ brief: { id: 'emergency', status: 'ready', localDate }, ideas: emergencyIdeas, fromFallback: true, research: researchMeta })
        }
     }
   } catch (err) {

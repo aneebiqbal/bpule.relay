@@ -156,4 +156,28 @@ describeLive('Studio research worker (live Postgres)', () => {
     expect(job?.attempt).toBe(1)
     expect(job?.last_error).toBeTruthy()
   }, 180_000)
+
+  it('materializes a cache hit under the new job run id so the client can poll it', async () => {
+    const personaId = await makePersona('Research cache QA')
+    const today = new Date().toISOString().slice(0, 10)
+    const tomorrow = new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 10)
+
+    const first = await enqueue(personaId, 'hiring strategy', today)
+    await runOperationalScheduler({ organizationId: ORG_B, client, limit: 50, now: new Date() })
+
+    // A new day is a new dedupe key, so a new job is enqueued; the executor's
+    // 24h cache then satisfies it without re-fetching.
+    const second = await enqueue(personaId, 'hiring strategy', tomorrow)
+    expect(second.enqueued).toBe(true)
+    await runOperationalScheduler({ organizationId: ORG_B, client, limit: 50, now: new Date() })
+
+    const { data: run, error } = await client
+      .from('content_research_runs')
+      .select('status, findings')
+      .eq('id', second.runId)
+      .single()
+    expect(error).toBeNull()
+    expect(run?.status).toBe('succeeded')
+    expect((run?.findings as unknown[]).length).toBeGreaterThan(0)
+  }, 180_000)
 })

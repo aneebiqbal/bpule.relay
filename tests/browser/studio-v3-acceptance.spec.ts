@@ -361,7 +361,22 @@ test.describe('Studio V3 authenticated acceptance', () => {
 
     const personaId = await firstPersonaId(page)
     expect(personaId).toBeTruthy()
-    record({ journey: 'J3', result: 'PASS', personaId })
+
+    // First-time brief: while research is still running the UI must say the
+    // ideas are not yet research-backed, never present them as grounded.
+    const generate = page.getByRole('button', { name: /Generate Brief|Regenerate Brief/ }).first()
+    await expect(generate).toBeVisible({ timeout: 60_000 })
+    await generate.click()
+    // The brief renders an idea card with a Trend-led/Editorial badge.
+    await expect(page.getByText(/Trend-led|Editorial/).first()).toBeVisible({ timeout: 60_000 })
+
+    const findingsRes = await page.request.get(`/api/content/research-findings?personaId=${personaId}`)
+    const findings = ((await findingsRes.json().catch(() => null)) as { findings?: unknown[] } | null)?.findings ?? []
+    if (findings.length === 0) {
+      await expect(page.getByText(/not yet research-backed/)).toBeVisible({ timeout: 60_000 })
+    }
+
+    record({ journey: 'J3', result: 'PASS', personaId, researchFindings: findings.length })
   })
 
   test('J5 research runs asynchronously with progress and an honest failure', async ({ page }) => {
