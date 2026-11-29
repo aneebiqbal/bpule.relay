@@ -74,9 +74,13 @@ STUDIO_IMAGE_DAILY_LIMIT=20
 ## 2. Pre-migration backup verification
 
 Run **before** the first DDL statement, from a host that can reach the database.
+Use the **owner-level** `RELAY_DDL_DATABASE_URL` (the app roles cannot lock the
+`auth` schema) and a **PostgreSQL 18+ client** — production is PG 18.7 and a
+17.x `pg_dump` aborts with a server-version mismatch (verified 2026-11-29:
+`pg_dump-18 --schema-only` succeeds; `pg_dump` 17.9 fails).
 
 ```bash
-pg_dump "$RELAY_DDL_DATABASE_URL" \
+pg_dump-18 "$RELAY_DDL_DATABASE_URL" \
   --format=custom --compress=6 \
   --file="relay-pre-studio-v3-$(date +%Y%m%dT%H%M%S).dump"
 pg_restore --list "relay-pre-studio-v3-"*.dump | head     # must open
