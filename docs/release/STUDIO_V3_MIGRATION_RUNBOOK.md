@@ -66,6 +66,66 @@ seven. **Preflight must confirm their status** (§2.1).
 > disposable-fixture artefact, not a release defect; production has those
 > versions recorded.
 
+### 1.2 Production ledger reconciliation (2026-11-29)
+
+Read-only against Neon project `relay-production` (`lingering-cell-60275711`),
+branch `main` (`br-wild-glade-aor6j5jj`), database `neondb`:
+
+```bash
+# via psql on an owner connection
+select count(*) from supabase_migrations.schema_migrations;   -- 190
+select version from supabase_migrations.schema_migrations
+ where version <> 'apply' order by version desc limit 5;
+-- 20261119140000, 20261119130000, 20261119120000, 20261113140000, 20261113120000
+```
+
+- **Recorded:** 190 rows = 189 numeric versions + the unversioned `apply`
+  helper. Latest numeric version is **`20261119140000`**.
+- **The ten Phase-8 versions** listed in §2.1 are **all present**.
+- **Pending: 28 numbered files.** The deploy runner sorts by filename and applies
+  every unrecorded version, so production will apply **21 predecessor
+  migrations first**, then the seven release files:
+
+| # | Pending version | File |
+|---|-----------------|------|
+| 1 | `20261119150000` | `fix_reps_auth_fk.sql` |
+| 2 | `20261119160000` | `application_event_integrity.sql` |
+| 3 | `20261119170000` | `application_event_dedupe_full.sql` |
+| 4 | `20261119190000` | `job_notification_preferences.sql` |
+| 5 | `20261120120000` | `job_inventory_index.sql` |
+| 6 | `20261120130000` | `more_sources.sql` |
+| 7 | `20261120140000` | `job_freshness_columns.sql` |
+| 8 | `20261120150000` | `job_requirements.sql` |
+| 9 | `20261122120000` | `master_resume_preparation.sql` |
+| 10 | `20261123120000` | `preparation_gates.sql` |
+| 11 | `20261125120000` | `manual_job_sync.sql` |
+| 12 | `20261125130000` | `execution_channel_catalog.sql` |
+| 13 | `20261125140000` | `job_quality.sql` |
+| 14 | `20261125150000` | `execution_catalog_grants.sql` |
+| 15 | `20261125160000` | `responsibility_handoffs.sql` |
+| 16 | `20261125170000` | `retention_runs.sql` |
+| 17 | `20261125180000` | `upwork_jobs_identity.sql` |
+| 18 | `20261125190000` | `runtime_grants.sql` |
+| 19 | `20261125200000` | `rep_capacity_settings.sql` |
+| 20 | `20261127120000` | `upwork_job_extracted_activity.sql` |
+| 21 | `20261128060000` | `upwork_job_extracted_backfill.sql` |
+| 22–28 | `20261128070000` … `20261129110000` | the seven release files (§1) |
+
+Dependencies verified read-only on the same ledger: `content_drafts`,
+`content_personas`, `organizations`, `reps`, `operational_jobs`,
+`current_org_id()`, `current_rep_id()`, `is_org_admin()` and the
+`anon`/`authenticated`/`relay_app`/`service_role` roles all exist, so the
+release files add only new objects/columns/policies on top of them. The
+predecessors are additive schema/seed work already merged to `origin/main`;
+their data writes (`job_sources`, execution catalog, activity backfill) are
+idempotent inserts. Production must apply them in this order — the runner does
+so automatically and records each version in the same transaction.
+
+> The seven-file set is the release scope, **not** the whole production diff:
+> migrations 1–2 are already on `origin/main` (`79eedb3f`, `b7d7f192`) and
+> byte-identical to the copies here; migrations 3–7 are this branch's own delta.
+> The production ledger records neither 1–2 nor 3–7 yet, hence 28 pending files.
+
 ---
 
 ## 2. Preflight
@@ -86,8 +146,8 @@ psql "$RELAY_DDL_DATABASE_URL" -Atc \
       20261101130000 20261101135000 20261101140000 20261101150000
       20261101151000 20261101160000`. If any is absent, stop: the runner will
       apply it first and it carries its own write window / data caveats.
-- [ ] Record the count of pending versions. Expected for this release: **7**
-      (plus any of the ten above).
+- [ ] Record the count of pending versions. Measured 2026-11-29: **28**
+      (21 predecessors + the seven release files; §1.2).
 
 ### 2.2 Credentials and target
 

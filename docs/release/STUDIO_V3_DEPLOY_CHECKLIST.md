@@ -87,7 +87,8 @@ psql "$RELAY_DDL_DATABASE_URL" -Atc \
 - [ ] Confirm the provider PITR window covers the apply (Aiven automatic
       backups / Neon branch protect). The dump is the safety net.
 - [ ] Confirm the 7 release versions are **absent** from the ledger and count
-      the pending versions (runbook §2.1).
+      the pending versions: measured 2026-11-29 = **28** (21 predecessors + 7
+      release; runbook §1.2).
 
 ---
 
