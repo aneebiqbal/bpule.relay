@@ -11,7 +11,7 @@
  *   node scripts/qa/release-migration-idempotency.mjs
  *
  * Modes:
- *   --mode=release (default) re-applies the six Studio V3 files.
+ *   --mode=release (default) re-applies the seven Studio V3 files.
  *   --mode=full              re-applies every numbered migration, to measure
  *                            how much of the historical chain is re-runnable.
  *
@@ -38,6 +38,7 @@ const RELEASE_FILES = [
   '20261129080000_image_usage.sql',
   '20261129090000_research_runs.sql',
   '20261129100000_reviewer_rls.sql',
+  '20261129110000_content_work_claims.sql',
 ]
 
 const target = RAW_URL.replace(/\/[^/?]+$/, `/${DB_NAME}`)

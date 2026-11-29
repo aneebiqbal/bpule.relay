@@ -16,6 +16,7 @@ import {
   resolveDailyImageLimit,
   todayUtc,
 } from '@/lib/content/image-usage'
+import { DEFAULT_WORK_LIMITS } from '@/lib/content/work-limits'
 
 interface FakeResult {
   data: unknown[] | null
@@ -37,9 +38,12 @@ function fakeClient(handler: (sql: string, params: unknown[]) => FakeResult) {
 describe('SqlImageUsageStore.reserve', () => {
   it('claims the slot and inserts the reservation in ONE atomic statement', async () => {
     const day = todayUtc()
-    const { client, calls } = fakeClient(() => ({
-      data: [{ outcome: 'reserved', reservation_id: 'r1', created_at: `${day}T00:00:00Z`, used: 1, limit: 20, existing_id: null }],
-    }))
+    const { client, calls } = fakeClient((sql) => {
+      if (sql.includes('content_work_claim')) return { data: [{ ok: true }] }
+      return {
+        data: [{ outcome: 'reserved', reservation_id: 'r1', created_at: `${day}T00:00:00Z`, used: 1, limit: 20, existing_id: null }],
+      }
+    })
     const store = new SqlImageUsageStore(client, 20)
 
     const outcome = await store.reserve({
@@ -50,7 +54,7 @@ describe('SqlImageUsageStore.reserve', () => {
     })
 
     expect(outcome.outcome).toBe('reserved')
-    expect(calls).toHaveLength(1)
+    expect(calls).toHaveLength(2)
     const { sql, params } = calls[0]
     expect(sql).toMatch(/on conflict/)
     expect(sql).toMatch(/content_image_daily_counters/)
@@ -61,6 +65,30 @@ describe('SqlImageUsageStore.reserve', () => {
       'org-1', 'auth-1', null, null, 'hash-1', 'key-1', day,
       20,
     ])
+    // The reservation is the in-flight token: a concurrency claim is held for
+    // exactly as long as the slot is.
+    expect(calls[1].sql).toContain('content_work_claim')
+    expect(calls[1].params).toEqual(['image', 'org:org-1', 'r1', DEFAULT_WORK_LIMITS.imagePerOrg, 300])
+  })
+
+  it('reports busy and refunds the slot when the concurrency ceiling is reached', async () => {
+    const day = todayUtc()
+    const { client, calls } = fakeClient((sql) => {
+      if (sql.includes('content_work_claim')) return { data: [{ ok: false }] }
+      if (sql.includes('content_work_release')) return { data: [{ used: 0 }] }
+      return {
+        data: [{ outcome: 'reserved', reservation_id: 'r-busy', created_at: `${day}T00:00:00Z`, used: 1, limit: 20, existing_id: null }],
+      }
+    })
+    const outcome = await new SqlImageUsageStore(client, 20).reserve({
+      organizationId: 'org-1',
+      authUserId: 'auth-1',
+      promptHash: 'hash-busy',
+    })
+    expect(outcome).toMatchObject({ outcome: 'busy', used: 1, limit: 20 })
+    expect(calls).toHaveLength(3) // reserve, claim (denied), release (refund)
+    expect(calls[2].sql).toMatch(/status = 'released'/)
+    expect(calls[2].params).toEqual(['r-busy'])
   })
 
   it('maps exhausted and duplicate outcomes without inventing a reservation', async () => {
@@ -181,12 +209,18 @@ describeLive('image quota (live Postgres)', () => {
       await owner.query('delete from content_image_generation_logs where organization_id = $1', [ORG])
       await owner.query('delete from content_image_reservations where organization_id = $1', [ORG])
       await owner.query('delete from content_image_daily_counters where organization_id = $1', [ORG])
+      await owner.query("delete from content_work_claims where scope = 'image'")
       await owner.end()
     }
   })
 
   it('never oversells the daily limit under concurrent reservations', async () => {
-    const store = new SqlImageUsageStore(dbClientFor(AUTH), LIMIT)
+    // The daily quota is the constraint under test, so the concurrency ceiling
+    // is raised out of the way.
+    const store = new SqlImageUsageStore(dbClientFor(AUTH), LIMIT, {
+      ...DEFAULT_WORK_LIMITS,
+      imagePerOrg: LIMIT + 5,
+    })
     const results = await Promise.all(
       Array.from({ length: LIMIT + 5 }, (_, i) =>
         store.reserve({ organizationId: ORG, authUserId: AUTH, promptHash: `concurrent-${i}` }),
@@ -203,6 +237,27 @@ describeLive('image quota (live Postgres)', () => {
       if (result.outcome === 'reserved') await store.release(result.reservation.id)
     }
     await expect(store.getQuota(ORG)).resolves.toEqual({ used: 0, limit: LIMIT })
+  }, 30_000)
+
+  it('enforces the concurrent in-flight ceiling and refunds a busy slot', async () => {
+    const store = new SqlImageUsageStore(dbClientFor(AUTH), 50, {
+      ...DEFAULT_WORK_LIMITS,
+      imagePerOrg: 2,
+    })
+    const before = await store.getQuota(ORG)
+    const results = await Promise.all(
+      Array.from({ length: 4 }, (_, i) =>
+        store.reserve({ organizationId: ORG, authUserId: AUTH, promptHash: `busy-${Date.now()}-${i}` }),
+      ),
+    )
+    const reserved = results.filter((r) => r.outcome === 'reserved')
+    const busy = results.filter((r) => r.outcome === 'busy')
+    expect(reserved).toHaveLength(2)
+    expect(busy).toHaveLength(2)
+
+    // A busy response must not have consumed the daily quota.
+    for (const result of reserved) await store.release(result.reservation.id)
+    await expect(store.getQuota(ORG)).resolves.toEqual({ used: before.used, limit: 50 })
   }, 30_000)
 
   it('rejects a reservation from an identity outside the organization', async () => {

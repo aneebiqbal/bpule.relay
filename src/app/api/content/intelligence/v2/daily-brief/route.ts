@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server'
+import { randomUUID } from 'node:crypto'
 import { createScoutStore } from '@/lib/store'
 import { getCurrentUser } from '@/lib/auth/current'
+import { dbClientFor } from '@/lib/db/client'
 import type { TrendRelevanceProfile } from '@/lib/trends/types'
 import { rankTrendsForPersona } from '@/lib/trends/engine'
 import { generateDailyBrief } from '@/lib/content/intelligence/v2/daily-brief-engine'
 import { buildResearchSignalBlock, runPersonaResearch } from '@/lib/content/research/persona-research'
+import { briefWorkLimits, claimWork, resolveWorkLimits } from '@/lib/content/work-limits'
 import type { ContentPersona, ContentProfile, DailyContentIdea } from '@/lib/domain/types'
 import type { ScoutStore } from '@/lib/store/types'
 
@@ -65,7 +68,22 @@ export async function POST(request: Request) {
    }
 
    const localDate = getLocalDate(user.rep.timezone ?? 'UTC')
-   return generateAndRespond(store, persona, localDate, user.rep.timezone ?? 'UTC', platform)
+   const claim = await claimWork(
+     dbClientFor(user.authUserId),
+     briefWorkLimits(resolveWorkLimits(), persona.organizationId, persona.id),
+     `brief:${persona.id}:${randomUUID()}`,
+   )
+   if (!claim) {
+     return NextResponse.json(
+       { error: 'Too many brief generations in progress. Try again shortly.' },
+       { status: 429 },
+     )
+   }
+   try {
+     return await generateAndRespond(store, persona, localDate, user.rep.timezone ?? 'UTC', platform)
+   } finally {
+     await claim.release()
+   }
  }
 
 async function generateAndRespond(

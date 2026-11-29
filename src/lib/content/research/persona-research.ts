@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { DbClient } from '@/lib/db/types'
 import type { ContentPersona } from '@/lib/domain/types'
 import {
@@ -9,6 +10,7 @@ import {
 } from './run'
 import { createDbResearchStore } from './db-store'
 import { getProfession } from './professions'
+import { claimWork, researchWorkLimit, resolveWorkLimits } from '@/lib/content/work-limits'
 
 export type ResearchFailureMode = 'timeout' | 'http' | 'invalid' | 'db'
 
@@ -149,6 +151,20 @@ export async function runPersonaResearch(input: PersonaResearchInput): Promise<P
     }
   }
 
+  const claim = await claimWork(
+    input.client,
+    [researchWorkLimit(resolveWorkLimits())],
+    `research:${input.persona.id}:${randomUUID()}`,
+  )
+  if (!claim) {
+    return {
+      run: failedRun(input, profession, query, 'Research concurrency limit reached. Try again shortly.'),
+      fromCache: false,
+      reused: false,
+      error: 'research concurrency limit reached',
+    }
+  }
+
   try {
     const started = await startResearchRun({
       personaId: input.persona.id,
@@ -167,6 +183,8 @@ export async function runPersonaResearch(input: PersonaResearchInput): Promise<P
       reused: false,
       error: error instanceof Error ? error.message : String(error),
     }
+  } finally {
+    await claim.release()
   }
 }
 

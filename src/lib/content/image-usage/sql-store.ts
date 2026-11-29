@@ -16,6 +16,7 @@ import type {
   ReserveImageInput,
 } from './types'
 import { todayUtc } from './types'
+import { claimWork, imageWorkLimit, DEFAULT_WORK_LIMITS, type WorkClaim, type WorkLimits } from '@/lib/content/work-limits'
 
 const RESERVE_SQL = `
 with existing as (
@@ -104,9 +105,13 @@ interface ReserveRow {
 }
 
 export class SqlImageUsageStore implements ImageUsageStore {
+  /** Work claims held by reservation id, released on commit/release. */
+  private readonly claims = new Map<string, WorkClaim>()
+
   constructor(
     private readonly client: DbClient,
     private readonly dailyLimit: number,
+    private readonly workLimits: WorkLimits = DEFAULT_WORK_LIMITS,
   ) {}
 
   private raw<T>(sql: string, params: unknown[]): Promise<{ data: T[] | null; error: { message: string } | null }> {
@@ -153,6 +158,20 @@ export class SqlImageUsageStore implements ImageUsageStore {
 
     const used = Number(row.used ?? limit)
     if (row.outcome === 'reserved' && row.reservation_id) {
+      // The reservation is the in-flight token: hold a concurrency claim for
+      // exactly as long as the slot is held.
+      const claim = await claimWork(
+        this.client,
+        [imageWorkLimit(this.workLimits, input.organizationId)],
+        row.reservation_id,
+      )
+      if (!claim) {
+        // At the in-flight ceiling. Refund the daily slot so a busy response is
+        // not also a charge, and let the caller answer 429.
+        await this.release(row.reservation_id)
+        return { outcome: 'busy', used, limit }
+      }
+      this.claims.set(row.reservation_id, claim)
       return {
         outcome: 'reserved',
         used,
@@ -180,11 +199,20 @@ export class SqlImageUsageStore implements ImageUsageStore {
   async release(reservationId: string): Promise<void> {
     const { error } = await this.raw(RELEASE_SQL, [reservationId])
     if (error) throw new Error(`image reservation release failed: ${error.message}`)
+    await this.releaseClaim(reservationId)
   }
 
   async commit(reservationId: string): Promise<void> {
     const { error } = await this.raw(COMMIT_SQL, [reservationId])
     if (error) throw new Error(`image reservation commit failed: ${error.message}`)
+    await this.releaseClaim(reservationId)
+  }
+
+  private async releaseClaim(reservationId: string): Promise<void> {
+    const claim = this.claims.get(reservationId)
+    if (!claim) return
+    this.claims.delete(reservationId)
+    await claim.release()
   }
 
   async recordAttempt(record: ImageAttemptRecord): Promise<void> {

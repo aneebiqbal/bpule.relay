@@ -24,6 +24,7 @@ export default defineConfig({
       'tests/plan-progress-contracts.test.ts',
       'tests/profile-ownership-contracts.test.ts',
       'tests/studio-draft-live.test.ts',
+      'tests/work-limits-live.test.ts',
       'tests/studio-research-live.test.ts',
       'tests/research-live.test.ts',
       'tests/profile-truth-parity.test.ts',

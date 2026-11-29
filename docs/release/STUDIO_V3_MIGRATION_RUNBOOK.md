@@ -10,16 +10,18 @@ this document; every statement below is derived from the repository, the
 disposable staging database (`127.0.0.1:5439/relay_staging_local`) and the
 deploy pipeline.
 
-> **GO / NO-GO:** one hardening defect remains — `content_draft_review_events`
-> is mutable (§9.2). The idempotency defect in §9.1 was found, fixed in the
-> working tree and re-verified. Everything else in this runbook is additive and
-> reversible.
+> **Status: GO for merge preparation.** The two defects found in review are fixed
+> and committed: `content_draft_review_events` is now SELECT + INSERT only
+> (§9.2) and `20261129100000_reviewer_rls.sql` is idempotent (§9.1). The release
+> set is **seven** files after `20261129110000_content_work_claims.sql` added the
+> durable AI-work concurrency limits (§10). Everything is additive and
+> reversible-by-backup; migration 2 must never be reversed in place (§6).
 
 ---
 
 ## 1. Scope and migration set
 
-The release adds four new migrations and amends two already-written ones. In
+The release adds five new migrations and amends two already-written ones. In
 apply order:
 
 | # | Version | File | Kind |
@@ -30,25 +32,39 @@ apply order:
 | 4 | `20261129080000` | `20261129080000_image_usage.sql` | new |
 | 5 | `20261129090000` | `20261129090000_research_runs.sql` | new |
 | 6 | `20261129100000` | `20261129100000_reviewer_rls.sql` | new |
+| 7 | `20261129110000` | `20261129110000_content_work_claims.sql` | new |
 
 No existing migration is renamed or deleted. The full inventory is in
 [Appendix A](#appendix-a-migration-inventory).
 
+> **Already on `main`:** migrations 1 and 2 were added to `origin/main` by
+> `79eedb3f` and `b7d7f192` and are byte-identical to the copies on this branch.
+> The branch's own schema delta is therefore migrations **3–7** (five files);
+> the seven-file set is what a production ledger must end up recording. Preflight
+> (§2.1) must report which of the seven are already recorded.
+
 ### 1.1 Pending state (disposable DB)
 
-`supabase_migrations.schema_migrations` in `relay_staging_local` holds **216
-rows for 217 numbered files** (two files share the `20261110080000` prefix; see
-[§9.4](#94-observation-version-collision-20261110080000)). **Every numbered
-migration is recorded**, including all six release files. The only unrecorded
+`supabase_migrations.schema_migrations` in a freshly bootstrapped disposable DB
+holds **214 rows** (the local `relay_staging_release`). The bootstrap applies
+215 files and skips 4 by policy (`0044`, `0079`, `0080` — fixture-dependent
+seeds — and the `20261110080000` v49 collision; see
+[§9.4](#94-observation-version-collision-20261110080000)). The only unrecorded
 files are the two unversioned helpers (`apply_observability_ddl.sql`,
 `helper_add_identity_assignments_updated_at.sql`), which the runner ignores by
 design.
 
-A production apply therefore runs **the six files above**, plus any earlier
+A production apply therefore runs **the seven files above**, plus any earlier
 version production has not recorded. `docs/RELAY_MIGRATION_RECONCILIATION_2026-11.md`
 §7 lists ten older files that were pending as of 2026-11-01; the deploy runner
 will apply any of those that are still unrecorded, in filename order, before the
-six. **Preflight must confirm their status** (§2.1).
+seven. **Preflight must confirm their status** (§2.1).
+
+> Note: on a *fresh* disposable DB the standalone runner reports the three
+> fixture-dependent seed files (`0044`, `0079`, `0080`) as failures because the
+> bootstrap skips them with fixture reasons the runner does not know. That is a
+> disposable-fixture artefact, not a release defect; production has those
+> versions recorded.
 
 ---
 
@@ -64,13 +80,13 @@ psql "$RELAY_DDL_DATABASE_URL" -Atc \
   "select version, name from supabase_migrations.schema_migrations order by version"
 ```
 
-- [ ] The six release versions are **absent** (they are the work of this run).
+- [ ] The seven release versions are **absent** (they are the work of this run).
 - [ ] The ten Phase-8 versions from the reconciliation doc are present:
       `20261023000000 20261029120001 20261031120000 20261101120000
       20261101130000 20261101135000 20261101140000 20261101150000
       20261101151000 20261101160000`. If any is absent, stop: the runner will
       apply it first and it carries its own write window / data caveats.
-- [ ] Record the count of pending versions. Expected for this release: **6**
+- [ ] Record the count of pending versions. Expected for this release: **7**
       (plus any of the ten above).
 
 ### 2.2 Credentials and target
@@ -108,9 +124,9 @@ psql "$RELAY_DDL_DATABASE_URL" -Atc \
 ### 2.4 Staging verification (already run for this review)
 
 - [ ] Fresh-schema bootstrap + double apply: `scripts/qa/release-migration-idempotency.mjs`
-      (result in §3.3). **6/6 after the §9.1 fix.**
+      (result in §3.3). **7/7, 0 duplicate objects.**
 - [ ] RLS certification: `tests/release-rls.test.ts` (result in §4.3).
-      **3/4 — see §9.2.**
+      **5/5, including the work-claim table's private-by-RLS assertion.**
 - [ ] `npm run build`, `npx tsc --noEmit`, unit suite green on the release SHA.
 
 ---
@@ -135,8 +151,9 @@ applied 20261129070000_draft_collaboration.sql
 applied 20261129080000_image_usage.sql
 applied 20261129090000_research_runs.sql
 applied 20261129100000_reviewer_rls.sql
+applied 20261129110000_content_work_claims.sql
 ...
-applied=6 skipped=<n> failed=0
+applied=7 skipped=<n> failed=0
 ```
 
 Each file runs in **one transaction together with its version insert**, so a
@@ -145,7 +162,7 @@ versions are skipped. `20261110080000_responsibility_reconciliation_v49.sql` is
 skipped by policy (set `RELAY_INCLUDE_V49=1` to override — not part of this
 release).
 
-For a manual, reviewed apply, run the six files in order with `psql`, each in a
+For a manual, reviewed apply, run the seven files in order with `psql`, each in a
 single transaction, then record the versions:
 
 ```bash
@@ -155,7 +172,8 @@ for f in \
   20261129070000_draft_collaboration \
   20261129080000_image_usage \
   20261129090000_research_runs \
-  20261129100000_reviewer_rls; do
+  20261129100000_reviewer_rls \
+  20261129110000_content_work_claims; do
   psql "$RELAY_DDL_DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction \
     -f "supabase/migrations/$f.sql" \
     -c "insert into supabase_migrations.schema_migrations (version) values ('${f%%_*}') \
@@ -169,7 +187,8 @@ done
 psql "$RELAY_DDL_DATABASE_URL" -c "
   select version, name from supabase_migrations.schema_migrations
    where version in ('20261128070000','20261128080000','20261129070000',
-                    '20261129080000','20261129090000','20261129100000');"
+                    '20261129080000','20261129090000','20261129100000',
+                    '20261129110000');"
 
 # new objects
 psql "$RELAY_DDL_DATABASE_URL" -c "
@@ -177,7 +196,14 @@ psql "$RELAY_DDL_DATABASE_URL" -c "
    where table_schema='public' and table_name in (
      'content_draft_revisions','content_draft_review_events',
      'content_image_generation_logs','content_image_reservations',
-     'content_image_daily_counters','content_research_runs') order by 1;"
+     'content_image_daily_counters','content_research_runs',
+     'content_work_claims') order by 1;"
+
+# new functions
+psql "$RELAY_DDL_DATABASE_URL" -c "
+  select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname='public'
+     and proname in ('content_work_claim','content_work_release') order by 1;"
 
 # new columns + defaults
 psql "$RELAY_DDL_DATABASE_URL" -c "
@@ -189,19 +215,21 @@ psql "$RELAY_DDL_DATABASE_URL" -c "
    order by column_name;"
 ```
 
-Expected: 6 version rows; 6 tables; 7 columns with `updated_at` NOT NULL
-default `now()`, `review_status` NOT NULL default `'none'`, the rest nullable.
+Expected: 7 version rows; 7 tables; 2 functions; 7 columns with `updated_at`
+NOT NULL default `now()`, `review_status` NOT NULL default `'none'`, the rest
+nullable.
 
 ### 3.3 Idempotency result (this review)
 
-A second throwaway database (`relay_staging_release_check`) was bootstrapped
+A second throwaway database (`relay_staging_release_check2`) was bootstrapped
 with the same `scripts/qa/staging-bootstrap.mjs` (215 applied, 4 skipped, 0
 failed) and then re-applied:
 
 | Mode | Files | Applied | Failed | Skipped | Duplicate objects |
 |------|-------|---------|--------|---------|-------------------|
 | release set (pre-fix, first run) | 6 | **5** | **1** | 0 | 0 |
-| release set (current files, clean DB) | 6 | **6** | **0** | 6 | 0 |
+| release set (6 files, post-§9.1 fix) | 6 | **6** | **0** | 6 | 0 |
+| release set (7 files, final) | 7 | **7** | **0** | 7 | 0 |
 | full chain | 217 | 197 | 20 | 214 | 0 |
 
 `skipped` counts versions the version-gated production runner would skip; the
@@ -211,16 +239,16 @@ checker forces the re-apply regardless, so `applied + failed = files`.
   / `create policy` without `if not exists`, seed inserts). This is expected;
   the runner is version-gated and never re-runs a recorded version.
 - The first run failed on **one** release file —
-  `20261129100000_reviewer_rls.sql` (§9.1). The one-line fix is now in the
-  working tree; a clean re-bootstrap plus double apply is **6/6, 0 failures,
-  0 duplicate objects**. No schema object is duplicated by any re-apply.
+  `20261129100000_reviewer_rls.sql` (§9.1). The one-line fix is committed; a
+  clean re-bootstrap plus double apply is **7/7, 0 failures, 0 duplicate
+  objects**. No schema object is duplicated by any re-apply.
 
 Reproduce (the bootstrap creates the throwaway database, then the checker
 re-applies the release set a second time):
 
 ```bash
 export RELAY_STAGING_DATABASE_URL='postgres://mac@127.0.0.1:5439/postgres'
-export RELAY_STAGING_DATABASE='relay_staging_release_check'
+export RELAY_STAGING_DATABASE='relay_staging_release_check2'
 node scripts/qa/staging-bootstrap.mjs
 node scripts/qa/release-migration-idempotency.mjs
 ```
@@ -246,7 +274,8 @@ RELAY_TEST_DATABASE=1 npx vitest run tests/release-rls.test.ts
 | | `content_draft_revisions_insert` | INSERT | authenticated, relay_app | org (WITH CHECK) |
 | | `content_draft_revisions_delete` | DELETE | authenticated, relay_app | org |
 | | `content_draft_revisions_service_delete` | DELETE | relay_service, service_role | org |
-| `content_draft_review_events` | `content_draft_review_events_org` | **ALL** | public | org |
+| `content_draft_review_events` | `content_draft_review_events_select` | SELECT | public | org |
+| | `content_draft_review_events_insert` | INSERT | public | org (WITH CHECK) |
 | `content_image_generation_logs` | `content_image_generation_logs_select` | SELECT | authenticated | org |
 | | `content_image_generation_logs_insert` | INSERT | authenticated | org (WITH CHECK) |
 | `content_image_reservations` | `content_image_reservations_select` | SELECT | authenticated | org |
@@ -258,6 +287,9 @@ RELAY_TEST_DATABASE=1 npx vitest run tests/release-rls.test.ts
 | `content_research_runs` | `content_research_runs_owner` | ALL | public | org |
 
 All seven tables have RLS enabled. Every policy is organization-scoped.
+`content_work_claims` (migration 7) intentionally has **no** policy: RLS denies
+every direct read and write, and access is only through the two
+`security definer` functions. `tests/release-rls.test.ts` asserts both facts.
 
 ### 4.2 Confirmed properties
 
@@ -273,18 +305,20 @@ All seven tables have RLS enabled. Every policy is organization-scoped.
   - `content_image_reservations` / `content_image_daily_counters`: SELECT/
     INSERT/UPDATE (state transitions), no DELETE policy.
   - `content_research_runs`: ALL, org-scoped (state machine).
-  - `content_draft_review_events`: **fails** — see §9.2.
+  - `content_draft_review_events`: SELECT + INSERT only → `UPDATE`/`DELETE`
+    affect 0 rows. The append-only contract holds (§9.2 fixed).
 
 ### 4.3 Result
 
-`tests/release-rls.test.ts`: **3 passed, 1 failed** (the review-event append-only
-assertion). The failure is a real policy defect, not a test artifact.
+`tests/release-rls.test.ts`: **5 passed, 0 failed** — same-org reads, cross-org
+read/write denial, the review-event append-only assertion, the work-claim
+private-table assertion, and the additive-migration scan.
 
 ---
 
 ## 5. Prior-release compatibility
 
-- **Additive.** A static scan of the six files finds no `DROP TABLE`,
+- **Additive.** A static scan of the seven files finds no `DROP TABLE`,
   `DROP COLUMN`, `ALTER COLUMN`, `RENAME TO` or `TRUNCATE`. The only `DROP`
   statements in the release set are `DROP POLICY IF EXISTS` in
   `20261128080000` (intentional hardening; §6.2).
@@ -325,10 +359,11 @@ ignores them.
 | 4 | `20261129080000_image_usage` | Yes (structurally) | `drop table content_image_generation_logs, content_image_reservations, content_image_daily_counters;` | Loses image accounting history and reverts to the per-process in-memory quota (the defect this migration fixes). |
 | 5 | `20261129090000_research_runs` | Yes (structurally) | `drop table content_research_runs;` | Loses research-run history and reverts to temp-file state. |
 | 6 | `20261129100000_reviewer_rls` | Yes | `drop policy if exists content_drafts_reviewer_select on content_drafts;` | No data loss. Assigned MANAGER/MEMBER reviewers can no longer read the draft, so the approval flow breaks. |
+| 7 | `20261129110000_content_work_claims` | Yes | `drop function if exists content_work_claim(text,text,text,int,int);`<br>`drop function if exists content_work_release(text,text,text);`<br>`drop table content_work_claims;` | No data loss (claims are transient). Reverts to unbounded concurrency, which is the condition §10 fixes. |
 
 **Not reversible without data loss:** the backup restore is the only clean path
 for #1, #3, #4 and #5 once the new code has written rows. #2 is not safe to
-reverse for security reasons. #6 is trivially reversible.
+reverse for security reasons. #6 and #7 are trivially reversible.
 
 ---
 
@@ -359,8 +394,12 @@ reverse for security reasons. #6 is trivially reversible.
 
 Handoff checklist:
 
-- [ ] The six files are present in `supabase/migrations` on the release SHA.
+- [ ] The seven files are present in `supabase/migrations` on the release SHA.
 - [ ] `RELAY_DDL_DATABASE_URL` is set in the GitHub secret and/or VPS `.env.ddl`.
+- [ ] `OPENAI_API_KEY` on the VPS is funded and `OPENAI_IMAGE_MODEL=gpt-image-2.6-flare`
+      is set (see `STUDIO_V3_DEPLOY_CHECKLIST.md` §1).
+- [ ] The concurrency ceilings are set deliberately for the single-core VPS
+      (§10); the code defaults match.
 - [ ] The runner reports `failed=0`; record `applied` / `skipped`.
 - [ ] If the runner reports pending work but no owner URL, it fails closed — do
       not bypass it.
@@ -392,8 +431,7 @@ Measured on the first pass: release-set double apply **5 applied / 1 failed**,
 once, so the normal path was unaffected — but the release's idempotency
 requirement failed, and any manual re-apply or repair attempt would error.
 
-**Fix (one line, now present in the working tree — added concurrently, not
-committed):**
+**Fix (one line, committed in `0b74d930`):**
 
 ```sql
 drop policy if exists content_drafts_reviewer_select on content_drafts;
@@ -401,12 +439,11 @@ create policy content_drafts_reviewer_select on content_drafts ...;
 ```
 
 Re-verified on a clean bootstrap (`relay_staging_release_check2`): release-set
-double apply **6 applied / 0 failed**, 0 duplicate objects. The fix is not
-committed; it must be included in the release commit.
+double apply **7 applied / 0 failed**, 0 duplicate objects. The fix is committed.
 
-### 9.2 `content_draft_review_events` is mutable — **tighten before GO**
+### 9.2 `content_draft_review_events` is mutable — **fixed, committed**
 
-The only policy is `FOR ALL`:
+The policy as first reviewed was `FOR ALL`:
 
 ```sql
 create policy content_draft_review_events_org on content_draft_review_events
@@ -415,12 +452,14 @@ create policy content_draft_review_events_org on content_draft_review_events
 ```
 
 `FOR ALL` covers `UPDATE` and `DELETE`, so **any authenticated member of the
-organization can rewrite or erase the review/approval trail**. The migration's
+organization could rewrite or erase the review/approval trail**. The migration's
 own comment calls the table an "Append-only attribution trail". Measured:
-`tests/release-rls.test.ts` fails with
+`tests/release-rls.test.ts` failed with
 `content_draft_review_events is mutable: UPDATE affected 1 rows`.
 
-**Fix (split the policy):**
+**Fix (committed in `0b74d930`):** split the policy into SELECT + INSERT and
+revoke `UPDATE`/`DELETE` at the privilege level, so the append-only contract
+holds even if a policy is later widened.
 
 ```sql
 drop policy if exists content_draft_review_events_org on content_draft_review_events;
@@ -466,9 +505,47 @@ treated as part of it. It remains a known separate defect.
 
 ---
 
+## 10. Concurrency limits (migration 7)
+
+`20261129110000_content_work_claims.sql` adds a durable, cross-process in-flight
+limit for the long AI requests. On a single-core VPS the correct behaviour under
+excess concurrency is to **reject fast (429)**, not to queue on one core — see
+`docs/perf/STUDIO_V3_BENCH.md` §"Recommended concurrency limits".
+
+| Resource | Scope | Default | Env |
+|---|---|---:|---|
+| Research runs | global | 2 | `STUDIO_RESEARCH_MAX_GLOBAL` |
+| Brief generation | per persona | 2 | `STUDIO_BRIEF_MAX_PER_PERSONA` |
+| Brief generation | per org | 3 | `STUDIO_BRIEF_MAX_PER_ORG` |
+| Image generation | per org | 2 | `STUDIO_IMAGE_MAX_CONCURRENT` |
+| Image generation | per org / day | 20 | `STUDIO_IMAGE_DAILY_LIMIT` |
+
+How it works:
+
+- `content_work_claims` holds one TTL-bounded row per in-flight request.
+- `content_work_claim(scope, key, owner, limit, ttl)` serialises on a
+  transaction-scoped advisory lock, reaps expired claims, and returns `false`
+  when the ceiling is reached. `content_work_release` frees the slot.
+- The table has **no policy**; RLS denies direct access, and only the two
+  `security definer` functions can claim or release. A caller cannot manufacture
+  or clear another tenant's claims.
+- A crashed request's claim expires on its own (research 20 min, briefs/images
+  5 min), so a kill cannot block an organisation forever.
+- The image store ties the claim to the reservation lifecycle, so a `busy`
+  response refunds the daily slot rather than charging for it.
+
+Code: `src/lib/content/work-limits.ts`; enforcement in
+`src/app/api/content/research/route.ts`,
+`src/lib/content/research/persona-research.ts`,
+`src/app/api/content/intelligence/v2/daily-brief/route.ts` and
+`src/lib/content/image-usage/sql-store.ts`. Tests: `tests/work-limits.test.ts`
+(unit) and `tests/work-limits-live.test.ts` (live).
+
+---
+
 ## Appendix A — Migration inventory
 
-219 `.sql` files, 217 numbered (216 distinct versions). Sorted by filename.
+220 `.sql` files, 218 numbered (217 distinct versions). Sorted by filename.
 
 | Version | File |
 |---------|------|
@@ -689,5 +766,6 @@ treated as part of it. It remains a known separate defect.
 | **20261129080000** | **`20261129080000_image_usage.sql`** (release) |
 | **20261129090000** | **`20261129090000_research_runs.sql`** (release) |
 | **20261129100000** | **`20261129100000_reviewer_rls.sql`** (release) |
+| **20261129110000** | **`20261129110000_content_work_claims.sql`** (release) |
 | — | `apply_observability_ddl.sql` (unversioned helper) |
 | — | `helper_add_identity_assignments_updated_at.sql` (unversioned helper) |

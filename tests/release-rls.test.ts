@@ -67,6 +67,7 @@ const RELEASE_MIGRATIONS = [
   '20261129080000_image_usage.sql',
   '20261129090000_research_runs.sql',
   '20261129100000_reviewer_rls.sql',
+  '20261129110000_content_work_claims.sql',
 ] as const
 
 const AUDITED_TABLES = [
@@ -358,6 +359,30 @@ describeLive('STUDIO_V3_RELEASE_RLS', () => {
       const logCommands = new Set(byTable.get('content_image_generation_logs')?.map((r) => r.cmd) ?? [])
       expect(logCommands.has('UPDATE'), 'content_image_generation_logs exposes UPDATE').toBe(false)
       expect(logCommands.has('DELETE'), 'content_image_generation_logs exposes DELETE').toBe(false)
+    } finally {
+      await client.end()
+    }
+  }, 60_000)
+
+  it('keeps the work-claim table private to the security-definer functions', async () => {
+    const client = new pg.Client({ connectionString: ownerUrl() })
+    await client.connect()
+    try {
+      // No policy on purpose: RLS denies every direct read and write, so a
+      // caller cannot manufacture or clear another tenant's claims.
+      const policies = await client.query(
+        `select policyname from pg_policies where schemaname = 'public' and tablename = 'content_work_claims'`,
+      )
+      expect(policies.rows).toHaveLength(0)
+      const functions = await client.query(
+        `select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname = 'public' and proname in ('content_work_claim', 'content_work_release')
+          order by proname`,
+      )
+      expect(functions.rows.map((row) => row.proname)).toEqual([
+        'content_work_claim',
+        'content_work_release',
+      ])
     } finally {
       await client.end()
     }
