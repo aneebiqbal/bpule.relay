@@ -471,7 +471,24 @@ export async function startResearchRun(input: StartResearchRunInput): Promise<St
   const cached = await findCachedRun(
     store, input.organizationId, input.personaId, profession, query, freshnessWindowHours, now(),
   )
-  if (cached) return { runId: cached.id, run: cached, fromCache: true }
+  if (cached) {
+    // A job carries its own run id so the client can poll it. On a cache hit,
+    // materialize the cached result under that id; otherwise the job's run row
+    // would not exist and the client would poll a 404 forever.
+    if (input.runId && cached.id !== input.runId) {
+      const run: ResearchRun = {
+        ...cached,
+        id: input.runId,
+        cancelRequested: false,
+        createdAt: new Date(now()).toISOString(),
+        updatedAt: new Date(now()).toISOString(),
+        completedAt: cached.completedAt ?? new Date(now()).toISOString(),
+      }
+      await persist({ store, fetcher, sleep, now, signal: input.signal, plans: [], raw: [] }, run)
+      return { runId: run.id, run, fromCache: true }
+    }
+    return { runId: cached.id, run: cached, fromCache: true }
+  }
 
   const run = newRun(input, profession, query, now())
   const ctx: PipelineContext = { store, fetcher, sleep, now, signal: input.signal, plans: [], raw: [] }

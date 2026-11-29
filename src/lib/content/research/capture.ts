@@ -6,6 +6,17 @@ import type { DbClient } from '@/lib/db/types'
 import { serviceDbClient } from '@/lib/db/client'
 import type { ResearchFinding } from './run'
 
+/** The outbox state of a persona's research job. */
+export type ResearchJobState = 'pending' | 'running' | 'done' | 'dead'
+
+/** What the Studio brief needs to know about research before it arrives. */
+export interface ResearchBriefState {
+  findings: ContentResearchFinding[]
+  /** `running` = a job is queued/working; `ready` = verified findings exist; `none` = not planned. */
+  status: 'running' | 'ready' | 'none'
+  runId: string | null
+}
+
 /**
  * Research capture for the Studio daily brief.
  *
@@ -80,7 +91,7 @@ export function researchFindingsBlock(findings: ContentResearchFinding[]): strin
 export async function enqueueResearchRun(
   client: DbClient,
   input: { organizationId: string; personaId: string; profession: string; query: string; businessDate: string },
-): Promise<{ runId: string; enqueued: boolean }> {
+): Promise<{ runId: string; enqueued: boolean; state: ResearchJobState }> {
   const runId = randomUUID()
   const query = input.query.toLowerCase().replace(/\s+/g, ' ').trim()
   const dedupeKey = `${input.personaId}:${input.businessDate}:${input.profession}:${query}`
@@ -101,9 +112,9 @@ export async function enqueueResearchRun(
         .from('operational_jobs')
         .update({ state: 'pending', attempt: 0, next_attempt_at: new Date().toISOString(), updated_at: new Date().toISOString() })
         .eq('id', existing.id)
-      return { runId: runnableRunId, enqueued: true }
+      return { runId: runnableRunId, enqueued: true, state: 'pending' }
     }
-    return { runId: runnableRunId, enqueued: false }
+    return { runId: runnableRunId, enqueued: false, state: existing.state as ResearchJobState }
   }
 
   const { error } = await client.from('operational_jobs').insert({
@@ -122,16 +133,20 @@ export async function enqueueResearchRun(
     if (/duplicate key|unique/i.test(error.message)) {
       const { data: winner } = await client
         .from('operational_jobs')
-        .select('payload')
+        .select('state, payload')
         .eq('organization_id', input.organizationId)
         .eq('dedupe_key', dedupeKey)
         .maybeSingle()
       const winnerRunId = (winner?.payload as { runId?: unknown } | null)?.runId
-      return { runId: typeof winnerRunId === 'string' ? winnerRunId : runId, enqueued: false }
+      return {
+        runId: typeof winnerRunId === 'string' ? winnerRunId : runId,
+        enqueued: false,
+        state: (winner?.state as ResearchJobState) ?? 'pending',
+      }
     }
     throw error
   }
-  return { runId, enqueued: true }
+  return { runId, enqueued: true, state: 'pending' }
 }
 
 /**
@@ -213,8 +228,8 @@ async function ensureResearchCluster(
 
 /**
  * Queue research for the persona and return the findings the brief can use
- * right now. Never awaits the run: the worker owns execution, progress and
- * retries.
+ * right now plus the run's state. Never awaits the run: the worker owns
+ * execution, progress and retries.
  */
 export async function ensureResearchFindings(
   store: ScoutStore,
@@ -222,22 +237,67 @@ export async function ensureResearchFindings(
   profile: ContentProfile | null,
   trendCandidates: TrendCandidate[],
   businessDate: string,
-): Promise<ContentResearchFinding[]> {
+): Promise<ResearchBriefState> {
+  const findings = await store.listResearchFindings(persona.id, { unusedOnly: true, limit: 20 }).catch(() => [])
   const plan = planResearch(persona, profile, trendCandidates)
-  if (plan) {
-    try {
-      await enqueueResearchRun(serviceDbClient(), {
-        organizationId: persona.organizationId,
-        personaId: persona.id,
-        profession: plan.profession,
-        query: plan.query,
-        businessDate,
-      })
-    } catch {
-      // Enqueueing is best-effort; the brief still generates.
+  if (!plan) return { findings, status: 'none', runId: null }
+
+  try {
+    const enqueued = await enqueueResearchRun(serviceDbClient(), {
+      organizationId: persona.organizationId,
+      personaId: persona.id,
+      profession: plan.profession,
+      query: plan.query,
+      businessDate,
+    })
+    return {
+      findings,
+      status: enqueued.state === 'done' ? 'ready' : 'running',
+      runId: enqueued.runId,
+    }
+  } catch {
+    // Enqueueing is best-effort; the brief still generates.
+    return { findings, status: 'none', runId: null }
+  }
+}
+
+/**
+ * The research state for a persona's Studio surface, derived from the outbox
+ * and the durable run log. Used when reloading an already-generated brief so a
+ * run that is still in flight is not silently presented as finished.
+ */
+export async function getResearchState(
+  client: DbClient,
+  organizationId: string,
+  personaId: string,
+): Promise<{ status: 'running' | 'ready' | 'none'; runId: string | null }> {
+  const { data: jobs, error: jobError } = await client
+    .from('operational_jobs')
+    .select('state, payload')
+    .eq('organization_id', organizationId)
+    .eq('job_kind', 'CONTENT_RESEARCH')
+    .order('created_at', { ascending: false })
+    .limit(50)
+  if (!jobError) {
+    const job = ((jobs as Array<{ state: string; payload: { personaId?: string; runId?: string } | null }> | null) ?? [])
+      .find((row) => row.payload?.personaId === personaId)
+    if (job && (job.state === 'pending' || job.state === 'running')) {
+      return { status: 'running', runId: job.payload?.runId ?? null }
     }
   }
-  return store.listResearchFindings(persona.id, { unusedOnly: true, limit: 20 }).catch(() => [])
+
+  const { data: runs, error: runError } = await client
+    .from('content_research_runs')
+    .select('id, status')
+    .eq('persona_id', personaId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+  if (runError) return { status: 'none', runId: null }
+  const latest = ((runs as Array<{ id: string; status: string }> | null) ?? [])[0]
+  if (!latest) return { status: 'none', runId: null }
+  if (latest.status === 'succeeded') return { status: 'ready', runId: latest.id }
+  if (latest.status === 'pending' || latest.status === 'running') return { status: 'running', runId: latest.id }
+  return { status: 'none', runId: null }
 }
 
 function researchFindingText(finding: ResearchFinding): string {

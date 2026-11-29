@@ -77,6 +77,12 @@ export function StudioHome({
   // Honest provenance: a fallback brief is labelled, never passed off as live
   // research.
   const [fromFallback, setFromFallback] = useState(false)
+  // Research is asynchronous. `running` means a job is still gathering sources;
+  // `ready` means verified findings exist. A brief generated before findings
+  // arrive is never presented as research-backed.
+  const [researchStatus, setResearchStatus] = useState<'running' | 'ready' | 'none'>('none')
+  const [researchRunId, setResearchRunId] = useState<string | null>(null)
+  const [researchArrived, setResearchArrived] = useState(false)
   const [copied, setCopied] = useState(false)
   const [posted, setPosted] = useState(false)
   const [activeIdeaId, setActiveIdeaId] = useState<string | null>(null)
@@ -103,6 +109,9 @@ export function StudioHome({
         setIdeas(json.ideas)
         setFromFallback(false)
         setActiveIdeaId(json.ideas.find((i: StudioIdea) => i.ideaType === 'recommended')?.id ?? json.ideas[0].id)
+        setResearchStatus(json.research?.status ?? 'none')
+        setResearchRunId(json.research?.runId ?? null)
+        setResearchArrived(false)
         return true
       }
       return false
@@ -126,6 +135,9 @@ export function StudioHome({
         setIdeas(json.ideas)
         setFromFallback(Boolean(json.fromFallback))
         setActiveIdeaId(json.ideas.find((i: StudioIdea) => i.ideaType === 'recommended')?.id ?? json.ideas[0].id)
+        setResearchStatus(json.research?.status ?? 'none')
+        setResearchRunId(json.research?.runId ?? null)
+        setResearchArrived(false)
       }
     } catch {
       setError("Couldn't generate today's brief.")
@@ -139,6 +151,37 @@ export function StudioHome({
     setLoading(true)
     fetchBrief().finally(() => setLoading(false))
   }, [fetchBrief, initialIdeas.length])
+
+  // Poll the durable research run while it is in flight. When it succeeds, the
+  // verified findings exist and the rep can regenerate a grounded brief.
+  useEffect(() => {
+    if (researchStatus !== 'running' || !researchRunId) return
+    let cancelled = false
+    const check = async () => {
+      try {
+        const res = await fetch(`/api/content/research/${researchRunId}`)
+        const body = (await res.json().catch(() => null)) as { run?: { status: string } } | null
+        const status = body?.run?.status
+        if (cancelled || !status) return
+        if (status === 'succeeded') {
+          setResearchStatus('ready')
+          setResearchRunId(null)
+          setResearchArrived(true)
+        } else if (status === 'failed' || status === 'cancelled') {
+          setResearchStatus('none')
+          setResearchRunId(null)
+        }
+      } catch {
+        // A transient read failure just waits for the next tick.
+      }
+    }
+    const timer = setInterval(() => void check(), 5_000)
+    void check()
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [researchStatus, researchRunId])
 
   async function tryAnother() {
     if (ideas.length === 0) return
@@ -283,6 +326,34 @@ export function StudioHome({
             className="text-[13px] font-medium text-ink hover:underline disabled:opacity-50"
           >
             Try live research again
+          </button>
+        </div>
+      )}
+
+      {researchStatus === 'running' && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-cobalt/30 bg-cobalt/5 px-4 py-3">
+          <p className="flex-1 text-[13px] text-graphite">
+            Research is gathering verified sources for {persona.displayName}. These ideas are from your
+            approved profile and trends — not yet research-backed.
+          </p>
+        </div>
+      )}
+
+      {researchArrived && researchStatus === 'ready' && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-status-success/30 bg-status-success/5 px-4 py-3">
+          <p className="flex-1 text-[13px] text-graphite">
+            Verified research arrived. Regenerate the brief to ground these ideas in real sources.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setResearchArrived(false)
+              void generateBrief()
+            }}
+            disabled={generating}
+            className="text-[13px] font-medium text-ink hover:underline disabled:opacity-50"
+          >
+            Regenerate
           </button>
         </div>
       )}

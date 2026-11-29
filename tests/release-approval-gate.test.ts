@@ -23,7 +23,7 @@ describe('production release approval gate', () => {
   })
 
   it('deploy requires an explicit confirmation and a protected environment', () => {
-    expect(deploy).toMatch(/environment:\s*production/)
+    expect(deploy).toMatch(/environment:\s*production/i)
     expect(deploy).toMatch(/confirm_production_release/)
     expect(deploy).toMatch(/I APPROVE/)
   })

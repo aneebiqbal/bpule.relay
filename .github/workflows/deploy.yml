@@ -4,8 +4,9 @@ name: Deploy Relay
 # Production deployment is manual and gated. A push or merge to main runs CI
 # (ci.yml) but can never start this workflow: there is no `on: push` trigger.
 # Deploying requires a manual dispatch with the explicit "I APPROVE"
-# confirmation, and the `production` environment's required reviewers must
-# approve the job before any step runs.
+# confirmation, and the job targets the protected `Production` environment.
+# The repo admin should also attach required reviewers to that environment;
+# the workflow's approval-gate step is the enforced floor either way.
 on:
   workflow_dispatch:
     inputs:
@@ -25,7 +26,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    environment: production
+    environment: Production
     timeout-minutes: 30
 
     steps:
