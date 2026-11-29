@@ -14,11 +14,16 @@ export const dynamic = 'force-dynamic'
  * (responsibility chain, execution scope, targets, reconciliation). The page
  * only composes existing workspaces and loads their canonical data.
  */
-export default async function AdminControlCenterPage() {
+export default async function AdminControlCenterPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ archived?: string }>
+}) {
+  const { archived } = await searchParams
   const ctx = await requireAdminOpsContext()
 
   const [profiles, people, reconciliation, repRows] = await Promise.all([
-    loadTeamProfileDirectory(ctx.auth.orgId),
+    loadTeamProfileDirectory(ctx.auth.orgId, { includeArchived: archived === '1' }),
     loadPeopleDirectory(ctx.client, ctx.auth, ctx.scope),
     scanAssignmentDrift(ctx.client, ctx.auth.orgId),
     ctx.client.from('reps').select('id, name').eq('organization_id', ctx.auth.orgId).order('name').limit(2000),

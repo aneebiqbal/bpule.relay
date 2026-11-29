@@ -523,6 +523,10 @@ export interface ScoutStore {
   }): Promise<Profile>
   /** Admin only: delete any rep's profile. */
   deleteProfileAdmin(id: string): Promise<void>
+  /** Admin only: retire a profile channel and archive its channel identities. Recoverable. */
+  archiveProfileAdmin(id: string): Promise<void>
+  /** Admin only: bring an archived profile channel back. */
+  unarchiveProfileAdmin(id: string): Promise<void>
   // proof items
   listProofItems(profileId: string): Promise<ProofItem[]>
   /** Admin only: proof items for a profile with client_name unredacted, for the edit view. */
