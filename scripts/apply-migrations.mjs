@@ -34,6 +34,27 @@ function resolveSsl() {
   return { rejectUnauthorized: true, ...(ca ? { ca } : {}) }
 }
 
+// pg-connection-string parses `sslmode` into an ssl object that then OVERRIDES
+// the explicit `ssl` option, so a DSN carrying sslmode=verify-full would ignore
+// our Aiven CA and fail with SELF_SIGNED_CERT_IN_CHAIN. Strip it whenever we
+// supply our own SSL config.
+function sanitizedConnectionString(connectionString) {
+  return connectionString
+    .replace(/([?&])sslmode=[^&]*/g, '$1')
+    .replace(/([?&])ssl=[^&]*/g, '$1')
+    .replace(/\?&/, '?')
+    .replace(/[?&]$/, '')
+}
+
+function poolFor(connectionString) {
+  const ssl = resolveSsl()
+  return new pg.Pool({
+    connectionString: ssl ? sanitizedConnectionString(connectionString) : connectionString,
+    max: 1,
+    ssl,
+  })
+}
+
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const migrationsDir = join(root, 'supabase', 'migrations')
 const FILE_PATTERN = /^(\d+)_.*\.sql$/
@@ -70,7 +91,7 @@ if (!url) {
     console.error('RELAY_DDL_DATABASE_URL (or a read-only DATABASE_URL to check pending work) is required')
     process.exit(1)
   }
-  const readOnlyPool = new pg.Pool({ connectionString: readOnlyUrl, max: 1, ssl: resolveSsl() })
+  const readOnlyPool = poolFor(readOnlyUrl)
   try {
     const recorded = new Set(
       (await readOnlyPool.query('select version from supabase_migrations.schema_migrations')).rows.map((row) => row.version),
@@ -103,7 +124,7 @@ if (url === process.env.SERVICE_DATABASE_URL || url === process.env.DATABASE_URL
   )
   process.exit(1)
 }
-pool = new pg.Pool({ connectionString: url, max: 1, ssl: resolveSsl() })
+pool = poolFor(url)
 
 async function main() {
   const privilege = await pool.query(
