@@ -23,13 +23,6 @@ function shortSha(sha: string | null): string {
   return sha ? sha.slice(0, 7) : '—'
 }
 
-function timeLabel(iso: string | null): string {
-  if (!iso) return ''
-  const time = new Date(iso).getTime()
-  if (Number.isNaN(time)) return ''
-  return new Date(time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-}
-
 export function DeployStatusBanner() {
   const [status, setStatus] = useState<DeployStatus>(IDLE)
 
@@ -86,22 +79,6 @@ export function DeployStatusBanner() {
         </div>
       </div>
     )
-  }
-
-  if (status.state === 'live' && status.finishedAt) {
-    const age = Date.now() - new Date(status.finishedAt).getTime()
-    if (age >= 0 && age < 10 * 60_000) {
-      return (
-        <div role="status" aria-live="polite" className="fixed inset-x-0 top-0 z-[60] bg-status-success text-bone">
-          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-1.5">
-            <span className="text-[12px] font-medium">
-              Updated to {shortSha(status.sha)} · {timeLabel(status.finishedAt)}
-            </span>
-            {status.error ? <span className="text-[11px]">deploy finished with warnings</span> : null}
-          </div>
-        </div>
-      )
-    }
   }
 
   return null
