@@ -124,6 +124,28 @@ if (url === process.env.SERVICE_DATABASE_URL || url === process.env.DATABASE_URL
   )
   process.exit(1)
 }
+
+// The DDL connection must target the SAME server and database the app uses.
+// A clone with an identical migration ledger would otherwise receive the
+// schema changes while production stays behind.
+function connectionTarget(connectionString) {
+  const u = new URL(connectionString)
+  return { host: u.hostname, port: u.port || '5432', database: u.pathname.replace(/^\//, '') }
+}
+const ddlTarget = connectionTarget(url)
+const appTarget = process.env.DATABASE_URL ? connectionTarget(process.env.DATABASE_URL) : null
+if (
+  appTarget &&
+  (ddlTarget.host !== appTarget.host || ddlTarget.database !== appTarget.database)
+) {
+  console.error(
+    `Refusing to migrate: RELAY_DDL_DATABASE_URL points at ${ddlTarget.host}/${ddlTarget.database},\n` +
+      `but the app connects to ${appTarget.host}/${appTarget.database}.\n` +
+      'Set RELAY_DDL_DATABASE_URL to the owner DSN for the database the app uses.',
+  )
+  process.exit(1)
+}
+
 pool = poolFor(url)
 
 async function main() {
