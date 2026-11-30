@@ -58,6 +58,13 @@ fi
 if [ -n "$DDL_URL" ]; then
   export RELAY_DDL_DATABASE_URL="$DDL_URL"
 fi
+# Aiven presents a private CA. The migration runner verifies with
+# DATABASE_SSL_CA (a PEM path or body); .env.production only carries
+# AIVEN_CA_CERT_PATH for the runtime, which this script does not read.
+if [ -z "${DATABASE_SSL_CA:-}" ] && [ -f "$SRC/aiven-ca.pem" ]; then
+  export DATABASE_SSL_CA="$SRC/aiven-ca.pem"
+  export DATABASE_SSL_VERIFY=true
+fi
 if [ "${RELAY_SKIP_MIGRATIONS:-0}" = "1" ]; then
   echo "RELAY_SKIP_MIGRATIONS=1: skipping the schema step (app-only deploy)."
 elif [ -n "$DDL_URL" ]; then
