@@ -166,6 +166,25 @@ async function main() {
     (await pool.query('select version from supabase_migrations.schema_migrations')).rows.map((row) => row.version),
   )
 
+  // Fail closed: a populated schema with an EMPTY ledger means the DDL URL points
+  // at the wrong database (or a restored copy). Replaying the history there is
+  // never correct and can be destructive.
+  if (recorded.size === 0) {
+    const { publicTables } = (
+      await pool.query(
+        `select count(*)::int as "publicTables" from information_schema.tables where table_schema = 'public'`,
+      )
+    ).rows[0]
+    if (publicTables > 0) {
+      console.error(
+        `Refusing to migrate: this database already has ${publicTables} public tables but an EMPTY migration ledger.\n` +
+          'RELAY_DDL_DATABASE_URL is pointing at the wrong database. Use the owner DSN for the database the app connects to (relay_prod_final).',
+      )
+      await pool.end()
+      process.exit(1)
+    }
+  }
+
   const files = readdirSync(migrationsDir)
     .filter((name) => FILE_PATTERN.test(name))
     .sort()
