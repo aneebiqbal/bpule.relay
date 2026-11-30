@@ -208,7 +208,7 @@ export interface StartResearchRunInput {
   organizationId: string
   profession: string
   query: string
-  /** Pre-assigned run id (the operational job's run id), so clients can poll it. */
+  /** Pin the run id (the operational-jobs worker passes the job's run id). */
   runId?: string
   freshnessWindowHours?: number
   fetchSource?: ResearchFetcher
@@ -471,22 +471,7 @@ export async function startResearchRun(input: StartResearchRunInput): Promise<St
   const cached = await findCachedRun(
     store, input.organizationId, input.personaId, profession, query, freshnessWindowHours, now(),
   )
-  if (cached) {
-    // A job carries its own run id so the client can poll it. On a cache hit,
-    // materialize the cached result under that id; otherwise the job's run row
-    // would not exist and the client would poll a 404 forever.
-    if (input.runId && cached.id !== input.runId) {
-      const run: ResearchRun = {
-        ...cached,
-        id: input.runId,
-        cancelRequested: false,
-        createdAt: new Date(now()).toISOString(),
-        updatedAt: new Date(now()).toISOString(),
-        completedAt: cached.completedAt ?? new Date(now()).toISOString(),
-      }
-      await persist({ store, fetcher, sleep, now, signal: input.signal, plans: [], raw: [] }, run)
-      return { runId: run.id, run, fromCache: true }
-    }
+  if (cached && (!input.runId || cached.id === input.runId)) {
     return { runId: cached.id, run: cached, fromCache: true }
   }
 

@@ -1,0 +1,63 @@
+{
+ "generatedAt": "2026-11-28T23:56:37.374Z",
+ "base": "http://127.0.0.1:3310",
+ "results": {
+  "researchRace": {
+   "task": "research-race",
+   "base": "http://127.0.0.1:3310",
+   "personaId": "e0e0e0e0-0000-4000-8000-000000000260",
+   "query": "concurrent research race 1795910164363",
+   "wallMs": 33006,
+   "results": [
+    {
+     "status": 502,
+     "ms": 42,
+     "error": "[object Object]",
+     "runStatus": null,
+     "runId": null,
+     "sources": null
+    },
+    {
+     "status": 502,
+     "ms": 42,
+     "error": "[object Object]",
+     "runStatus": null,
+     "runId": null,
+     "sources": null
+    },
+    {
+     "status": 200,
+     "ms": 32970,
+     "error": null,
+     "runStatus": "failed",
+     "runId": "f092b403-9d70-4a08-b107-70b099f2a2ef",
+     "sources": 0
+    },
+    {
+     "status": 502,
+     "ms": 41,
+     "error": "[object Object]",
+     "runStatus": null,
+     "runId": null,
+     "sources": null
+    },
+    {
+     "status": 502,
+     "ms": 42,
+     "error": "[object Object]",
+     "runStatus": null,
+     "runId": null,
+     "sources": null
+    }
+   ],
+   "persistedRuns": [
+    {
+     "id": "f092b403-9d70-4a08-b107-70b099f2a2ef",
+     "status": "failed",
+     "error": "No sources reachable for profession \"software-engineer\" (query: \"concurrent research race 1795910164363\"). No results were fabricated."
+    }
+   ],
+   "duplicateKeyRejections": 0
+  }
+ }
+}

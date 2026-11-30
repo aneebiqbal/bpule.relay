@@ -24,8 +24,10 @@ export default defineConfig({
       'tests/plan-progress-contracts.test.ts',
       'tests/profile-ownership-contracts.test.ts',
       'tests/studio-draft-live.test.ts',
+      'tests/work-limits-live.test.ts',
       'tests/studio-research-live.test.ts',
       'tests/studio-research-worker-live.test.ts',
+      'tests/research-live.test.ts',
       'tests/profile-truth-parity.test.ts',
       'tests/relay-app-integration.test.ts',
       'tests/responsibility-coverage-contracts.test.ts',
@@ -42,6 +44,11 @@ export default defineConfig({
       'tests/v631-stale-job-reaper.test.ts',
       'tests/v632-health-parity.test.ts',
       'tests/v632-live-discovery.test.ts',
+      // These read a populated database whenever SERVICE_DATABASE_URL is set
+      // and gate only on that, so they must run in the serial live gate too.
+      'tests/accountability-service.test.ts',
+      'tests/job-retention-contracts.test.ts',
+      'tests/job-discovery-ingest.live.test.ts',
     ],
     testTimeout: 120_000,
     // Live-DB suites do several sequential writes in beforeEach/afterAll; the

@@ -1,13 +1,15 @@
 import { NextResponse } from 'next/server'
+import { randomUUID } from 'node:crypto'
 import { createScoutStore } from '@/lib/store'
 import { getCurrentUser } from '@/lib/auth/current'
+import { dbClientFor } from '@/lib/db/client'
 import type { TrendRelevanceProfile } from '@/lib/trends/types'
 import { rankTrendsForPersona } from '@/lib/trends/engine'
 import { generateDailyBrief } from '@/lib/content/intelligence/v2/daily-brief-engine'
+import { buildResearchSignalBlock, runPersonaResearch } from '@/lib/content/research/persona-research'
+import { briefWorkLimits, claimWork, resolveWorkLimits } from '@/lib/content/work-limits'
 import type { ContentPersona, ContentProfile, DailyContentIdea } from '@/lib/domain/types'
 import type { ScoutStore } from '@/lib/store/types'
-import { ensureResearchFindings, getResearchState } from '@/lib/content/research/capture'
-import { serviceDbClient } from '@/lib/db/client'
 
 export const dynamic = 'force-dynamic'
  export const runtime = 'nodejs'
@@ -40,13 +42,12 @@ export async function GET(request: Request) {
 
    const localDate = getLocalDate(user.rep.timezone ?? 'UTC')
 
-    const research = await getResearchState(serviceDbClient(), persona.organizationId, personaId)
     const existing = await store.getDailyContentBriefWithIdeas(personaId, localDate)
     if (existing && existing.ideas.length > 0) {
-      return NextResponse.json({ brief: existing.brief, ideas: existing.ideas, fromCache: true, platform, research })
+      return NextResponse.json({ brief: existing.brief, ideas: existing.ideas, fromCache: true, platform })
     }
 
-    return NextResponse.json({ brief: null, ideas: [], platform, research })
+    return NextResponse.json({ brief: null, ideas: [], platform })
  }
 
 export async function POST(request: Request) {
@@ -67,7 +68,22 @@ export async function POST(request: Request) {
    }
 
    const localDate = getLocalDate(user.rep.timezone ?? 'UTC')
-   return generateAndRespond(store, persona, localDate, user.rep.timezone ?? 'UTC', platform)
+   const claim = await claimWork(
+     dbClientFor(user.authUserId),
+     briefWorkLimits(resolveWorkLimits(), persona.organizationId, persona.id),
+     `brief:${persona.id}:${randomUUID()}`,
+   )
+   if (!claim) {
+     return NextResponse.json(
+       { error: 'Too many brief generations in progress. Try again shortly.' },
+       { status: 429 },
+     )
+   }
+   try {
+     return await generateAndRespond(store, persona, localDate, user.rep.timezone ?? 'UTC', platform)
+   } finally {
+     await claim.release()
+   }
  }
 
 async function generateAndRespond(
@@ -103,13 +119,11 @@ async function generateAndRespond(
       explorationRatio: 0.25,
     })
 
-    // Research is asynchronous: enqueue a durable CONTENT_RESEARCH job and use
-    // whatever verified findings already exist. The worker persists new
-    // findings to content_research_findings; they feed the next brief.
-    const research = await ensureResearchFindings(store, persona, profile, trendCandidates, localDate)
-    const researchFindings = research.findings
-    const researchMeta = { status: research.status, runId: research.runId }
-
+    // Durable research grounds the ideas in verified sources. A research failure
+    // is reported honestly and never blocks idea generation.
+    const research = await runPersonaResearch({ persona, client: store.getSupabaseClient() }).catch(
+      (error) => ({ run: null, fromCache: false, reused: false, error: error instanceof Error ? error.message : String(error) }),
+    )
     try {
       const result = await generateDailyBrief(store, {
          persona,
@@ -122,18 +136,30 @@ async function generateAndRespond(
          tasteProfile,
          memories,
          trendCandidates,
+         researchSignalBlock: research.run ? buildResearchSignalBlock(research.run) : '',
          recentIdeas,
          localDate,
          timezone,
          platform,
-         researchFindings,
        })
 
       if (!result.ideas || result.ideas.length === 0) {
         throw new Error('AI returned 0 ideas')
       }
 
-      return NextResponse.json({ brief: result.brief, ideas: result.ideas, cost: result.cost, research: researchMeta })
+      return NextResponse.json({
+        brief: result.brief,
+        ideas: result.ideas,
+        cost: result.cost,
+        research: {
+          status: research.run?.status ?? 'failed',
+          error: research.error,
+          fromCache: research.fromCache,
+          reused: research.reused,
+          sources: research.run?.sources.length ?? 0,
+          findings: research.run?.findings.length ?? 0,
+        },
+      })
     } catch (aiErr) {
       console.error('[daily-brief] AI generation failed:', aiErr instanceof Error ? aiErr.message : JSON.stringify(aiErr))
       // AI providers failed — fall back to deterministic brief from trends + profile
@@ -144,7 +170,10 @@ async function generateAndRespond(
          // the unique constraint — reuse the existing brief instead.
          const existing = await store.getDailyContentBriefWithIdeas(persona.id, localDate).catch(() => null)
          if (existing && existing.ideas.length > 0) {
-           return NextResponse.json({ brief: existing.brief, ideas: existing.ideas, fromFallback: true, research: researchMeta })
+           // Another request won the same persona+date race and already produced
+           // ideas. Reuse them and say so, rather than labelling a real brief as
+           // a profile-based fallback the client cannot distinguish.
+           return NextResponse.json({ brief: existing.brief, ideas: existing.ideas, reused: true, fromFallback: false })
          }
          const brief = existing?.brief ?? await store.createDailyContentBrief({
            organizationId: persona.organizationId,
@@ -186,7 +215,7 @@ async function generateAndRespond(
         }
         await store.updateDailyContentBriefStatus(brief.id, 'ready')
 
-        return NextResponse.json({ brief, ideas: ideaRecords, fromFallback: true, research: researchMeta })
+        return NextResponse.json({ brief, ideas: ideaRecords, fromFallback: true })
        } catch (fallbackErr) {
          const fallbackMsg = fallbackErr instanceof Error ? fallbackErr.message : (fallbackErr && typeof fallbackErr === 'object' ? JSON.stringify(fallbackErr) : String(fallbackErr))
          console.error('[daily-brief] Fallback also failed:', fallbackMsg)
@@ -206,7 +235,7 @@ async function generateAndRespond(
            postCaption: generateEmergencyCaption(idea, persona),
            createdAt: new Date().toISOString(),
          }))
-         return NextResponse.json({ brief: { id: 'emergency', status: 'ready', localDate }, ideas: emergencyIdeas, fromFallback: true, research: researchMeta })
+         return NextResponse.json({ brief: { id: 'emergency', status: 'ready', localDate }, ideas: emergencyIdeas, fromFallback: true })
        }
     }
   } catch (err) {

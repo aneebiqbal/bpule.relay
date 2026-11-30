@@ -37,12 +37,15 @@ export function AssignmentDrawer({
   profiles,
   reps,
   initialProfileIds = [],
+  initialRepIds = [],
 }: {
   open: boolean
   onClose: () => void
   profiles: AssignmentProfileOption[]
   reps: Array<{ id: string; name: string }>
   initialProfileIds?: string[]
+  /** Reps a bulk selection already chose; pre-checked as operators. */
+  initialRepIds?: string[]
 }) {
   const router = useRouter()
   const [selected, setSelected] = useState<Set<string>>(new Set(initialProfileIds))
@@ -67,7 +70,7 @@ export function AssignmentDrawer({
   }
 
   function draftFor(id: string): ProfileDraft {
-    return drafts[id] ?? { primaryRepId: '', operatorIds: [], backupIds: [] }
+    return drafts[id] ?? { primaryRepId: '', operatorIds: [...initialRepIds], backupIds: [] }
   }
 
   function update(id: string, patch: Partial<ProfileDraft>) {
@@ -190,7 +193,19 @@ export function AssignmentDrawer({
                   <span className="text-[10px] uppercase tracking-[0.12em] text-stone">Primary</span>
                   <select
                     value={draft.primaryRepId}
-                    onChange={(event) => update(id, { primaryRepId: event.target.value })}
+                    onChange={(event) => {
+                      const value = event.target.value
+                      const patch: Partial<ProfileDraft> = { primaryRepId: value }
+                      // One seat per rep per profile: making someone primary
+                      // clears any operator/backup seat they already hold.
+                      if (value && draft.operatorIds.includes(value)) {
+                        patch.operatorIds = draft.operatorIds.filter((id) => id !== value)
+                      }
+                      if (value && draft.backupIds.includes(value)) {
+                        patch.backupIds = draft.backupIds.filter((id) => id !== value)
+                      }
+                      update(id, patch)
+                    }}
                     className="mt-1 h-9 w-full rounded-md border border-line bg-bone px-2 text-[13px] text-ink"
                   >
                     <option value="">Choose…</option>

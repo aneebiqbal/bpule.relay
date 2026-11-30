@@ -42,6 +42,17 @@ export async function PATCH(request: Request) {
   }
   const repId = typeof body.repId === 'string' ? body.repId : ''
   if (!repId) return NextResponse.json({ error: 'repId is required.' }, { status: 400 })
+  // The org is taken from the session, but the rep must belong to it: without
+  // this check an admin could write another organization's rep id under their
+  // own org (the FK and RLS both accept it).
+  const { data: repRow, error: repError } = await auth.supabase
+    .from('reps')
+    .select('id')
+    .eq('id', repId)
+    .eq('organization_id', auth.ctx.orgId)
+    .maybeSingle()
+  if (repError) return safeErrorResponse(repError, 500, 'Could not verify the rep.', 'admin/capacity')
+  if (!repRow) return NextResponse.json({ error: 'Rep not found in this organization.' }, { status: 404 })
   const raw = body.availableMinutes
   const availableMinutes = raw === null || raw === '' ? null : Number(raw)
   if (availableMinutes !== null && (!Number.isFinite(availableMinutes) || availableMinutes <= 0 || availableMinutes > 1440)) {

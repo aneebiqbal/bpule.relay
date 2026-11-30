@@ -1977,7 +1977,7 @@ export class SupabaseStore implements ScoutStore {
                 p_identity_id: identityId,
                 p_activity_type: activityType,
                 p_org_id: this.orgId,
-                p_source_event_id: `activity:${leadId}:${idempotencyKey ?? 'none'}:${identityId}`,
+                p_source_event_id: `activity:${leadId}:${idempotencyKey ?? inserted.id}:${identityId}`,
                 p_date: businessDate,
               })
             } catch {
@@ -1996,7 +1996,7 @@ export class SupabaseStore implements ScoutStore {
             }
             const metricKey = metricKeyMap[type] ?? null
             if (metricKey) {
-              const sourceEventId = `canonical:${leadId}:${idempotencyKey ?? 'none'}`
+              const sourceEventId = `canonical:${leadId}:${idempotencyKey ?? inserted.id}`
               for (const identityId of identityIds) {
                 try {
                   await this.client.rpc('record_canonical_progress', {
@@ -2581,7 +2581,7 @@ export class SupabaseStore implements ScoutStore {
   }
 
   async deleteProfileAdmin(id: string): Promise<void> {
-    if (this.rep.role !== 'admin') throw new Error('Admin only')
+    if (!this.isAdmin) throw new Error('Admin only')
     const { data } = await this.client
       .from('profiles')
       .select('*')
@@ -2593,6 +2593,45 @@ export class SupabaseStore implements ScoutStore {
     }
     const { error } = await this.client.from('profiles').delete().eq('id', id)
     if (error) throw error
+  }
+
+  async archiveProfileAdmin(id: string): Promise<void> {
+    if (!this.isAdmin) throw new Error('Admin only')
+    const { error } = await this.client
+      .from('profiles')
+      .update({ archived_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('organization_id', this.orgId)
+    if (error) throw error
+    // Archive the channel identities too, so they leave every operator
+    // workspace instead of lingering as active rows on a retired account.
+    const { error: identityError } = await this.client
+      .from('revenue_identities')
+      .update({ status: 'archived', updated_at: new Date().toISOString() })
+      .eq('profile_id', id)
+      .eq('organization_id', this.orgId)
+      .neq('status', 'archived')
+    if (identityError) throw identityError
+  }
+
+  async unarchiveProfileAdmin(id: string): Promise<void> {
+    if (!this.isAdmin) throw new Error('Admin only')
+    // shortcut: archived identities always come back ACTIVE; a channel that was
+    // SUSPENDED before archiving is reactivated. Upgrade to persist the prior
+    // status if a suspension must survive an archive round-trip.
+    const { error } = await this.client
+      .from('profiles')
+      .update({ archived_at: null, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('organization_id', this.orgId)
+    if (error) throw error
+    const { error: identityError } = await this.client
+      .from('revenue_identities')
+      .update({ status: 'active', updated_at: new Date().toISOString() })
+      .eq('profile_id', id)
+      .eq('organization_id', this.orgId)
+      .eq('status', 'archived')
+    if (identityError) throw identityError
   }
 
   async listProofItems(profileId: string): Promise<ProofItem[]> {
@@ -4875,31 +4914,22 @@ export class SupabaseStore implements ScoutStore {
     if (input.specificityHit !== undefined) patch.specificity_hit = input.specificityHit
     if (input.imageUrl !== undefined) patch.image_url = input.imageUrl
 
-    // Optimistic concurrency is checked in JS, not with a PostgREST equality
-    // filter: `updated_at` is a timestamptz, and an exact string match would be
-    // brittle against precision/timezone formatting. A stale writer must lose.
+    // Atomic optimistic concurrency: the version guard is part of the UPDATE's
+    // WHERE clause. A check-then-act implementation lost 17 of 30 concurrent
+    // writes to the same draft, because both writers read the same version and
+    // both then wrote.
+    let query = this.client.from('content_drafts').update(patch).eq('id', input.draftId)
     if (input.expectedUpdatedAt) {
-      const { data: currentRow, error: readError } = await this.client
-        .from('content_drafts')
-        .select('updated_at')
-        .eq('id', input.draftId)
-        .maybeSingle()
-      if (readError) throw readError
-      const stored = currentRow?.updated_at as string | null
-      if (stored && Date.parse(stored) !== Date.parse(input.expectedUpdatedAt)) {
-        throw new DraftConflictError(stored)
-      }
+      query = query.eq('updated_at', input.expectedUpdatedAt)
+    }
+    const { data, error } = await query.select()
+    if (error) throw error
+    if (!data || data.length === 0) {
+      const current = await this.getContentDraft(input.draftId)
+      throw new DraftConflictError(current?.updatedAt ?? new Date().toISOString())
     }
 
-    const { data, error } = await this.client
-      .from('content_drafts')
-      .update(patch)
-      .eq('id', input.draftId)
-      .select()
-      .single()
-    if (error) throw error
-
-    const draft = mapContentDraft(data)
+    const draft = mapContentDraft(data[0])
     if (input.caption !== undefined) {
       // Snapshot the saved state. Best-effort by design: a revision write must
       // never fail the autosave it accompanies.

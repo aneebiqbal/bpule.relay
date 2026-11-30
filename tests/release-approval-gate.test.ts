@@ -3,7 +3,7 @@
  *
  * A push or merge to main must never silently deploy. The deploy workflow is
  * manual-only and carries two explicit gates: a required "I APPROVE" dispatch
- * input and the protected `production` environment. CI still runs on push/PR.
+ * input and the protected `Production` environment. CI still runs on push/PR.
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'

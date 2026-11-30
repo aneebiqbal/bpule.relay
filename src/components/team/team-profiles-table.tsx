@@ -66,6 +66,9 @@ export function TeamProfilesTable(props: {
   error?: boolean
   reps: RepOption[]
   canManageIdentities: boolean
+  onDeleteChannel: (channel: TeamProfileChannelDetail) => void
+  onUnarchiveChannel: (channel: TeamProfileChannelDetail) => void
+  pendingId: string | null
 }) {
   return (
     <Suspense fallback={<TeamProfilesTableInner {...props} />}>
@@ -80,12 +83,18 @@ function TeamProfilesTableInner({
   error = false,
   reps,
   canManageIdentities,
+  onDeleteChannel,
+  onUnarchiveChannel,
+  pendingId,
 }: {
   profiles: TeamProfileDirectoryRow[]
   businessDate: string
   error?: boolean
   reps: RepOption[]
   canManageIdentities: boolean
+  onDeleteChannel: (channel: TeamProfileChannelDetail) => void
+  onUnarchiveChannel: (channel: TeamProfileChannelDetail) => void
+  pendingId: string | null
 }) {
   const searchParams = useSearchParams()
   const [view, setView] = useState<View>(() =>
@@ -245,7 +254,15 @@ function TeamProfilesTableInner({
             </thead>
             <tbody>
               {filtered.map((profile) => (
-                <PersonRow key={profile.profileId} profile={profile} reps={reps} canManageIdentities={canManageIdentities} />
+                <PersonRow
+                  key={profile.profileId}
+                  profile={profile}
+                  reps={reps}
+                  canManageIdentities={canManageIdentities}
+                  onDeleteChannel={onDeleteChannel}
+                  onUnarchiveChannel={onUnarchiveChannel}
+                  pendingId={pendingId}
+                />
               ))}
             </tbody>
           </table>
@@ -253,7 +270,15 @@ function TeamProfilesTableInner({
 
         <div className="space-y-2 p-3 md:hidden">
           {filtered.map((profile) => (
-            <MobilePersonCard key={profile.profileId} profile={profile} reps={reps} canManageIdentities={canManageIdentities} />
+            <MobilePersonCard
+              key={profile.profileId}
+              profile={profile}
+              reps={reps}
+              canManageIdentities={canManageIdentities}
+              onDeleteChannel={onDeleteChannel}
+              onUnarchiveChannel={onUnarchiveChannel}
+              pendingId={pendingId}
+            />
           ))}
         </div>
 
@@ -281,7 +306,21 @@ function TeamProfilesTableInner({
 }
 
 /** One person: header row plus their channels as children. */
-function PersonRow({ profile, reps, canManageIdentities }: { profile: TeamProfileDirectoryRow; reps: RepOption[]; canManageIdentities: boolean }) {
+function PersonRow({
+  profile,
+  reps,
+  canManageIdentities,
+  onDeleteChannel,
+  onUnarchiveChannel,
+  pendingId,
+}: {
+  profile: TeamProfileDirectoryRow
+  reps: RepOption[]
+  canManageIdentities: boolean
+  onDeleteChannel: (channel: TeamProfileChannelDetail) => void
+  onUnarchiveChannel: (channel: TeamProfileChannelDetail) => void
+  pendingId: string | null
+}) {
   const [manageChannel, setManageChannel] = useState<TeamProfileChannelDetail | null>(null)
   const repNameById = new Map(reps.map((rep) => [rep.id, rep.name]))
   const unavailableNames = reps
@@ -366,6 +405,26 @@ function PersonRow({ profile, reps, canManageIdentities }: { profile: TeamProfil
                         Manage people
                       </button>
                     )}
+                    {canManageIdentities && channel.archived && (
+                      <button
+                        type="button"
+                        onClick={() => onUnarchiveChannel(channel)}
+                        disabled={pendingId === channel.identityId}
+                        className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:text-ink disabled:opacity-50"
+                      >
+                        Unarchive
+                      </button>
+                    )}
+                    {canManageIdentities && !channel.archived && channel.profileId && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteChannel(channel)}
+                        disabled={pendingId === channel.identityId}
+                        className="rounded-md border border-status-danger/40 px-2 py-1 text-[11px] font-medium text-status-danger transition-colors hover:bg-status-danger/5 disabled:opacity-50"
+                      >
+                        Delete
+                      </button>
+                    )}
                   </span>
                 </li>
               ))}
@@ -400,7 +459,21 @@ function PersonRow({ profile, reps, canManageIdentities }: { profile: TeamProfil
 }
 
 /** Mobile card for one person, with the same per-channel management action. */
-function MobilePersonCard({ profile, reps, canManageIdentities }: { profile: TeamProfileDirectoryRow; reps: RepOption[]; canManageIdentities: boolean }) {
+function MobilePersonCard({
+  profile,
+  reps,
+  canManageIdentities,
+  onDeleteChannel,
+  onUnarchiveChannel,
+  pendingId,
+}: {
+  profile: TeamProfileDirectoryRow
+  reps: RepOption[]
+  canManageIdentities: boolean
+  onDeleteChannel: (channel: TeamProfileChannelDetail) => void
+  onUnarchiveChannel: (channel: TeamProfileChannelDetail) => void
+  pendingId: string | null
+}) {
   const [manageChannel, setManageChannel] = useState<TeamProfileChannelDetail | null>(null)
   const repNameById = new Map(reps.map((rep) => [rep.id, rep.name]))
   const unavailableNames = reps
@@ -450,6 +523,26 @@ function MobilePersonCard({ profile, reps, canManageIdentities }: { profile: Tea
                   className="mt-1 rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:text-ink"
                 >
                   Manage people
+                </button>
+              )}
+              {canManageIdentities && channel.archived && (
+                <button
+                  type="button"
+                  onClick={() => onUnarchiveChannel(channel)}
+                  disabled={pendingId === channel.identityId}
+                  className="mt-1 rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:text-ink disabled:opacity-50"
+                >
+                  Unarchive
+                </button>
+              )}
+              {canManageIdentities && !channel.archived && channel.profileId && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteChannel(channel)}
+                  disabled={pendingId === channel.identityId}
+                  className="mt-1 rounded-md border border-status-danger/40 px-2 py-1 text-[11px] font-medium text-status-danger transition-colors hover:bg-status-danger/5 disabled:opacity-50"
+                >
+                  Delete
                 </button>
               )}
             </li>

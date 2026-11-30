@@ -62,7 +62,10 @@ const MALFORMED_SENTENCE_PATTERNS = [
   /\b(?:the|a|an|their|our|my|his|her|its|this|that|these|those)\s*[,.;:?!]/,
   /\b(?:the|a|an)\s+(?:of|to|in|for|with|by|from|at|on|as)\b/i,
   /\b(?:that|which|who)\s+to\s/i,
-  /\b\d+\s+(?:drop|out|of|to|in|for|with)\b/i,
+  // A number whose noun was dropped ("5 of.", "10 to,"). Requiring the
+  // punctuation keeps valid ranges ("from 500 to 2,000") and counts
+  // ("5 of the candidates") intact.
+  /\b\d+\s+(?:drop|out|of|to|in|for|with)\s*[,.;:?!]/i,
   /\b(?:is|are|was|were|be|been|being|has|have|had)\s*[,.;:?!]/,
 ]
 
@@ -90,9 +93,21 @@ const FINITE_VERBS = new Set(
     'pick picks picked choose chooses chose lead leads led follow follows followed push pushes pushed send sends sent ' +
     'receive receives received open opens opened close closes closed turn turns turned pay pays paid wait waits waited ' +
     'watch watches watched hear hears heard understand understands understood remember remembers remembered trust trusts trusted ' +
-    'value values valued matter matters mattered help helps helped seem seems seemed'
+    'value values valued matter matters mattered help helps helped seem seems seemed ' +
+    'came went bought drew drove ate fought flew forgot lent rode shook showed slept sold stole stuck swore swept swam threw woke wore drank rang sank tore wound held'
   ).split(/\s+/),
 )
+
+/**
+ * Regular past-tense ("lifted") and third-person ("beats") forms are finite even
+ * when the base verb is missing from the list above. "-ing" stays excluded: a
+ * sentence built only from participles is exactly the fragment we hunt.
+ */
+function isFiniteVerbForm(word: string): boolean {
+  if (verbStems(word).some((stem) => FINITE_VERBS.has(stem))) return true
+  if (word.length >= 4 && /ed$/.test(word)) return true
+  return word.length >= 4 && /(es|s)$/.test(word) && !/(ss|us|is|ics)$/.test(word)
+}
 
 const VERB_PREFIXES = ['re', 'un', 'over', 'under', 'mis', 'pre', 'out', 'up', 'down', 'de', 'co', 'post', 'sub']
 const VERB_SUFFIXES = ['ed', 'ing', 'es', 's', 'd']
@@ -116,12 +131,20 @@ function verbStems(word: string): string[] {
 export function isSentenceFragment(sentence: string): boolean {
   const words = sentence.toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean)
   if (words.length < 4) return false
-  return !words.some((word) => verbStems(word).some((stem) => FINITE_VERBS.has(stem)))
+  return !words.some((word) => isFiniteVerbForm(word))
 }
 
 export function isMalformedSentence(sentence: string): boolean {
   if (MALFORMED_SENTENCE_PATTERNS.some((pattern) => pattern.test(sentence))) return true
   return isSentenceFragment(sentence)
+}
+
+/** Sentences the gate calls malformed (dropped word, stranded determiner, fragment). */
+export function findMalformedSentences(text: string): string[] {
+  return text
+    .split(/(?<=[.!?])\s+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length > 0 && isMalformedSentence(sentence))
 }
 
 export function evaluatePostQuality(caption: string): PostQualityResult {
@@ -271,6 +294,10 @@ export function splitSentences(text: string): SentenceSpan[] {
   let start = 0
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]
+    // A period between digits is a decimal, not a sentence boundary.
+    if (ch === '.' && /[0-9]/.test(text[i - 1] ?? '') && /[0-9]/.test(text[i + 1] ?? '')) {
+      continue
+    }
     if (ch === '.' || ch === '!' || ch === '?') {
       let j = i + 1
       while (j < text.length && (text[j] === '.' || text[j] === '!' || text[j] === '?')) j++
@@ -289,8 +316,11 @@ export function splitSentences(text: string): SentenceSpan[] {
   return spans
 }
 
+// Additive: self-reported outcome verbs ("we grew", "we lifted", "we closed")
+// are anchors too. Without them a first-person result was flagged as
+// unsupported even though the persona is the source.
 export const METRIC_ANCHOR_PATTERN =
-  /\b(?:(?:I|we|my|our team)\s+(?:\w+\s+){0,3}?(?:found|measured|noticed|observed|ran|saw|built|shipped|deployed|migrated|reduced|cut|increased|improved|learned)|in our case|in production|at [A-Z][a-z]+|according to|data from)\b/i
+  /\b(?:(?:I|we|my|our team)\s+(?:\w+\s+){0,3}?(?:found|measured|noticed|observed|ran|saw|built|shipped|deployed|migrated|reduced|cut|increased|improved|learned|grew|grown|fell|rose|risen|lifted|dropped|saved|shaved|reached|hit|doubled|tripled|closed|won|delivered|launched|scaled|held|boosted|slashed|trimmed|negotiated|redesigned|published|filled|sourced|replaced|kept|reported|targeted|produced|carried|compounded|renewed|approved|asked|changed)|in our case|in production|at [A-Z][a-z]+|according to|data from)\b/i
 
 /** True when a sentence carries a first-person or cited anchor for its metric. */
 export function hasMetricAnchor(sentence: string): boolean {

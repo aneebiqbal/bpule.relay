@@ -87,6 +87,9 @@ function normalizeInstructions(instructions: string | readonly string[]): string
   if (has(/\b(more technical|technical|deeper|add technical)\b/)) tokens.push('more-technical')
   if (has(/\b(more personal|personal|first person|more human|more vulnerable)\b/)) tokens.push('more-personal')
   if (has(/\b(different hook|new hook|better hook|rewrite.*hook|hook)\b/)) tokens.push('different-hook')
+  if (has(/\b(different angle|new angle|another angle|fresh angle|change (?:the )?angle|shift(?: the)? angle)\b/)) {
+    tokens.push('different-angle')
+  }
   if (has(/\b(honest|hallucin|unsupported|remove.*(claim|metric)|de-?hallucinat|verify|fact-?check)\b/)) tokens.push('honest')
   if (has(/\b(tone|sound more|more casual|more professional|more direct|more formal|more conversational|adjust.*tone)\b/)) {
     tokens.push('adjust-tone')
@@ -150,6 +153,8 @@ function applyInstruction(
       return morePersonal(region)
     case 'different-hook':
       return differentHook(region)
+    case 'different-angle':
+      return differentAngle(region)
     case 'adjust-tone':
       return adjustTone(region, tone)
     case 'honest':
@@ -281,6 +286,35 @@ function differentHook(region: string): string {
   const reordered = [first[best], ...first.slice(0, best), ...first.slice(best + 1)]
   paragraphs[0] = reordered.map((s) => s.text).join(' ')
   return paragraphs.join('\n\n')
+}
+
+/**
+ * Lead with a different line. When the opener already is the strongest line,
+ * rotate the next strongest into its place; when the opener is a single line,
+ * swap in the strongest later paragraph. Every sentence survives.
+ */
+function differentAngle(region: string): string {
+  const paragraphs = region.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
+  if (paragraphs.length < 2) return region
+
+  const first = splitSentences(paragraphs[0]).map((span) => span.text).filter(Boolean)
+  if (first.length >= 2) {
+    let best = 1
+    for (let i = 2; i < first.length; i++) {
+      if (hookScore(first[i]) > hookScore(first[best])) best = i
+    }
+    paragraphs[0] = [first[best], ...first.slice(0, best), ...first.slice(best + 1)].join(' ')
+    return paragraphs.join('\n\n')
+  }
+
+  let best = 1
+  for (let i = 2; i < paragraphs.length; i++) {
+    if (hookScore(paragraphs[i]) > hookScore(paragraphs[best])) best = i
+  }
+  const swapped = [...paragraphs]
+  swapped[0] = paragraphs[best]
+  swapped[best] = paragraphs[0]
+  return swapped.join('\n\n')
 }
 
 function adjustTone(region: string, tone: ReviseTone): string {

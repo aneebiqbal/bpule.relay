@@ -10,6 +10,8 @@ import type { DbClient } from '@/lib/db/types'
 import type { AuthContext } from '@/lib/auth/organization'
 import type { AvailabilityState } from '@/lib/coverage/engine'
 import { loadTeamDay, type TeamDaySummary } from '@/lib/rep-day/team'
+import type { RepCapacityProjection } from '@/lib/execution/capacity-projection'
+import { loadRepCapacity } from '@/lib/execution/capacity-projection'
 import { loadTeamLive } from '@/lib/admin/load-team-live'
 import type { TeamLivePayload } from '@/lib/admin/team-live'
 import {
@@ -41,6 +43,8 @@ export interface PeopleRow extends ManagerTeamRow {
   responsibilities: Array<{ name: string; channels: string[] }>
   /** Today's availability state; null when no row exists (treated as available). */
   availability: AvailabilityState | null
+  /** Canonical capacity projection for the same business day; null when unavailable. */
+  capacity?: RepCapacityProjection | null
 }
 
 export interface TeamSummary {
@@ -262,7 +266,7 @@ export async function loadPeopleDirectory(
     ((availabilityRes.data ?? []) as Array<{ rep_id: string; state: AvailabilityState }>).map((r) => [r.rep_id, r.state]),
   )
 
-  return assemblePeopleDirectory({
+  const directory = assemblePeopleDirectory({
     teamDay,
     teamLive,
     allowedRepIds: allowed,
@@ -273,4 +277,16 @@ export async function loadPeopleDirectory(
     orgRoles,
     availabilityByRep,
   })
+
+  // One canonical capacity projection, shared with Work Setup and the Admin
+  // Command Center, so People cannot show a different number for the same day.
+  const capacity = await loadRepCapacity(client, {
+    orgId: auth.orgId,
+    businessDate: teamDay.businessDate,
+  }).catch(() => ({} as Record<string, RepCapacityProjection>))
+  const capacityByRepId = capacity as Record<string, RepCapacityProjection>
+  for (const row of directory.rows) {
+    row.capacity = capacityByRepId[row.repId] ?? null
+  }
+  return directory
 }

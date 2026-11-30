@@ -1,25 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { randomUUID } from 'node:crypto'
 import { getCurrentUser } from '@/lib/auth/current'
-import { enqueueResearchRun } from '@/lib/content/research/capture'
-import { serviceDbClient } from '@/lib/db/client'
+import { dbClientFor } from '@/lib/db/client'
+import { createScoutStore } from '@/lib/store'
+import { createDbResearchStore } from '@/lib/content/research/db-store'
+import { resolveResearchIo, runPersonaResearch } from '@/lib/content/research/persona-research'
+import { researchFailureMode } from '@/lib/content/research/persona-research'
+import { startResearchRun } from '@/lib/content/research/run'
+import { claimWork, researchWorkLimit, resolveWorkLimits } from '@/lib/content/work-limits'
 
 export const dynamic = 'force-dynamic'
 
 interface StartResearchBody { personaId?: string; profession?: string; query?: string }
 
-function getLocalDate(timezone: string): string {
-  try {
-    return new Date().toLocaleDateString('en-CA', { timeZone: timezone })
-  } catch {
-    return new Date().toISOString().slice(0, 10)
-  }
-}
-
-/**
- * POST /api/content/research — enqueue a research run scoped to the signed-in
- * organization. Execution is asynchronous: the operational worker owns the run,
- * its progress and its retries. The response carries the run id to poll.
- */
+/** POST /api/content/research — start (or resume) a run scoped to the signed-in organization. */
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
@@ -34,14 +28,83 @@ export async function POST(req: NextRequest) {
   if (!profession) return NextResponse.json({ error: 'profession is required' }, { status: 400 })
   if (!query) return NextResponse.json({ error: 'query is required' }, { status: 400 })
 
-  const localDate = getLocalDate(user.rep.timezone ?? 'UTC')
-  const { runId, enqueued } = await enqueueResearchRun(serviceDbClient(), {
-    organizationId: user.organization.id,
-    personaId,
-    profession,
-    query,
-    businessDate: localDate,
-  })
+  const store = await createScoutStore()
+  const persona = await store.getContentPersona(personaId)
+  if (!persona) return NextResponse.json({ error: 'Persona not found' }, { status: 404 })
+  if (persona.organizationId !== user.organization.id) {
+    return NextResponse.json({ error: 'Not authorized' }, { status: 403 })
+  }
 
-  return NextResponse.json({ runId, enqueued })
+  const dbClient = dbClientFor(user.authUserId)
+  const io = resolveResearchIo(dbClient)
+  const claim = await claimWork(
+    dbClient,
+    [researchWorkLimit(resolveWorkLimits())],
+    `research:${user.organization.id}:${randomUUID()}`,
+  )
+  if (!claim) {
+    return NextResponse.json(
+      { error: 'Research concurrency limit reached. Try again shortly.' },
+      { status: 429 },
+    )
+  }
+  try {
+    const started = await startResearchRun({
+      personaId,
+      organizationId: user.organization.id,
+      profession,
+      query,
+      store: io.store,
+      fetchSource: io.fetcher,
+    })
+    return NextResponse.json({
+      run: started.run,
+      fromCache: started.fromCache,
+      injectedFailure: io.injectedFailure,
+    })
+  } catch (error) {
+    // Honest failure: no fabricated findings, a classified reason.
+    return NextResponse.json(
+      {
+        run: null,
+        error: error instanceof Error ? error.message : String(error),
+        injectedFailure: researchFailureMode(),
+      },
+      { status: 502 },
+    )
+  } finally {
+    await claim.release()
+  }
 }
+
+/** GET /api/content/research?personaId=… — the persona's newest run (for progress restore). */
+export async function GET(req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
+
+  const personaId = req.nextUrl.searchParams.get('personaId')?.trim()
+  if (!personaId) return NextResponse.json({ error: 'personaId is required' }, { status: 400 })
+
+  const store = await createScoutStore()
+  const persona = await store.getContentPersona(personaId)
+  if (!persona || persona.organizationId !== user.organization.id) {
+    return NextResponse.json({ error: 'Not authorized' }, { status: 403 })
+  }
+
+  const researchStore = createDbResearchStore(dbClientFor(user.authUserId))
+  let run = (await researchStore.list(user.organization.id)).find((entry) => entry.personaId === personaId) ?? null
+
+  // `?start=1` (what Studio calls on mount) begins a run when none exists, so
+  // a first visit shows real research state instead of an empty banner.
+  if (!run && req.nextUrl.searchParams.get('start') === '1') {
+    const started = await runPersonaResearch({ persona, client: dbClientFor(user.authUserId) })
+    run = started.run
+  }
+
+  return NextResponse.json({
+    run,
+    error: run?.status === 'failed' ? run.error ?? 'research failed' : null,
+  })
+}
+
+export { runPersonaResearch }

@@ -408,6 +408,123 @@ function AssignTaskDialog({
   )
 }
 
+function ReassignOwnerDialog({
+  leads,
+  reps,
+  onClose,
+}: {
+  leads: LeadRow[]
+  reps: Array<{ id: string; name: string }>
+  onClose: () => void
+}) {
+  const [toRepId, setToRepId] = useState('')
+  const [reason, setReason] = useState('')
+  const [preview, setPreview] = useState<Array<{ leadId: string; ok: boolean; error: string | null }> | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const items = leads.map((lead) => ({ leadId: lead.id, toRepId: toRepId || null }))
+
+  async function run(dryRun: boolean) {
+    if (saving) return
+    setSaving(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/leads/bulk-reassign', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items, reason: reason.trim() || undefined, dryRun }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(body.error ?? 'Could not reassign ownership.')
+      if (dryRun) {
+        setPreview(body.results)
+        return
+      }
+      const failed = (body.results as Array<{ ok: boolean; error: string | null }>).filter((row) => !row.ok)
+      if (failed.length > 0) {
+        setError(`${failed.length} of ${body.results.length} could not be moved: ${failed[0]?.error ?? 'failed'}`)
+      }
+      onClose()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not reassign ownership.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Reassign lead owner"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md space-y-3 rounded-xl border border-line bg-bone p-4"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-[15px] font-medium text-ink">Reassign owner</h2>
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={onClose}
+            className="rounded-md p-1 text-stone transition-colors hover:text-ink"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+        <p className="text-[12px] text-graphite">{leads.length} lead{leads.length === 1 ? '' : 's'} selected</p>
+        <label className="block text-[12px] text-graphite">
+          New owner
+          <select
+            value={toRepId}
+            onChange={(event) => { setToRepId(event.target.value); setPreview(null) }}
+            className="mt-1 w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+          >
+            <option value="">Unassign</option>
+            {reps.map((rep) => (
+              <option key={rep.id} value={rep.id}>{rep.name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-[12px] text-graphite">
+          Reason (optional)
+          <input
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            className="mt-1 w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+            placeholder="Why is ownership moving?"
+          />
+        </label>
+        {preview ? (
+          <div className="rounded-lg border border-line bg-bone-raised px-3 py-2">
+            <p className="text-[12px] font-medium text-ink">Preview</p>
+            <ul className="mt-1 space-y-0.5 text-[12px] text-graphite">
+              {preview.map((row) => (
+                <li key={row.leadId} className={row.ok ? 'text-graphite' : 'text-status-danger'}>
+                  {row.ok ? 'Will move' : row.error ?? 'Blocked'} · {row.leadId.slice(0, 8)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {error ? <p role="alert" className="text-[12px] text-status-danger">{error}</p> : null}
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant="outline" loading={saving} onClick={() => void run(true)}>Preview</Button>
+          <Button variant="orange" loading={saving} onClick={() => void run(false)}>
+            <ArrowRight className="size-4" aria-hidden="true" />
+            Apply
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function LeadsTable({
   leads,
   total,
@@ -428,6 +545,7 @@ export function LeadsTable({
   const router = useRouter()
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [taskLeads, setTaskLeads] = useState<LeadRow[] | null>(null)
+  const [ownerLeads, setOwnerLeads] = useState<LeadRow[] | null>(null)
   const [previewLeadId, setPreviewLeadId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -899,6 +1017,10 @@ export function LeadsTable({
             <Button variant="secondary" size="sm" onClick={() => setTaskLeads(leads.filter((lead) => selected.has(lead.id)))}>
               Create task
             </Button>
+            <Button variant="outline" size="sm" onClick={() => setOwnerLeads(leads.filter((lead) => selected.has(lead.id)))}>
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+              Reassign owner
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -925,6 +1047,7 @@ export function LeadsTable({
       {taskLeads ? (
         <AssignTaskDialog leads={taskLeads} currentRepId={currentRepId} onClose={() => setTaskLeads(null)} />
       ) : null}
+      {ownerLeads ? <ReassignOwnerDialog leads={ownerLeads} reps={reps} onClose={() => setOwnerLeads(null)} /> : null}
 
       <LeadPreviewDrawer
         leadId={previewLeadId}

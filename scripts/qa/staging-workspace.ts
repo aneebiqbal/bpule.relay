@@ -35,6 +35,7 @@ async function main() {
   const email = flag('email')
   const name = flag('name', email.split('@')[0])
   const orgName = flag('org', `${name} Org`)
+  const existingOrgId = flag('org-id')
   const password = flag('password', 'scout-dev-password')
   if (!email.includes('@')) throw new Error('--email is required')
 
@@ -56,22 +57,26 @@ async function main() {
 
   const db = serviceDbClient()
 
-  const { data: org } = await db
-    .from('organizations')
-    .insert({ name: orgName, plan: 'trial' })
-    .select('id')
-    .single()
-  if (!org?.id) throw new Error('could not create the organization')
+  let orgId = existingOrgId
+  if (!orgId) {
+    const { data: org } = await db
+      .from('organizations')
+      .insert({ name: orgName, plan: 'trial' })
+      .select('id')
+      .single()
+    if (!org?.id) throw new Error('could not create the organization')
+    orgId = org.id
+  }
 
   const { data: rep } = await db
     .from('reps')
-    .insert({ name, role: 'admin', organization_id: org.id, auth_user_id: userId })
+    .insert({ name, role: 'admin', organization_id: orgId, auth_user_id: userId })
     .select('id')
     .single()
   if (!rep?.id) throw new Error('could not create the rep')
 
   await db.from('organization_roles').insert({
-    organization_id: org.id,
+    organization_id: orgId,
     person_id: rep.id,
     role: 'OWNER',
   })
@@ -79,13 +84,13 @@ async function main() {
   // Relay's style quiz is a prerequisite for Content Identity onboarding.
   await db.from('voice_profiles').insert({
     rep_id: rep.id,
-    organization_id: org.id,
+    organization_id: orgId,
     style_card: '{}',
     sample_source: 'quiz',
     calibrated_at: new Date().toISOString(),
   })
 
-  console.log(JSON.stringify({ email, password, userId, organizationId: org.id, repId: rep.id }, null, 1))
+  console.log(JSON.stringify({ email, password, userId, organizationId: orgId, repId: rep.id }, null, 1))
 }
 
 main().catch((error) => {
