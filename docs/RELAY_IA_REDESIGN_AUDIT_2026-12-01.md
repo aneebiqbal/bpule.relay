@@ -157,7 +157,31 @@ Already configured in `next.config.ts`:
 3. **Navigation contract test** asserting an OWNER sees Team Command and Activity
    History under Admin. (`tests/relay-shell-nav.test.ts`)
 
-## 6. Deliberately not done
+## 6. Proposed module workspaces (not yet built)
+
+Each row is one dedicated PR with its own data contract and Playwright proof.
+
+| Module | Canonical surface | Consolidate into it | Keep as detail |
+|---|---|---|---|
+| Team & People | `/team` (Today), `/team/people`, `/team/profiles` | `/admin/people` (roles read-only mirror), `/manage-profiles`, `/profiles` | `/team/[repId]` |
+| Work Setup | `/admin/targets` | `/admin/channels` (catalog), `/team/tasks` | daily-target detail |
+| Leads & Inbox | `/leads`, `/chats` | `/prospect` (analyzer) | `/leads/[id]`, `/accounts/[company]` |
+| Jobs & Upwork | `/jobs`, `/upwork` | `/admin/dataset`, `/upwork/new` | `/jobs/[id]`, `/upwork/[id]` |
+| Projects & Tasks | `/tasks` (+ views) | `/team/tasks` | — |
+| Studio | `/content` + Ideas/Drafts/Growth tabs | `/content-v2/*` (legacy), `/studio/post-detail` | `/content/[id]` |
+| Reports | `/reports/*`, `/performance` | `/admin/ai-usage` | — |
+
+### 6.1 Toolkit plan (only where canonical data exists)
+
+- Global search: extend the existing command palette to index reps, leads,
+  profiles and jobs via the existing list APIs.
+- Saved views / column customization: already partially present (`/saved-views`);
+  expose on the team operating table.
+- Bulk selection/actions: only on `/admin/command-center` rows, using the
+  canonical assignment service.
+- Notification center: already shipped; needs an "actionable" filter.
+
+## 7. Deliberately not done
 
 - No deletions of working functionality; `/activate` left in place pending a
   product decision.
