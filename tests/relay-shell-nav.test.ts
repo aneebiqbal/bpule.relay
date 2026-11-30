@@ -208,6 +208,15 @@ describe('V3_NAV_ROLE_VISIBILITY', () => {
     expect(visibleDomains(owner).map((d) => d.id)).toContain('admin')
   })
 
+  it('owner sees the operating surfaces: Team Command and Activity History', () => {
+    const hrefs = secondaryItems('admin', owner).map((i) => i.href)
+    expect(hrefs).toContain('/admin/command-center')
+    expect(hrefs).toContain('/admin/activity')
+    const labels = secondaryItems('admin', owner).map((i) => i.label)
+    expect(labels).toContain('Team Command')
+    expect(labels).toContain('Activity History')
+  })
+
   it('managers reach Today through Team; admins reach People & Roles through Admin', () => {
     expect(secondaryItems('team', manager).map((i) => i.href)).toContain('/team')
     expect(secondaryItems('team', admin).map((i) => i.href)).not.toContain('/admin/people')
