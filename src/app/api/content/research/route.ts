@@ -11,6 +11,25 @@ import { claimWork, researchWorkLimit, resolveWorkLimits } from '@/lib/content/w
 
 export const dynamic = 'force-dynamic'
 
+/**
+ * Research failures arrive as Error, thrown strings or provider error objects.
+ * The UI renders this verbatim, so a plain object must never surface as
+ * "[object Object]".
+ */
+export function researchErrorLabel(error: unknown): string {
+  if (error instanceof Error) return error.message
+  if (typeof error === 'object' && error !== null) {
+    const message = (error as { message?: unknown }).message
+    if (typeof message === 'string' && message.length > 0) return message
+    try {
+      return JSON.stringify(error)
+    } catch {
+      return 'research failed'
+    }
+  }
+  return String(error)
+}
+
 interface StartResearchBody { personaId?: string; profession?: string; query?: string }
 
 /** POST /api/content/research — start (or resume) a run scoped to the signed-in organization. */
@@ -67,7 +86,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         run: null,
-        error: error instanceof Error ? error.message : String(error),
+        error: researchErrorLabel(error),
         injectedFailure: researchFailureMode(),
       },
       { status: 502 },
