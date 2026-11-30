@@ -151,6 +151,7 @@ export default async function AppLayout({
       <script
         dangerouslySetInnerHTML={{
           __html: `window.__RELAY_AUTH_CONTEXT__=${JSON.stringify({
+            isOwner: Boolean(authCtx?.isOwner),
             isAdmin: Boolean(authCtx?.isAdmin),
             isManager: Boolean(authCtx?.isManager),
           })}`,

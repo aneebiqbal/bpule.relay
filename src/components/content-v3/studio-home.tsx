@@ -6,7 +6,9 @@ import Link from 'next/link'
 import { AlertCircle, Check, Copy, Plus, RefreshCw, Shuffle, Sparkles } from 'lucide-react'
 import { cn } from 'cn'
 import { V3PageHeader } from '@/components/v3/primitives'
+import { ProfileSwitcher } from '@/components/shell/profile-switcher'
 import { copyFeedbackLabel, publishFeedbackLabel } from '@/lib/content/studio-feedback'
+import type { RepRole } from '@/lib/domain/types'
 
 export interface StudioIdea {
   id: string
@@ -61,12 +63,14 @@ export function StudioHome({
   initialIdeas,
   memories,
   recentPosts,
+  role,
 }: {
   persona: StudioPersona
   personas: StudioPersona[]
   initialIdeas: StudioIdea[]
   memories: StudioMemory[]
   recentPosts: StudioHistoryEntry[]
+  role: RepRole
 }) {
   const router = useRouter()
   const [platform, setPlatform] = useState<Platform>('linkedin')
@@ -273,7 +277,7 @@ export function StudioHome({
             </button>
           ))}
         </div>
-        {personas.length > 1 && (
+        {personas.length > 0 && (
           <label className="flex items-center gap-1.5 text-[12px] text-graphite">
             <span className="sr-only">Persona</span>
             <select
@@ -288,6 +292,14 @@ export function StudioHome({
             </select>
           </label>
         )}
+        <ProfileSwitcher role={role} compact />
+        <Link
+          href="/content/new"
+          className="inline-flex h-7 items-center gap-1 self-center rounded-md border border-line bg-bone px-2 text-[12px] font-medium text-graphite transition-colors hover:text-ink"
+        >
+          <Plus className="size-3.5" aria-hidden />
+          New identity
+        </Link>
       </div>
 
       {error && (
