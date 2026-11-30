@@ -94,6 +94,7 @@ export default async function ContentStudioPage({
         caption: h.openingLine,
         topic: h.openingLine,
       }))}
+      role={user.rep.role}
     />
   )
 }
