@@ -6,7 +6,7 @@ import { getOrganizationDailySummary } from '@/lib/execution/accountability'
 import { loadCanonicalProfileAssignments } from '@/lib/profiles/canonical'
 import { loadTimeline } from '@/lib/operations/activity'
 import { effectiveRepIds } from '@/lib/operations/scope'
-import { rangeWindow } from '@/lib/operations/filters'
+import { businessDateRange } from '@/lib/org-clock'
 import { deriveCommandCenter, type CommandCenterData, type CommandProfileFact } from './command-center'
 
 /**
@@ -57,8 +57,8 @@ export async function loadTeamCommandCenter(ctx: OpsPageContext): Promise<Comman
     loadTimeline(ctx.client, {
       orgId: ctx.auth.orgId,
       repIds: effectiveRepIds(ctx.scope, {}),
-      start: rangeWindow('today').start,
-      end: rangeWindow('today').end,
+      start: businessDateRange(team.businessDate, team.timezone, team.dailyResetTime).start,
+      end: businessDateRange(team.businessDate, team.timezone, team.dailyResetTime).end,
       limit: 20,
     }).catch(() => null),
     getOrganizationDailySummary(ctx.client, {

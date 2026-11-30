@@ -1,5 +1,6 @@
 import { createServerSupabase } from '@/lib/supabase/server'
 import { requireAdminOpsContext, assignableReps } from '@/lib/operations/page-context'
+import { can } from '@/lib/auth/organization'
 import { loadAdminTeamCommand } from '@/lib/admin/load-team-command'
 import { AdminTeamCommand } from '@/components/admin/team-command-center'
 
@@ -55,8 +56,8 @@ export default async function AdminCommandCenterPage() {
       reps={reps}
       profiles={profiles}
       identities={identities}
-      canManage={ctx.auth.isAdmin || ctx.auth.isOwner || ctx.auth.capabilities.has('MANAGE_REVENUE_IDENTITIES')}
-      canManageTargets={ctx.auth.capabilities.has('MANAGE_TEAM_TARGETS')}
+      canManage={ctx.auth.isAdmin || ctx.auth.isOwner || can(ctx.auth, 'MANAGE_REVENUE_IDENTITIES')}
+      canManageTargets={can(ctx.auth, 'MANAGE_TEAM_TARGETS')}
     />
   )
 }

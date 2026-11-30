@@ -68,6 +68,10 @@ export function TeamCommandCenter({
   }, [data.targets, query, channel])
 
   const summary = data.summary
+  const capacityByRep = useMemo(
+    () => new Map((data.directory.rows ?? []).map((row) => [row.repId, row.capacity ?? null])),
+    [data.directory.rows],
+  )
 
   return (
     <div className="space-y-5">
@@ -209,6 +213,11 @@ export function TeamCommandCenter({
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate text-[13px] font-medium text-ink">{row.repName}</p>
                     <span className="text-[11px] text-stone">{row.roleLabel}</span>
+                    <span className="text-[11px] text-stone">
+                      {capacityByRep.get(row.repId)?.configured
+                        ? ` · ${capacityByRep.get(row.repId)?.utilizationPct}%`
+                        : ' · capacity n/c'}
+                    </span>
                   </div>
                   <ul className="mt-2 space-y-1.5">
                     {row.assignments.map((assignment) => (

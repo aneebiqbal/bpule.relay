@@ -13,6 +13,7 @@
 
 import type { DbClient } from '@/lib/db/types'
 import { CanonicalActivityResolver, loadActivityCatalog } from '@/lib/execution/activity-catalog'
+import { assertSeatsInOrg, syncChannelEligibility } from '@/lib/profiles/assignment'
 
 export interface CoverageFact { profileId: string; identityId: string | null; role: string; priority: number | null }
 export interface IdentityFact { id: string; identityName: string; channel: string | null; channelId: string | null; profileId: string | null }
@@ -38,6 +39,8 @@ export interface HandoffInput {
   accessIssues: Array<{ profileId: string; note: string }>
   effortByKey: Record<string, number>
   replacementExistingMinutes: number
+  /** Configured available minutes for the replacement; null = not configured. */
+  targetAvailableMinutes?: number | null
 }
 
 export interface HandoffPlan {
@@ -86,11 +89,14 @@ export function assembleHandoffPlan(input: HandoffInput): HandoffPlan {
     input.allocations.reduce((sum, row) => sum + Math.max(0, row.targetCount) * (input.effortByKey[row.activityType] ?? 0), 0) +
     input.replacementExistingMinutes
 
-  // Default planning budget is 8 h/day; organizations can override this later.
-  // The warning never blocks or silently reduces work.
+  // Capacity warning uses the replacement's CONFIGURED available minutes. When
+  // they are not configured we say so; we never invent an 8 h day.
   const capacityWarnings: string[] = []
-  if (estimatedMinutes > 480) {
-    capacityWarnings.push(`Estimated ${estimatedMinutes} min against a default 480 min day; review capacity before confirming.`)
+  const available = input.targetAvailableMinutes ?? null
+  if (available === null) {
+    capacityWarnings.push(`Capacity not configured for the replacement; estimated ${estimatedMinutes} min. Set available minutes before confirming.`)
+  } else if (estimatedMinutes > available) {
+    capacityWarnings.push(`Estimated ${estimatedMinutes} min against ${available} configured minutes; review capacity before confirming.`)
   }
 
   return {
@@ -226,6 +232,12 @@ export async function loadHandoffInput(db: DbClient, orgId: string, fromRepId: s
   }
 
   const replacementMinutes = await replacementWorkloadMinutes(db, orgId, toRepId)
+  const capacityRes = await db
+    .from('rep_capacity_settings')
+    .select('available_minutes')
+    .eq('organization_id', orgId)
+    .eq('rep_id', toRepId)
+    .maybeSingle()
 
   return {
     organizationId: orgId,
@@ -269,6 +281,7 @@ export async function loadHandoffInput(db: DbClient, orgId: string, fromRepId: s
     })),
     effortByKey,
     replacementExistingMinutes: replacementMinutes,
+    targetAvailableMinutes: ((capacityRes.data?.available_minutes as number | null) ?? null),
   }
 }
 
@@ -317,6 +330,14 @@ export async function executeHandoff(
   const plan = assembleHandoffPlan(input)
   if (plan.ineligibleReasons.length > 0) {
     return { operationId: operationId ?? '', status: 'failed', transferred: emptyTransferred(), failedItems: [], error: plan.ineligibleReasons.join(' ') }
+  }
+
+  // Both reps must belong to the caller's organization. RLS checks the row's
+  // org, not the rep's, so without this a foreign rep id could be written as a
+  // seat under this org (and the departed rep would keep eligibility).
+  const membership = await assertSeatsInOrg(db, input.organizationId, [input.fromRepId, input.toRepId])
+  if (!membership.ok) {
+    return { operationId: operationId ?? '', status: 'failed', transferred: emptyTransferred(), failedItems: [], error: membership.error }
   }
 
   let opId = operationId ?? ''
@@ -392,6 +413,30 @@ export async function executeHandoff(
         const newId = String(((inserted.data?.[0] as { id: string } | undefined)?.id) ?? '')
         if (newId) transferredSeats.push({ profileId: seat.profileId, role: seat.role, id: newId })
       }
+    })
+  }
+
+  // The seat write above is raw; eligibility is derived from identity_assignments
+  // and must be reconciled, otherwise the departed rep keeps execution rights
+  // and the replacement has a seat with no eligibility. One sync per profile.
+  const affectedProfiles = [...new Set(input.coverage.map((seat) => seat.profileId))]
+  for (const profileId of affectedProfiles) {
+    await syncChannelEligibility(db, {
+      orgId: input.organizationId,
+      profileId,
+      seatRepIds: [input.toRepId],
+      removedRepIds: [input.fromRepId],
+      actorRepId: input.actorRepId,
+    }).catch((error) => {
+      failedItems.push({ kind: 'responsibilities', id: profileId, error: error instanceof Error ? error.message : 'Eligibility sync failed.' })
+    })
+    await db.from('accountability_audit_log').insert({
+      organization_id: input.organizationId,
+      rep_id: input.actorRepId,
+      event_type: 'identity_transferred',
+      detail: { from_rep_id: input.fromRepId, to_rep_id: input.toRepId, profile_id: profileId },
+    }).then(({ error }) => {
+      if (error) failedItems.push({ kind: 'responsibilities', id: profileId, error: error.message })
     })
   }
 

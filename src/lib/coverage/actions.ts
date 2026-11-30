@@ -899,6 +899,8 @@ export async function configureCoverage(input: {
   ]
   const membership = await assertSeatsInOrg(client, input.organizationId, seats)
   if (!membership.ok) return membership
-  if (client.raw) return configureCoverageFast(input, client)
+  // Supabase's `raw` is a function that always errors, so choose by provider and
+  // only take the raw path when a real raw function exists.
+  if (client.provider !== 'supabase' && client.raw) return configureCoverageFast(input, client)
   return configureCoverageLegacy(input, client)
 }

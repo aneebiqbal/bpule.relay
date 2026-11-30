@@ -6,7 +6,7 @@ loadDotenv({ path: '.env.local' })
 /** Mobile (iPhone 14, Chromium) acceptance for the Admin Team Command Center. */
 export default defineConfig({
   testDir: './e2e',
-  testMatch: /admin-team-command\.spec\.ts/,
+  testMatch: /admin-team-command.*\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
   retries: 0,

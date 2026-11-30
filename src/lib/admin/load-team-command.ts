@@ -1,6 +1,6 @@
 import type { OpsPageContext } from '@/lib/operations/page-context'
 import { loadTeamCommandCenter } from '@/lib/team/load-command-center'
-import { loadActivityCatalog, catalogKeyLabels } from '@/lib/execution/activity-catalog'
+import { loadActivityCatalog, CanonicalActivityResolver } from '@/lib/execution/activity-catalog'
 import { buildAdminTeamCommand } from './team-command'
 
 /**
@@ -27,9 +27,9 @@ export async function loadAdminTeamCommand(ctx: OpsPageContext) {
   for (const row of (capacityResult.data ?? []) as Array<{ rep_id: string; available_minutes: number | null }>) {
     capacityByRep[row.rep_id] = row.available_minutes
   }
-  const labels = catalogKeyLabels(catalog)
-  const effortByActivity: Record<string, number> = {}
-  for (const [key, value] of Object.entries(labels)) effortByActivity[key] = value.effortMinutes
+  const resolver = new CanonicalActivityResolver(catalog)
+  const effortFor = (lane: { activityType: string; channelId?: string | null }) =>
+    resolver.resolveActivityEffort(lane.activityType, lane.channelId ?? undefined)
 
-  return buildAdminTeamCommand({ data, capacityByRep, effortByActivity })
+  return buildAdminTeamCommand({ data, capacityByRep, effortFor })
 }

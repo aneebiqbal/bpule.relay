@@ -1977,7 +1977,7 @@ export class SupabaseStore implements ScoutStore {
                 p_identity_id: identityId,
                 p_activity_type: activityType,
                 p_org_id: this.orgId,
-                p_source_event_id: `activity:${leadId}:${idempotencyKey ?? 'none'}:${identityId}`,
+                p_source_event_id: `activity:${leadId}:${idempotencyKey ?? inserted.id}:${identityId}`,
                 p_date: businessDate,
               })
             } catch {
@@ -1996,7 +1996,7 @@ export class SupabaseStore implements ScoutStore {
             }
             const metricKey = metricKeyMap[type] ?? null
             if (metricKey) {
-              const sourceEventId = `canonical:${leadId}:${idempotencyKey ?? 'none'}`
+              const sourceEventId = `canonical:${leadId}:${idempotencyKey ?? inserted.id}`
               for (const identityId of identityIds) {
                 try {
                   await this.client.rpc('record_canonical_progress', {

@@ -116,6 +116,11 @@ export function PeopleWorkspace({
                           {row.availability ? ` · ${labelForAvailability(row.availability)}` : ''}
                           {row.teams.length > 0 ? ` · ${row.teams.map((t) => t.name).join(', ')}` : ''}
                         </p>
+                        <p className="mt-0.5 text-[11px] text-stone">
+                          {row.capacity?.configured
+                            ? `Capacity ${row.capacity.utilizationPct}% · ${row.capacity.status.replace(/_/g, ' ')}`
+                            : 'Capacity not configured'}
+                        </p>
                       </div>
                     </div>
                     <RepStatusBadge status={row.status} />

@@ -43,6 +43,7 @@ type ActionEventType =
   | 'EMAIL_SENT'
   | 'LEAD_PROFILE_ASSIGNED'
   | 'LEAD_PROFILE_CHANGED'
+  | 'LEAD_REASSIGNED'
   // Inbound email uses the canonical REPLY_RECEIVED + channel=email (one authority, §21).
   // EMAIL_REPLY_RECEIVED is intentionally not an event type.
 
