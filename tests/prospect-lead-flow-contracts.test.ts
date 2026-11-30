@@ -299,7 +299,7 @@ describe('GENERATED_NOTE_NO_CONNECTION_CREDIT', () => {
     const credit = markContacted.slice(0, markContacted.indexOf('record_canonical_progress'))
     expect(credit).toMatch(/if \(type !== 'reply'\)/)
     expect(credit).toMatch(/record_activity_event/)
-    expect(credit).toMatch(/p_source_event_id: `activity:\$\{leadId\}:\$\{idempotencyKey \?\? 'none'\}:\$\{identityId\}`/)
+    expect(credit).toMatch(/p_source_event_id: `activity:\$\{leadId\}:\$\{idempotencyKey \?\? inserted\.id\}:\$\{identityId\}`/)
   })
 })
 
@@ -537,7 +537,7 @@ describe('CONNECTION_ONE_CREDIT', () => {
     const markContacted = store.slice(store.indexOf('async markContacted'))
     const credit = markContacted.slice(0, markContacted.indexOf('record_canonical_progress'))
     expect(credit).toMatch(/record_activity_event/)
-    expect(credit).toMatch(/p_source_event_id: `activity:\$\{leadId\}:\$\{idempotencyKey \?\? 'none'\}:\$\{identityId\}`/)
+    expect(credit).toMatch(/p_source_event_id: `activity:\$\{leadId\}:\$\{idempotencyKey \?\? inserted\.id\}:\$\{identityId\}`/)
     // One credit per identity actually worked, not once per target row.
     expect(credit).toMatch(/p_identity_id: identityId/)
   })

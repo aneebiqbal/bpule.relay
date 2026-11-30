@@ -24,11 +24,13 @@ import type { TimelineRow } from '@/lib/operations/activity'
 import type { CanonicalProfileAssignment } from '@/lib/profiles/canonical'
 import type { AvailabilityState } from '@/lib/coverage/engine'
 
-type Tab = 'overview' | 'assignments' | 'targets' | 'activity' | 'schedule' | 'history'
+type Tab = 'overview' | 'assignments' | 'leads' | 'tasks' | 'targets' | 'activity' | 'schedule' | 'history'
 
 const TABS: Array<{ key: Tab; label: string }> = [
   { key: 'overview', label: 'Overview' },
   { key: 'assignments', label: 'Assignments' },
+  { key: 'leads', label: 'Leads' },
+  { key: 'tasks', label: 'Tasks' },
   { key: 'targets', label: 'Daily targets' },
   { key: 'activity', label: 'Activity' },
   { key: 'schedule', label: 'Schedule' },
@@ -68,6 +70,25 @@ interface RepCommandPayload {
   plans: PlanRow[]
   capacity: { rep_id: string; available_minutes: number | null } | null
   availability: AvailabilityState | null
+  leads: Array<{
+    id: string
+    contactName: string | null
+    company: string | null
+    status: string | null
+    revenueIdentityId: string | null
+    createdAt: string | null
+  }>
+  tasks: Array<{
+    id: string
+    title: string
+    kind: string | null
+    status: string
+    priority: string | null
+    dueAt: string | null
+    profileId: string | null
+    leadId: string | null
+    followUp: boolean
+  }>
   timeline: TimelineRow[]
   audit: AuditEvent[]
 }
@@ -245,6 +266,10 @@ export function RepCommandDrawer({
                   onManage={setManageProfile}
                 />
               ) : null}
+              {tab === 'leads' ? (
+                <LeadsTab payload={payload} reps={reps} onChanged={() => { void load(); router.refresh() }} />
+              ) : null}
+              {tab === 'tasks' ? <TasksTab payload={payload} /> : null}
               {tab === 'targets' ? (
                 <TargetsTab
                   payload={payload}
@@ -293,6 +318,132 @@ export function RepCommandDrawer({
         />
       ) : null}
     </>
+  )
+}
+
+function LeadsTab({
+  payload,
+  reps,
+  onChanged,
+}: {
+  payload: RepCommandPayload
+  reps: Array<{ id: string; name: string }>
+  onChanged: () => void
+}) {
+  const { leads, detail } = payload
+  const [pendingId, setPendingId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  async function transfer(leadId: string, toRepId: string) {
+    setPendingId(leadId)
+    setError(null)
+    try {
+      const res = await fetch(`/api/leads/${leadId}/owner`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ toRepId: toRepId || null, reason: 'Ownership transfer from the command center' }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Transfer failed')
+      onChanged()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Transfer failed')
+    } finally {
+      setPendingId(null)
+    }
+  }
+
+  if (leads.length === 0) return <p className="text-[13px] text-graphite">No leads owned by this rep.</p>
+  return (
+    <div className="space-y-2">
+      {error ? <p role="alert" className="text-[12px] text-status-danger">{error}</p> : null}
+      <ul className="space-y-2">
+        {leads.map((lead) => (
+          <li key={lead.id} className="rounded-lg border border-line bg-bone-raised px-3 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-[13px] font-medium text-ink">{lead.contactName ?? 'Lead'}</p>
+                <p className="mt-0.5 truncate text-[11px] text-stone">
+                  {lead.company ?? '—'} · {lead.status ?? '—'}
+                </p>
+              </div>
+              <Link href={`/leads/${lead.id}`} className="shrink-0 rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:text-ink">
+                Open
+              </Link>
+            </div>
+            {reps.length > 0 ? (
+              <div className="mt-2 flex items-center gap-1.5">
+                <select
+                  id={`lead-owner-${lead.id}`}
+                  aria-label={`New owner for ${lead.contactName ?? 'lead'}`}
+                  defaultValue=""
+                  disabled={pendingId === lead.id}
+                  className="h-8 min-w-0 flex-1 rounded-md border border-line bg-bone px-2 text-[12px] text-ink disabled:opacity-50"
+                >
+                  <option value="">Unassign…</option>
+                  {reps.filter((rep) => rep.id !== detail.repId).map((rep) => (
+                    <option key={rep.id} value={rep.id}>{rep.name}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={pendingId === lead.id}
+                  onClick={(event) => {
+                    const select = event.currentTarget.parentElement?.querySelector('select')
+                    void transfer(lead.id, select?.value ?? '')
+                  }}
+                  className="shrink-0 rounded-md bg-solid px-2.5 py-1.5 text-[11px] font-medium text-on-solid transition-transform active:scale-[0.98] disabled:opacity-50"
+                >
+                  {pendingId === lead.id ? 'Moving…' : 'Transfer'}
+                </button>
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <p className="text-[11px] text-stone">{leads.length} lead{leads.length === 1 ? '' : 's'} owned by {detail.repName}.</p>
+    </div>
+  )
+}
+
+function TasksTab({ payload }: { payload: RepCommandPayload }) {
+  const { tasks, detail } = payload
+  const followUps = tasks.filter((task) => task.followUp)
+  const open = tasks.filter((task) => !task.followUp)
+  if (tasks.length === 0) return <p className="text-[13px] text-graphite">No open tasks assigned to this rep.</p>
+  return (
+    <div className="space-y-4">
+      <div>
+        <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Follow-ups ({followUps.length})</p>
+        {followUps.length === 0 ? (
+          <p className="mt-1 text-[12px] text-graphite">No follow-ups assigned.</p>
+        ) : (
+          <ul className="mt-1.5 space-y-1.5">
+            {followUps.map((task) => (
+              <li key={task.id} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-bone-raised px-3 py-2">
+                <span className="min-w-0 truncate text-[12px] text-ink">{task.title}</span>
+                <span className="shrink-0 text-[11px] text-stone">{task.dueAt ? new Date(task.dueAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : 'no due date'}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div>
+        <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Tasks ({open.length})</p>
+        <ul className="mt-1.5 space-y-1.5">
+          {open.map((task) => (
+            <li key={task.id} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-bone-raised px-3 py-2">
+              <span className="min-w-0">
+                <span className="block truncate text-[12px] text-ink">{task.title}</span>
+                <span className="text-[10px] text-stone">{task.kind?.replace(/_/g, ' ')} · {task.status.toLowerCase()}</span>
+              </span>
+              <span className="shrink-0 text-[11px] text-stone">{task.dueAt ? new Date(task.dueAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : '—'}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-[11px] text-stone">{tasks.length} open for {detail.repName}.</p>
+      </div>
+    </div>
   )
 }
 

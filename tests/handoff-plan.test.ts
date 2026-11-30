@@ -59,16 +59,16 @@ describe('assembleHandoffPlan', () => {
     expect(assembleHandoffPlan({ ...base, toRepId: '' }).ineligibleReasons).toContain('Choose a replacement rep.')
   })
 
-  it('warns on overload without blocking or reducing work', () => {
-    const plan = assembleHandoffPlan({ ...base, replacementExistingMinutes: 500 })
+  it('warns on overload against configured minutes without blocking or reducing work', () => {
+    const plan = assembleHandoffPlan({ ...base, replacementExistingMinutes: 500, targetAvailableMinutes: 100 })
     expect(plan.capacityWarnings.join(' ')).toContain('review capacity')
     expect(plan.targetUnits).toBe(40)
     expect(plan.ineligibleReasons).toEqual([])
   })
 
-  it('does not invent utilization when there is no availability data', () => {
+  it('says "not configured" instead of inventing a workday when availability is unknown', () => {
     const plan = assembleHandoffPlan(base)
     expect(plan.estimatedMinutes).toBe(110)
-    expect(Number.isFinite(plan.estimatedMinutes)).toBe(true)
+    expect(plan.capacityWarnings.join(' ')).toContain('Capacity not configured')
   })
 })

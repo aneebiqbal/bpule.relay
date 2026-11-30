@@ -3,9 +3,11 @@ import { getAuthContext } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { loadRepDayDetail } from '@/lib/rep-day/team'
 import { getRepDailySummary, getAccountabilityLedger } from '@/lib/execution/accountability'
+import { loadRepCapacity } from '@/lib/execution/capacity-projection'
 import { loadCanonicalProfileAssignments } from '@/lib/profiles/canonical'
 import { loadTimeline } from '@/lib/operations/activity'
-import { rangeWindow } from '@/lib/operations/filters'
+import { businessDateRange } from '@/lib/org-clock'
+import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { safeErrorResponse } from '@/lib/errors'
 import type { AvailabilityState } from '@/lib/coverage/engine'
 
@@ -40,8 +42,9 @@ export async function GET(
       if (message === 'Not found') return NextResponse.json({ error: 'Not found.' }, { status: 404 })
       throw error
     }
-    const window = rangeWindow('today')
-    const [daily, ledger, canonical, capacityRows, timeline, auditRows, coverageRows, availabilityRows] = await Promise.all([
+    const policy = await loadOperatingPolicy(ctx.orgId, client).catch(() => null)
+    const window = businessDateRange(detail.businessDate, detail.timezone, policy?.dailyResetTime ?? '00:00')
+    const [daily, ledger, canonical, capacityRows, timeline, auditRows, coverageRows, availabilityRows, capacityProjection, leadRows, taskRows] = await Promise.all([
       getRepDailySummary(client, { orgId: ctx.orgId, repId, businessDate: detail.businessDate }),
       getAccountabilityLedger(client, { orgId: ctx.orgId, businessDate: detail.businessDate }).catch(() => null),
       loadCanonicalProfileAssignments(ctx.orgId, { client }).catch(() => null),
@@ -79,6 +82,23 @@ export async function GET(
         .eq('rep_id', repId)
         .eq('business_date', detail.businessDate)
         .maybeSingle(),
+      loadRepCapacity(client, { orgId: ctx.orgId, businessDate: detail.businessDate, repId }).catch(() => null),
+      client
+        .from('leads')
+        .select('id, contact_name, company, status, sender_profile_id, revenue_identity_id, created_at, archived')
+        .eq('organization_id', ctx.orgId)
+        .eq('owner_rep_id', repId)
+        .eq('archived', false)
+        .order('created_at', { ascending: false })
+        .limit(100),
+      client
+        .from('assigned_tasks')
+        .select('id, title, kind, status, priority, due_at, profile_id, lead_id')
+        .eq('organization_id', ctx.orgId)
+        .eq('assignee_rep_id', repId)
+        .in('status', ['OPEN', 'IN_PROGRESS'])
+        .order('due_at', { ascending: true })
+        .limit(100),
     ])
 
     const profilesForRep = (canonical?.profiles ?? []).filter(
@@ -146,7 +166,27 @@ export async function GET(
       profiles: profilesForRep,
       plans,
       capacity: capacityRows.data ?? null,
+      capacityProjection,
       availability: (availabilityRows.data?.state as AvailabilityState | null) ?? null,
+      leads: (leadRows.data ?? []).map((row) => ({
+        id: row.id,
+        contactName: row.contact_name,
+        company: row.company,
+        status: row.status,
+        revenueIdentityId: row.revenue_identity_id,
+        createdAt: row.created_at,
+      })),
+      tasks: (taskRows.data ?? []).map((row) => ({
+        id: row.id,
+        title: row.title,
+        kind: row.kind,
+        status: row.status,
+        priority: row.priority,
+        dueAt: row.due_at,
+        profileId: row.profile_id,
+        leadId: row.lead_id,
+        followUp: row.kind === 'FOLLOW_UP',
+      })),
       timeline,
       audit,
     })

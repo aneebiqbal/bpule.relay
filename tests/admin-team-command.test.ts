@@ -203,7 +203,7 @@ describe('buildAdminTeamCommand', () => {
     const result = buildAdminTeamCommand({
       data: data({ accountability: accountability({}) }),
       capacityByRep: { r1: 60 },
-      effortByActivity: { connection_request: 1 },
+      effortFor: (lane) => ({ connection_request: 1 })[lane.activityType] ?? 0,
     })
     const row = result.rows.find((entry) => entry.repId === 'r1')
     expect(row).toBeTruthy()
@@ -253,7 +253,7 @@ describe('buildAdminTeamCommand', () => {
     const result = buildAdminTeamCommand({
       data: data({ accountability: solo }),
       capacityByRep: { r1: 60 },
-      effortByActivity: { application: 20 },
+      effortFor: (lane) => ({ application: 20 })[lane.activityType] ?? 0,
     })
     const row = result.rows.find((entry) => entry.repId === 'r1')!
     expect(row.plannedMinutes).toBe(400)
@@ -266,7 +266,7 @@ describe('buildAdminTeamCommand', () => {
     const result = buildAdminTeamCommand({
       data: data({ accountability: accountability({}) }),
       capacityByRep: {},
-      effortByActivity: { connection_request: 1 },
+      effortFor: (lane) => ({ connection_request: 1 })[lane.activityType] ?? 0,
     })
     const row = result.rows.find((entry) => entry.repId === 'r1')!
     expect(row.capacityStatus).toBe('not_configured')
@@ -278,7 +278,7 @@ describe('buildAdminTeamCommand', () => {
     const result = buildAdminTeamCommand({
       data: data({ accountability: accountability({ unallocated: 7, tracked: 17 }) }),
       capacityByRep: {},
-      effortByActivity: {},
+      effortFor: () => 0,
     })
     expect(result.summary.unallocated).toBe(7)
     const row = result.rows.find((entry) => entry.repId === 'r1')!
@@ -341,7 +341,7 @@ describe('buildAdminTeamCommand', () => {
         ],
       }),
       capacityByRep: {},
-      effortByActivity: {},
+      effortFor: () => 0,
     })
     const row = result.rows.find((entry) => entry.repId === 'r1')!
     expect(row.blockers).toContain('Aneeb uncovered')
@@ -374,5 +374,41 @@ describe('Admin Team Command contracts', () => {
   it('the surface is reachable from admin navigation', () => {
     const nav = read('src/lib/navigation/relay-shell-nav.ts')
     expect(nav).toContain('/admin/command-center')
+  })
+})
+
+describe('Lead ownership reassignment contracts', () => {
+  const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
+
+  it('moves only ownership: compare-and-set, follow-ups, LEAD_REASSIGNED', () => {
+    const source = read('src/lib/leads/ownership.ts')
+    expect(source).toContain('owner_rep_id: toRepId')
+    expect(source).toContain('.eq(\'owner_rep_id\', fromRepId)')
+    expect(source).toContain('reassignAssignedTask')
+    expect(source).toContain('LEAD_REASSIGNED')
+    // It must not reset status or overwrite referral attribution.
+    expect(source).not.toContain('status:')
+    expect(source).not.toContain('referred_to_rep_id')
+  })
+
+  it('the ledger accepts LEAD_REASSIGNED and the code union matches', () => {
+    const migration = read('supabase/migrations/20261130000000_lead_reassigned_event.sql')
+    expect(migration).toContain('LEAD_REASSIGNED')
+    const ledger = read('src/lib/action-ledger.ts')
+    expect(ledger).toContain('LEAD_REASSIGNED')
+  })
+
+  it('bulk and single owner routes are manager-gated', () => {
+    const bulk = read('src/app/api/leads/bulk-reassign/route.ts')
+    expect(bulk).toContain('isManager')
+    expect(bulk).toContain('dryRun')
+    const single = read('src/app/api/leads/[id]/owner/route.ts')
+    expect(single).toContain('isManager')
+  })
+
+  it('capacity is one shared service across Work Setup, Command Center and People', () => {
+    expect(read('src/lib/operations/work-setup.ts')).toContain('projectRepCapacity')
+    expect(read('src/lib/admin/team-command.ts')).toContain('projectRepCapacity')
+    expect(read('src/lib/operations/people.ts')).toContain('loadRepCapacity')
   })
 })

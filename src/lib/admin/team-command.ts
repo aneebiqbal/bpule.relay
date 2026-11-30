@@ -2,7 +2,11 @@ import type { CommandCenterData } from '@/lib/team/command-center'
 import type { PeopleDirectory, PeopleRow } from '@/lib/operations/people'
 import type { OrganizationDailySummary } from '@/lib/execution/accountability'
 import { lanePersonalTarget } from '@/lib/execution/accountability'
-import { computeCapacity, type CapacityPlan } from '@/lib/execution/capacity'
+import {
+  capacityActivitiesForRep,
+  projectRepCapacity,
+  type RepCapacityProjection,
+} from '@/lib/execution/capacity-projection'
 import type { CoverageStatus } from '@/lib/coverage/engine'
 import type { AvailabilityState } from '@/lib/coverage/engine'
 
@@ -101,8 +105,8 @@ export interface AdminTeamCommandDashboard {
 export interface AdminTeamCommandInput {
   data: CommandCenterData
   capacityByRep: Record<string, number | null>
-  /** Canonical activity key → effective effort minutes. */
-  effortByActivity: Record<string, number>
+  /** Channel-aware effort lookup; the canonical activity resolver. */
+  effortFor: (lane: { activityType: string; channelId?: string | null }) => number
 }
 
 const EMPTY_CAPACITY = { available: 0, near_capacity: 0, overloaded: 0, not_configured: 0 }
@@ -111,44 +115,18 @@ function capacityFor(
   repId: string,
   accountability: OrganizationDailySummary | null,
   capacityByRep: Record<string, number | null>,
-  effortByActivity: Record<string, number>,
-): Pick<AdminTeamCommandRow, 'plannedMinutes' | 'availableMinutes' | 'utilizationPct' | 'capacityStatus' | 'overloadMinutes'> {
-  const activities =
-    accountability?.lanes
-      .filter((lane) => lane.seats.includes(repId))
-      .map((lane) => ({
-        key: lane.activityType,
-        units: lanePersonalTarget(lane, repId),
-        effortMinutes: effortByActivity[lane.activityType] ?? 0,
-      }))
-      .filter((activity) => activity.units > 0) ?? []
-  const plannedMinutes = activities.reduce(
-    (sum, activity) => sum + activity.units * activity.effortMinutes,
-    0,
-  )
-  const availableMinutes = capacityByRep[repId] ?? null
-  if (availableMinutes === null) {
-    return {
-      plannedMinutes,
-      availableMinutes: null,
-      utilizationPct: null,
-      capacityStatus: 'not_configured',
-      overloadMinutes: 0,
-    }
-  }
-  const plan: CapacityPlan = computeCapacity({ availableMinutes, activities })
-  return {
-    plannedMinutes: plan.plannedMinutes,
-    availableMinutes: plan.availableMinutes,
-    utilizationPct: plan.availableMinutes > 0 ? Math.round(plan.utilization * 100) : null,
-    capacityStatus: plan.band === 'no_capacity' ? 'not_configured' : plan.band,
-    overloadMinutes: plan.overloadMinutes,
-  }
+  effortFor: (lane: { activityType: string; channelId?: string | null }) => number,
+): RepCapacityProjection {
+  return projectRepCapacity({
+    repId,
+    availableMinutes: capacityByRep[repId] ?? null,
+    activities: capacityActivitiesForRep(accountability?.lanes ?? [], repId, effortFor),
+  })
 }
 
 /** Merge the canonical inputs into one rep row. Exposed for unit tests. */
 export function buildAdminTeamCommand(input: AdminTeamCommandInput): AdminTeamCommandDashboard {
-  const { data, capacityByRep, effortByActivity } = input
+  const { data, capacityByRep, effortFor } = input
   const accountability = data.accountability
   const directory: PeopleDirectory = data.directory
 
@@ -203,8 +181,8 @@ export function buildAdminTeamCommand(input: AdminTeamCommandInput): AdminTeamCo
       .map((profile) => `${profile.profileName} ${profile.coverage === 'UNCOVERED' ? 'uncovered' : 'at risk'}`)
     const pendingApprovals = approvalsByRep.get(repId) ?? []
 
-    const capacity = capacityFor(repId, accountability, capacityByRep, effortByActivity)
-    if (capacity.capacityStatus === 'overloaded') warnings.push(`Overloaded by ${capacity.overloadMinutes} min`)
+    const capacity = capacityFor(repId, accountability, capacityByRep, effortFor)
+    if (capacity.status === 'overloaded') warnings.push(`Overloaded by ${capacity.overloadMinutes} min`)
 
     return {
       repId,
@@ -234,7 +212,11 @@ export function buildAdminTeamCommand(input: AdminTeamCommandInput): AdminTeamCo
       upworkIdentities: (directoryRow?.responsibilities ?? []).filter((row) =>
         row.channels.includes('upwork'),
       ).length,
-      ...capacity,
+      availableMinutes: capacity.availableMinutes,
+      plannedMinutes: capacity.plannedMinutes,
+      utilizationPct: capacity.utilizationPct,
+      capacityStatus: capacity.status,
+      overloadMinutes: capacity.overloadMinutes,
       checkInAt: teamByRep.get(repId)?.checkInAt ?? null,
       closedAt: teamByRep.get(repId)?.closedAt ?? null,
       lastActivityAt: directoryRow?.lastActivityAt ?? teamByRep.get(repId)?.lastActivityAt ?? null,
