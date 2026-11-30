@@ -123,5 +123,7 @@ jobs:
           SHA="$1"
           export RELAY_DDL_DATABASE_URL="${2:-}"
           cd "/home/deploy/apps/relay-releases/$SHA"
+          tar -xzf release.tar.gz
+          tar -xzf ops.tar.gz
           bash deploy/activate.sh "$SHA"
           REMOTE
