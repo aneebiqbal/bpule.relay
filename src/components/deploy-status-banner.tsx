@@ -10,7 +10,7 @@
 import { useEffect, useState } from 'react'
 
 interface DeployStatus {
-  state: 'idle' | 'deploying' | 'live'
+  state: 'idle' | 'deploying' | 'live' | 'failed'
   sha: string | null
   startedAt: string | null
   finishedAt: string | null
@@ -63,6 +63,26 @@ export function DeployStatusBanner() {
           <span className="shrink-0 text-[12px] font-medium">
             Deploying {shortSha(status.sha)}…
           </span>
+        </div>
+      </div>
+    )
+  }
+
+  if (status.state === 'failed') {
+    return (
+      <div role="alert" className="fixed inset-x-0 top-0 z-[60] bg-status-danger text-bone">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-2">
+          <span className="text-[12px] font-medium">
+            Deploy failed for {shortSha(status.sha)}
+            {status.error ? ` · ${status.error}` : ''}
+          </span>
+          <button
+            type="button"
+            onClick={() => setStatus(IDLE)}
+            className="rounded-md border border-bone/40 px-2 py-0.5 text-[11px] font-medium"
+          >
+            Dismiss
+          </button>
         </div>
       </div>
     )
