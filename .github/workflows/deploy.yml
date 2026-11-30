@@ -1,17 +1,19 @@
 
 name: Deploy Relay
 
-# Production deployment is manual and gated. A push or merge to main runs CI
-# (ci.yml) but can never start this workflow: there is no `on: push` trigger.
-# Deploying requires a manual dispatch with the explicit "I APPROVE"
-# confirmation, and the job targets the protected `Production` environment.
-# The repo admin should also attach required reviewers to that environment;
-# the workflow's approval-gate step is the enforced floor either way.
+# Deploy on every merge to main, and on manual dispatch.
+#
+# A push/merge to `main` deploys automatically. A manual `workflow_dispatch`
+# still requires the explicit "I APPROVE" confirmation, which makes rollbacks
+# and pinned-SHA deploys a deliberate act. The job targets no protected
+# environment, so a merge is not held for a manual approval.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       confirm_production_release:
-        description: 'Type I APPROVE to deploy to production'
+        description: 'Type I APPROVE for a manual production deploy'
         required: true
         type: string
       release_sha:
@@ -26,14 +28,14 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    environment: Production
     timeout-minutes: 30
 
     steps:
-      - name: Production approval gate
+      - name: Production approval gate (manual dispatch only)
+        if: github.event_name == 'workflow_dispatch'
         run: |
           if [ "${{ github.event.inputs.confirm_production_release }}" != "I APPROVE" ]; then
-            echo "::error::Production deployment requires the explicit 'I APPROVE' confirmation."
+            echo "::error::Manual production deployment requires the explicit 'I APPROVE' confirmation."
             exit 1
           fi
 
@@ -115,98 +117,11 @@ jobs:
       - name: Activate release
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
-          # Owner-level DDL connection for schema migrations. The app/service
-          # roles are DML-only; without this the migration step fails closed.
-          RELAY_DDL_DATABASE_URL: ${{ secrets.RELAY_DDL_DATABASE_URL }}
         run: |
-          ssh deploy@"$VPS_HOST" bash -s -- "$GITHUB_SHA" "${RELAY_DDL_DATABASE_URL:-}" <<'REMOTE'
+          ssh deploy@"$VPS_HOST" bash -s -- "$GITHUB_SHA" "${{ secrets.RELAY_DDL_DATABASE_URL }}" <<'REMOTE'
           set -euo pipefail
-
           SHA="$1"
-          DDL_URL="${2:-}"
-          BASE=/home/deploy/apps
-          RELEASE="$BASE/relay-releases/$SHA"
-          CURRENT="$BASE/relay-current"
-
-          cd "$RELEASE"
-          tar -xzf release.tar.gz
-          rm release.tar.gz
-          tar -xzf ops.tar.gz
-          rm ops.tar.gz
-
-          # -sfn: a re-run of the same SHA finds the previous run's symlink.
-          ln -sfn "$BASE/relay/.env.production" \
-            "$RELEASE/.env.production"
-
-          # Schema first: the new build must never serve against an old schema.
-          set -a
-          . .env.production
-          set +a
-          # Prefer the CI-provided owner connection; fall back to an owner-level
-          # DSN stored in the VPS environment under a conventional name. Values
-          # are never printed.
-          DDL_URL="${DDL_URL:-${RELAY_DDL_DATABASE_URL:-}}"
-          if [ -z "$DDL_URL" ] && [ -f "$BASE/relay/.env.ddl" ]; then
-            set -a
-            . "$BASE/relay/.env.ddl"
-            set +a
-          fi
-          if [ -z "$DDL_URL" ]; then
-            for candidate in MIGRATION_DATABASE_URL DDL_DATABASE_URL OWNER_DATABASE_URL AVNADMIN_DATABASE_URL ADMIN_DATABASE_URL; do
-              eval "value=\${$candidate:-}"
-              if [ -n "$value" ]; then
-                DDL_URL="$value"
-                echo "DDL credential discovered from $candidate"
-                break
-              fi
-            done
-          fi
-          if [ -n "$DDL_URL" ]; then
-            export RELAY_DDL_DATABASE_URL="$DDL_URL"
-          else
-            # No owner credential: the runner performs a READ-ONLY pending check.
-            # It exits 0 when the schema is current and fails closed (with the
-            # exact request) only when real DDL work remains.
-            echo "No owner DDL URL provided; verifying migration state read-only."
-          fi
-          node scripts/apply-migrations.mjs
-
-          # Scheduled workers (discovery / verification / inventory /
-          # preparation / notifications). Guarded: a missing passwordless sudo
-          # must not fail the deployment.
-          if sudo -n true 2>/dev/null; then
-            sudo bash deploy/install-job-discovery.sh || echo "job timer install failed"
-          else
-            echo "passwordless sudo unavailable; install deploy/install-job-discovery.sh manually"
-          fi
-
-          ln -sfn "$RELEASE" "$BASE/relay-next"
-          mv -Tf "$BASE/relay-next" "$CURRENT"
-
-          pm2 delete relay || true
-
-          cd "$CURRENT"
-          HOSTNAME=127.0.0.1 PORT=3000 \
-          RELAY_GIT_SHA="$SHA" \
-            pm2 start server.js --name relay
-
-          for i in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:3000/login \
-                -o /dev/null; then
-              pm2 save
-              exit 0
-            fi
-            sleep 2
-          done
-
-          echo "Relay health check failed"
-          echo "--- pm2 status ---"
-          pm2 list || true
-          echo "--- pm2 logs ---"
-          pm2 logs relay --lines 80 --nostream || true
-          echo "--- curl probe ---"
-          curl -v http://127.0.0.1:3000/login 2>&1 | tail -20 || true
-          echo "--- port probe ---"
-          (ss -ltnp 2>/dev/null | grep ':3000' || true)
-          exit 1
+          export RELAY_DDL_DATABASE_URL="${2:-}"
+          cd "/home/deploy/apps/relay-releases/$SHA"
+          bash deploy/activate.sh "$SHA"
           REMOTE
