@@ -15,6 +15,7 @@ import { loadSidebarCounts, type SidebarCounts } from "@/lib/operations/sidebar-
 import { loadOperatingPolicy } from "@/lib/org-clock/load";
 import { currentInstant, orgDate } from "@/lib/org-clock";
 import { BusinessDayRefresh } from "@/components/clock/business-day-refresh";
+import { DeployStatusBanner } from "@/components/deploy-status-banner";
 
 export const dynamic = "force-dynamic";
 
@@ -161,6 +162,7 @@ export default async function AppLayout({
         dailyResetTime={policy.dailyResetTime}
         businessDate={orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)}
       />
+      <DeployStatusBanner />
       <AppIdentifyWrapper
         userId={user.rep.id}
         orgId={user.organization.id}
