@@ -433,6 +433,9 @@ export async function executeHandoff(
     await db.from('accountability_audit_log').insert({
       organization_id: input.organizationId,
       rep_id: input.actorRepId,
+      // aal_insert requires actor_id = current_rep_id(); without it the row is
+      // rejected by RLS and the handoff reports a spurious partial failure.
+      actor_id: input.actorRepId,
       event_type: 'identity_transferred',
       detail: { from_rep_id: input.fromRepId, to_rep_id: input.toRepId, profile_id: profileId },
     }).then(({ error }) => {

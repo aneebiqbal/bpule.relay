@@ -222,13 +222,21 @@ export function AdminTeamCommand({
         }
         actions={
           canManage ? (
-            <button
-              type="button"
-              onClick={() => setAssignOpen(true)}
-              className="rounded-lg bg-solid px-3 py-2 text-[13px] font-medium text-on-solid transition-transform active:scale-[0.98]"
-            >
-              Assign profiles
-            </button>
+            <>
+              <Link
+                href="/admin/activity"
+                className="rounded-lg border border-line bg-bone px-3 py-2 text-[13px] font-medium text-graphite transition-colors hover:text-ink"
+              >
+                History
+              </Link>
+              <button
+                type="button"
+                onClick={() => setAssignOpen(true)}
+                className="rounded-lg bg-solid px-3 py-2 text-[13px] font-medium text-on-solid transition-transform active:scale-[0.98]"
+              >
+                Assign profiles
+              </button>
+            </>
           ) : undefined
         }
       />

@@ -412,3 +412,18 @@ describe('Lead ownership reassignment contracts', () => {
     expect(read('src/lib/operations/people.ts')).toContain('loadRepCapacity')
   })
 })
+
+describe('Assignment audit RLS contracts', () => {
+  const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
+
+  it('audit rows carry actor_id, which aal_insert requires', () => {
+    expect(read('src/lib/profiles/assignment.ts')).toContain('actor_id: input.actorRepId')
+    expect(read('src/lib/handoff/service.ts')).toContain('actor_id: input.actorRepId')
+  })
+
+  it('the history page is admin-gated and reads the shared loader', () => {
+    const page = read('src/app/(app)/admin/activity/page.tsx')
+    expect(page).toContain('requireAdminOpsContext')
+    expect(page).toContain('loadTeamHistory')
+  })
+})
