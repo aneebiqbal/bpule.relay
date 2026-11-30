@@ -44,6 +44,11 @@ export default defineConfig({
       'tests/v631-stale-job-reaper.test.ts',
       'tests/v632-health-parity.test.ts',
       'tests/v632-live-discovery.test.ts',
+      // These read a populated database whenever SERVICE_DATABASE_URL is set
+      // and gate only on that, so they must run in the serial live gate too.
+      'tests/accountability-service.test.ts',
+      'tests/job-retention-contracts.test.ts',
+      'tests/job-discovery-ingest.live.test.ts',
     ],
     testTimeout: 120_000,
     // Live-DB suites do several sequential writes in beforeEach/afterAll; the
