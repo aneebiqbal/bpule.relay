@@ -67,3 +67,11 @@ on conflict do nothing;
 --   values ('aaaaaaaa-3333-4333-8333-000000000003', 'QA Member', 'rep', '<auth user id>', 'd2cc7297-e511-4de6-8f4a-9f7ed81a743f', 'UTC');
 --   insert into organization_roles (organization_id, person_id, role)
 --   values ('d2cc7297-e511-4de6-8f4a-9f7ed81a743f', 'aaaaaaaa-3333-4333-8333-000000000003', 'MEMBER');
+
+-- Executed actions so the admin history heatmap has real cells to show.
+insert into action_events (organization_id, actor_type, actor_id, action_type, execution_status, channel, occurred_at, idempotency_key)
+values
+ ('d2cc7297-e511-4de6-8f4a-9f7ed81a743f','rep','2b4e62fa-91f5-475a-ac48-b50ba37d5760','CONNECTION_SENT','sent','linkedin', now() - interval '1 day', 'qa-hist-1'),
+ ('d2cc7297-e511-4de6-8f4a-9f7ed81a743f','rep','2b4e62fa-91f5-475a-ac48-b50ba37d5760','DM_SENT','sent','linkedin', now() - interval '1 day', 'qa-hist-2'),
+ ('d2cc7297-e511-4de6-8f4a-9f7ed81a743f','rep','2b4e62fa-91f5-475a-ac48-b50ba37d5760','FOLLOWUP_SENT','sent','linkedin', now() - interval '2 days', 'qa-hist-3')
+on conflict do nothing;
