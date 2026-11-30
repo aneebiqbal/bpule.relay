@@ -28,8 +28,13 @@ export const LIVE_TEST_FILES = [
   'tests/plan-progress-contracts.test.ts',
   'tests/profile-ownership-contracts.test.ts',
   'tests/studio-draft-live.test.ts',
+  'tests/collaboration-live.test.ts',
   'tests/studio-research-live.test.ts',
   'tests/studio-research-worker-live.test.ts',
+  'tests/research-live.test.ts',
+  'tests/studio-rls-adversarial.test.ts',
+  'tests/release-rls.test.ts',
+  'tests/work-limits-live.test.ts',
   'tests/profile-truth-parity.test.ts',
   'tests/relay-app-integration.test.ts',
   'tests/responsibility-coverage-contracts.test.ts',
@@ -58,6 +63,7 @@ export default defineConfig({
     hookTimeout: 120_000,
     teardownTimeout: 120_000,
     globalSetup: 'tests/live-global-setup.ts',
+    setupFiles: ['tests/live-fixtures/setup.ts'],
   },
   resolve: {
     alias: {

@@ -1,15 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getCurrentUser } from '@/lib/auth/current'
+import { dbClientFor } from '@/lib/db/client'
+import { createDbResearchStore } from '@/lib/content/research/db-store'
 import { cancelResearchRun } from '@/lib/content/research/run'
-import { SupabaseResearchStore } from '@/lib/content/research/supabase-store'
-import { serviceDbClient } from '@/lib/db/client'
 
 export const dynamic = 'force-dynamic'
 
-/**
- * GET /api/content/research/[runId] — durable run status, or `?cancel=1` to
- * request cancellation. Scoped to the signed-in organization.
- */
+/** GET /api/content/research/[runId] — status, or `?cancel=1` to cancel. Scoped to the signed-in org. */
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ runId: string }> },
@@ -18,12 +15,11 @@ export async function GET(
   if (!user) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
 
   const { runId } = await params
-  const store = new SupabaseResearchStore(serviceDbClient())
+  const store = createDbResearchStore(dbClientFor(user.authUserId))
   const run = (await store.list(user.organization.id)).find((entry) => entry.id === runId)
   if (!run) return NextResponse.json({ error: 'Research run not found' }, { status: 404 })
 
   if (req.nextUrl.searchParams.get('cancel')) {
-    // In-process signal for a same-process worker, durable flag for a cron worker.
     cancelResearchRun(runId)
     run.cancelRequested = true
     await store.append(user.organization.id, run)

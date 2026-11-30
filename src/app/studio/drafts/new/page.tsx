@@ -2,6 +2,7 @@ import { createScoutStore } from '@/lib/store'
 import { getCurrentUser } from '@/lib/auth/current'
 import { PostWorkspace } from '@/components/post-workspace'
 import { redirect } from 'next/navigation'
+import { generateVisualConcept } from '@/lib/writing/visual'
 import { draftSourceFromIdea } from '@/lib/content/ideas-v3'
 
 export const dynamic = 'force-dynamic'
@@ -70,14 +71,30 @@ export default async function NewDraftPage({
     caption: initialCaption,
   }))
 
-  // Canonicalize immediately: without this the editor lives on a URL with no
-  // draft id, so a refresh mints a second empty draft instead of reopening the
-  // one being written.
+  const caption = draft.caption || initialCaption
+  const concept = caption.trim()
+    ? generateVisualConcept({
+        postText: caption,
+        platform: 'linkedin',
+        angle: draft.sourceMaterial,
+        topic: draft.sourceMaterial,
+        coreDetail: caption.slice(0, 100),
+        tone: 'confident',
+      })
+    : null
+
+  // Canonicalize before rendering. The reuse check above matches the draft's
+  // ORIGINAL caption, so once the rep has typed, a refresh on this URL would
+  // not match and would mint a second, empty draft. The editor must live at a
+  // stable /studio/drafts/<id> URL.
+  // Resolve the visual before the redirect: `redirect` returns `never`, and
+  // TypeScript drops narrowing in the unreachable code that follows it.
+  const visual = concept ? { idea: concept.visualIdea, imagePrompt: concept.imagePrompt } : null
+
   redirect(`/studio/drafts/${draft.id}`)
 
   return (
     <PostWorkspace
-      draftId={draft.id}
       initialDraft={{
         id: draft.id,
         personaId: draft.personaId,
@@ -90,7 +107,7 @@ export default async function NewDraftPage({
         updatedAt: draft.updatedAt,
         imageUrl: draft.imageUrl,
       }}
-      initialVisual={null}
+      initialVisual={visual}
     />
   )
 }

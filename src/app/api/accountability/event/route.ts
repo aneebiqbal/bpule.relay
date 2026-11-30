@@ -79,7 +79,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
-  const result = (data ?? {}) as {
+  // The Postgres adapter returns `SELECT * FROM fn(...)`, so a scalar/json
+  // function result arrives as a one-column row. Unwrap it, otherwise a
+  // duplicate credit is misreported as recorded.
+  const payload = Array.isArray(data) ? data[0] : data
+  const first = payload as Record<string, unknown> | null
+  const result = (first && typeof first === 'object' && 'record_activity_event' in first
+    ? first.record_activity_event
+    : first) as {
     recorded?: boolean
     reason?: string
     completed_count?: number | null

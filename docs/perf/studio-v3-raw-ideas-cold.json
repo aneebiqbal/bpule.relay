@@ -1,0 +1,93 @@
+{
+ "generatedAt": "2026-11-28T23:57:09.303Z",
+ "base": "http://127.0.0.1:3310",
+ "results": {
+  "ideasCold": {
+   "task": "ideas-cold",
+   "base": "http://127.0.0.1:3310",
+   "personaId": "e0e0e0e0-0000-4000-8000-000000000259",
+   "latency": {
+    "n": 5,
+    "min": 944,
+    "p50": 945,
+    "p95": 17589,
+    "max": 17589
+   },
+   "statuses": [
+    200,
+    200,
+    200,
+    200,
+    200
+   ],
+   "results": [
+    {
+     "status": 200,
+     "ms": 945,
+     "error": null,
+     "message": null,
+     "fromFallback": true,
+     "ideaCount": 3,
+     "research": null
+    },
+    {
+     "status": 200,
+     "ms": 17589,
+     "error": null,
+     "message": null,
+     "fromFallback": false,
+     "ideaCount": 4,
+     "research": {
+      "status": "succeeded",
+      "error": null,
+      "fromCache": false,
+      "reused": false,
+      "sources": 21,
+      "findings": 5
+     }
+    },
+    {
+     "status": 200,
+     "ms": 12347,
+     "error": null,
+     "message": null,
+     "fromFallback": false,
+     "ideaCount": 13,
+     "research": {
+      "status": "failed",
+      "error": "[object Object]",
+      "fromCache": false,
+      "reused": false,
+      "sources": 0,
+      "findings": 0
+     }
+    },
+    {
+     "status": 200,
+     "ms": 944,
+     "error": null,
+     "message": null,
+     "fromFallback": true,
+     "ideaCount": 3,
+     "research": null
+    },
+    {
+     "status": 200,
+     "ms": 944,
+     "error": null,
+     "message": null,
+     "fromFallback": true,
+     "ideaCount": 3,
+     "research": null
+    }
+   ],
+   "researchRuns": [
+    {
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "duplicateKeyRuns": 0
+  }
+ }
+}

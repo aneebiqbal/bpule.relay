@@ -34,6 +34,8 @@ export interface AccountabilityLane {
   identityId: string
   identityName: string
   channel: string
+  /** Explicit canonical channel; null falls back to the legacy enum. */
+  channelId: string | null
   profileId: string | null
   activityType: string
   targetCount: number
@@ -122,6 +124,7 @@ interface IdentityRow {
   id: string
   identity_name: string
   channel: string
+  channel_id: string | null
   profile_id: string | null
   status: string
 }
@@ -168,7 +171,7 @@ export async function loadAccountabilityLanes(
       .limit(5000),
     client
       .from('revenue_identities')
-      .select('id, identity_name, channel, profile_id, status')
+      .select('id, identity_name, channel, channel_id, profile_id, status')
       .eq('organization_id', input.orgId)
       .limit(2000),
   ])
@@ -229,6 +232,7 @@ export async function loadAccountabilityLanes(
       identityId: plan.revenue_identity_id,
       identityName: identity?.identity_name ?? 'Unnamed channel',
       channel: identity?.channel ?? 'other',
+      channelId: identity?.channel_id ?? null,
       profileId,
       activityType: plan.activity_type,
       targetCount: plan.target_count,
@@ -439,6 +443,7 @@ export interface AccountabilityLedgerRow {
   identityId: string
   identityName: string
   channel: string
+  channelId: string | null
   profileId: string | null
   activityType: string
   targetCount: number
@@ -535,6 +540,7 @@ export async function getAccountabilityLedger(
       identityId: lane.identityId,
       identityName: lane.identityName,
       channel: lane.channel,
+      channelId: lane.channelId,
       profileId: lane.profileId,
       activityType: lane.activityType,
       targetCount: lane.targetCount,

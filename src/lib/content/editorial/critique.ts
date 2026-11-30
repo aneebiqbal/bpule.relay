@@ -11,6 +11,7 @@ import {
   findGenericHooks,
   findIncompleteSentences,
   findMalformedNumbers,
+  findMalformedSentences,
   findRepetition,
   findUnsupportedMetrics,
   findWeakConclusions,
@@ -37,7 +38,9 @@ function labelForGateFailure(failure: string): CritiqueLabel {
   if (failure.startsWith('HOOK:')) return 'BANNED_HOOK'
   if (failure === 'LISTICLE' || failure === 'LISTICLE_OPENER') return 'LISTICLE'
   if (failure === 'UNVERIFIED_METRIC') return 'UNSUPPORTED_METRIC'
-  if (failure === 'TRUNCATED' || failure === 'INCOMPLETE_END') return 'INCOMPLETE_SENTENCE'
+  if (failure === 'TRUNCATED' || failure === 'INCOMPLETE_END' || failure === 'MALFORMED_SENTENCE') {
+    return 'INCOMPLETE_SENTENCE'
+  }
   if (failure === 'BAD_SPACING') return 'MALFORMED_NUMBER'
   return 'QUALITY_GATE'
 }
@@ -49,6 +52,7 @@ function excerptForGateFailure(text: string, failure: string): string {
     return findUnsupportedMetrics(text).find(() => true)?.text ?? ''
   }
   if (failure === 'BAD_SPACING') return findMalformedNumbers(text)[0] ?? ''
+  if (failure === 'MALFORMED_SENTENCE') return findMalformedSentences(text)[0] ?? ''
   if (failure === 'TRUNCATED' || failure === 'INCOMPLETE_END') {
     return findIncompleteSentences(text)[0] ?? ''
   }

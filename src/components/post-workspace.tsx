@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { Download, History, Image as ImageIcon, RefreshCw, ShieldCheck } from 'lucide-react'
 import { evaluatePostQuality } from '@/lib/content/intelligence/v2/post-quality'
+import { DraftReviewPanel } from '@/components/collaboration/DraftReviewPanel'
 import {
   buildRegenerateRequest,
   draftBufferStorageKey,
@@ -40,19 +41,19 @@ type FlowStageStatus = 'complete' | 'active' | 'pending' | 'attention'
 export function PostWorkspace({
   initialDraft,
   initialVisual,
-  draftId: draftIdProp,
+  viewerRepId,
 }: {
   initialDraft?: DraftData
   initialVisual?: VisualData | null
-  /** Present on /studio/drafts/new, where the route has no [id] param. */
-  draftId?: string
+  /** Signed-in rep, so the review panel can separate owner and reviewer actions. */
+  viewerRepId?: string
 } = {}) {
   const params = useParams()
   const router = useRouter()
   // The "new draft" route creates the row server-side but has no [id] param;
-  // without the prop/initialDraft fallback every autosave would target
+  // without the initialDraft fallback every autosave would target
   // /api/content/drafts/undefined.
-  const draftId = draftIdProp ?? (params.id as string | undefined) ?? initialDraft?.id ?? ''
+  const draftId = (params.id as string) || initialDraft?.id || ''
 
   const [draft, setDraft] = useState<DraftData | null>(initialDraft ?? null)
   const [caption, setCaption] = useState(initialDraft?.caption ?? '')
@@ -454,7 +455,13 @@ export function PostWorkspace({
     try {
       const res = await fetch('/api/content/intelligence/v2/daily-brief/image', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          // A fresh key per deliberate attempt: a retry reusing a key is refused
+          // as a duplicate (no double charge), while an explicit regenerate is
+          // allowed to reserve a new image.
+          'Idempotency-Key': `${draft.id}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+        },
         body: JSON.stringify({ prompt: visual.imagePrompt, draftId: draft.id }),
       })
       const data = await res.json().catch(() => null)
@@ -462,14 +469,7 @@ export function PostWorkspace({
       setImageUrl(data.url)
       void persistImageUrl(data.url)
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Image generation failed'
-      // A network-level failure must not surface as a raw "Failed to fetch";
-      // the rep should see the same honest, temporary-unavailability wording.
-      setImageError(
-        /failed to fetch|network|abort/i.test(message)
-          ? 'Image generation is temporarily unavailable. Try again later.'
-          : message,
-      )
+      setImageError(err instanceof Error ? err.message : 'Image generation failed')
     } finally {
       setImageBusy(false)
     }
@@ -532,14 +532,6 @@ export function PostWorkspace({
       lastKnownUpdatedAtRef.current = restored.updatedAt
       setSavedAt(restored.updatedAt)
       pendingSaveCaptionRef.current = null
-      // The buffer restore effect re-runs when `draft` changes; if it still
-      // holds the pre-restore text it would immediately save that over the
-      // restoration.
-      try {
-        localStorage.setItem(storageKey, restored.caption)
-      } catch {
-        // Ignore local storage failures.
-      }
       setSaving('saved')
       setConflict('')
     } catch (err) {
@@ -956,6 +948,9 @@ export function PostWorkspace({
                 <p className="mt-2 text-xs text-graphite">No prompt available yet. Refresh visual concept to generate one.</p>
               )}
             </div>
+
+            {/* Review / approvals */}
+            <DraftReviewPanel draftId={draft.id} personaId={draft.personaId} canReview={true} viewerRepId={viewerRepId} />
 
             {/* Revision history */}
             {showRevisions && (

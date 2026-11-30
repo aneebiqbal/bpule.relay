@@ -122,6 +122,7 @@ function buildChannelDetails(
   goalsByIdentity: Map<string, { completed: number; target: number }>,
   contributorsByIdentity: Map<string, Array<{ repId: string; completedCount: number }>>,
   repNameById: Map<string, string>,
+  archivedByProfile: Map<string, boolean>,
 ): TeamProfileChannelDetail[] {
   return (identitiesByPerson.get(personKey) ?? []).map((identity) => {
     const canonical = identity.profile_id ? canonicalByProfile.get(identity.profile_id) : undefined
@@ -132,6 +133,7 @@ function buildChannelDetails(
       channel: identity.channel,
       identityName: identity.identity_name,
       status: identity.status ?? 'active',
+      archived: (identity.profile_id ? archivedByProfile.get(identity.profile_id) : false) ?? false,
       primaryRepId: canonical?.primaryRepId ?? null,
       primaryRepName: canonical?.primaryRepName ?? null,
       operatorRepIds: canonical?.operators.map((operator) => operator.repId) ?? [],
@@ -154,6 +156,8 @@ export interface TeamProfileChannelDetail {
   channel: string
   identityName: string
   status: string
+  /** True when the underlying profile channel is archived (retired, recoverable). */
+  archived: boolean
   primaryRepId: string | null
   primaryRepName: string | null
   operators: string[]
@@ -251,6 +255,7 @@ export async function loadTeamProfileDirectory(
   // Archived profiles (and their channels) are retired: hidden from the
   // operating directory, opt back in for admin inspection.
   const archivedProfileIds = new Set(fetchedProfiles.filter((profile) => profile.archived_at).map((profile) => profile.id))
+  const archivedByProfile = new Map(fetchedProfiles.map((profile) => [profile.id, Boolean(profile.archived_at)]))
   const allProfiles = fetchedProfiles.filter((profile) => opts.includeArchived || !profile.archived_at)
   const personKeyByProfile = new Map<string, string>()
   const canonicalNameById = new Map<string, string>()
@@ -414,7 +419,7 @@ export async function loadTeamProfileDirectory(
     contributorsListByIdentity.set(identityId, [...byRep.entries()].map(([repId, completedCount]) => ({ repId, completedCount })))
   }
   const channelDetailsFor = (personKey: string) =>
-    buildChannelDetails(personKey, identitiesByPerson, canonicalByProfile, goalsByIdentity, contributorsListByIdentity, repNameById)
+    buildChannelDetails(personKey, identitiesByPerson, canonicalByProfile, goalsByIdentity, contributorsListByIdentity, repNameById, archivedByProfile)
 
   const emptyOwnership = {
     primaryRepId: null,

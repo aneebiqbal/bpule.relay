@@ -2,11 +2,15 @@ import type { DbClient } from '@/lib/db/types'
 import type { RevenueIdentityChannel } from '@/lib/domain/types'
 import { normalizeChannel } from '@/lib/profiles/channel'
 import { getAccountabilityLedger, reconcilePopulations } from '@/lib/execution/accountability'
+import {
+  capacityActivitiesForRep,
+  projectRepCapacity,
+} from '@/lib/execution/capacity-projection'
 import { loadCanonicalProfileAssignments } from '@/lib/profiles/canonical'
 import { defaultTargetsForChannel, type DefaultDailyTarget } from '@/lib/accountability/default-targets'
 import { countOverdueAssignedByRep } from '@/lib/tasks/assigned-tasks'
 import { loadTeamDay } from '@/lib/rep-day/team'
-import { catalogKeyLabels, loadActivityCatalog, type ActivityCatalog } from '@/lib/execution/activity-catalog'
+import { CanonicalActivityResolver, loadActivityCatalog, type ActivityCatalog } from '@/lib/execution/activity-catalog'
 
 /**
  * Admin → Work Setup read model.
@@ -29,6 +33,8 @@ export interface WorkSetupLane {
   allocated: number
   /** Effective estimated minutes per unit from the canonical catalog. */
   effortMinutes: number
+  /** Explicit canonical channel used to resolve effort. */
+  channelId: string | null
   allocations: Array<{ repId: string; repName: string; targetCount: number }>
 }
 
@@ -132,6 +138,10 @@ export function assembleWorkSetup(input: {
     targetable: boolean
     completed: number
     allocations: Array<{ repId: string; repName: string; targetCount: number }>
+    /** Active seats on the lane; needed so a solo-lane owner is counted. */
+    seats?: string[]
+    /** Explicit canonical channel for effort resolution. */
+    channelId?: string | null
   }>
   profiles: Array<{
     profileId: string
@@ -154,8 +164,9 @@ export function assembleWorkSetup(input: {
   catalog?: ActivityCatalog
 }): WorkSetupPayload {
   const catalog = input.catalog ?? { channels: [], definitions: [], aliases: [] }
-  const effortByActivity = catalogKeyLabels(catalog)
-  const effortFor = (activityType: string): number => effortByActivity[activityType]?.effortMinutes ?? 0
+  const resolver = new CanonicalActivityResolver(catalog)
+  const effortFor = (lane: { activityType: string; channelId?: string | null }): number =>
+    resolver.resolveActivityEffort(lane.activityType, lane.channelId ?? undefined)
 
   const lanesByIdentity = new Map<string, WorkSetupLane[]>()
   for (const lane of input.lanes) {
@@ -167,7 +178,8 @@ export function assembleWorkSetup(input: {
       targetable: lane.targetable,
       completed: lane.completed,
       allocated: lane.allocations.reduce((sum, row) => sum + row.targetCount, 0),
-      effortMinutes: effortFor(lane.activityType),
+      effortMinutes: effortFor(lane),
+      channelId: lane.channelId ?? null,
       allocations: lane.allocations,
     })
     lanesByIdentity.set(lane.identityId, list)
@@ -176,32 +188,24 @@ export function assembleWorkSetup(input: {
   // Per-rep personal workload. Uses the canonical assigned/completed figures;
   // completion % is null when there is no personal target, never invented.
   const people: WorkSetupPerson[] = (input.repSummaries ?? []).map((rep) => {
-    const repLanes = input.lanes.filter((lane) => lane.allocations.some((allocation) => allocation.repId === rep.repId))
-    const assignedUnits = repLanes.reduce(
-      (sum, lane) => sum + (lane.allocations.find((allocation) => allocation.repId === rep.repId)?.targetCount ?? 0),
-      0,
-    )
-    const estimatedEffortMinutes = repLanes.reduce(
-      (sum, lane) =>
-        sum + (lane.allocations.find((allocation) => allocation.repId === rep.repId)?.targetCount ?? 0) * effortFor(lane.activityType),
-      0,
-    )
-    const availableMinutes = input.capacityByRep?.[rep.repId] ?? null
-    const utilizationPct = availableMinutes && availableMinutes > 0 ? Math.round((estimatedEffortMinutes / availableMinutes) * 100) : null
-    const capacityStatus: WorkSetupPerson['capacityStatus'] =
-      !availableMinutes || availableMinutes <= 0
-        ? 'not_configured'
-        : utilizationPct === null
-          ? 'not_configured'
-          : utilizationPct > 100
-            ? 'overloaded'
-            : utilizationPct >= 80
-              ? 'near_capacity'
-              : 'available'
+    // Canonical capacity projection: personal expectation (solo lane or
+    // allocation) × catalog effort, against configured available minutes.
+    const projection = projectRepCapacity({
+      repId: rep.repId,
+      availableMinutes: input.capacityByRep?.[rep.repId] ?? null,
+      activities: capacityActivitiesForRep(input.lanes, rep.repId, effortFor),
+    })
+    const assignedUnits = rep.assigned
+    const estimatedEffortMinutes = projection.plannedMinutes
+    const availableMinutes = projection.availableMinutes
+    const utilizationPct = projection.utilizationPct
+    const capacityStatus = projection.status
     return {
       repId: rep.repId,
       repName: rep.repName,
-      identities: new Set(repLanes.map((lane) => lane.identityId)).size,
+      identities: new Set(
+        input.lanes.filter((lane) => (lane.seats ?? []).includes(rep.repId)).map((lane) => lane.identityId),
+      ).size,
       assignedUnits,
       completedUnits: rep.completed,
       remainingUnits: Math.max(0, rep.remaining),
@@ -268,7 +272,7 @@ export function assembleWorkSetup(input: {
       remaining: Math.max(0, requirement - completed),
       estimatedEffortMinutes: lanes
         .filter((lane) => lane.targetable)
-        .reduce((sum, lane) => sum + lane.targetCount * effortFor(lane.activityType), 0),
+        .reduce((sum, lane) => sum + lane.targetCount * effortFor(lane), 0),
       lanes,
       issues,
       revision: input.revisions.get(identity.id),
@@ -390,6 +394,8 @@ export async function loadWorkSetup(
       targetable: lane.targetable,
       completed: lane.completed,
       allocations: lane.allocations,
+      seats: lane.seats,
+      channelId: lane.channelId,
     })),
     profiles: canonical.profiles.map((profile) => ({
       profileId: profile.profileId,
@@ -404,7 +410,19 @@ export async function loadWorkSetup(
     overdueTasks,
     overdueByRep,
     revisions,
-    repSummaries: ledger.reps,
+    repSummaries: ((repRows.data ?? []) as Array<{ id: string; name: string }>).map((row) => {
+      // Every assignable rep appears, including those with no lanes, so an
+      // unassigned rep shows "not configured" instead of disappearing.
+      const summary = ledger.reps.find((entry) => entry.repId === row.id)
+      return {
+        repId: row.id,
+        repName: row.name,
+        assigned: summary?.assigned ?? 0,
+        completed: summary?.completed ?? 0,
+        remaining: summary?.remaining ?? 0,
+        sharedTarget: summary?.sharedTarget ?? 0,
+      }
+    }),
     capacityByRep: Object.fromEntries(
       ((capacityRows?.data ?? []) as Array<{ rep_id: string; available_minutes: number | null }>).map((row) => [row.rep_id, row.available_minutes]),
     ),

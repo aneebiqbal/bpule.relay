@@ -48,10 +48,11 @@ export async function DELETE(
   ])
   const hasHistory = [identities, leads, tasks].some((result) => (result.data?.length ?? 0) > 0)
   if (hasHistory) {
-    return NextResponse.json(
-      { error: 'This profile has history (identities, leads or tasks). Archive it instead of deleting it.' },
-      { status: 409 },
-    )
+    // History cannot be erased without orphaning it, so retire the channel
+    // instead: an archived profile leaves every operator workspace but keeps
+    // identities, leads and tasks intact and recoverable.
+    await store.archiveProfileAdmin(id)
+    return NextResponse.json({ ok: true, archived: true })
   }
 
   await store.deleteProfileAdmin(id)

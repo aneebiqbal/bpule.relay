@@ -8,7 +8,6 @@ import type {
   PersonaIntelligenceProfile,
   VisualType,
   SourceFreshness,
-  ContentResearchFinding,
 } from '@/lib/domain/types'
 import type { ScoutStore } from '@/lib/store/types'
 import type { TrendCandidate } from '@/lib/trends/types'
@@ -25,7 +24,6 @@ import { buildSourceProvenance, buildSourcePromptBlock, groundIdeaAgainstSources
 import { getPersonaAngleProfile, generateDiversifiedAngle, buildDiversificationPromptBlock } from '../diversification'
 import { BANNED_PHRASES, evaluatePostQuality, isMalformedSentence, type PostQualityResult } from './post-quality'
 import { describeError } from '@/lib/errors'
-import { researchFindingsBlock } from '@/lib/content/research/capture'
 
 
 const IDEA_CANDIDATES_SCHEMA: ShapeSchema = {
@@ -72,12 +70,12 @@ export interface DailyBriefInput {
   } | null
   memories: ContentMemory[]
   trendCandidates: TrendCandidate[]
+  /** Verified sources from the durable research run; grounds the writing. */
+  researchSignalBlock?: string
   recentIdeas: Array<{ title: string; territory: string; angle: string }>
   localDate: string
   timezone: string
   platform: PostPlatform
-  /** Verified research findings from the daily-brief research executor. */
-  researchFindings?: ContentResearchFinding[]
 }
 
 export interface DailyBriefResult {
@@ -114,7 +112,6 @@ export async function generateDailyBrief(
    try {
      const recentContent = buildRecentContentSummary(input.memories, input.recentIdeas)
      const personaContext = buildPersonaContext(input.persona, input.profile, input.tasteProfile)
-      const researchBlock = researchFindingsBlock(input.researchFindings ?? [])
 
      const velocityAnalyses = new Map<string, VelocityAnalysis>()
      const candidatesWithVelocity = input.trendCandidates.map(tc => {
@@ -122,7 +119,9 @@ export async function generateDailyBrief(
        velocityAnalyses.set(tc.item.id, vel)
        return applyVelocityScoring(tc, vel)
      })
-     const trendSignals = buildTrendSignals(candidatesWithVelocity.slice(0, 8))
+     const trendSignals = input.researchSignalBlock
+       ? `${input.researchSignalBlock}\n\n${buildTrendSignals(candidatesWithVelocity.slice(0, 8))}`
+       : buildTrendSignals(candidatesWithVelocity.slice(0, 8))
 
      const trendPoolWeak = isTrendPoolWeak(candidatesWithVelocity.slice(0, 5))
      const contentStrategy = trendPoolWeak ? 'evergreen' : 'trend-led'
@@ -160,7 +159,6 @@ export async function generateDailyBrief(
          contentStrategy,
          platform: input.platform,
          profile: input.profile,
-        researchBlock,
        })
        costTracking.total += ideaCost
        scoredIdeas = scoreIdeas(rawIdeas, input)
@@ -257,7 +255,6 @@ export async function generateDailyBrief(
             costTracking,
             platform: input.platform,
             diversificationBlock,
-          researchBlock,
           })
           // A structurally broken caption must never ship, even if the idea
           // itself is sound. Persist the idea without a caption and let the rep
@@ -432,7 +429,6 @@ async function generateIdeaCandidates(input: {
    contentStrategy?: 'trend-led' | 'evergreen'
    platform?: PostPlatform
    profile?: ContentProfile | null
-  researchBlock?: string
  }): Promise<{ ideas: IdeaCandidate[]; cost: number }> {
   const perfBlock = input.performanceSignals && input.performanceSignals.guidance.length > 0
     ? `\n\nPERFORMANCE INSIGHTS from this persona's past posts:\n${input.performanceSignals.guidance.map(g => `- ${g}`).join('\n')}`
@@ -470,7 +466,7 @@ HARD RULES:
 - GOOD titles: "After 3 years of K8s, I stopped using Helm. Here's why." / "The DevOps patterns that AI coding assistants get wrong." / "Why the next wave of AI tools will be built by infra people." / "We cut deploy time from 4h to 12min. The tool nobody talks about."
 - The "angle" must be 1-2 sentences of INSIGHT — what's the counterintuitive take? What should the reader reconsider?
 - "whyNow" must explain urgency: a current trend, a recent event, a shift in the market.
-- REJECT ideas that are generic advice anyone could write. If it sounds like a LinkedIn bot, reject it.${interestBlock}${perfBlock}${strategyBlock}${angleBlock}${input.researchBlock ?? ''}
+- REJECT ideas that are generic advice anyone could write. If it sounds like a LinkedIn bot, reject it.${interestBlock}${perfBlock}${strategyBlock}${angleBlock}
 
 Output ONLY JSON array: [{"title": "...", "angle": "...", "trendGrounded": true/false, "territory": "topic area", "formatSuggestion": "observation|lesson|opinion|case_study|contrarian", "whyNow": "..."}]`
 
@@ -510,10 +506,8 @@ async function generateFinishedPost(input: {
   costTracking: { total: number }
   repairHint?: string
   diversificationBlock?: string
-  researchBlock?: string
 }): Promise<string> {
   const divBlock = input.diversificationBlock ? `\n\n${input.diversificationBlock}` : ''
-  const research = input.researchBlock ?? ''
   const system = `You write LinkedIn posts that get hundreds of reactions because they are SPECIFIC, SURPRISING, and REAL. Generic posts get ignored. Specific posts get shared.
 
 WARNING: If the post sounds like it could have been written by anyone in the field, it FAILS. You MUST use the specific details from the persona and idea below.
@@ -521,7 +515,7 @@ WARNING: If the post sounds like it could have been written by anyone in the fie
 PERSONA YOU ARE WRITING FOR:
 ${input.personaContext}
 
-${divBlock}${research}
+${divBlock}
 
 ${input.repairHint ? `REPAIR REQUIRED: ${input.repairHint}` : ''}
 
@@ -595,13 +589,11 @@ async function generateXPost(input: {
   costTracking: { total: number }
   repairHint?: string
   diversificationBlock?: string
-  researchBlock?: string
 }): Promise<string> {
   const divBlock = input.diversificationBlock ? `\n\n${input.diversificationBlock}` : ''
-  const research = input.researchBlock ?? ''
   const system = `You write X (Twitter) posts for experienced professionals that get quote-tweets and replies because they're sharp, specific, and opinion-forward.
 
-${divBlock}${research}
+${divBlock}
 
 QUALITY BAR:
 1. LEAD: First word must grab attention. Lead with the take, the number, or the tension. Never "I think..." or "Just finished..."
@@ -798,7 +790,6 @@ async function generatePostWithQualityGate(input: {
   costTracking: { total: number }
   platform: PostPlatform
   diversificationBlock?: string
-  researchBlock?: string
 }): Promise<{ caption: string; gateResult: PostQualityResult }> {
   const evaluateQuality = input.platform === 'x' ? evaluateXPostQuality : evaluatePostQuality
   const generatePost = input.platform === 'x' ? generateXPost : generateFinishedPost
@@ -817,7 +808,6 @@ async function generatePostWithQualityGate(input: {
       costTracking: input.costTracking,
       repairHint: lastGate ? buildRepairHint(lastGate) : undefined,
       diversificationBlock: input.diversificationBlock,
-      researchBlock: input.researchBlock,
     })
 
     const gate = evaluateQuality(caption)

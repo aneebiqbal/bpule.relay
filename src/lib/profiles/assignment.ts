@@ -144,6 +144,7 @@ export async function saveResponsibilityChain(
   const { error } = await client.from('accountability_audit_log').insert({
     organization_id: input.orgId,
     rep_id: input.actorRepId,
+    actor_id: input.actorRepId,
     revenue_identity_id: input.identityId,
     event_type: input.auditEventType,
     detail: input.auditDetail ?? {},

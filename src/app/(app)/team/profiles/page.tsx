@@ -14,7 +14,12 @@ export const dynamic = 'force-dynamic'
  * identity, operators, targets and actions. `loadTeamDay` scopes the caller and
  * `loadTeamProfileDirectory` supplies every profile, assigned or not.
  */
-export default async function TeamProfilesPage() {
+export default async function TeamProfilesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ archived?: string }>
+}) {
+  const { archived } = await searchParams
   const ctx = await getAuthContext()
   if (!ctx) redirect('/login')
   if (!ctx.isAdmin && !ctx.isManager) redirect('/dashboard')
@@ -26,7 +31,7 @@ export default async function TeamProfilesPage() {
   try {
     const supabase = await createServerSupabase()
     const [directory, team, repRows] = await Promise.all([
-      loadTeamProfileDirectory(ctx.orgId),
+      loadTeamProfileDirectory(ctx.orgId, { includeArchived: archived === '1' }),
       loadTeamDay(),
       supabase.from('reps').select('id, name').eq('organization_id', ctx.orgId).limit(2000),
     ])

@@ -38,8 +38,11 @@ describe('DEAD_AFFORDANCES_REMOVED', () => {
 describe('PROFILES_TABLE_HONOURS_WORKSPACE_FILTERS', () => {
   it('the table receives the already-filtered set', () => {
     const source = read('src/components/team/person-profiles-workspace.tsx')
-    expect(source).toContain('<TeamProfilesTable profiles={filtered}')
-    expect(source).not.toContain('<TeamProfilesTable profiles={profiles}')
+    const start = source.indexOf('<TeamProfilesTable')
+    const end = source.indexOf('/>', start)
+    const call = start === -1 || end === -1 ? '' : source.slice(start, end + 2)
+    expect(call).toContain('profiles={filtered}')
+    expect(call).not.toContain('profiles={profiles}')
   })
 })
 

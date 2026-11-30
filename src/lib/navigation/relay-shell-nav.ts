@@ -201,6 +201,10 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
     icon: ShieldCheck,
     visible: adminUp,
     secondary: [
+      // The unified per-rep workload table + command drawer.
+      { id: 'admin-command-center', label: 'Team Command', href: '/admin/command-center', group: 'Operations' },
+      // Day heatmap + past-days stats over the canonical action ledger.
+      { id: 'admin-activity', label: 'Activity History', href: '/admin/activity', group: 'Operations' },
       // One control surface for people, channels, operators, targets and data.
       { id: 'control-center', label: 'Control Center', href: '/admin/control-center', group: 'Operations' },
       { id: 'people-roles', label: 'People & Roles', href: '/admin/people', group: 'Operations' },

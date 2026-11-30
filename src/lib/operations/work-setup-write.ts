@@ -132,8 +132,11 @@ export async function computeAccountRevision(
   identityId: string,
   profileId: string | null,
 ): Promise<string | null> {
-  if (client.raw) {
-    const { data, error } = await client.raw(
+  // The Supabase adapter exposes `raw` as a function that always errors, so the
+  // raw path must be chosen by provider, not by `raw` truthiness.
+  const raw = client.raw
+  if (client.provider !== 'supabase' && raw) {
+    const { data, error } = await raw(
       `SELECT GREATEST(
          COALESCE((SELECT MAX(updated_at) FROM profile_coverage WHERE organization_id = $1 AND profile_id = $2), to_timestamp(0)),
          COALESCE((SELECT MAX(updated_at) FROM daily_target_plans WHERE organization_id = $1 AND revenue_identity_id = $3), to_timestamp(0)),

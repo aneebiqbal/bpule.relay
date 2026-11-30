@@ -461,6 +461,7 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
     },
   ]
 
+  const archivedProfileIds = new Set<string>()
   const profiles: Profile[] = [
     {
       id: 'profile-hassan-linkedin',
@@ -1454,6 +1455,14 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
       if (rep.role !== 'admin') throw new Error('Admin only')
       const idx = profiles.findIndex((p) => p.id === id)
       if (idx >= 0) profiles.splice(idx, 1)
+    },
+    async archiveProfileAdmin(id: string) {
+      if (rep.role !== 'admin') throw new Error('Admin only')
+      archivedProfileIds.add(id)
+    },
+    async unarchiveProfileAdmin(id: string) {
+      if (rep.role !== 'admin') throw new Error('Admin only')
+      archivedProfileIds.delete(id)
     },
     async listProofItems(profileId: string) {
       return proofItems.filter((x) => x.profileId === profileId)
