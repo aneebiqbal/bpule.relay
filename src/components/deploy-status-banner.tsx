@@ -10,7 +10,7 @@
 import { useEffect, useState } from 'react'
 
 interface DeployStatus {
-  state: 'idle' | 'deploying' | 'live'
+  state: 'idle' | 'deploying' | 'live' | 'failed'
   sha: string | null
   startedAt: string | null
   finishedAt: string | null
