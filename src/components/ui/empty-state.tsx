@@ -36,37 +36,3 @@ export function EmptyState({ icon: Icon, title, description, action, className, 
     </div>
   )
 }
-
-interface OnboardingGuideProps {
-  steps: Array<{ label: string; href: string; done: boolean }>
-  className?: string
-}
-
-export function OnboardingGuide({ steps, className }: OnboardingGuideProps) {
-  const completed = steps.filter(s => s.done).length
-  const pct = Math.round((completed / steps.length) * 100)
-  return (
-    <div className={cn("srf-console p-5 space-y-4", className)}>
-      <div className="flex items-center justify-between">
-        <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-stone">Setup Progress</p>
-        <span className="text-[11px] font-medium text-orange-ink">{completed}/{steps.length}</span>
-      </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-line/40">
-        <div className="h-full rounded-full bg-orange transition-all duration-700" style={{ width: `${pct}%` }} />
-      </div>
-      <div className="space-y-2">
-        {steps.map((step) => (
-          <a key={step.label} href={step.href} className="flex items-center gap-2.5 group">
-            <span className={cn(
-              "flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-medium transition-colors",
-              step.done ? "bg-status-success/15 text-status-success" : "bg-line text-graphite group-hover:bg-orange/10 group-hover:text-orange-ink"
-            )}>
-              {step.done ? "✓" : "○"}
-            </span>
-            <span className={cn("text-[13px] transition-colors", step.done ? "text-graphite line-through" : "text-ink group-hover:text-orange-ink")}>{step.label}</span>
-          </a>
-        ))}
-      </div>
-    </div>
-  )
-}

@@ -11,7 +11,8 @@ import { LeadContextPanel } from '@/components/sales/lead-context-panel'
 import { LeadStageStrip } from '@/components/sales/lead-stage-strip'
 import { AssignTaskButton } from '@/components/operations/assign-task-button'
 import { LeadDetailSkeleton } from '@/components/sales/lead-detail-skeleton'
-import { V3ActivityRow, V3Skeleton } from '@/components/v3/primitives'
+import { V3ActivityRow } from '@/components/v3/primitives'
+import { V4Skeleton } from '@/components/v4/primitives'
 import { formatRelativeTime } from '@/lib/ui/time'
 import type { LeadDetail } from '@/lib/store/types'
 import type { UnifiedTask } from '@/lib/tasks/types'
@@ -154,8 +155,8 @@ export function LeadWorkspaceAsync({
                 </p>
               ) : tasks === null ? (
                 <div className="space-y-2">
-                  <V3Skeleton variant="row" />
-                  <V3Skeleton variant="row" />
+                  <V4Skeleton variant="row" />
+                  <V4Skeleton variant="row" />
                 </div>
               ) : tasks.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-line px-4 py-8 text-center text-[13px] text-graphite">

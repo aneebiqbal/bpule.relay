@@ -15,7 +15,9 @@ import Link from 'next/link'
 import { ArrowRight, MessagesSquare, UserPlus, X } from 'lucide-react'
 import { cn } from 'cn'
 import { Drawer } from '@/components/ui/drawer'
-import { V3ActivityRow, V3Avatar, V3PriorityMark, V3SectionError, V3Skeleton } from '@/components/v3/primitives'
+import { useTabsKeyboard } from '@/components/ui/tabs'
+import { V3ActivityRow } from '@/components/v3/primitives'
+import { V4Avatar, V4Error, V4PriorityMark, V4Skeleton } from '@/components/v4/primitives'
 import { formatRelativeTime } from '@/lib/ui/time'
 import type { LeadPreviewData } from '@/lib/leads/preview'
 
@@ -105,6 +107,7 @@ function LeadPreviewPanel({
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [retryToken, setRetryToken] = useState(0)
   const [tab, setTab] = useState<Tab>('overview')
+  const sectionTabs = useTabsKeyboard<Tab>(TABS.map((item) => item.id), tab, setTab)
   const [messages, setMessages] = useState<MessageRow[] | null>(null)
   const [messagesError, setMessagesError] = useState(false)
 
@@ -158,7 +161,7 @@ function LeadPreviewPanel({
   if (status === 'error') {
     return (
       <div className="p-5">
-        <V3SectionError onRetry={retry} />
+        <V4Error message="We couldn't load this section." onRetry={retry} />
       </div>
     )
   }
@@ -166,9 +169,9 @@ function LeadPreviewPanel({
   if (status !== 'ready' || !preview) {
     return (
       <div className="space-y-3 p-5">
-        <V3Skeleton variant="row" />
-        <V3Skeleton variant="metric" />
-        <V3Skeleton variant="block" />
+        <V4Skeleton variant="row" />
+        <V4Skeleton variant="metric" />
+        <V4Skeleton variant="block" />
       </div>
     )
   }
@@ -177,7 +180,7 @@ function LeadPreviewPanel({
     <>
       <div className="border-b border-line px-5 py-4">
         <div className="flex items-start gap-3">
-          <V3Avatar name={preview.name ?? preview.company ?? '?'} />
+          <V4Avatar name={preview.name ?? preview.company ?? '?'} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-medium text-ink">
               {preview.name ?? 'Unnamed lead'}
@@ -188,7 +191,7 @@ function LeadPreviewPanel({
               </p>
             ) : null}
             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <V3PriorityMark priority={preview.priority} />
+              <V4PriorityMark priority={preview.priority} />
               <span className="text-[12px] text-graphite">{preview.stage}</span>
               {typeof preview.score === 'number' ? (
                 <span className="text-[12px] tabular-nums text-ink">{preview.score}/10</span>
@@ -233,12 +236,14 @@ function LeadPreviewPanel({
         </div>
       </div>
 
-      <div role="tablist" aria-label="Lead sections" className="flex gap-1 border-b border-line px-3">
+      <div role="tablist" aria-label="Lead sections" data-tab-list onKeyDown={sectionTabs.onKeyDown} className="flex gap-1 border-b border-line px-3">
         {TABS.map((item) => (
           <button
             key={item.id}
             role="tab"
             aria-selected={tab === item.id}
+            data-tab-value={item.id}
+            tabIndex={tab === item.id ? 0 : -1}
             type="button"
             onClick={() => setTab(item.id)}
             className={cn(
@@ -284,7 +289,7 @@ function LeadPreviewPanel({
         {tab === 'conversation' ? (
           <div className="p-4">
             {messagesError ? (
-              <V3SectionError
+              <V4Error message="We couldn't load this section."
                 onRetry={() => {
                   setMessagesError(false)
                   setMessages(null)
@@ -293,8 +298,8 @@ function LeadPreviewPanel({
               />
             ) : messages === null ? (
               <div className="space-y-2">
-                <V3Skeleton variant="row" />
-                <V3Skeleton variant="row" />
+                <V4Skeleton variant="row" />
+                <V4Skeleton variant="row" />
               </div>
             ) : messages.length === 0 ? (
               <p className="rounded-lg border border-dashed border-line px-4 py-8 text-center text-[13px] text-graphite">
