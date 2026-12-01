@@ -9,6 +9,7 @@ import {
   type ResearchStore,
 } from './run'
 import { createDbResearchStore } from './db-store'
+import { errorMessage } from './errors'
 import { getProfession } from './professions'
 import { claimWork, researchWorkLimit, resolveWorkLimits } from '@/lib/content/work-limits'
 
@@ -118,7 +119,7 @@ export async function runPersonaResearch(input: PersonaResearchInput): Promise<P
     previous = runs.find((run) => run.personaId === input.persona.id) ?? null
   } catch (error) {
     return {
-      run: failedRun(input, profession, query, error instanceof Error ? error.message : String(error)),
+      run: failedRun(input, profession, query, errorMessage(error)),
       fromCache: false,
       reused: false,
       error: 'research history unavailable',
@@ -178,10 +179,10 @@ export async function runPersonaResearch(input: PersonaResearchInput): Promise<P
     return { run: started.run, fromCache: started.fromCache, reused: false, error: started.run.error }
   } catch (error) {
     return {
-      run: failedRun(input, profession, query, error instanceof Error ? error.message : String(error)),
+      run: failedRun(input, profession, query, errorMessage(error)),
       fromCache: false,
       reused: false,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     }
   } finally {
     await claim.release()

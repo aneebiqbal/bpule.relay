@@ -37,7 +37,7 @@ function identityRow(over: Partial<{
   identityName: string
   title: string | null
   channel: string
-  targets: Array<{ activityType: string; targetCount: number; completedCount: number; remaining: number }>
+  targets: Array<{ activityType: string; targetCount: number; personalTargetCount?: number; completedCount: number; remaining: number }>
 }> = {}) {
   return {
     revenueIdentityId: 'ri-1',
@@ -206,6 +206,44 @@ describe('buildProfilesToday', () => {
     expect(labels).toContain('Applications')
     expect(labels).toContain('Proposals')
     expect(labels).not.toContain('Qualified')
+  })
+
+  it('a shared, unallocated lane is not the rep\'s personal commitment', () => {
+    const profiles = buildProfilesToday(
+      [identity({ assignmentId: 'a1', revenueIdentityId: 'ri-1', profileId: 'p1', channel: 'linkedin' })],
+      [
+        identityRow({
+          revenueIdentityId: 'ri-1',
+          targets: [{ activityType: 'dm', targetCount: 10, personalTargetCount: 0, completedCount: 0, remaining: 10 }],
+        }),
+      ],
+      0.5,
+      THRESHOLDS,
+      new Map([['ri-1', 0]]),
+    )
+    expect(profiles[0].sharedLane).toBe(true)
+    expect(profiles[0].personalTarget).toBe(0)
+    expect(profiles[0].remaining).toBe(0)
+    expect(profiles[0].status).toBeNull()
+    // The account-wide requirement stays visible without becoming the rep's.
+    expect(profiles[0].targetCount).toBe(10)
+  })
+
+  it('an allocated share is the rep\'s personal commitment', () => {
+    const profiles = buildProfilesToday(
+      [identity({ assignmentId: 'a1', revenueIdentityId: 'ri-1', profileId: 'p1', channel: 'linkedin' })],
+      [
+        identityRow({
+          revenueIdentityId: 'ri-1',
+          targets: [{ activityType: 'dm', targetCount: 10, personalTargetCount: 4, completedCount: 1, remaining: 3 }],
+        }),
+      ],
+      0.5,
+      THRESHOLDS,
+    )
+    expect(profiles[0].sharedLane).toBe(false)
+    expect(profiles[0].personalTarget).toBe(4)
+    expect(profiles[0].remaining).toBe(3)
   })
 
   it('keeps an identity with no linked profile as its own profile key', () => {

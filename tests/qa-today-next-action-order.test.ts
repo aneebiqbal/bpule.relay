@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { rankNextActions } from '@/lib/relay/next-best-action'
-import type { RelayQueue, RelayTask, RelayTaskKind } from '@/lib/domain/types'
+import type { Lead, RelayQueue, RelayTask, RelayTaskKind } from '@/lib/domain/types'
 
 function task(kind: RelayTaskKind, entityId: string, priorityScore: number): RelayTask {
   return {
@@ -42,6 +42,38 @@ function rank(tasks: RelayTask[]) {
   const queue = { tasks } as unknown as RelayQueue
   return rankNextActions({ queue, leads: [], messagesByLead: new Map() })
 }
+
+describe('SUPPRESSED_LEADS_NEVER_REINTRODUCED', () => {
+  // Step 2 of rankNextActions derives actions from raw leads, so it must apply
+  // the same suppression authority as buildRelayQueue.
+  const lead = {
+    id: 'l-supp',
+    company: 'Suppressed Co',
+    contactName: 'Pat',
+    status: 'new',
+    verdict: 'send',
+    direction: 'outbound',
+    createdAt: '2026-01-01T00:00:00Z',
+    messages: [],
+    outcomes: [],
+  } as unknown as Lead
+  const queue = { tasks: [] } as unknown as RelayQueue
+
+  it('derives an action for an unsuppressed lead', () => {
+    const actions = rankNextActions({ queue, leads: [lead], messagesByLead: new Map() })
+    expect(actions.some((a) => a.leadId === 'l-supp')).toBe(true)
+  })
+
+  it('does not derive an action for a suppressed lead', () => {
+    const actions = rankNextActions({
+      queue,
+      leads: [lead],
+      messagesByLead: new Map(),
+      suppressedLeadIds: new Set(['l-supp']),
+    })
+    expect(actions.some((a) => a.leadId === 'l-supp')).toBe(false)
+  })
+})
 
 describe('TODAY_NEXT_ACTION_ORDER', () => {
   it('puts a waiting reply above a higher-scored cold prospect', () => {

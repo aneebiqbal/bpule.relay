@@ -2171,7 +2171,7 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
             subtitle: [identity.title, identity.slug].filter(Boolean).join(' · '),
             status: identity.status,
             createdAt: identity.updatedAt || identity.createdAt,
-            href: `/admin/revenue-identities#${identity.id}`,
+            href: '/profile-intelligence?tab=identities',
             body: identity.positioning,
             searchText: [
               ...identity.skills,

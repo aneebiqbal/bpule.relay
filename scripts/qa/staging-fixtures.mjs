@@ -183,9 +183,9 @@ async function main() {
   await db.query(
     `insert into daily_plan_allocations (id, organization_id, plan_id, rep_id, target_count, active, created_by, created_at, updated_at)
      values ($1,$5,$2,$3,6,true,$4,now(),now()),
-            ($1,$5,$2,$6,4,true,$4,now(),now())
+            ($7,$5,$2,$6,4,true,$4,now(),now())
      on conflict (id) do nothing`,
-    [id('0f', 11), planShared, repIds.member, repIds.admin, ORG_A, repIds.manager],
+    [id('0f', 11), planShared, repIds.member, repIds.admin, ORG_A, repIds.manager, id('0f', 13)],
   )
 
   // Leads + conversations.

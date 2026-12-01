@@ -271,7 +271,7 @@ export default function NewUpworkJobPage() {
             className="max-h-[28rem] overflow-y-auto font-mono text-[13px]"
           />
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs text-slate">Cmd / Ctrl + Enter to extract</span>
+          <span className="text-xs text-stone">Cmd / Ctrl + Enter to extract</span>
           <div className="flex items-center gap-2">
             {analysisState === 'ANALYZED' ? (
               <Button variant="ghost" size="sm" onClick={clearSource}>
@@ -336,10 +336,10 @@ export default function NewUpworkJobPage() {
           <div>
             <div className="flex items-baseline gap-3">
               <span className="font-mono text-4xl font-medium text-ink">{score.total}</span>
-              <span className="text-sm text-slate">/ 10</span>
+              <span className="text-sm text-stone">/ 10</span>
             </div>
             <p className="mt-1 text-sm font-medium text-ink">{score.verdict.replace(/_/g, ' ')}</p>
-            <p className="mt-0.5 text-xs text-slate">Canonical {score.canonical.score}/100 · {score.canonical.qualification.replace(/_/g, ' ').toLowerCase()}</p>
+            <p className="mt-0.5 text-xs text-stone">Canonical {score.canonical.score}/100 · {score.canonical.qualification.replace(/_/g, ' ').toLowerCase()}</p>
             {score.canonical.reasons.length > 0 && (
               <ul className="mt-2 space-y-0.5 text-xs text-ink">{score.canonical.reasons.slice(0, 3).map((r) => <li key={r}>+ {r}</li>)}</ul>
             )}
@@ -359,7 +359,7 @@ export default function NewUpworkJobPage() {
               return (
                 <li key={item.category + item.label} className="space-y-1">
                   <div className="flex items-baseline justify-between gap-3 text-sm">
-                    <span className="text-slate">{item.label}</span>
+                    <span className="text-stone">{item.label}</span>
                     <span className="font-mono text-xs text-ink">{item.points}/{item.max}</span>
                   </div>
                   <div className="h-1 overflow-hidden rounded-full bg-bone">

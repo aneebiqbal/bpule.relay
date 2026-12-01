@@ -4363,7 +4363,10 @@ export class SupabaseStore implements ScoutStore {
             subtitle: [row.title as string, row.slug as string].filter(Boolean).join(' · '),
             status: (row.status as string) ?? 'active',
             createdAt: ((row.updated_at as string) ?? (row.created_at as string)) ?? new Date(0).toISOString(),
-            href: `/admin/revenue-identities#${id}`,
+            // The old /admin/revenue-identities URL redirects to the profile
+            // intelligence identities tab and drops the hash, so link the
+            // canonical surface directly.
+            href: '/profile-intelligence?tab=identities',
             body: (row.positioning as string) ?? null,
             searchText: [
               ...normalizeStringArray(row.skills),

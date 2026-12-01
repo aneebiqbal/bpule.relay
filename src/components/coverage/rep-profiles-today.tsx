@@ -190,7 +190,12 @@ export function RepProfilesToday({
       ) : (
         <ul className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
           {cards.map((card) => (
-            <ProfileCard key={card.profile.profileId} card={card} newSince={coverage?.businessDate ?? null} />
+            <ProfileCard
+              key={card.profile.profileId}
+              card={card}
+              newSince={coverage?.businessDate ?? null}
+              workingDay={coverage?.isWorkingDay !== false}
+            />
           ))}
         </ul>
       )}
@@ -248,7 +253,7 @@ export function RepProfilesToday({
   )
 }
 
-function ProfileCard({ card, newSince }: { card: ProfileCardModel; newSince: string | null }) {
+function ProfileCard({ card, newSince, workingDay = true }: { card: ProfileCardModel; newSince: string | null; workingDay?: boolean }) {
   const { profile, kind, progress } = card
   // Deterministic NEW state: the responsibility started on the current
   // operating day and access has not been confirmed yet.
@@ -260,15 +265,22 @@ function ProfileCard({ card, newSince }: { card: ProfileCardModel; newSince: str
   const continueHref = profile.identityIds[0] ? `/workspace/${profile.identityIds[0]}` : '/dashboard'
   const target = progress?.targetCount ?? 0
   const done = progress?.completedCount ?? 0
-  // An operator shares the profile's plan: the progress bar is the PROFILE's
-  // progress, and their own contribution is reported separately.
-  const isOperator = card.kind === 'operator'
+  const personalTarget = progress?.personalTarget ?? 0
+  // An operator shares the profile's plan, and so does a shared lane with no
+  // personal allocation: the bar is the PROFILE's progress, own contribution is
+  // reported separately, and the rep is never marked behind on unassigned work.
+  const isShared = progress?.sharedLane === true
+  const isOperator = card.kind === 'operator' || isShared
   const profileDone = progress?.profileCompletedCount ?? done
-  const remaining = Math.max(0, target - profileDone)
-  const hasTarget = target > 0
-  const percent = hasTarget ? Math.min(100, Math.round((profileDone / target) * 100)) : 0
-  const label = statusLabel(progress?.status ?? null, hasTarget)
-  const tone = statusTone(progress?.status ?? null, hasTarget)
+  const remaining = isOperator
+    ? Math.max(0, target - profileDone)
+    : Math.max(0, personalTarget - done)
+  const hasTarget = isOperator ? target > 0 : personalTarget > 0
+  const percent = isOperator
+    ? (target > 0 ? Math.min(100, Math.round((profileDone / target) * 100)) : 0)
+    : (personalTarget > 0 ? Math.min(100, Math.round((done / personalTarget) * 100)) : 0)
+  const label = !workingDay ? 'Day off' : isShared ? 'Shared plan' : statusLabel(progress?.status ?? null, hasTarget)
+  const tone = !workingDay ? 'neutral' : isShared ? 'neutral' : statusTone(progress?.status ?? null, hasTarget)
   const breakdown = buildActivityBreakdown(progress)
   const attention = buildAttentionLine(profile.work ?? { replies: 0, followUps: 0, tasks: 0 })
   const quiet = hasTarget && progress?.status === 'COMPLETE'
@@ -310,7 +322,9 @@ function ProfileCard({ card, newSince }: { card: ProfileCardModel; newSince: str
         </div>
       </div>
 
-      {hasTarget ? (
+      {!workingDay ? (
+        <p className="mt-3 text-[12px] text-stone">Numbers are not due today. Answer anyone who replied.</p>
+      ) : hasTarget ? (
         <div className="mt-3">
           <div className="flex items-baseline justify-between gap-2">
             <p className="text-[12px] text-graphite">
@@ -325,7 +339,7 @@ function ProfileCard({ card, newSince }: { card: ProfileCardModel; newSince: str
               ) : (
                 <>
                   <span className="text-[14px] font-semibold tabular-nums text-ink">{done}</span> of{' '}
-                  <span className="tabular-nums">{target}</span> done today
+                  <span className="tabular-nums">{personalTarget}</span> done today
                 </>
               )}
             </p>

@@ -44,10 +44,13 @@ function fromUrgency(urgency: DailyAction['urgency']): UnifiedTask['priority'] {
   return 'NORMAL'
 }
 
-function actionLabel(action: DailyAction): string {
+function actionLabel(action: DailyAction, inboxCtaById?: Map<string, string>): string {
+  // A first DM after acceptance is not a reply. Use the task's own canonical
+  // CTA (UnifiedTask.action.label) instead of the INBOX_REPLY default.
+  if (action.type === 'INBOX_REPLY') {
+    return inboxCtaById?.get(action.id) ?? 'Reply'
+  }
   switch (action.type) {
-    case 'INBOX_REPLY':
-      return 'Reply'
     case 'TASK':
       return 'Open task'
     case 'FOLLOW_UP':
@@ -65,6 +68,9 @@ function actionLabel(action: DailyAction): string {
 
 /** Smart empty state: name the next thing that is not urgent, not a void. */
 function upNextActionText(data: RepWorkspaceData): string {
+  if (data.isWorkingDay === false) {
+    return 'Next: no target work due today. Answer anyone who replied.'
+  }
   const profiles = data.profilesToday ?? []
   const next = profiles.find((p) => p.remaining > 0)
   if (next) {
@@ -99,11 +105,24 @@ export function V4RepHome({
     () => assignedOpen.reduce((sum, task) => sum + (task.unreadCount ?? 0), 0),
     [assignedOpen],
   )
+  // The configured business day is canonical: a day off is not a shortfall.
+  const isWorkingDay = data.isWorkingDay
+  // The canonical inbox CTA per task, so a first DM is never labelled a reply.
+  const inboxCtaById = useMemo(() => {
+    const labels = new Map<string, string>()
+    for (const task of unified) {
+      if (task.kind === 'REPLY' || task.kind === 'SEND_MESSAGE') {
+        labels.set(`task:${task.id}`, task.action.label)
+      }
+    }
+    return labels
+  }, [unified])
   // The single ordered action list: a pure projection over canonical facts.
-  const nextActions = useMemo(
-    () => projectDailyActions({ data, coverage: coverage ?? data.coverage, now: now ?? 0 }),
-    [data, coverage, now],
-  )
+  const nextActions = useMemo(() => {
+    const actions = projectDailyActions({ data, coverage: coverage ?? data.coverage, now: now ?? 0 })
+    // A day off carries no target commitment: never present target shortfall as work.
+    return isWorkingDay ? actions : actions.filter((action) => action.type !== 'TARGET')
+  }, [data, coverage, now, isWorkingDay])
 
   const targetTotal = data.targetSummary?.totalTarget ?? 0
   const targetDone = data.targetSummary?.totalCompleted ?? 0
@@ -221,7 +240,7 @@ export function V4RepHome({
                         <p className="mt-1 text-[11px] text-stone">{action.age}</p>
                       </div>
                       <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-bone-raised px-2 py-1 text-[11px] font-medium text-ink">
-                        {actionLabel(action)}
+                        {actionLabel(action, inboxCtaById)}
                         <ChevronRight className="size-3" aria-hidden />
                       </span>
                     </Link>
@@ -311,10 +330,20 @@ export function V4RepHome({
         <V4Panel>
           <V4PanelHeader
             eyebrow="Today"
-            title="Daily progress"
-            hint={targetTotal > 0 ? `${targetRemaining} remaining` : 'No daily target set'}
+            title={isWorkingDay ? 'Daily progress' : 'Day off'}
+            hint={
+              !isWorkingDay
+                ? 'Numbers are not due today'
+                : targetTotal > 0
+                  ? `${targetRemaining} remaining`
+                  : 'No daily target set'
+            }
           />
-          {targetTotal > 0 ? (
+          {!isWorkingDay ? (
+            <p className="mt-4 text-[13px] text-graphite">
+              Numbers are not due today. Still answer anyone who replied.
+            </p>
+          ) : targetTotal > 0 ? (
             <div className="mt-4 flex items-center gap-4">
               <p className="shrink-0 text-[13px] text-graphite">
                 <span className="text-[22px] font-semibold leading-none tabular-nums text-ink">{targetDone}</span>

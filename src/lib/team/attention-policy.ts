@@ -120,7 +120,7 @@ export function buildRepAttentionSignals(
           : `${snap.repliesWaiting} replies waiting`,
         severity: severity === 'normal' && snap.repliesWaiting > 0 ? 'attention' : severity,
         oldestAgeHours: snap.oldestReplyAgeHours,
-        href: `/team/${snap.repId}?focus=replies`,
+        href: `/chats?rep=${snap.repId}&view=waiting_me`,
       })
     }
   }
@@ -143,7 +143,7 @@ export function buildRepAttentionSignals(
         : `${snap.followUpsOverdue} overdue follow-ups`,
       severity: severity === 'normal' ? 'attention' : severity,
       oldestAgeHours: snap.oldestFollowUpAgeHours,
-      href: `/team/${snap.repId}?focus=followups`,
+      href: `/chats?rep=${snap.repId}&view=followups`,
     })
   }
 
@@ -165,7 +165,7 @@ export function buildRepAttentionSignals(
         : `${snap.highPriorityUntouched} high-priority opportunities untouched`,
       severity: severity === 'normal' ? 'attention' : severity,
       oldestAgeHours: snap.oldestHighPriorityAgeHours,
-      href: `/team/${snap.repId}?focus=priority`,
+      href: `/leads?view=high_priority&owner=${snap.repId}`,
     })
   }
 

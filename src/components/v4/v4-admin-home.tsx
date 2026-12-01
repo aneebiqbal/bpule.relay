@@ -94,19 +94,33 @@ function Fact({
   value,
   hint,
   tone = 'text-ink',
+  href,
 }: {
   label: string
   value: string | number
   hint?: string
   tone?: string
+  href?: string
 }) {
-  return (
-    <div className="rounded-xl bg-bone px-3 py-2.5 ring-1 ring-line/70">
+  const body = (
+    <>
       <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">{label}</p>
       <p className={cn('mt-1 text-[18px] font-medium leading-none tabular-nums', tone)}>{value}</p>
       {hint && <p className="mt-1 text-[11px] text-stone">{hint}</p>}
-    </div>
+    </>
   )
+  if (href) {
+    return (
+      <Link
+        href={href}
+        aria-label={`${label}: ${value}`}
+        className="block rounded-xl bg-bone px-3 py-2.5 ring-1 ring-line/70 transition-colors hover:bg-bone-raised"
+      >
+        {body}
+      </Link>
+    )
+  }
+  return <div className="rounded-xl bg-bone px-3 py-2.5 ring-1 ring-line/70">{body}</div>
 }
 
 function MiniStat({ label, value }: { label: string; value: number | string }) {
@@ -238,6 +252,14 @@ export function V4AdminHome({
             eyebrow={`Today · ${dateLabel(teamDay.businessDate)}`}
             title="Team progress"
             hint={workingDay}
+            action={
+              <Link
+                href="/admin/targets"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite hover:text-ink"
+              >
+                Work Setup <ChevronRight className="size-3.5" aria-hidden />
+              </Link>
+            }
           />
           <div className="mt-4 grid gap-6 lg:grid-cols-12">
             <div className="lg:col-span-7">
@@ -284,7 +306,6 @@ export function V4AdminHome({
                   <span className="ml-2 text-stone">
                     · {data.teamCompleted} completed · tracked incl. non-targetable {data.orgTracked}
                   </span>
-                  <Link href="/admin/targets" className="ml-2 font-medium text-ink hover:underline">Work Setup</Link>
                 </div>
               )}
               <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-graphite">
@@ -340,12 +361,14 @@ export function V4AdminHome({
                   value={data.health.repliesWaiting}
                   hint={data.health.repliesCritical > 0 ? `${data.health.repliesCritical} critical` : 'Org-wide'}
                   tone={data.health.repliesCritical > 0 ? FACT_TONE.danger : data.health.repliesWaiting > 0 ? FACT_TONE.warning : FACT_TONE.neutral}
+                  href="/chats?view=waiting_me"
                 />
                 <Fact
                   label="Overdue work"
                   value={overdueWork}
                   hint={`${data.health.overdueTasks} tasks · ${data.health.followUpsOverdue} follow-ups`}
                   tone={overdueWork > 0 ? FACT_TONE.danger : FACT_TONE.neutral}
+                  href="/tasks?view=overdue"
                 />
               </div>
             </div>
@@ -361,7 +384,7 @@ export function V4AdminHome({
             title="Needs my intervention"
             hint={`${data.attention.length} signals`}
             action={
-              <Link href="/admin/command" className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite hover:text-ink">
+              <Link href="/team" className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite hover:text-ink">
                 All <ChevronRight className="size-3.5" aria-hidden />
               </Link>
             }
@@ -601,18 +624,23 @@ export function V4AdminHome({
               </div>
               <ul className="divide-y divide-line/70">
                 {movementRows.slice(0, 5).map((row) => (
-                  <li key={row.key} className="flex items-center gap-3 px-4 py-2.5">
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{row.label}</span>
-                    <span className="w-12 text-right text-[13px] tabular-nums text-ink">{row.today}</span>
-                    <span className="w-12 text-right text-[12px] tabular-nums text-stone">{row.yesterday ?? '—'}</span>
-                    <span
-                      className={cn(
-                        'w-14 text-right text-[12px] font-medium tabular-nums',
-                        row.delta == null ? 'text-stone' : row.delta > 0 ? FACT_TONE.success : row.delta < 0 ? FACT_TONE.danger : 'text-stone',
-                      )}
+                  <li key={row.key}>
+                    <Link
+                      href={row.href}
+                      className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-bone"
                     >
-                      {row.delta == null ? '—' : row.delta > 0 ? `+${row.delta}` : row.delta}
-                    </span>
+                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{row.label}</span>
+                      <span className="w-12 text-right text-[13px] tabular-nums text-ink">{row.today}</span>
+                      <span className="w-12 text-right text-[12px] tabular-nums text-stone">{row.yesterday ?? '—'}</span>
+                      <span
+                        className={cn(
+                          'w-14 text-right text-[12px] font-medium tabular-nums',
+                          row.delta == null ? 'text-stone' : row.delta > 0 ? FACT_TONE.success : row.delta < 0 ? FACT_TONE.danger : 'text-stone',
+                        )}
+                      >
+                        {row.delta == null ? '—' : row.delta > 0 ? `+${row.delta}` : row.delta}
+                      </span>
+                    </Link>
                   </li>
                 ))}
               </ul>

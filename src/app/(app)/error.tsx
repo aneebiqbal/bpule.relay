@@ -23,7 +23,7 @@ export default function ErrorBoundary({
       </div>
       <div className="max-w-md space-y-2">
         <h1 className="text-heading text-xl text-ink">Something went wrong</h1>
-        <p className="text-sm leading-relaxed text-slate">
+        <p className="text-sm leading-relaxed text-stone">
           Relay hit a problem loading this screen. Nothing was lost — try again, and
           if it keeps happening the failure has already been logged.
         </p>

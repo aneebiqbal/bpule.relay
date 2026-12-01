@@ -407,7 +407,15 @@ export function buildUserPrompt(
  * Pipeline: LongCat → deterministic quality gate → PASS: return immediately.
  * On FAIL: second candidate (Groq strong or corrective retry) → GPT escalation.
  */
-export async function generateDraft(input: DraftInput): Promise<DraftResult> {
+/**
+ * `demo: true` forces the deterministic local writer regardless of which
+ * provider keys happen to be in the environment. Eval tooling and the
+ * demo-path suites use it so they never silently depend on ambient credentials.
+ */
+export async function generateDraft(
+  input: DraftInput,
+  options?: { demo?: boolean },
+): Promise<DraftResult> {
   if (input.type === 'reply' && !input.conversationContext) {
     throw new Error(
       'Reply drafting needs the prospect reply text, which is not captured yet.',
@@ -470,7 +478,7 @@ export async function generateDraft(input: DraftInput): Promise<DraftResult> {
   if (questionBlock) userPrompt = `${userPrompt}\n\n${questionBlock}`
   const systemPrompt = baseDraftSystem(effectiveInput.styleCard, effectiveInput.facts)
 
-  if (!hasProvider()) {
+  if (options?.demo || !hasProvider()) {
     return demoDraft(effectiveInput, userPrompt)
   }
 

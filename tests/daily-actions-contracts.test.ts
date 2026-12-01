@@ -244,3 +244,95 @@ describe('COVERED_PROFILE_ACTIONS_VISIBLE / BACKUP_ONLY_ACTIONS_HIDDEN', () => {
     expect(actions.length).toBeLessThanOrEqual(3)
   })
 })
+
+describe('REP_QUEUE_NEVER_HIDES_ACTIONABLE_WORK', () => {
+  const task = (overrides: Record<string, unknown> = {}) =>
+    ({
+      id: 't1',
+      source: 'DERIVED',
+      kind: 'CONNECT',
+      title: 'Send connection request',
+      reason: 'Connection request due',
+      organizationId: 'org',
+      assigneeRepId: 'rep-1',
+      profileId: null,
+      profileName: null,
+      priority: 'NORMAL',
+      status: 'OPEN',
+      companyName: 'Acme',
+      ...overrides,
+    }) as unknown as RepWorkspaceData['unifiedTasks'][number]
+
+  it('surfaces an unhandled task kind instead of reporting "caught up"', () => {
+    const data = { ...baseData, unifiedTasks: [task({ kind: 'CONNECT' })] } as unknown as RepWorkspaceData
+    const actions = projectDailyActions({ data, now: 0 })
+    expect(actions.some((a) => a.type === 'TASK' && a.id === 'task:t1')).toBe(true)
+  })
+
+  it('does not recommend a WAITING (blocked) task', () => {
+    const data = { ...baseData, unifiedTasks: [task({ kind: 'CONNECT', status: 'WAITING' })] } as unknown as RepWorkspaceData
+    const actions = projectDailyActions({ data, now: 0 })
+    expect(actions.some((a) => a.id === 'task:t1')).toBe(false)
+  })
+})
+
+describe('UPWORK_APPLIED_FOLLOWUP_SURFACES', () => {
+  const job = (overrides: Record<string, unknown> = {}) =>
+    ({
+      id: 'j1',
+      title: 'Senior React role',
+      company: 'Client',
+      canonicalScore: 80,
+      fitScore: 80,
+      status: 'APPLIED',
+      submittedAt: new Date(Date.now() - 10 * 86_400_000).toISOString(),
+      firstReplyAt: null,
+      followUpCount: 0,
+      followUps: [],
+      ...overrides,
+    }) as unknown as RepWorkspaceData['upworkJobs'][number]
+
+  it('an APPLIED job past the follow-up window yields a FOLLOW_UP action', () => {
+    const data = { ...baseData, upworkJobs: [job()] } as unknown as RepWorkspaceData
+    const actions = projectDailyActions({ data, now: Date.now() })
+    expect(actions.some((a) => a.id === 'upwork:j1' && a.type === 'FOLLOW_UP')).toBe(true)
+  })
+
+  it('an APPLIED job inside the follow-up window yields nothing', () => {
+    const data = {
+      ...baseData,
+      upworkJobs: [job({ submittedAt: new Date().toISOString() })],
+    } as unknown as RepWorkspaceData
+    const actions = projectDailyActions({ data, now: Date.now() })
+    expect(actions.some((a) => a.id === 'upwork:j1')).toBe(false)
+  })
+})
+
+describe('SHARED_LANE_NO_FALSE_SHORTFALL', () => {
+  it('does not emit a target shortfall for a shared, unallocated lane', () => {
+    const data = {
+      ...baseData,
+      profilesToday: [
+        {
+          profileId: 'p1',
+          name: 'Shared',
+          title: null,
+          channels: ['linkedin'],
+          identityIds: [],
+          targetCount: 10,
+          completedCount: 0,
+          profileCompletedCount: 0,
+          remaining: 0,
+          allocatedTarget: 0,
+          personalTarget: 0,
+          sharedLane: true,
+          status: null,
+          targets: [],
+          assignedAt: null,
+        },
+      ],
+    } as unknown as RepWorkspaceData
+    const actions = projectDailyActions({ data, now: 0 })
+    expect(actions.some((a) => a.type === 'TARGET')).toBe(false)
+  })
+})

@@ -130,7 +130,7 @@ describe('BD pipeline: full flow (extract -> score -> draft)', () => {
       styleCard: STYLE_CARD,
       facts: FACTS,
       plays: PLAYS,
-    })
+    }, { demo: true })
 
     expect(draft.draftText.length).toBeGreaterThan(0)
     expect(draft.draftText.toLowerCase()).toContain('acme robotics')
@@ -224,7 +224,7 @@ describe('BD pipeline: signal-evidence matching', () => {
         styleCard: STYLE_CARD,
         facts: FACTS,
         plays: PLAYS,
-      }),
+      }, { demo: true }),
     ).rejects.toThrow(/not supported by its evidence/i)
   })
 
@@ -243,7 +243,7 @@ describe('BD pipeline: signal-evidence matching', () => {
         styleCard: STYLE_CARD,
         facts: FACTS,
         plays: PLAYS,
-      }),
+      }, { demo: true }),
     ).resolves.toBeDefined()
   })
 
@@ -270,7 +270,7 @@ describe('BD pipeline: signal-evidence matching', () => {
         styleCard: STYLE_CARD,
         facts: FACTS,
         plays: PLAYS,
-      }),
+      }, { demo: true }),
     ).rejects.toThrow(/scored skip/i)
   })
 })

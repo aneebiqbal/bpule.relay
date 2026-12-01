@@ -111,13 +111,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                     ) : t.variant === "info" ? (
                       <Info className="size-4 text-orange" />
                     ) : (
-                      <Info className="size-4 text-slate" />
+                      <Info className="size-4 text-stone" />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium">{t.title}</div>
                     {t.description ? (
-                      <div className="mt-0.5 text-xs leading-relaxed text-slate">
+                      <div className="mt-0.5 text-xs leading-relaxed text-stone">
                         {t.description}
                       </div>
                     ) : null}
@@ -134,7 +134,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                     type="button"
                     onClick={() => dismiss(t.id)}
                     aria-label="Dismiss notification"
-                    className="rounded-lg p-1 text-slate transition-colors hover:bg-bone hover:text-ink"
+                    className="rounded-lg p-1 text-stone transition-colors hover:bg-bone hover:text-ink"
                   >
                     <X className="size-3.5" />
                   </button>

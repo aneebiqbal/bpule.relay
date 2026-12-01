@@ -28,6 +28,7 @@ import {
 import { actionDeepLink } from '@/lib/rep-home/action-presentation'
 import { REP_V3_ACTIVITY_LIMIT } from '@/lib/rep-home/v3-present'
 import { buildProfilesToday } from '@/lib/rep-home/profile-completion'
+import { upworkDailyAction } from '@/lib/daily-actions/project'
 import { catalogKeyLabels, loadActivityCatalog } from '@/lib/execution/activity-catalog'
 import { loadTimeline } from '@/lib/operations/activity'
 import type { OpenLeadFact } from '@/lib/team/admin-command-summary'
@@ -170,6 +171,10 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
   const leadsById = new Map(scopedLeads.map((lead) => [lead.id, lead]))
 
   const roleContext = buildRoleContext(user.rep, user.organization)
+  // One suppression read feeds both the queue and the ranking layer, so the
+  // raw-lead fallback in rankNextActions can never bypass it.
+  const suppressedLeadIds = await perfTrace('rep:suppressedLeadIds', () =>
+    store.getSuppressedLeadIds().catch(() => new Set<string>()))
   const queue = buildRelayQueue({
     roleContext,
     queueData: dash.mine ? { ...dash.mine, queue: scopedLeads } : dash.mine,
@@ -181,8 +186,7 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
     assignedProfiles: relayData.assignedProfiles,
     allReps: undefined,
     allLeads: [],
-    suppressedLeadIds: await perfTrace('rep:suppressedLeadIds', () =>
-      store.getSuppressedLeadIds().catch(() => new Set<string>())),
+    suppressedLeadIds,
   })
 
   const { filterQueueByRole } = await import('@/lib/relay/queue-engine')
@@ -210,11 +214,12 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
   ]))
   const upworkApplications = await store.listUpworkApplications({ repIds: [user.rep.id] }).catch(() => [])
   const applicationByJob = new Map(upworkApplications.map((a) => [a.jobId, a]))
-  const upworkCandidates = allUpworkJobs
-    .filter((j) => j.verdict === 'apply' && j.status !== 'APPLIED')
-    .slice(0, 3)
-  const upworkDetails = await Promise.all(upworkCandidates.map((j) => store.getUpworkJob(j.id))).catch(() => [])
-  const upworkJobs = upworkCandidates.map((j, index) => {
+  // APPLIED jobs stay eligible: a due follow-up is real work, and the
+  // projection derives it. Filtering them out here made that branch
+  // unreachable, so Upwork follow-ups never reached the Rep Home.
+  const upworkApplyJobs = allUpworkJobs.filter((j) => j.verdict === 'apply').slice(0, 12)
+  const upworkDetails = await Promise.all(upworkApplyJobs.map((j) => store.getUpworkJob(j.id))).catch(() => [])
+  const upworkJobs = upworkApplyJobs.map((j, index) => {
     const application = applicationByJob.get(j.id)
     const detail = upworkDetails[index]
     const followUps = (detail?.messages ?? [])
@@ -233,7 +238,7 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
       followUpCount: followUps.length,
       followUps,
     }
-  })
+  }).filter((job) => upworkDailyAction(job, Date.now()) !== null).slice(0, 3)
 
   const identityRows = sliceTargetSummaryForWorkspace(workspace.targetSummary.byIdentity, null)
   // Every operator's combined completion for the same identities, so a shared
@@ -342,6 +347,7 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
     queue: filteredQueue,
     leads: scopedLeads,
     messagesByLead: relayData.messagesByLead,
+    suppressedLeadIds,
   })
 
   // Apply live conversation override — active conversations supersede cold prospect score

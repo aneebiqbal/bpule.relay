@@ -316,7 +316,7 @@ export function CommandPalette({
       description: 'Admin ops dashboard',
       icon: Shield,
       group: 'Admin',
-      action: () => { router.push('/admin/command'); onOpenChange(false) },
+      action: () => { router.push('/admin/control-center'); onOpenChange(false) },
     },
     {
       id: 'people',

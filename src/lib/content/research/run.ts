@@ -7,6 +7,7 @@ import { canonicalizeUrl } from '@/lib/trends/fingerprint'
 import { getSourceAdapters } from '@/lib/trends/engine'
 import type { TrendStore } from '@/lib/trends/types'
 import type { SourceRecord } from './provenance'
+import { errorMessage } from './errors'
 import { getProfession, listProfessions, type ProfessionSource } from './professions'
 
 export type ResearchStage = 'PLAN' | 'SEARCH' | 'RETRIEVE' | 'VERIFY' | 'CLUSTER' | 'RANK'
@@ -487,7 +488,7 @@ export async function startResearchRun(input: StartResearchRunInput): Promise<St
       run.error = 'Cancelled by user'
     } else {
       run.status = 'failed'
-      run.error = error instanceof Error ? error.message : String(error)
+      run.error = errorMessage(error)
     }
     run.completedAt = new Date(now()).toISOString()
     await persist(ctx, run)

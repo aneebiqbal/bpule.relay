@@ -75,7 +75,8 @@ describe('PROFILE_DETAIL_CAPABILITY_SPLIT', () => {
 describe('SETUP_TARGET_WRITES_ARE_HONEST', () => {
   it('/team forwards the separate target capability', () => {
     const page = read('src/app/(app)/team/page.tsx')
-    expect(page).toContain("canManageTargets={ctx.auth.capabilities.has('MANAGE_TEAM_TARGETS')}")
+    // Owner/admin bypass the capability check, exactly like every other target gate.
+    expect(page).toContain("canManageTargets={ctx.auth.isAdmin || ctx.auth.isOwner || ctx.auth.capabilities.has('MANAGE_TEAM_TARGETS')}")
   })
 
   it('setup assistant never attempts a forbidden target write', () => {

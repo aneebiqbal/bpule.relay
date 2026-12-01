@@ -28,7 +28,7 @@ export function Step({
       </div>
       <div className={cn('min-w-0 flex-1', last ? 'pb-0' : 'pb-10')}>
         <h2 className="text-[15px] font-medium text-ink">{title}</h2>
-        {hint ? <p className="mt-0.5 text-sm text-slate">{hint}</p> : null}
+        {hint ? <p className="mt-0.5 text-sm text-stone">{hint}</p> : null}
         <div className="mt-4">{children}</div>
       </div>
     </section>

@@ -30,6 +30,7 @@ import { LeadScoreRing } from '@/components/score-ring'
 import { V3Avatar } from '@/components/v3/primitives'
 import { Input } from '@/components/ui/input'
 import { LeadPreviewDrawer } from '@/components/sales/lead-preview-drawer'
+import { useModalA11y } from '@/components/ui/use-modal-a11y'
 import { formatRoleLine } from '@/lib/leads/role-line'
 import { formatRelativeTime } from '@/lib/ui/time'
 import {
@@ -317,6 +318,8 @@ function AssignTaskDialog({
   const [priority, setPriority] = useState<'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL'>('NORMAL')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  useModalA11y(true, onClose, panelRef)
 
   async function submit() {
     if (saving || !title.trim()) return
@@ -348,9 +351,11 @@ function AssignTaskDialog({
 
   return (
     <div
+      ref={panelRef}
       role="dialog"
       aria-modal="true"
       aria-label="Assign task"
+      tabIndex={-1}
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
       onClick={onClose}
     >
@@ -422,6 +427,8 @@ function ReassignOwnerDialog({
   const [preview, setPreview] = useState<Array<{ leadId: string; ok: boolean; error: string | null }> | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  useModalA11y(true, onClose, panelRef)
 
   const items = leads.map((lead) => ({ leadId: lead.id, toRepId: toRepId || null }))
 
@@ -455,9 +462,11 @@ function ReassignOwnerDialog({
 
   return (
     <div
+      ref={panelRef}
       role="dialog"
       aria-modal="true"
       aria-label="Reassign lead owner"
+      tabIndex={-1}
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
       onClick={onClose}
     >

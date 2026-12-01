@@ -14,7 +14,9 @@ import { cn } from 'cn'
 import { V4Panel, V4PanelHeader, V4StatStrip, V4Chip, V4Empty, V4PageHeader } from '@/components/v4/primitives'
 import { TimelineTable, InlineError } from '@/components/operations/ops-primitives'
 import { ChannelBadge } from '@/components/ui/channel-badge'
+import { labelForAvailability, type AvailabilityState } from '@/lib/coverage/engine'
 import type { CommandCenterData, CommandMatrixRow } from '@/lib/team/command-center'
+import { COMMAND_ACTION_LIMIT } from '@/lib/team/command-center'
 import { AssignmentDrawer } from './assignment-drawer'
 import { SetupAssistant } from './setup-assistant'
 
@@ -68,6 +70,11 @@ export function TeamCommandCenter({
   }, [data.targets, query, channel])
 
   const summary = data.summary
+  const visibleActions = data.actions.slice(0, COMMAND_ACTION_LIMIT)
+  const uncoveredProfiles = useMemo(
+    () => data.coverage.profiles.filter((profile) => profile.status !== 'COVERED'),
+    [data.coverage.profiles],
+  )
   const capacityByRep = useMemo(
     () => new Map((data.directory.rows ?? []).map((row) => [row.repId, row.capacity ?? null])),
     [data.directory.rows],
@@ -108,13 +115,13 @@ export function TeamCommandCenter({
       <V4StatStrip
         label="Team operating summary"
         items={[
-          { key: 'working', label: 'Working', value: summary.working, hint: `${summary.behind} behind` },
+          { key: 'working', label: 'Working', value: summary.working, hint: `${summary.behind} behind`, href: '/team' },
           { key: 'unassigned', label: 'Unassigned profiles', value: summary.unassignedProfiles, tone: summary.unassignedProfiles ? 'warning' : 'neutral', href: '/team/profiles?view=unassigned' },
-          { key: 'acknowledgement', label: 'Needs acknowledgement', value: summary.unacknowledged, tone: summary.unacknowledged ? 'warning' : 'neutral' },
+          { key: 'acknowledgement', label: 'Needs acknowledgement', value: summary.unacknowledged, tone: summary.unacknowledged ? 'warning' : 'neutral', href: '/team/profiles' },
           { key: 'replies', label: 'Replies waiting', value: summary.repliesWaiting, tone: summary.repliesWaiting ? 'warning' : 'neutral', href: '/chats?view=waiting_me' },
           { key: 'overdue', label: 'Overdue tasks', value: summary.overdueTasks, tone: summary.overdueTasks ? 'danger' : 'neutral', href: '/tasks?view=overdue&scope=team' },
-          { key: 'target', label: 'Target today', value: `${summary.completed} / ${summary.target}`, hint: `${summary.remaining} remaining` },
-          { key: 'coverage', label: 'Coverage at risk', value: summary.coverage.AT_RISK + summary.coverage.UNCOVERED, tone: summary.coverage.AT_RISK + summary.coverage.UNCOVERED ? 'danger' : 'neutral' },
+          { key: 'target', label: 'Target today', value: `${summary.completed} / ${summary.target}`, hint: `${summary.remaining} remaining`, href: canManageTargets ? '/admin/targets' : '/team/performance?view=targets' },
+          { key: 'coverage', label: 'Coverage at risk', value: summary.coverage.AT_RISK + summary.coverage.UNCOVERED, tone: summary.coverage.AT_RISK + summary.coverage.UNCOVERED ? 'danger' : 'neutral', href: '/team' },
         ]}
       />
 
@@ -161,7 +168,7 @@ export function TeamCommandCenter({
             <V4Empty title="Nothing needs you" body="Coverage, assignments and targets are all current." />
           ) : (
             <ul className="divide-y divide-line/70">
-              {data.actions.map((action) => (
+              {visibleActions.map((action) => (
                 <li key={action.id}>
                   <Link href={action.href} className="flex items-center justify-between gap-3 py-2.5 text-[13px] transition-colors hover:bg-bone">
                     <span className="flex min-w-0 items-center gap-2">
@@ -213,6 +220,11 @@ export function TeamCommandCenter({
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate text-[13px] font-medium text-ink">{row.repName}</p>
                     <span className="text-[11px] text-stone">{row.roleLabel}</span>
+                    {row.availability && row.availability !== 'AVAILABLE' && row.availability !== 'WORKING' ? (
+                      <V4Chip tone={row.availability === 'CHECKED_OUT' ? 'neutral' : 'warning'}>
+                        {labelForAvailability(row.availability as AvailabilityState)}
+                      </V4Chip>
+                    ) : null}
                     <span className="text-[11px] text-stone">
                       {capacityByRep.get(row.repId)?.configured
                         ? ` · ${capacityByRep.get(row.repId)?.utilizationPct}%`
@@ -307,13 +319,31 @@ export function TeamCommandCenter({
       <V4Panel>
         <V4PanelHeader eyebrow="Coverage" title="Coverage exceptions" hint="Only profiles that need a decision." />
         <div className="mt-3">
-          {data.coverage.requiresApproval.length === 0 && data.coverage.profiles.every((profile) => profile.status === 'COVERED') ? (
+          {data.coverage.requiresApproval.length === 0 && uncoveredProfiles.length === 0 ? (
             <V4Empty title="Coverage healthy" body="Every profile has an available operator." />
           ) : (
             <ul className="divide-y divide-line/70">
-              {data.coverage.profiles
-                .filter((profile) => profile.status !== 'COVERED')
-                .map((profile) => (
+              {data.coverage.requiresApproval.map((item) => (
+                <li key={`approval:${item.profileId}:${item.kind}`}>
+                  <Link href={`/team/profiles/${item.profileId}`} className="flex items-center justify-between gap-3 py-2.5 text-[13px] transition-colors hover:bg-bone">
+                    <span className="min-w-0">
+                      <span className="font-medium text-ink">{item.profileName}</span>
+                      <span className="text-graphite">
+                        {' · '}
+                        {item.kind === 'RESTORE_PRIMARY'
+                          ? `Restore ${item.toRepName}`
+                          : `Cover ${item.fromRepName} → ${item.toRepName}`}
+                        {' · '}
+                        {item.reason}
+                      </span>
+                    </span>
+                    <V4Chip tone={item.kind === 'RESTORE_PRIMARY' ? 'info' : 'danger'}>
+                      {item.kind === 'RESTORE_PRIMARY' ? 'Restore' : 'Critical'}
+                    </V4Chip>
+                  </Link>
+                </li>
+              ))}
+              {uncoveredProfiles.map((profile) => (
                   <li key={profile.profileId}>
                     <Link href={`/team/profiles/${profile.profileId}`} className="flex items-center justify-between gap-3 py-2.5 text-[13px] transition-colors hover:bg-bone">
                       <span className="min-w-0">

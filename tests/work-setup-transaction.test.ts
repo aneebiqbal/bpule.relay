@@ -147,4 +147,20 @@ describe('saveWorkSetup optimistic concurrency', () => {
     const result = await run(fake, revision!)
     expect(result.ok).toBe(true)
   })
+
+  it('calls raw as a this-bound method, so a real Postgres/Neon client works', async () => {
+    // The real PostgresDbClient.raw reads `this.executor`; a detached call threw
+    // `Cannot read properties of undefined` on every revision check.
+    const client = {
+      provider: 'postgres',
+      raw(this: unknown, _sql: string, _params: unknown[]) {
+        if (this !== client) throw new Error('raw was called detached from its client')
+        return Promise.resolve({ data: [{ revision: 'rev-1' }], error: null })
+      },
+    }
+    const { computeAccountRevision } = await import('@/lib/operations/work-setup-write')
+    await expect(
+      computeAccountRevision(client as unknown as DbClient, ORG, IDENTITY, PROFILE),
+    ).resolves.toBe('rev-1')
+  })
 })

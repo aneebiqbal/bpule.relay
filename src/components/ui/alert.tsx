@@ -7,7 +7,7 @@ const alertVariants = cva(
   {
     variants: {
       variant: {
-        default: "border-line/60 bg-bg-bone-raised text-ink",
+        default: "border-line/60 bg-bone-raised text-ink",
         destructive:
           "border-status-danger/15 bg-status-danger/5 text-status-danger *:data-[slot=alert-description]:text-status-danger/90 *:[svg]:text-current",
       },
@@ -54,7 +54,7 @@ function AlertDescription({
     <div
       data-slot="alert-description"
       className={cn(
-        "text-sm text-slate md:text-pretty [&_p:not(:last-child)]:mb-2",
+        "text-sm text-stone md:text-pretty [&_p:not(:last-child)]:mb-2",
         className
       )}
       {...props}

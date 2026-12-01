@@ -91,7 +91,7 @@ export default async function TeamDetailPage({
           { label: 'Active leads', value: team.activeLeads, href: `${base}?tab=leads` },
           { label: 'Replies waiting', value: team.repliesWaiting, href: `${base}?tab=leads&view=waiting_me`, tone: team.repliesWaiting ? 'attention' : 'default' },
           { label: 'Overdue tasks', value: team.overdueTasks, href: `${base}?tab=tasks&view=overdue`, tone: team.overdueTasks ? 'critical' : 'default' },
-          { label: 'Meetings today', value: team.meetings, href: '/admin/command', hint: "Today's meeting goal completions (Daily operations)." },
+          { label: 'Meetings today', value: team.meetings, href: '/team', hint: "Today's meeting goal completions (Daily operations)." },
           { label: 'Need attention', value: team.needsAttention, href: `${base}?tab=people` },
         ]}
       />
