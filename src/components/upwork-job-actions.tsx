@@ -12,6 +12,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Check, Copy, RefreshCw, Sparkles, UserPlus, AlertTriangle, Archive, Trash2 } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
+import { useModalA11y } from '@/components/ui/use-modal-a11y'
 import { cn } from 'cn'
 import type { ProofItem, UpworkApplication, UpworkScreeningAnswer } from '@/lib/domain/types'
 import { responseTimeMs } from '@/lib/upwork/lifecycle'
@@ -105,6 +106,8 @@ export function UpworkJobActions({
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const saveInFlightRef = useRef(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const confirmPanelRef = useRef<HTMLDivElement | null>(null)
+  useModalA11y(confirmOpen, () => setConfirmOpen(false), confirmPanelRef)
   const [connectsSpent, setConnectsSpent] = useState<string>(String(connectsCost || ''))
   const [boostConnects, setBoostConnects] = useState('0')
   const [submitting, setSubmitting] = useState(false)
@@ -658,7 +661,7 @@ export function UpworkJobActions({
       )}
 
       {confirmOpen && (
-        <div role="dialog" aria-modal="true" aria-labelledby="confirm-application-title" className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
+        <div ref={confirmPanelRef} role="dialog" aria-modal="true" aria-labelledby="confirm-application-title" tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
           <div className="w-full max-w-lg space-y-4 rounded-2xl bg-paper p-5 shadow-2xl ring-1 ring-line">
             <div>
               <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-stone">Confirm application</p>

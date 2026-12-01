@@ -475,7 +475,7 @@ export default function NewLeadPage() {
               <Sparkles className="size-4 text-orange" aria-hidden="true" />
               <h2 className="text-sm font-medium text-ink">Paste the research</h2>
             </div>
-            <p className="mt-1 text-xs leading-relaxed text-slate">
+            <p className="mt-1 text-xs leading-relaxed text-stone">
               A LinkedIn profile, a job post, an app store listing. Anything you found, exactly as
               you found it.
             </p>
@@ -506,7 +506,7 @@ export default function NewLeadPage() {
               </p>
             ) : null}
             <div className="mt-3 flex items-center justify-between gap-3">
-              <span className="hidden text-xs text-slate sm:inline">Cmd / Ctrl + Enter</span>
+              <span className="hidden text-xs text-stone sm:inline">Cmd / Ctrl + Enter</span>
               <span className="sm:hidden" aria-hidden="true" />
               <Button variant="orange" onClick={() => void extract()} loading={extracting}>
                 <Wand2 className="size-4" aria-hidden="true" />
@@ -520,7 +520,7 @@ export default function NewLeadPage() {
               <h3 className="text-sm font-medium text-ink">
                 {candidates.length} profiles in this paste
               </h3>
-              <p className="mt-1 text-xs leading-relaxed text-slate">
+              <p className="mt-1 text-xs leading-relaxed text-stone">
                 Relay picked the strongest one. Switch if it picked wrong.
               </p>
               <div className="mt-3 space-y-2">
@@ -541,7 +541,7 @@ export default function NewLeadPage() {
                       <span className="block font-medium text-ink">
                         {c.company || 'Unknown company'}
                       </span>
-                      <span className="mt-0.5 block text-slate">
+                      <span className="mt-0.5 block text-stone">
                         {c.titleRaw || c.title || 'No title'} ·{' '}
                         {signalById(c.signalType)?.short ?? 'no signal'} · confidence{' '}
                         {c.extractionConfidence ?? 0}
@@ -558,9 +558,9 @@ export default function NewLeadPage() {
         <div className="space-y-6">
           {!extracted ? (
             <div className="flex min-h-[24rem] flex-col items-center justify-center rounded-2xl border border-dashed border-line px-6 text-center">
-              <Sparkles className="size-6 text-slate/40" aria-hidden="true" />
+              <Sparkles className="size-6 text-stone/40" aria-hidden="true" />
               <p className="mt-3 text-sm font-medium text-ink">Nothing to check yet</p>
-              <p className="mt-1 max-w-sm text-sm leading-relaxed text-slate">
+              <p className="mt-1 max-w-sm text-sm leading-relaxed text-stone">
                 Paste something on the left and hit Extract. Every field Relay finds shows up here,
                 ready to fix, with the score updating as you go.
               </p>
@@ -588,7 +588,7 @@ export default function NewLeadPage() {
                           </p>
                         </>
                       )}
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone">
                         <span
                           className={cn(
                             'inline-flex items-center gap-1',
@@ -642,7 +642,7 @@ export default function NewLeadPage() {
                       return (
                         <li key={item.category + item.label} className="space-y-1">
                           <div className="flex items-baseline justify-between gap-3 text-sm">
-                            <span className={cn(frac <= 0 ? 'text-ink' : 'text-slate')}>
+                            <span className={cn(frac <= 0 ? 'text-ink' : 'text-stone')}>
                               {item.label}
                             </span>
                             <span className="font-mono text-xs text-ink">
@@ -679,9 +679,9 @@ export default function NewLeadPage() {
                 ) : null}
 
                 <div className="mt-4 text-xs" role="status">
-                  <p className={cn(validation.ok ? 'text-slate' : 'font-medium text-status-warning')}>{validation.summary}</p>
+                  <p className={cn(validation.ok ? 'text-stone' : 'font-medium text-status-warning')}>{validation.summary}</p>
                   {!validation.ok || validation.warnings.length > 0 ? (
-                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-slate">
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-stone">
                       {validation.missingRequiredFields.map((f) => <li key={`m-${f}`}>Missing: {f}</li>)}
                       {validation.formatIssues.map((f) => <li key={`f-${f}`}>{f}</li>)}
                       {validation.unsupportedEvidence.map((f) => <li key={`u-${f}`}>{f}</li>)}
@@ -694,7 +694,7 @@ export default function NewLeadPage() {
 
               {/* Who */}
               <div className="rounded-2xl border border-line bg-paper p-5 sm:p-6">
-                <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-slate">
+                <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-stone">
                   <User className="size-3.5" aria-hidden="true" />
                   Who
                 </div>
@@ -750,7 +750,7 @@ export default function NewLeadPage() {
                   </div>
                   <div className="grid gap-1.5 sm:col-span-2">
                     <div className="flex items-center gap-1.5">
-                      <MapPin className="size-3.5 text-slate" aria-hidden="true" />
+                      <MapPin className="size-3.5 text-stone" aria-hidden="true" />
                       <Label htmlFor="location">Location (as shown)</Label>
                     </div>
                     <Input
@@ -791,7 +791,7 @@ export default function NewLeadPage() {
 
               {/* Why now */}
               <div className="rounded-2xl border border-line bg-paper p-5 sm:p-6">
-                <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-slate">
+                <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-stone">
                   <Sparkles className="size-3.5" aria-hidden="true" />
                   Why now
                 </div>
@@ -818,7 +818,7 @@ export default function NewLeadPage() {
                         {signalRow.note}
                       </span>
                     ) : signalRow?.verification === 'VERIFIED' && signalRow.sourceQuote ? (
-                      <span className="text-xs text-slate" data-testid="signal-verified">
+                      <span className="text-xs text-stone" data-testid="signal-verified">
                         Supported by the research: “{signalRow.sourceQuote.length > 140 ? `${signalRow.sourceQuote.slice(0, 139)}…` : signalRow.sourceQuote}”
                       </span>
                     ) : null}
@@ -842,7 +842,7 @@ export default function NewLeadPage() {
                   </div>
                   <div className="grid gap-1.5 sm:col-span-2">
                     <div className="flex items-center gap-1.5">
-                      <Quote className="size-3.5 text-slate" aria-hidden="true" />
+                      <Quote className="size-3.5 text-stone" aria-hidden="true" />
                       <Label htmlFor="quote">Verbatim quote (their words)</Label>
                     </div>
                     <Textarea
@@ -865,13 +865,13 @@ export default function NewLeadPage() {
 
               {form.aboutSummary || form.experienceSummary ? (
                 <div className="rounded-2xl border border-line bg-bone/40 p-5 sm:p-6">
-                  <p className="text-xs font-medium uppercase tracking-wide text-slate">
+                  <p className="text-xs font-medium uppercase tracking-wide text-stone">
                     Extracted context — for your read, not scored
                   </p>
                   <div className="mt-3 space-y-3 text-sm leading-relaxed text-ink">
                     {form.aboutSummary ? <p>{form.aboutSummary}</p> : null}
                     {form.experienceSummary ? (
-                      <p className="text-slate">{form.experienceSummary}</p>
+                      <p className="text-stone">{form.experienceSummary}</p>
                     ) : null}
                   </div>
                 </div>

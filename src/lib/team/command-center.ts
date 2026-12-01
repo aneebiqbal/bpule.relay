@@ -123,6 +123,9 @@ export interface CommandCenterInput {
   accountability?: OrganizationDailySummary
 }
 
+/** The queue ranks everything; the surface shows at most this many. */
+export const COMMAND_ACTION_LIMIT = 12
+
 const SEVERITY_RANK: Record<CommandSeverity, number> = { critical: 0, attention: 1 }
 const CATEGORY_RANK: Record<CommandAction['category'], number> = {
   coverage: 0,
@@ -316,14 +319,18 @@ export function buildCommandActions(input: {
 
   for (const profile of input.profiles) {
     if (profile.pendingAcknowledgementRepIds.length > 0) {
+      // Acknowledgement is the rep's action, so the alert opens their surface —
+      // never a profile detail that cannot resolve it.
+      const repId = profile.pendingAcknowledgementRepIds[0]
       push({
         id: `ack:${profile.profileId}`,
         severity: 'attention',
         category: 'acknowledgement',
         title: `${profile.profileName} needs acknowledgement`,
         detail: `${profile.channels.length > 0 ? `${profile.channels.join(' · ')} · ` : ''}${profile.pendingAcknowledgementRepIds.length} assignment${profile.pendingAcknowledgementRepIds.length === 1 ? '' : 's'} not confirmed`,
-        href: `/team/profiles/${profile.profileId}`,
+        href: repId ? `/team/${repId}` : `/team/profiles/${profile.profileId}`,
         profileId: profile.profileId,
+        repId,
       })
     }
   }
@@ -365,7 +372,6 @@ export function buildCommandActions(input: {
         (action.category === 'coverage' ? 0 : 1),
     }))
     .sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title))
-    .slice(0, 12)
 }
 
 export function deriveCommandSummary(input: {

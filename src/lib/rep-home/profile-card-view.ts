@@ -201,9 +201,12 @@ export function summarizeProfileCards(cards: ProfileCardModel[], needsAccess: nu
   for (const card of cards) {
     const progress = card.progress
     if (!progress) continue
-    totalTarget += progress.targetCount
+    // Personal commitment, not the account-wide lane: a shared, unallocated lane
+    // is not this rep's target to be behind on.
+    const personal = progress.personalTarget ?? progress.targetCount
+    totalTarget += personal
     totalCompleted += progress.completedCount
-    if (progress.targetCount > 0 && (progress.status === 'BEHIND' || progress.status === 'AT_RISK')) {
+    if (personal > 0 && (progress.status === 'BEHIND' || progress.status === 'AT_RISK')) {
       behindCount += 1
     }
   }

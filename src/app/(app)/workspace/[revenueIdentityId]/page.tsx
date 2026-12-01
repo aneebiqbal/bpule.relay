@@ -5,6 +5,8 @@ import { getAuthContext } from '@/lib/auth/organization'
 import { isProductAdmin } from '@/lib/auth/admin-page'
 import { isRevenueIdentityAssignedToRep } from '@/lib/auth/workspace'
 import { createScoutStore } from '@/lib/store'
+import { loadOperatingPolicy } from '@/lib/org-clock/load'
+import type { OperatingPolicy } from '@/lib/org-clock'
 import { ResponsibilityWorkspaceDetail } from '@/components/rep/responsibility-workspace-detail'
 import { ResponsibilityWorkspaceSkeleton } from '@/components/rep/responsibility-workspace-detail'
 
@@ -28,7 +30,8 @@ export default async function WorkspaceDetailPage({ params }: PageProps) {
     if (!isAuthorized) notFound()
   }
 
-  const dataPromise = loadWorkspaceDetail(revenueIdentityId, admin)
+  const policy = await loadOperatingPolicy(user.organization.id)
+  const dataPromise = loadWorkspaceDetail(revenueIdentityId, admin, policy)
 
   return (
     <Suspense fallback={<ResponsibilityWorkspaceSkeleton />}>
@@ -37,7 +40,7 @@ export default async function WorkspaceDetailPage({ params }: PageProps) {
   )
 }
 
-async function loadWorkspaceDetail(identityId: string, admin: boolean) {
+async function loadWorkspaceDetail(identityId: string, admin: boolean, policy: OperatingPolicy) {
   const store = await createScoutStore()
 
   const identity = admin
@@ -97,5 +100,6 @@ async function loadWorkspaceDetail(identityId: string, admin: boolean) {
     targets: targetViews,
     leads,
     today: new Date().toISOString().slice(0, 10),
+    policy,
   }
 }

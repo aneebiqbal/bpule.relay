@@ -41,6 +41,14 @@ export interface ProfileToday {
   remaining: number
   /** This rep's expected share when the lane is ALLOCATED; 0 when SHARED. */
   allocatedTarget: number
+  /**
+   * Canonical personal expectation: the rep's allocation, or the solo lane
+   * target. 0 when the lane is shared and unallocated — the rep was never
+   * assigned that work, so it is not theirs to be behind on.
+   */
+  personalTarget?: number
+  /** Account-wide lane target with no personal allocation. */
+  sharedLane?: boolean
   status: ProfileCompletionStatus | null
   targets: ProfileTodayTarget[]
   /** Earliest responsibility start for the person — the NEW signal. */
@@ -116,7 +124,10 @@ export function buildProfileWarnings(
   }
 
   for (const profile of profiles) {
-    if (profile.targetCount === 0) continue
+    // A shared, unallocated lane is not this rep's commitment; never warn that
+    // they are behind on work they were never assigned.
+    const personal = profile.personalTarget ?? profile.targetCount
+    if (personal === 0) continue
     if (profile.completedCount === 0) {
       warnings.push({
         id: `not-started-${profile.profileId}`,
@@ -145,6 +156,8 @@ export function buildProfilesToday(
     targets: Array<{
       activityType: string
       targetCount: number
+      /** Canonical personal expectation from the store; falls back to the lane. */
+      personalTargetCount?: number
       completedCount: number
       remaining: number
     }>
@@ -183,6 +196,7 @@ export function buildProfilesToday(
         profileCompletedCount: 0,
         remaining: 0,
         allocatedTarget: 0,
+        personalTarget: 0,
         status: null,
         targets: [],
         assignedAt: null,
@@ -205,6 +219,9 @@ export function buildProfilesToday(
       const activityType = target.activityType as ActivityType
       const allocated = allocationsByRep?.get(`${row.revenueIdentityId}:${target.activityType}`) ?? 0
       entry.allocatedTarget += allocated
+      // The store already resolved allocation-vs-solo-lane; reuse it rather
+      // than recomputing a second rule here.
+      entry.personalTarget = (entry.personalTarget ?? 0) + (target.personalTargetCount ?? target.targetCount)
       entry.targets.push({
         activityType,
         label: activityLabels?.[target.activityType] ?? activityLabel(activityType),
@@ -221,9 +238,14 @@ export function buildProfilesToday(
   }
 
   for (const entry of grouped.values()) {
-    entry.remaining = Math.max(0, entry.targetCount - entry.completedCount)
+    // Personal commitment decides remaining and status. A shared, unallocated
+    // lane has no personal target, so the rep cannot be "behind" on it; the
+    // account-wide plan stays visible through targetCount/profileCompletedCount.
+    const personalTarget = entry.personalTarget ?? 0
+    entry.sharedLane = personalTarget === 0 && entry.targetCount > 0
+    entry.remaining = Math.max(0, personalTarget - entry.completedCount)
     entry.status = profileCompletionStatus(
-      entry.targetCount,
+      personalTarget,
       entry.completedCount,
       workdayProgress,
       thresholds,

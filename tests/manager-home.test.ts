@@ -50,7 +50,7 @@ describe('MANAGER attention policy', () => {
     const reply = signals.find((s) => s.category === 'REPLIES_WAITING')
     expect(reply).toBeTruthy()
     expect(reply!.severity).toBe('critical')
-    expect(reply!.href).toContain('/team/r1')
+    expect(reply!.href).toContain('/chats?rep=r1')
   })
 
   it('MANAGER_FOLLOWUP_ATTENTION: overdue follow-ups', () => {
@@ -279,6 +279,6 @@ describe('MANAGER home assembly', () => {
     const signals = buildRepAttentionSignals(
       snap({ repId: 'mehak', repName: 'Mehak', repliesWaiting: 3, oldestReplyAgeHours: 5 }),
     )
-    expect(signals[0].href).toBe('/team/mehak?focus=replies')
+    expect(signals[0].href).toBe('/chats?rep=mehak&view=waiting_me')
   })
 })
