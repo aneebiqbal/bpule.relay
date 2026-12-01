@@ -15,6 +15,7 @@ import {
   ListFilter,
   Plus,
   SearchX,
+  UserCheck,
   X,
 } from 'lucide-react'
 import { cn } from 'cn'
@@ -534,6 +535,114 @@ function ReassignOwnerDialog({
   )
 }
 
+function AssignProfileDialog({
+  leads,
+  profiles,
+  onClose,
+}: {
+  leads: LeadRow[]
+  profiles: Array<{ id: string; identity_name: string }>
+  onClose: () => void
+}) {
+  const [toProfileId, setToProfileId] = useState('')
+  const [reason, setReason] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  useModalA11y(true, onClose, panelRef)
+
+  async function run() {
+    if (saving || !toProfileId) return
+    setSaving(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/leads/bulk-refer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          leadIds: leads.map((lead) => lead.id),
+          toProfileId,
+          reason: reason.trim() || undefined,
+        }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(body.error ?? 'Could not assign the profile.')
+      const failed = (body.results as Array<{ ok: boolean; error: string | null }>).filter((row) => !row.ok)
+      if (failed.length > 0) {
+        setError(`${failed.length} of ${body.results.length} could not be assigned: ${failed[0]?.error ?? 'failed'}`)
+      }
+      onClose()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not assign the profile.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div
+      ref={panelRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Assign sending profile"
+      tabIndex={-1}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md space-y-3 rounded-xl border border-line bg-bone p-4"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-[15px] font-medium text-ink">Assign profile</h2>
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={onClose}
+            className="rounded-md p-1 text-stone transition-colors hover:text-ink"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+        <p className="text-[12px] text-graphite">
+          {leads.length} lead{leads.length === 1 ? '' : 's'} selected. Each lead moves to the rep who
+          can send as the chosen profile.
+        </p>
+        <label className="block text-[12px] text-graphite">
+          Sending profile
+          <select
+            value={toProfileId}
+            onChange={(event) => setToProfileId(event.target.value)}
+            className="mt-1 w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+          >
+            <option value="">Choose a profile</option>
+            {profiles.map((profile) => (
+              <option key={profile.id} value={profile.id}>{profile.identity_name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-[12px] text-graphite">
+          Reason (optional)
+          <input
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            className="mt-1 w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+            placeholder="Why is the profile changing?"
+          />
+        </label>
+        {error ? <p role="alert" className="text-[12px] text-status-danger">{error}</p> : null}
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant="orange" loading={saving} disabled={!toProfileId} onClick={() => void run()}>
+            <UserCheck className="size-4" aria-hidden="true" />
+            Assign
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function LeadsTable({
   leads,
   total,
@@ -555,6 +664,7 @@ export function LeadsTable({
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [taskLeads, setTaskLeads] = useState<LeadRow[] | null>(null)
   const [ownerLeads, setOwnerLeads] = useState<LeadRow[] | null>(null)
+  const [profileLeads, setProfileLeads] = useState<LeadRow[] | null>(null)
   const [previewLeadId, setPreviewLeadId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -1031,6 +1141,12 @@ export function LeadsTable({
               <ArrowRight className="size-3.5" aria-hidden="true" />
               Reassign owner
             </Button>
+            {profiles.length > 0 ? (
+              <Button variant="outline" size="sm" onClick={() => setProfileLeads(leads.filter((lead) => selected.has(lead.id)))}>
+                <UserCheck className="size-3.5" aria-hidden="true" />
+                Assign profile
+              </Button>
+            ) : null}
             <Button
               variant="outline"
               size="sm"
@@ -1058,6 +1174,9 @@ export function LeadsTable({
         <AssignTaskDialog leads={taskLeads} currentRepId={currentRepId} onClose={() => setTaskLeads(null)} />
       ) : null}
       {ownerLeads ? <ReassignOwnerDialog leads={ownerLeads} reps={reps} onClose={() => setOwnerLeads(null)} /> : null}
+      {profileLeads ? (
+        <AssignProfileDialog leads={profileLeads} profiles={profiles} onClose={() => setProfileLeads(null)} />
+      ) : null}
 
       <LeadPreviewDrawer
         leadId={previewLeadId}

@@ -49,13 +49,20 @@ export default async function ContentIdeasPage({
     ? (raw('status') as IdeaStatusFilter)
     : 'all'
   const store = await createScoutStore()
-  const personas = await store.listContentPersonas(user.rep.id)
+  // OWNER/ADMIN manage content for the whole organization; a rep sees only theirs.
+  const isOrgAdmin = user.rep.role === 'admin'
+  const personas = isOrgAdmin
+    ? await store.listContentPersonasForOrg(user.organization.id)
+    : await store.listContentPersonas(user.rep.id)
 
   if (personas.length === 0) {
     return (
       <div className="space-y-6">
         <PageHeader title="Ideas" description="Browse and reuse your content ideas." />
-        <V4Empty title="No content persona yet" body="Create a persona to start generating ideas.">
+        <V4Empty
+          title={isOrgAdmin ? 'No content persona in this organization yet' : 'No content persona yet'}
+          body={isOrgAdmin ? 'Create a persona for a rep to start generating ideas.' : 'Create a persona to start generating ideas.'}
+        >
           <Link href="/content/new" className="relay-cta text-[12px]">Create persona</Link>
         </V4Empty>
       </div>

@@ -20,6 +20,8 @@ interface WorkspaceState {
     blockedReason?: string | null
   }>>
   summary: Record<TabKey, number>
+  /** False when the rep has no sending identity, so the queue is structurally empty. */
+  configured: boolean
 }
 
 const TAB_ORDER: TabKey[] = ['TO_SEND', 'DRAFTS', 'WAITING', 'REPLIES', 'FAILED']
@@ -46,6 +48,7 @@ export function RevenueEmailWorkspace() {
   const [state, setState] = useState<WorkspaceState>({
     tabs: { TO_SEND: [], DRAFTS: [], WAITING: [], REPLIES: [], FAILED: [] },
     summary: { TO_SEND: 0, DRAFTS: 0, WAITING: 0, REPLIES: 0, FAILED: 0 },
+    configured: true,
   })
 
   useEffect(() => {
@@ -75,6 +78,34 @@ export function RevenueEmailWorkspace() {
   }, [])
 
   const rows = useMemo(() => state.tabs[activeTab] ?? [], [activeTab, state])
+
+  if (!state.configured) {
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-semibold text-ink">Revenue Email</h1>
+            <p className="text-sm text-graphite">Execution queue for prepared outreach, replies, and delivery exceptions.</p>
+          </div>
+        </div>
+        <div className="rounded-xl border border-dashed border-line bg-bone-raised px-4 py-10 text-center">
+          <p className="text-[13px] font-medium text-ink">No sending identity connected</p>
+          <p className="mx-auto mt-1 max-w-md text-[12px] text-graphite">
+            Revenue Email works from prepared drafts and delivered messages on a sending profile.
+            Connect a profile to a rep in Work Setup, then prepare outreach to fill this queue.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <Link href="/admin/targets">
+              <Button variant="orange" size="sm">Open Work Setup</Button>
+            </Link>
+            <Link href="/team/profiles">
+              <Button variant="outline" size="sm">Manage profiles</Button>
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-4">

@@ -736,6 +736,8 @@ export interface ScoutStore {
     onboardingCompleted?: boolean
   }): Promise<ContentPersona>
   listContentPersonas(repId: string): Promise<ContentPersona[]>
+  /** Organization-wide personas — OWNER/ADMIN manage content for every rep. */
+  listContentPersonasForOrg(orgId: string): Promise<ContentPersona[]>
   getContentPersona(personaId: string): Promise<ContentPersona | null>
   deleteContentPersona(personaId: string): Promise<void>
   createContentPillar(input: {

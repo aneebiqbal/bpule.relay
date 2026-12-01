@@ -53,6 +53,25 @@ export const ACTIVITY_EVENT_TYPES = [
   'LEAD_REFERRED',
 ] as const
 
+/**
+ * Rep-attributable execution only. Excludes system-generated noise
+ * (LEAD_EXTRACTED, LEAD_SAVED, OPPORTUNITY_CREATED, LEAD_REFERRED) that made a
+ * rep look busy without them doing anything. This is the admin heatmap default;
+ * `ACTIVITY_EVENT_TYPES` remains available for the "all activity" view.
+ */
+export const EXECUTION_EVENT_TYPES = [
+  'CONNECTION_SENT',
+  'DM_SENT',
+  'FOLLOWUP_SENT',
+  'REPLY_SENT',
+  'EMAIL_SENT',
+  'UPWORK_APPLIED',
+  'UPWORK_APPLICATION_SUBMITTED',
+  MEETING_EVENT,
+  'UPWORK_PROPOSAL_PREPARATED',
+  'CLIENT_WON',
+] as const
+
 /** The types Targets count (TARGET_TYPES events). */
 export const TARGET_EVENT_TYPES = [
   'CONNECTION_SENT',

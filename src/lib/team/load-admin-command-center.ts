@@ -105,6 +105,7 @@ function emptyAdmin(orgName: string, isOwner: boolean): AdminCommandCenterData {
     },
     teamTarget: 0,
     teamCompleted: 0,
+    accountabilityError: false,
     orgRequirement: 0,
     orgTracked: 0,
     orgAssigned: 0,
@@ -148,7 +149,7 @@ export async function loadAdminCommandCenter(): Promise<{
     const weekStart = new Date(dayRange.start)
     weekStart.setUTCDate(weekStart.getUTCDate() - 7)
 
-    const [teamDay, teamLiveFull, leadsResult, identitiesResult, assignmentsResult, profileEventsResult, activityResult, repsResult, overdueTasksByRep, unassignedTasks, waitingAndTransfers, unreadTaskUpdates, todayOutcomes, weekOutcomes, yesterdayAccountabilityResult, todayNewLeadsResult, yesterdayNewLeadsResult, yesterdayEventsResult, yesterdayOutcomes, todayApplicationsResult, inboxCounts, accountabilitySummary] =
+    const [teamDay, teamLiveFull, leadsResult, identitiesResult, assignmentsResult, profileEventsResult, activityResult, repsResult, overdueTasksByRep, unassignedTasks, waitingAndTransfers, unreadTaskUpdates, todayOutcomes, weekOutcomes, yesterdayAccountabilityResult, todayNewLeadsResult, yesterdayNewLeadsResult, yesterdayEventsResult, yesterdayOutcomes, todayApplicationsResult, inboxCounts, accountabilityRead] =
       await perfTrace('admin:main-batch', () => Promise.all([
         loadTeamDay(),
         loadTeamLive(ctx.orgId),
@@ -238,7 +239,13 @@ export async function loadAdminCommandCenter(): Promise<{
           orgId: ctx.orgId,
           businessDate,
           timezone: policy.timezone,
-        }).catch(() => null),
+        }).then(
+          (value) => ({ ok: true as const, value }),
+          (error: unknown) => {
+            console.error('[admin-command] accountability read failed', error)
+            return { ok: false as const, value: null }
+          },
+        ),
       ]))
 
     const allowed = new Set(teamDay.reps.map((r) => r.repId))
@@ -312,15 +319,17 @@ export async function loadAdminCommandCenter(): Promise<{
       return band === 'STRONG' || band === 'WORTH_PURSUING'
     }).length
 
-    const canonicalSummary = accountabilitySummary ?? null
+    const canonicalSummary = accountabilityRead.ok ? accountabilityRead.value : null
+    const accountabilityError = !accountabilityRead.ok
     // Required = Allocated + Unallocated, computed from SEATED personal
     // expectations. Never reuse tracked-only lanes as if they were unallocated
     // requirement; that made the headline numbers fail to reconcile.
     const canonicalPopulations = canonicalSummary ? reconcilePopulations(canonicalSummary) : null
-    // The canonical accountability projection is the authority. The teamLive sum
-    // is only a fallback for a failed read, and is labelled as such by the UI.
-    const teamTarget = canonicalSummary
-      ? canonicalSummary.requirement
+    // The headline pairs credited completion with the ALLOCATED personal target —
+    // the same population. The org requirement is a different denominator and is
+    // reported separately below, never as the headline "/ N required".
+    const teamTarget = canonicalPopulations
+      ? canonicalPopulations.personal
       : teamLive.people.reduce((sum, person) => sum + person.totalTarget, 0)
     const teamCompleted = canonicalSummary
       ? canonicalSummary.completed
@@ -457,6 +466,7 @@ export async function loadAdminCommandCenter(): Promise<{
       yesterday,
       teamTarget,
       teamCompleted,
+      accountabilityError,
       // Canonical reconciliation: Required = Allocated + Unallocated, where
       // "allocated" is the seated personal expectation (never tracked-only
       // lanes). Tracked work is reported separately so the two never blur.
