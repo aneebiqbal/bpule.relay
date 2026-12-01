@@ -25,9 +25,10 @@ describe('execution vs activity event types', () => {
     }
   })
 
-  it('deduplicates the legacy Upwork alias by job, not by event', () => {
+  it('deduplicates the legacy Upwork alias without collapsing other actions', () => {
     const src = read('src/lib/admin/team-history.ts')
-    expect(src).toContain('COUNT(DISTINCT COALESCE(job_id, id))')
+    expect(src).toContain("COALESCE(job_id::text, 'upwork:' || lead_id, id::text)")
+    expect(src).toContain('ELSE id::text')
   })
 
   it('builds heatmap day labels from local business dates', () => {

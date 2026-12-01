@@ -14,9 +14,9 @@ import type { RelayTaskKind } from '@/lib/domain/types'
 import type { RepWorkspaceData } from '@/lib/rep-home/rep-workspace-data'
 import { V4RepHome } from '@/components/v4/v4-rep-home'
 import { V4ManagerHome } from '@/components/v4/v4-manager-home'
-import { V4AdminHome } from '@/components/v4/v4-admin-home'
+import { AdminDashboard } from '@/components/admin/admin-dashboard'
+import { loadAdminDashboard } from '@/lib/admin/load-admin-dashboard'
 import { loadManagerHomeTeam } from '@/lib/team/load-manager-home'
-import { loadAdminCommandCenter } from '@/lib/team/load-admin-command-center'
 import { qualifyCanonicalScore, displayScoreForCanonical } from '@/lib/scoring/qualification'
 import { resolveActiveWorkspace } from '@/lib/workspace/resolve-active-identity'
 import {
@@ -59,24 +59,8 @@ export default async function TodayPage() {
     // Org Command Center — no analytics fan-out on first paint (Reports owns charts).
     // Coverage is an independent operational read; a failure must not take the
     // command center down.
-    const [adminResult, coverage] = await Promise.all([
-      perfTrace('admin:loadAdminCommandCenter', () => loadAdminCommandCenter()),
-      perfTrace('admin:loadCoverageStatus', () =>
-        import('@/lib/coverage/load').then((m) =>
-          m.loadCoverageStatus(authCtx.orgId).catch(() => null),
-        )),
-    ])
-    return (
-      <Suspense fallback={<DashboardShellSkeleton />}>
-        <V4AdminHome
-          data={adminResult.data}
-          adminName={user.rep.name}
-          error={adminResult.error}
-          greeting={greeting}
-          coverage={coverage}
-        />
-      </Suspense>
-    )
+    const dashboard = await loadAdminDashboard()
+    return <AdminDashboard data={dashboard} />
   }
 
   if (authCtx.isManager && authCtx.managedTeamIds.length > 0) {
