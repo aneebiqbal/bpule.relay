@@ -16,7 +16,7 @@ import { ArrowRight, MessagesSquare, UserPlus, X } from 'lucide-react'
 import { cn } from 'cn'
 import { Drawer } from '@/components/ui/drawer'
 import { useTabsKeyboard } from '@/components/ui/tabs'
-import { V3ActivityRow } from '@/components/v3/primitives'
+import { ActivityRow } from '@/components/ui/activity-row'
 import { V4Avatar, V4Error, V4PriorityMark, V4Skeleton } from '@/components/v4/primitives'
 import { formatRelativeTime } from '@/lib/ui/time'
 import type { LeadPreviewData } from '@/lib/leads/preview'
@@ -335,7 +335,7 @@ function LeadPreviewPanel({
               <li className="px-4 py-8 text-center text-[13px] text-graphite">No activity yet.</li>
             ) : (
               preview.events.map((event) => (
-                <V3ActivityRow key={event.id} time={formatRelativeTime(event.at, now)} label={event.label} />
+                <ActivityRow key={event.id} time={formatRelativeTime(event.at, now)} label={event.label} />
               ))
             )}
           </ul>

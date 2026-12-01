@@ -27,7 +27,7 @@ import {
   buildAdminV3Pipeline,
 } from '@/lib/admin/v3-command-present'
 import { PageHeader } from '@/components/ui/page-header'
-import { V3StageStrip } from '@/components/v3/primitives'
+import { StageStrip } from '@/components/ui/stage-strip'
 import { ChannelBadge } from '@/components/ui/channel-badge'
 import {
   V4Avatar,
@@ -660,7 +660,7 @@ export function V4AdminHome({
               }
             />
             <div className="mt-4">
-              <V3StageStrip stages={pipeline} compact />
+              <StageStrip stages={pipeline} compact />
             </div>
           </V4Panel>
         </div>
