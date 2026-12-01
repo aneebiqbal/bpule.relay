@@ -25,9 +25,12 @@ export type CanonicalAction =
 // DRAFTED != SENT: *_PREPARED events (a generated draft, or a proposal that was
 // prepared but not submitted) never count as a send or an application. Only
 // executed events do — the same rule Team Performance uses.
+//
+// System-generated noise (LEAD_EXTRACTED, OPPORTUNITY_CREATED, LEAD_REFERRED)
+// is deliberately absent: it is not rep-attributable work and must never make a
+// rep look busy. This mirrors EXECUTION_EVENT_TYPES in the SQL path, so the rep
+// and admin heatmaps agree for the same rep and day.
 const ACTION_MAP: Record<string, CanonicalAction> = {
-  'LEAD_EXTRACTED': 'LEAD_ANALYZED',
-  'LEAD_SAVED': 'LEAD_SAVED',
   'CONNECTION_SENT': 'CONNECTION_SENT',
   'DM_SENT': 'FIRST_DM_SENT',
   // A first email is a real outbound message, the same canonical lane as a DM.
@@ -37,8 +40,6 @@ const ACTION_MAP: Record<string, CanonicalAction> = {
   'UPWORK_APPLIED': 'UPWORK_APPLIED',
   'MEETING_BOOKED': 'MEETING_BOOKED',
   'CLIENT_WON': 'LEAD_WON',
-  'OPPORTUNITY_CREATED': 'LEAD_SAVED',
-  'LEAD_REFERRED': 'LEAD_REFERRED',
 }
 
 /** Raw event → canonical activity, or null when it is not executed work (drafts, failures, noise). */
