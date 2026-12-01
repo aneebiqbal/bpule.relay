@@ -5,6 +5,7 @@ import { dbClientFor } from '@/lib/db/client'
 import { createScoutStore } from '@/lib/store'
 import { createDbResearchStore } from '@/lib/content/research/db-store'
 import { resolveResearchIo, runPersonaResearch } from '@/lib/content/research/persona-research'
+import { errorMessage } from '@/lib/content/research/errors'
 import { researchFailureMode } from '@/lib/content/research/persona-research'
 import { startResearchRun } from '@/lib/content/research/run'
 import { claimWork, researchWorkLimit, resolveWorkLimits } from '@/lib/content/work-limits'
@@ -17,17 +18,7 @@ export const dynamic = 'force-dynamic'
  * "[object Object]".
  */
 export function researchErrorLabel(error: unknown): string {
-  if (error instanceof Error) return error.message
-  if (typeof error === 'object' && error !== null) {
-    const message = (error as { message?: unknown }).message
-    if (typeof message === 'string' && message.length > 0) return message
-    try {
-      return JSON.stringify(error)
-    } catch {
-      return 'research failed'
-    }
-  }
-  return String(error)
+  return errorMessage(error, 'research failed')
 }
 
 interface StartResearchBody { personaId?: string; profession?: string; query?: string }

@@ -8,6 +8,7 @@ import { cn } from 'cn'
 import { V3PageHeader } from '@/components/v3/primitives'
 import { ProfileSwitcher } from '@/components/shell/profile-switcher'
 import { copyFeedbackLabel, publishFeedbackLabel } from '@/lib/content/studio-feedback'
+import { errorMessage } from '@/lib/content/research/errors'
 import type { RepRole } from '@/lib/domain/types'
 
 export interface StudioIdea {
@@ -338,7 +339,7 @@ export function StudioHome({
       {research?.status === 'failed' && (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-status-danger/30 bg-status-danger/5 px-4 py-3">
           <p className="flex-1 text-[13px] text-graphite">
-            Research could not be completed{research.error ? `: ${research.error}` : ''}. Ideas below use your approved profile rather than live sources.
+            Research could not be completed{research.error ? `: ${errorMessage(research.error)}` : ''}. Ideas below use your approved profile rather than live sources.
           </p>
           <button type="button" onClick={() => void generateBrief()} disabled={generating} className="text-[13px] font-medium text-ink hover:underline disabled:opacity-50">
             Retry research
