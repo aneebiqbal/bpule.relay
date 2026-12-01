@@ -1,8 +1,7 @@
 import type { DbClient } from '@/lib/db/types'
-import { ACTIVITY_EVENT_TYPES } from '@/lib/analytics/aggregates'
-import { businessDateForOrg } from '@/lib/org-clock/load'
-import { businessDateRange } from '@/lib/org-clock'
-import { loadOperatingPolicy } from '@/lib/org-clock/load'
+import { ACTIVITY_EVENT_TYPES, EXECUTION_EVENT_TYPES } from '@/lib/analytics/aggregates'
+import { addDays, businessDateRange } from '@/lib/org-clock'
+import { businessDateForOrg, loadOperatingPolicy } from '@/lib/org-clock/load'
 
 /**
  * Team history — credited execution per rep per day for the admin dashboard.
@@ -14,6 +13,8 @@ import { loadOperatingPolicy } from '@/lib/org-clock/load'
  */
 
 export type HistoryPeriod = 'yesterday' | 'week' | 'month'
+/** `execution` counts rep-attributable work; `activity` also counts system noise. */
+export type HistoryMode = 'execution' | 'activity'
 
 export interface TeamHistoryRow {
   repId: string
@@ -24,6 +25,7 @@ export interface TeamHistoryRow {
 
 export interface TeamHistory {
   period: HistoryPeriod
+  mode: HistoryMode
   timezone: string
   /** Every day in the window, ascending. */
   days: string[]
@@ -31,41 +33,41 @@ export interface TeamHistory {
   totals: { byDay: Record<string, number>; total: number; activeReps: number; maxDay: string | null }
 }
 
-const DAY_MS = 86_400_000
-
 export async function loadTeamHistory(
   client: DbClient,
-  input: { orgId: string; period: HistoryPeriod; timezone?: string },
+  input: { orgId: string; period: HistoryPeriod; timezone?: string; mode?: HistoryMode },
 ): Promise<TeamHistory | null> {
   if (!client.raw) return null
 
+  const mode: HistoryMode = input.mode === 'activity' ? 'activity' : 'execution'
   const policy = await loadOperatingPolicy(input.orgId, client).catch(() => null)
   const timezone = input.timezone ?? policy?.timezone ?? 'UTC'
   const reset = policy?.dailyResetTime ?? '00:00'
   const today = await businessDateForOrg(input.orgId, client).catch(() =>
     new Date().toISOString().slice(0, 10),
   )
-  const window = businessDateRange(today, timezone, reset)
   const span = input.period === 'yesterday' ? 1 : input.period === 'week' ? 7 : 30
 
-  const end = new Date(window.end)
-  const start = new Date(window.start)
-  if (input.period === 'yesterday') {
-    start.setUTCMilliseconds(start.getUTCMilliseconds() - DAY_MS)
-    end.setUTCMilliseconds(end.getUTCMilliseconds() - DAY_MS)
-  } else {
-    start.setUTCMilliseconds(start.getUTCMilliseconds() - (span - 1) * DAY_MS)
-  }
-
+  // Labels and buckets must use the same local business dates. Building labels
+  // from UTC instants shifted every non-UTC org by a day.
+  const firstDay = addDays(today, input.period === 'yesterday' ? -1 : -(span - 1))
   const days: string[] = []
-  for (const cursor = new Date(start); cursor < end; cursor.setUTCMilliseconds(cursor.getUTCMilliseconds() + DAY_MS)) {
-    days.push(new Date(cursor).toISOString().slice(0, 10))
-  }
+  for (let i = 0; i < span; i += 1) days.push(addDays(firstDay, i))
 
-  const params = [timezone, input.orgId, start.toISOString(), end.toISOString()]
-  const placeholders = ACTIVITY_EVENT_TYPES.map(() => '?').join(', ')
+  const firstRange = businessDateRange(firstDay, timezone, reset)
+  const lastRange = businessDateRange(today, timezone, reset)
+  const start = firstRange.start
+  // Yesterday's window ends where today's business day begins.
+  const end = input.period === 'yesterday' ? lastRange.start : lastRange.end
+
+  const eventTypes = mode === 'execution' ? EXECUTION_EVENT_TYPES : ACTIVITY_EVENT_TYPES
+  const placeholders = eventTypes.map(() => '?').join(', ')
+  // One business event can be logged twice (UPWORK_APPLIED is the legacy alias
+  // of UPWORK_APPLICATION_SUBMITTED). Dedupe by job, falling back to the event
+  // id for job-less types, so a job is counted once.
   const query = {
-    sql: `SELECT actor_id AS rep_id, (occurred_at AT TIME ZONE ?)::date AS day, COUNT(*) AS n
+    sql: `SELECT actor_id AS rep_id, (occurred_at AT TIME ZONE ?)::date AS day,
+        COUNT(DISTINCT COALESCE(job_id, id)) AS n
       FROM action_events
       WHERE organization_id = ?
         AND occurred_at >= ? AND occurred_at < ?
@@ -73,7 +75,7 @@ export async function loadTeamHistory(
         AND actor_id IS NOT NULL
         AND action_type IN (${placeholders})
       GROUP BY 1, 2`,
-    params: [...params, ...ACTIVITY_EVENT_TYPES],
+    params: [timezone, input.orgId, start, end, ...eventTypes],
   }
   const result = await client.raw<{ rep_id: string; day: string; n: number }[]>(query.sql, query.params)
   if (result.error) {
@@ -115,6 +117,7 @@ export async function loadTeamHistory(
 
   return {
     period: input.period,
+    mode,
     timezone,
     days,
     rows,

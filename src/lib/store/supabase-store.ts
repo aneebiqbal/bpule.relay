@@ -4728,6 +4728,16 @@ export class SupabaseStore implements ScoutStore {
     return data.map(mapContentPersona)
   }
 
+  async listContentPersonasForOrg(orgId: string): Promise<ContentPersona[]> {
+    const { data, error } = await this.client
+      .from('content_personas')
+      .select('*')
+      .eq('organization_id', orgId)
+      .order('display_name')
+    if (error) throw error
+    return data.map(mapContentPersona)
+  }
+
   async getContentPersona(personaId: string): Promise<ContentPersona | null> {
      const { data, error } = await this.client
        .from('content_personas')
