@@ -62,12 +62,16 @@ export async function loadTeamHistory(
 
   const eventTypes = mode === 'execution' ? EXECUTION_EVENT_TYPES : ACTIVITY_EVENT_TYPES
   const placeholders = eventTypes.map(() => '?').join(', ')
-  // One business event can be logged twice (UPWORK_APPLIED is the legacy alias
-  // of UPWORK_APPLICATION_SUBMITTED). Dedupe by job, falling back to the event
-  // id for job-less types, so a job is counted once.
+  // One business event can be logged twice: UPWORK_APPLIED is the legacy alias
+  // of UPWORK_APPLICATION_SUBMITTED. Dedupe that pair by job (falling back to
+  // the lead), and count every other action by its own event id.
   const query = {
     sql: `SELECT actor_id AS rep_id, (occurred_at AT TIME ZONE ?)::date AS day,
-        COUNT(DISTINCT COALESCE(job_id, id)) AS n
+        COUNT(DISTINCT CASE
+          WHEN action_type IN ('UPWORK_APPLIED', 'UPWORK_APPLICATION_SUBMITTED')
+            THEN COALESCE(job_id::text, 'upwork:' || lead_id, id::text)
+          ELSE id::text
+        END) AS n
       FROM action_events
       WHERE organization_id = ?
         AND occurred_at >= ? AND occurred_at < ?
