@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth/current'
 import { createScoutStore } from '@/lib/store'
-import { V3PageHeader } from '@/components/v3/primitives'
+import { PageHeader } from '@/components/ui/page-header'
 import { V4Empty } from '@/components/v4/primitives'
 import { InlineEmpty, LinkTabs } from '@/components/operations/ops-primitives'
 import { OpsFilters } from '@/components/operations/ops-filters'
@@ -49,7 +49,7 @@ export default async function ContentDraftsPage({
   if (personas.length === 0) {
     return (
       <div className="space-y-6">
-        <V3PageHeader title="Drafts" subtitle="Your saved Studio drafts." />
+        <PageHeader title="Drafts" description="Your saved Studio drafts." />
         <V4Empty title="No content persona yet" body="Create a persona, then your drafts will appear here.">
           <Link href="/content/new" className="relay-cta text-[12px]">Create persona</Link>
         </V4Empty>
@@ -81,10 +81,10 @@ export default async function ContentDraftsPage({
 
   return (
     <div className="space-y-5">
-      <V3PageHeader
+      <PageHeader
         title="Drafts"
-        subtitle="Reopen a saved draft, or recover an earlier version from its history."
-        actions={
+        description="Reopen a saved draft, or recover an earlier version from its history."
+        action={
           <Link
             href={`/studio/drafts/new?personaId=${selectedPersona.id}`}
             className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-ink px-2.5 text-[13px] font-medium text-bone transition-transform active:scale-[0.98] hover:opacity-90"

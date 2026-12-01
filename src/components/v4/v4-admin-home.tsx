@@ -26,13 +26,13 @@ import {
   buildAdminV3Attention,
   buildAdminV3Pipeline,
 } from '@/lib/admin/v3-command-present'
+import { PageHeader } from '@/components/ui/page-header'
 import { V3StageStrip } from '@/components/v3/primitives'
 import { ChannelBadge } from '@/components/ui/channel-badge'
 import {
   V4Avatar,
   V4Chip,
   V4Empty,
-  V4PageHeader,
   V4Panel,
   V4PanelHeader,
 } from '@/components/v4/primitives'
@@ -180,10 +180,10 @@ export function V4AdminHome({
 
   return (
     <div className="space-y-5">
-      <V4PageHeader
+      <PageHeader
         eyebrow={`Today · ${dateLabel(teamDay.businessDate)}`}
         title="Command Center"
-        subtitle={data.orgName}
+        description={data.orgName}
         meta={
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <p className="text-[13px] text-graphite">
@@ -208,7 +208,7 @@ export function V4AdminHome({
             ) : null}
           </div>
         }
-        actions={
+        action={
           <>
             <Link
               href="/prospect"

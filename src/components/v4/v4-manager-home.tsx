@@ -28,11 +28,11 @@ import {
   V4Avatar,
   V4Chip,
   V4Empty,
-  V4PageHeader,
   V4Panel,
   V4PanelHeader,
   V4StatStrip,
 } from '@/components/v4/primitives'
+import { PageHeader } from '@/components/ui/page-header'
 
 function severityClass(severity: AttentionSeverity | string) {
   if (severity === 'critical' || severity === 'Critical') return 'bg-status-danger/10 text-status-danger'
@@ -89,10 +89,10 @@ export function V4ManagerHome({
 
   return (
     <div className="space-y-8">
-      <V4PageHeader
+      <PageHeader
         eyebrow="Home / Team"
         title={`Good ${greeting}, ${personal.rep.name.split(' ')[0]}`}
-        subtitle={
+        description={
           <>
             {team.teamName} · {team.memberCount} {team.memberCount === 1 ? 'person' : 'people'}
             {team.needsAttentionCount > 0 ? ` · ${team.needsAttentionCount} need attention` : ' · on track'}
@@ -107,7 +107,7 @@ export function V4ManagerHome({
             </span>
           )
         }
-        actions={
+        action={
           <>
             <Link
               href="/tasks?scope=team"

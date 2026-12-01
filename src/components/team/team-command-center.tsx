@@ -11,7 +11,8 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { cn } from 'cn'
-import { V4Panel, V4PanelHeader, V4StatStrip, V4Chip, V4Empty, V4PageHeader } from '@/components/v4/primitives'
+import { PageHeader } from '@/components/ui/page-header'
+import { V4Panel, V4PanelHeader, V4StatStrip, V4Chip, V4Empty } from '@/components/v4/primitives'
 import { TimelineTable, InlineError } from '@/components/operations/ops-primitives'
 import { ChannelBadge } from '@/components/ui/channel-badge'
 import { labelForAvailability, type AvailabilityState } from '@/lib/coverage/engine'
@@ -82,15 +83,15 @@ export function TeamCommandCenter({
 
   return (
     <div className="space-y-5">
-      <V4PageHeader
+      <PageHeader
         eyebrow={`Team · ${data.businessDate}`}
         title="Command Center"
-        subtitle={
+        description={
           data.isWorkingDay
             ? `${data.timezone} · ${summary.people} people · ${summary.coverage.COVERED} of ${data.coverage.totalProfiles} profiles covered`
             : `Not a working day · ${data.timezone}`
         }
-        actions={
+        action={
           canManage ? (
             <>
               <button
