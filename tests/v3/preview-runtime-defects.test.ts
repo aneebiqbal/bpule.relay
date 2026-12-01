@@ -75,7 +75,7 @@ describe('NOTIFICATIONS_SCHEMA_SHAPE_DEGRADES', () => {
 
 describe('HYDRATION_CLIENT_CLOCK_TEXT', () => {
   it('marks server/client clock-dependent text so React does not warn (#418)', () => {
-    const primitives = read('src/components/v3/primitives.tsx')
+    const primitives = read('src/components/ui/activity-row.tsx')
     expect(primitives).toContain('suppressHydrationWarning')
     // The greeting lives in the page header; relative ages and activity times
     // are rendered through these primitives.

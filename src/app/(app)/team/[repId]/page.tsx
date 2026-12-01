@@ -11,7 +11,7 @@ import {
   Section,
   TimelineTable,
 } from '@/components/operations/ops-primitives'
-import { V3StageStrip } from '@/components/v3/primitives'
+import { StageStrip } from '@/components/ui/stage-strip'
 import { OpsFilters } from '@/components/operations/ops-filters'
 import { InterventionMenu } from '@/components/operations/intervention-menu'
 import { AssignTaskButton } from '@/components/operations/assign-task-button'
