@@ -158,6 +158,23 @@ describe('LEADS_SAVED_VIEWS', () => {
   })
 })
 
+describe('LEADS_LEGACY_FILTER_DEEPLINKS', () => {
+  // Admin dashboards deep-link with ?filter=…; before this mapping every alert
+  // opened the unfiltered All view.
+  it('maps legacy filter= aliases to the canonical preset', () => {
+    expect(parseLeadsQuery({ filter: 'new' })).toMatchObject({ view: 'new', status: 'new' })
+    expect(parseLeadsQuery({ filter: 'won' })).toMatchObject({ view: 'won', status: 'won' })
+    expect(parseLeadsQuery({ filter: 'followup' })).toMatchObject({ view: 'follow_ups', stage: 'follow_up_due' })
+    expect(parseLeadsQuery({ filter: 'reply' })).toMatchObject({ view: 'needs_reply', stage: 'needs_reply' })
+    expect(parseLeadsQuery({ filter: 'contacted' })).toMatchObject({ status: 'contacted' })
+    expect(parseLeadsQuery({ filter: 'missing_profile' })).toMatchObject({ profile: 'unassigned' })
+  })
+
+  it('view wins when both are present', () => {
+    expect(parseLeadsQuery({ view: 'won', filter: 'new' })).toMatchObject({ view: 'won', status: 'won' })
+  })
+})
+
 describe('LEADS_NEXT_ACTION', () => {
   it('LEADS_NEXT_ACTION: the canonical action follows the canonical stage', () => {
     const row = lead({

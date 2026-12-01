@@ -1,6 +1,9 @@
 /** Admin / Owner Command Center V3 product contracts. */
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
+  buildAdminMovementRows,
   buildAdminV3Activity,
   buildAdminV3Attention,
   buildAdminV3Health,
@@ -9,7 +12,7 @@ import {
   buildAdminV3TeamRows,
   sanitizeAdminV3Error,
 } from '@/lib/admin/v3-command-present'
-import type { AdminCommandCenterData } from '@/lib/team/admin-command-summary'
+import type { AdminCommandCenterData, AdminMovement, AdminYesterday } from '@/lib/team/admin-command-summary'
 import type { AttentionSignal } from '@/lib/team/attention-policy'
 import type { ManagerActivityItem, ManagerTeamRow } from '@/lib/team/manager-home-summary'
 
@@ -22,7 +25,7 @@ function signal(overrides: Partial<AttentionSignal> = {}): AttentionSignal {
     reason: '4 replies waiting · oldest 12h',
     severity: 'critical',
     oldestAgeHours: 12,
-    href: '/team/rep-1?focus=replies',
+    href: '/chats?rep=rep-1&view=waiting_me',
     ...overrides,
   }
 }
@@ -181,5 +184,46 @@ describe('ADMIN_V3_ORG_SCOPE', () => {
     expect(metrics[0]).toMatchObject({ label: 'Active opportunities', value: 128, href: '/leads' })
     expect(metrics[2].value).toBe(3)
     expect(data().scopeNote).toBe('organization')
+  })
+})
+
+describe('ADMIN_MOVEMENT_DRILLDOWN', () => {
+  const movement: AdminMovement = {
+    newLeadsToday: 4,
+    qualifiedToday: 2,
+    repliesHandledToday: 9,
+    followupsToday: 3,
+    meetingsToday: 1,
+    winsToday: 1,
+    draftsGeneratedToday: 5,
+    applicationsToday: 2,
+  }
+  const yesterday: AdminYesterday = {
+    completed: 8,
+    replies: 7,
+    followups: 2,
+    meetings: 2,
+    wins: 0,
+    proposals: 4,
+    newLeads: 3,
+  }
+
+  it('links each movement metric to its canonical saved view', () => {
+    const rows = buildAdminMovementRows(movement, yesterday, 9)
+    expect(rows.find((row) => row.key === 'newLeads')!.href).toBe('/leads?view=new')
+    expect(rows.find((row) => row.key === 'qualified')!.href).toBe('/leads?view=new')
+    expect(rows.find((row) => row.key === 'followups')!.href).toBe('/leads?view=follow_ups')
+    expect(rows.find((row) => row.key === 'wins')!.href).toBe('/leads?view=won')
+    expect(rows.find((row) => row.key === 'replies')!.href).toBe('/chats')
+  })
+
+  it('renders the facts and movement rows as drill-down links', () => {
+    const source = readFileSync(join(process.cwd(), 'src/components/v4/v4-admin-home.tsx'), 'utf8')
+    expect(source).toMatch(/href\?: string/)
+    expect(source).toContain('href="/chats?view=waiting_me"')
+    expect(source).toContain('href="/tasks?view=overdue"')
+    expect(source).toMatch(/href=\{row\.href\}/)
+    // Work Setup sits in the panel header, so it is not gated by orgRequirement.
+    expect(source).toMatch(/action=\{\s*<Link\s+href="\/admin\/targets"/)
   })
 })

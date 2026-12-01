@@ -14,11 +14,12 @@
  * whole chain in one canonical call; the channel's daily plan is never read or
  * written here.
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronDown, ChevronUp, Search } from 'lucide-react'
 import { diffPeopleChain, type ChainSeat } from './people-chain-diff'
 import { ChannelBadge } from '@/components/ui/channel-badge'
+import { useModalA11y } from '@/components/ui/use-modal-a11y'
 
 interface Seat {
   repId: string
@@ -55,6 +56,8 @@ export function ManagePeopleDialog({
   onClose: () => void
 }) {
   const router = useRouter()
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  useModalA11y(true, onClose, panelRef)
   const [step, setStep] = useState<'edit' | 'review'>('edit')
   const [query, setQuery] = useState('')
   const [primary, setPrimary] = useState(primaryRepId ?? '')
@@ -157,10 +160,12 @@ export function ManagePeopleDialog({
 
   return (
     <div
+      ref={panelRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Manage people for ${identityName}`}
+      tabIndex={-1}
     >
       <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl border border-line bg-bone-raised p-4 shadow-xl">
         <div className="flex items-start justify-between gap-3">

@@ -38,6 +38,12 @@ export interface NextBestActionInput {
   queue: RelayQueue
   leads: Lead[]
   messagesByLead: Map<string, Message[]>
+  /**
+   * Leads with an active suppression row. Step 2 below derives actions from raw
+   * leads, so without this the suppression that buildRelayQueue applies would
+   * be silently bypassed. Same authority as the queue (§24).
+   */
+  suppressedLeadIds?: ReadonlySet<string>
   now?: number
 }
 
@@ -70,6 +76,7 @@ export function rankNextActions(input: NextBestActionInput): NextBestAction[] {
   // 2. Catch any leads not in the queue but needing action
   for (const lead of input.leads) {
     if (seenLeads.has(lead.id)) continue
+    if (input.suppressedLeadIds?.has(lead.id)) continue
     if (isTerminalLead(lead)) continue
 
     // Build minimal LeadDetail from Lead + messages for deriveNextLeadAction

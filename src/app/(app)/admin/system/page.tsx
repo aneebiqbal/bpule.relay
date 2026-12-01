@@ -28,6 +28,11 @@ export default async function AdminSystemPage() {
       body: 'Inspect and repair lead scores against the canonical qualification contract.',
     },
     {
+      href: '/team/eval',
+      name: 'Eval Harness',
+      body: 'Score prompt versions against the golden set of real outcomes before rolling them out.',
+    },
+    {
       href: '/facts',
       name: 'Fact Guardrails',
       body: 'The approved claims draft output may use. Everything else is stripped before a human sees it.',

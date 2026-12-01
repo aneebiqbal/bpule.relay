@@ -26,8 +26,8 @@ export function FieldHint({
   children: React.ReactNode
 }) {
   return (
-    <p className={cn("flex items-start gap-1.5 text-xs leading-relaxed text-slate", className)}>
-      <Info className="mt-0.5 size-3 shrink-0 text-slate/60" aria-hidden="true" />
+    <p className={cn("flex items-start gap-1.5 text-xs leading-relaxed text-stone", className)}>
+      <Info className="mt-0.5 size-3 shrink-0 text-stone/60" aria-hidden="true" />
       <span>{children}</span>
     </p>
   )

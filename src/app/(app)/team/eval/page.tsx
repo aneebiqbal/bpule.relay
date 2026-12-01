@@ -63,7 +63,7 @@ export default async function EvalPage() {
             </div>
             <div>
               <h2 className="text-base font-medium text-ink">Golden set</h2>
-              <p className="text-sm text-slate">
+              <p className="text-sm text-stone">
                 {golden.length} curated case{golden.length === 1 ? '' : 's'} with known outcomes.
               </p>
             </div>
@@ -81,7 +81,7 @@ export default async function EvalPage() {
 
         {golden.length === 0 ? (
           <div className="mt-5 rounded-xl border border-dashed border-line py-8 text-center">
-            <p className="text-sm text-slate">
+            <p className="text-sm text-stone">
               No golden cases yet. Add them once real send and reply data exists in the log.
             </p>
           </div>
@@ -109,7 +109,7 @@ export default async function EvalPage() {
                     >
                       {c.knownReplied ? 'Replied' : 'No reply'}
                     </span>
-                    {c.note && <span className="text-xs text-slate">{c.note}</span>}
+                    {c.note && <span className="text-xs text-stone">{c.note}</span>}
                   </div>
                 </div>
               </li>
@@ -127,7 +127,7 @@ export default async function EvalPage() {
             </div>
             <div>
               <h2 className="text-base font-medium text-ink">Eval runs</h2>
-              <p className="text-sm text-slate">
+              <p className="text-sm text-stone">
                 Previous prompt versions scored against the golden set.
               </p>
             </div>
@@ -148,7 +148,7 @@ export default async function EvalPage() {
 
         {runs.length === 0 ? (
           <div className="mt-5 rounded-xl border border-dashed border-line py-8 text-center">
-            <p className="text-sm text-slate">
+            <p className="text-sm text-stone">
               No eval runs yet. Run one after the golden set has cases in it.
             </p>
           </div>
@@ -156,7 +156,7 @@ export default async function EvalPage() {
           <div className="mt-5 overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-slate">
+                <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-stone">
                   <th className="pb-3 pr-4 font-medium">Version</th>
                   <th className="pb-3 pr-4 font-medium">Cases</th>
                   <th className="pb-3 pr-4 font-medium">Overall</th>

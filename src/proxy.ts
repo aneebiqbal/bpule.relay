@@ -36,6 +36,9 @@ const PROTECTED_PREFIXES = [
   "/rep",
   "/studio",
   "/qa-v4",
+  // Visual-development fixture: deterministic, but still an app surface, so it
+  // must not be anonymously reachable in production.
+  "/inbox-fixture",
 ];
 
 /**

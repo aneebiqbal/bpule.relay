@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts'
 import { cn } from 'cn'
+import { formatClock, parseClock, type OperatingPolicy } from '@/lib/org-clock'
 import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button'
 
@@ -141,7 +142,7 @@ export function jobsFromTargets(
 }
 
 export function dayVerdict(doneJobs: number, openJobs: number, workingDay: boolean): {
-  tone: 'won' | 'start' | 'push' | 'off'
+  tone: 'won' | 'start' | 'push' | 'off' | 'none'
   title: string
   detail: string
 } {
@@ -150,6 +151,15 @@ export function dayVerdict(doneJobs: number, openJobs: number, workingDay: boole
       tone: 'off',
       title: 'Day off',
       detail: 'Numbers are not due today. Still answer anyone who replied.',
+    }
+  }
+  // No assigned target means there is no number to be behind on. Never imply
+  // poor performance without a valid target.
+  if (openJobs === 0 && doneJobs === 0) {
+    return {
+      tone: 'none',
+      title: 'No numbers today',
+      detail: 'No target is assigned for today. Answer anyone who replied.',
     }
   }
   if (openJobs === 0 && doneJobs > 0) {
@@ -173,7 +183,7 @@ export function dayVerdict(doneJobs: number, openJobs: number, workingDay: boole
   }
 }
 
-export function paceReading(done: number, goal: number, now: Date): {
+export function paceReading(done: number, goal: number, now: Date, policy?: OperatingPolicy): {
   expected: number
   gap: number
   label: string
@@ -182,9 +192,10 @@ export function paceReading(done: number, goal: number, now: Date): {
   if (goal <= 0) return { expected: 0, gap: 0, label: 'No numbers today', tone: 'waiting' }
   if (done >= goal) return { expected: goal, gap: 0, label: 'Every number is covered', tone: 'won' }
   const minutes = now.getHours() * 60 + now.getMinutes()
-  const start = 9 * 60
-  const end = 17 * 60
-  if (minutes < start) return { expected: 0, gap: done, label: 'Window opens at 9. Anything you send now is ahead.', tone: 'waiting' }
+  // The organization's configured window, never a hard-coded 9-17.
+  const start = policy ? (parseClock(policy.workdayStart) ?? 9 * 60) : 9 * 60
+  const end = policy ? (parseClock(policy.workdayEnd) ?? 17 * 60) : 17 * 60
+  if (minutes < start) return { expected: 0, gap: done, label: `Window opens at ${formatClock(start)}. Anything you send now is ahead.`, tone: 'waiting' }
   if (minutes >= end) {
     return { expected: goal, gap: done - goal, label: `${goal - done} still open after the window`, tone: 'closed' }
   }
@@ -196,10 +207,10 @@ export function paceReading(done: number, goal: number, now: Date): {
   return { expected, gap: 0, label: 'Right on the clock', tone: 'even' }
 }
 
-export function workWindowLabel(now: Date): { text: string; running: boolean } {
+export function workWindowLabel(now: Date, policy?: OperatingPolicy): { text: string; running: boolean } {
   const minutes = now.getHours() * 60 + now.getMinutes()
-  const start = 9 * 60
-  const end = 17 * 60
+  const start = policy ? (parseClock(policy.workdayStart) ?? 9 * 60) : 9 * 60
+  const end = policy ? (parseClock(policy.workdayEnd) ?? 17 * 60) : 17 * 60
   const format = (total: number) => {
     const hours = Math.floor(total / 60)
     const mins = total % 60
@@ -215,18 +226,21 @@ export function DailyJobs({
   jobs,
   workingDay,
   profilesPulled = 0,
+  policy,
 }: {
   jobs: DailyJob[]
   workingDay: boolean
   profilesPulled?: number
+  /** Organization operating policy; defaults to a 9-17 window when absent. */
+  policy?: OperatingPolicy
 }) {
   const router = useRouter()
-  const [clock, setClock] = useState(() => workWindowLabel(new Date()))
+  const [clock, setClock] = useState(() => workWindowLabel(new Date(), policy))
   useEffect(() => {
-    const tick = () => setClock(workWindowLabel(new Date()))
+    const tick = () => setClock(workWindowLabel(new Date(), policy))
     const id = setInterval(tick, 30_000)
     return () => clearInterval(id)
-  }, [])
+  }, [policy])
   const doneJobs = jobs.filter((job) => job.done >= job.goal).length
   const openJobs = jobs.length - doneJobs
   const verdict = dayVerdict(doneJobs, openJobs, workingDay)
@@ -235,10 +249,12 @@ export function DailyJobs({
   const unitsGoal = jobs.reduce((sum, job) => sum + job.goal, 0)
   const unitsPct = unitsGoal > 0 ? Math.round((unitsDone / unitsGoal) * 100) : 0
   const pace = workingDay
-    ? paceReading(unitsDone, unitsGoal, new Date())
+    ? paceReading(unitsDone, unitsGoal, new Date(), policy)
     : { expected: 0, gap: 0, label: 'Numbers are not due today', tone: 'waiting' as const }
   const minutes = new Date().getHours() * 60 + new Date().getMinutes()
-  const fraction = !workingDay ? 0 : minutes < 9 * 60 ? 0 : minutes >= 17 * 60 ? 1 : (minutes - 9 * 60) / (8 * 60)
+  const windowStart = policy ? (parseClock(policy.workdayStart) ?? 9 * 60) : 9 * 60
+  const windowEnd = policy ? (parseClock(policy.workdayEnd) ?? 17 * 60) : 17 * 60
+  const fraction = !workingDay ? 0 : minutes < windowStart ? 0 : minutes >= windowEnd ? 1 : (minutes - windowStart) / (windowEnd - windowStart)
   const chartRows = jobs.map((job) => ({
     key: job.key,
     name: COPY[job.key]?.short ?? job.title,

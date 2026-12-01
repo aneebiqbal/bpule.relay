@@ -7,10 +7,11 @@
  * for anything other than reactivation, and requires an explicit confirm.
  * The server re-validates the transition and audits it.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { cn } from 'cn'
 import { ChannelBadge } from '@/components/ui/channel-badge'
+import { useModalA11y } from '@/components/ui/use-modal-a11y'
 import type { IdentityLifecycleStatus } from '@/lib/profiles/lifecycle'
 
 const LABELS: Record<IdentityLifecycleStatus, string> = {
@@ -48,6 +49,8 @@ export function LifecycleDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  useModalA11y(true, onClose, panelRef)
 
   useEffect(() => {
     setTarget(null)
@@ -83,10 +86,12 @@ export function LifecycleDialog({
 
   return (
     <div
+      ref={panelRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Channel status for ${identityName}`}
+      tabIndex={-1}
     >
       <div className="w-full max-w-md rounded-xl border border-line bg-bone-raised p-4 shadow-xl">
         <div className="flex items-start justify-between gap-3">

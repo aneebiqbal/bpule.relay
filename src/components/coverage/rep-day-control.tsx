@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronDown } from 'lucide-react'
 import { cn } from 'cn'
+import { repDayStateLabel, type RepDayState } from '@/lib/rep-day/state-machine'
 
 interface RepDayLike {
   businessDate?: string
@@ -17,6 +18,10 @@ interface RepDayLike {
   isWorkingDay?: boolean
   checkInAt?: string | null
   closedAt?: string | null
+  /** Canonical derived state. Drives the label when the day is applicable. */
+  state?: RepDayState
+  /** False on a non-working day: the state is not an operating status. */
+  applicable?: boolean
 }
 
 function formatTime(iso: string, timeZone: string): string {
@@ -40,6 +45,9 @@ export function RepDayControl({ repDay }: { repDay?: RepDayLike }) {
   const checkedIn = Boolean(repDay?.checkInAt)
   const closed = Boolean(repDay?.closedAt)
   const workingDay = repDay?.isWorkingDay ?? true
+  // The derived state is the honest status; the check-in fallback is only for
+  // callers that do not carry the canonical rep day.
+  const stateLabel = repDay?.state && repDay.applicable !== false ? repDayStateLabel(repDay.state) : null
 
   async function call(url: string, body?: unknown) {
     setBusy(true)
@@ -68,11 +76,13 @@ export function RepDayControl({ repDay }: { repDay?: RepDayLike }) {
 
   const label = closed
     ? 'Day complete'
-    : checkedIn
-      ? 'Working today'
-      : workingDay
-        ? 'Not started'
-        : 'Not a working day'
+    : stateLabel
+      ? stateLabel
+      : checkedIn
+        ? 'Working today'
+        : workingDay
+          ? 'Not started'
+          : 'Not a working day'
 
   return (
     <div className="relative">

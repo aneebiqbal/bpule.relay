@@ -97,14 +97,14 @@ export function Dialog({
           <div className="space-y-1">
             <h2 id={titleId} className="text-heading text-lg text-ink">{title}</h2>
             {description ? (
-              <p id={descId} className="text-sm leading-relaxed text-slate">{description}</p>
+              <p id={descId} className="text-sm leading-relaxed text-stone">{description}</p>
             ) : null}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-lg p-1.5 text-slate transition-colors hover:bg-bone hover:text-ink"
+            className="rounded-lg p-1.5 text-stone transition-colors hover:bg-bone hover:text-ink"
           >
             <X className="size-4" />
           </button>

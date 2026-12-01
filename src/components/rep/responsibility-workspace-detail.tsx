@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DailyJobs, jobsFromTargets } from '@/components/rep/daily-jobs'
+import { isOrgWorkingDay, type OperatingPolicy } from '@/lib/org-clock'
 import { normalizeExternalUrl } from '@/lib/profiles/display'
 import { ChannelLogo } from '@/components/ui/channel-logo'
 import { ChannelBadge } from '@/components/ui/channel-badge'
@@ -43,6 +44,7 @@ interface WorkspaceDetailData {
     createdAt: string
   }>
   today: string
+  policy: OperatingPolicy
 }
 
 export function ResponsibilityWorkspaceDetail({
@@ -51,9 +53,10 @@ export function ResponsibilityWorkspaceDetail({
   dataPromise: Promise<WorkspaceDetailData>
 }) {
   const data = use(dataPromise)
-  const { identity, targets, leads } = data
+  const { identity, targets, leads, policy, today } = data
 
-  const workingDay = ![0, 6].includes(new Date().getDay())
+  // The organization's configured working days, never a hard-coded weekend.
+  const workingDay = isOrgWorkingDay(policy, today)
   const leadOrder = ['replied', 'followed_up', 'new', 'contacted']
   const leadLabel: Record<string, string> = {
     replied: 'Reply',
@@ -105,7 +108,7 @@ export function ResponsibilityWorkspaceDetail({
         </div>
       </header>
 
-      <DailyJobs jobs={jobsFromTargets([{ targets }])} workingDay={workingDay} />
+      <DailyJobs jobs={jobsFromTargets([{ targets }])} workingDay={workingDay} policy={policy} />
 
       <section className="overflow-hidden rounded-lg border border-line bg-bone-raised">
         <div className="px-4 py-3">

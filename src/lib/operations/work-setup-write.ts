@@ -133,8 +133,10 @@ export async function computeAccountRevision(
   profileId: string | null,
 ): Promise<string | null> {
   // The Supabase adapter exposes `raw` as a function that always errors, so the
-  // raw path must be chosen by provider, not by `raw` truthiness.
-  const raw = client.raw
+  // raw path must be chosen by provider, not by `raw` truthiness. Bind it: the
+  // Postgres/Neon `raw` reads `this.executor`, so calling the detached method
+  // threw `Cannot read properties of undefined` on every revision check.
+  const raw = client.raw ? client.raw.bind(client) : null
   if (client.provider !== 'supabase' && raw) {
     const { data, error } = await raw(
       `SELECT GREATEST(
