@@ -126,13 +126,13 @@ export default function OutreachPage() {
         <h2 className="text-heading text-xl text-ink">Related</h2>
         <ul className="space-y-2 text-[14px]">
           <li>
-            <Link href="/docs/follow-ups" className="text-orange hover:underline">
+            <Link href="/docs/follow-ups" className="text-orange-ink hover:underline">
               Follow-ups &amp; Replies
             </Link>
             {" "}— continuing the conversation after the first send.
           </li>
           <li>
-            <Link href="/docs/jobs" className="text-orange hover:underline">
+            <Link href="/docs/jobs" className="text-orange-ink hover:underline">
               Jobs &amp; Proposals
             </Link>
             {" "}— Upwork-specific outreach.

@@ -43,8 +43,8 @@ describe('Today — terminal leads never appear', () => {
 })
 
 describe('Today — action-first operating screen', () => {
-  // RepDashboard is a thin wrapper; Rep Home owns the operating screen.
-  const src = read('src/components/rep/rep-home-view.tsx')
+  // The V4 Rep Home owns the operating screen; the legacy rep-home-view was removed.
+  const src = read('src/components/v4/v4-rep-home.tsx')
   const present = read('src/lib/rep-home/v3-present.ts')
   const why = read('src/lib/rep-home/action-presentation.ts')
 
@@ -55,7 +55,7 @@ describe('Today — action-first operating screen', () => {
   })
   it('renders a ranked "Do this next" list with one CTA per row', () => {
     expect(src).toContain('Do this next')
-    expect(src).toMatch(/rankUnifiedTasks|rankActions/)
+    expect(src).toMatch(/projectDailyActions|selectAssignedOpenTasks/)
     expect(why).toContain('primaryCtaLabel')
     expect(why).toContain('humanWhyNow')
   })
@@ -66,12 +66,13 @@ describe('Today — action-first operating screen', () => {
   })
   it('has a caught-up empty state', () => {
     expect(present).toContain("You're caught up.")
-    expect(src).toContain('REP_V3_EMPTY_STATE')
+    expect(src).toContain("You&apos;re caught up on urgent work.")
   })
 })
 
 describe('Admin QA surface', () => {
-  const page = read('src/app/(app)/admin/qa/page.tsx')
+  // The QA workspace moved to a client center behind a server-gated page.
+  const page = read('src/components/admin/qa-center.tsx')
   const api = read('src/app/api/admin/qa-views/route.ts')
 
   it('is reachable from the admin nav through System / Quality', () => {

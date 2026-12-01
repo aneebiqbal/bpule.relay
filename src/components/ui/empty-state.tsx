@@ -25,7 +25,7 @@ export function EmptyState({ icon: Icon, title, description, action, className, 
           "flex items-center justify-center rounded-full",
           isCompact ? "size-9 bg-orange/[0.08]" : "size-12 bg-orange/10"
         )}>
-          <Icon className={cn(isCompact ? "size-4" : "size-5", "text-orange")} />
+          <Icon className={cn(isCompact ? "size-4" : "size-5", "text-orange-ink")} />
         </div>
       )}
       <p className={cn("font-medium text-ink", isCompact ? "text-[13px]" : "text-sm")}>{title}</p>
@@ -59,11 +59,11 @@ export function OnboardingGuide({ steps, className }: OnboardingGuideProps) {
           <a key={step.label} href={step.href} className="flex items-center gap-2.5 group">
             <span className={cn(
               "flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-medium transition-colors",
-              step.done ? "bg-status-success/15 text-status-success" : "bg-line text-graphite group-hover:bg-orange/10 group-hover:text-orange"
+              step.done ? "bg-status-success/15 text-status-success" : "bg-line text-graphite group-hover:bg-orange/10 group-hover:text-orange-ink"
             )}>
               {step.done ? "✓" : "○"}
             </span>
-            <span className={cn("text-[13px] transition-colors", step.done ? "text-graphite line-through" : "text-ink group-hover:text-orange")}>{step.label}</span>
+            <span className={cn("text-[13px] transition-colors", step.done ? "text-graphite line-through" : "text-ink group-hover:text-orange-ink")}>{step.label}</span>
           </a>
         ))}
       </div>

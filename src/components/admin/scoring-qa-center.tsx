@@ -182,7 +182,7 @@ export function ScoringQaCenter() {
                           <tbody>
                             <tr className="font-medium text-ink"><td className="pr-2">production</td><td className="pr-2">{r.canonicalScore ?? '—'}</td><td className="pr-2">{r.displayScore ?? '—'}</td><td className="pr-2">{r.qualification ?? '—'}</td><td className="pr-2">{r.action ?? '—'}</td><td className="pr-2">{r.commercialPotential ?? '—'}</td><td className="pr-2">{r.buyerIntent ?? '—'}</td><td className="pr-2">{r.fit ?? '—'}</td><td>{r.confidence ?? '—'}</td></tr>
                             {r.candidates.map((c) => (
-                              <tr key={c.engine} className={cn('text-graphite', c.qualification !== r.qualification && 'text-orange')}><td className="pr-2">{c.engine}</td><td className="pr-2">{c.score}</td><td className="pr-2">{c.display}</td><td className="pr-2">{c.qualification}</td><td className="pr-2">{c.action}</td><td className="pr-2">{c.accountValue}</td><td className="pr-2">{c.intentValue}</td><td className="pr-2">{c.fit ?? '—'}</td><td>{c.confidence}</td></tr>
+                              <tr key={c.engine} className={cn('text-graphite', c.qualification !== r.qualification && 'text-orange-ink')}><td className="pr-2">{c.engine}</td><td className="pr-2">{c.score}</td><td className="pr-2">{c.display}</td><td className="pr-2">{c.qualification}</td><td className="pr-2">{c.action}</td><td className="pr-2">{c.accountValue}</td><td className="pr-2">{c.intentValue}</td><td className="pr-2">{c.fit ?? '—'}</td><td>{c.confidence}</td></tr>
                             ))}
                           </tbody>
                         </table>

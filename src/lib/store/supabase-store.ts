@@ -4502,7 +4502,7 @@ export class SupabaseStore implements ScoutStore {
             subtitle: (row.subtitle as string) ?? '',
             status: (row.status as string) ?? null,
             createdAt: (row.created_at as string) ?? new Date(0).toISOString(),
-            href: type === 'lead' ? `/leads/${id}` : type === 'upwork' ? `/upwork/${id}` : '/profiles',
+            href: type === 'lead' ? `/leads/${id}` : type === 'upwork' ? `/upwork/${id}` : '/team/profiles',
             rankHint: Math.max(0, Number(row.rank ?? 0)) * 220,
           })
         }

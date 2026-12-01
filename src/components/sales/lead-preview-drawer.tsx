@@ -341,7 +341,7 @@ function LeadPreviewPanel({
         <Link
           href={`/leads/${preview.id}`}
           onClick={onClose}
-          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink transition-colors hover:text-orange"
+          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink transition-colors hover:text-orange-ink"
         >
           Open full record
           <ArrowRight className="size-3.5" aria-hidden />

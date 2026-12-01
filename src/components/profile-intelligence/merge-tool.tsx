@@ -61,7 +61,7 @@ export function MergeTool({ targetProfileId, targetName, onMerged }: { targetPro
 
   if (!open) {
     return (
-      <button onClick={() => setOpen(true)} className="text-[11px] text-graphite hover:text-orange" data-testid="merge-open">
+      <button onClick={() => setOpen(true)} className="text-[11px] text-graphite hover:text-orange-ink" data-testid="merge-open">
         Merge a duplicate profile into this one…
       </button>
     )
@@ -69,7 +69,7 @@ export function MergeTool({ targetProfileId, targetName, onMerged }: { targetPro
 
   return (
     <section data-testid="merge-tool" className="rounded-xl border border-line bg-bone-raised overflow-hidden px-5 py-5 sm:px-6">
-      <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-light">Merge duplicate → {targetName}</p>
+      <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Merge duplicate → {targetName}</p>
       <p className="mt-1 text-[11px] text-graphite">
         Moves every lead, message, assignment, proof and source from the duplicate to this profile in one transaction, removes exact duplicates, then archives the duplicate. This profile&apos;s ID never changes. Nothing happens until you confirm the dry-run.
       </p>
@@ -79,7 +79,7 @@ export function MergeTool({ targetProfileId, targetName, onMerged }: { targetPro
           <option value="">Select duplicate profile…</option>
           {candidates.map((c) => <option key={c.id} value={c.id}>{c.fullName ?? c.displayName ?? c.id}{c.currentRole ? ` — ${c.currentRole}` : ''}</option>)}
         </select>
-        <button onClick={runPreview} disabled={!sourceId || busy} className="rounded border border-orange/30 px-3 py-1 text-[12px] text-orange disabled:opacity-50">
+        <button onClick={runPreview} disabled={!sourceId || busy} className="rounded border border-orange/30 px-3 py-1 text-[12px] text-orange-ink disabled:opacity-50">
           {busy && !preview ? 'Running dry-run…' : 'Dry-run'}
         </button>
         <button onClick={() => setOpen(false)} className="text-[11px] text-graphite">Cancel</button>

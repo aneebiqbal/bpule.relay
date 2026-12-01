@@ -81,7 +81,7 @@ export function UploadBatchUploader({ onBatchCreated }: {
           PDF, DOCX, TXT, Markdown · up to {MAX_FILES} files · drag &amp; drop or click
         </p>
         {files.length > 0 && (
-          <p className="mt-3 text-[12px] font-medium text-orange">
+          <p className="mt-3 text-[12px] font-medium text-orange-ink">
             {files.length} file{files.length > 1 ? 's' : ''} selected
           </p>
         )}

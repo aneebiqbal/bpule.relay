@@ -22,6 +22,7 @@ import { RepDayControl, repDayStartTime } from '@/components/coverage/rep-day-co
 import { RepProfilesToday } from '@/components/coverage/rep-profiles-today'
 import { AcknowledgementBanner } from '@/components/coverage/acknowledgement-banner'
 import { UpworkRepHomeSummary } from '@/components/upwork/rep-home-summary'
+import { RepHomeTrend } from '@/components/rep/rep-home-trend'
 import {
   V4Panel,
   V4PanelHeader,
@@ -373,6 +374,14 @@ export function V4RepHome({
           )}
         </V4Panel>
       </section>
+
+      <RepHomeTrend
+        trendPoints={data.trendPoints}
+        targetWindows={data.targetWindows}
+        outcomeEvents={data.outcomeEvents}
+        tasksCompletedToday={data.tasksCompletedToday}
+        isWorkingDay={isWorkingDay}
+      />
 
       <section aria-label="More">
         <div className="flex flex-wrap items-center justify-between gap-3">

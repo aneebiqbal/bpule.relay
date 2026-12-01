@@ -420,7 +420,8 @@ describe('V3_SECONDARY_NAV_SINGLE_ACTIVE', () => {
   it('resolves query-scoped views to exactly one item', () => {
     expect(resolveSecondaryActiveId('sales', '/leads', search('view=pipeline'), admin)).toBe('pipeline')
     expect(resolveSecondaryActiveId('work', '/tasks', search('view=overdue'), admin)).toBe('overdue')
-    expect(resolveSecondaryActiveId('work', '/tasks', search('scope=team'), admin)).toBe('team-tasks')
+    // The old ?scope=team param was never read; the canonical destination is /tasks.
+    expect(secondaryItems('work', admin).find((item) => item.id === 'team-tasks')?.href).toBe('/tasks')
     expect(resolveSecondaryActiveId('inbox', '/chats', search('view=waiting_me'), admin)).toBe('needs-reply')
   })
 })

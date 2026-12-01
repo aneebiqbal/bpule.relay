@@ -131,7 +131,7 @@ export default function FounderSetupPage() {
         <p className="text-[14px] leading-relaxed text-graphite">
           Once your rubric and proof are in place, invite reps from the Team page.
           They&apos;ll go through voice calibration on first sign-in. See{" "}
-          <Link href="/docs/team" className="font-medium text-orange hover:underline">
+          <Link href="/docs/team" className="font-medium text-orange-ink hover:underline">
             Inviting &amp; Assigning BDs
           </Link>{" "}
           for the details.

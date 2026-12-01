@@ -87,7 +87,7 @@ describe('Day 3.5 — dataset export V2 modes', () => {
 
 describe('Day 4.5 — QA action completeness', () => {
   it('thread Reassign navigates instead of returning a 400', () => {
-    const page = read('src/app/(app)/admin/qa/page.tsx')
+    const page = read('src/components/admin/qa-center.tsx')
     expect(page).toContain('Reassign')
     expect(page).toMatch(/Reassign<\/Link>/)
   })

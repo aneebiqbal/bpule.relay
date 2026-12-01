@@ -125,19 +125,19 @@ export default function DocsHomePage() {
         </p>
         <ol className="mt-4 space-y-2 text-[14px]">
           <li>
-            <Link href="/docs/getting-started" className="font-medium text-orange hover:underline">
+            <Link href="/docs/getting-started" className="font-medium text-orange-ink hover:underline">
               Getting Started
             </Link>
             {" "}— create your account and first organization.
           </li>
           <li>
-            <Link href="/docs/founder-setup" className="font-medium text-orange hover:underline">
+            <Link href="/docs/founder-setup" className="font-medium text-orange-ink hover:underline">
               Founder/Admin Setup
             </Link>
             {" "}— configure your scoring rubric, add proof, invite reps.
           </li>
           <li>
-            <Link href="/docs/bd-workflow" className="font-medium text-orange hover:underline">
+            <Link href="/docs/bd-workflow" className="font-medium text-orange-ink hover:underline">
               BD Daily Workflow
             </Link>
             {" "}— your team&apos;s day-to-day inside Relay.
@@ -149,7 +149,7 @@ export default function DocsHomePage() {
         <h2 className="text-heading text-xl text-ink">Trust & privacy</h2>
         <p className="text-[14px] leading-relaxed text-graphite">
           Relay takes data governance seriously. Read our{" "}
-          <Link href="/trust" className="font-medium text-orange hover:underline">
+          <Link href="/trust" className="font-medium text-orange-ink hover:underline">
             Trust Center
           </Link>{" "}
           for a full breakdown of tenant isolation, access controls, data flows, and

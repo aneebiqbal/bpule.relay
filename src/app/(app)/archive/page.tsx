@@ -27,7 +27,7 @@ export default async function ArchivePage() {
       <PageHeader
         title="Conversation archive"
         description="Every thread you own, including closed ones. Filter by what happened, then open the conversation."
-        action={<Link href="/chats" className="text-[13px] font-medium text-orange">Open chats that need you</Link>}
+        action={<Link href="/chats" className="text-[13px] font-medium text-orange-ink">Open chats that need you</Link>}
       />
       <ConversationArchive threads={threads} failed={failed} />
 

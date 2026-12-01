@@ -174,7 +174,7 @@ function Row({ row: r, open, onToggle, ranges, enums, mode, onLabelled }: { row:
             </Section>
             <Section title="Evidence">
               {p.reasons.length > 0 && <ul className="list-disc pl-4 text-[11px] text-ink">{p.reasons.map((x, i) => <li key={i}>{x}</li>)}</ul>}
-              {p.watchOut.length > 0 && <ul className="list-disc pl-4 text-[11px] text-orange">{p.watchOut.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+              {p.watchOut.length > 0 && <ul className="list-disc pl-4 text-[11px] text-orange-ink">{p.watchOut.map((x, i) => <li key={i}>{x}</li>)}</ul>}
               {r.evidence.quotes.length > 0 && <ul className="mt-1 space-y-0.5 text-[11px] text-graphite">{r.evidence.quotes.map((q, i) => <li key={i}>“{q.quote}”{q.verbatim ? '' : ' (paraphrase)'}</li>)}</ul>}
               {r.evidence.rejected.length > 0 && <details className="mt-1 text-[11px]"><summary className="cursor-pointer text-stone">{r.evidence.rejected.length} rejected signals</summary><ul className="mt-1 space-y-0.5 text-graphite">{r.evidence.rejected.map((x, i) => <li key={i}><span className="text-stone">{x.signal}</span> “{x.sourceLine}” — {x.reason}</li>)}</ul></details>}
             </Section>

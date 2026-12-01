@@ -46,8 +46,8 @@ export const PIPELINE_COLUMNS: PipelineColumnDef[] = [
   { id: 'to_contact', label: 'To Contact', description: 'Contact now — a fit worth pursuing', dotColor: 'bg-stone', iconColor: 'text-stone', borderColor: 'border-t-stone', headerBg: 'bg-bone-raised' },
   { id: 'observe', label: 'Observe', description: 'Not a fit yet — watch, do not contact', dotColor: 'bg-status-warning', iconColor: 'text-status-warning', borderColor: 'border-t-status-warning', headerBg: 'bg-status-warning/[0.03]' },
   { id: 'waiting', label: 'Waiting', description: 'Sent, awaiting reply', dotColor: 'bg-cobalt', iconColor: 'text-cobalt', borderColor: 'border-t-cobalt', headerBg: 'bg-cobalt/[0.03]' },
-  { id: 'follow_up_due', label: 'Follow-Up Due', description: 'Time to follow up', dotColor: 'bg-orange', iconColor: 'text-orange', borderColor: 'border-t-orange', headerBg: 'bg-orange/[0.03]' },
-  { id: 'needs_reply', label: 'Needs Reply', description: 'They wrote back', dotColor: 'bg-orange', iconColor: 'text-orange', borderColor: 'border-t-orange', headerBg: 'bg-orange/[0.03]' },
+  { id: 'follow_up_due', label: 'Follow-Up Due', description: 'Time to follow up', dotColor: 'bg-orange', iconColor: 'text-orange-ink', borderColor: 'border-t-orange', headerBg: 'bg-orange/[0.03]' },
+  { id: 'needs_reply', label: 'Needs Reply', description: 'They wrote back', dotColor: 'bg-orange', iconColor: 'text-orange-ink', borderColor: 'border-t-orange', headerBg: 'bg-orange/[0.03]' },
 ]
 
 export const TERMINAL_COLUMNS: PipelineColumnDef[] = [

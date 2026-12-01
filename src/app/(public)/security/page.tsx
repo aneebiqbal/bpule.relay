@@ -129,7 +129,7 @@ export default function SecurityPage() {
           <h2 className="text-heading text-xl text-ink">Reporting a vulnerability</h2>
           <p className="text-[14px] leading-relaxed text-graphite">
             If you discover a security vulnerability in Relay, please report it to{" "}
-            <Link href="mailto:security@relay.bpulse.dev" className="font-medium text-orange hover:underline">
+            <Link href="mailto:security@relay.bpulse.dev" className="font-medium text-orange-ink hover:underline">
               security@relay.bpulse.dev
             </Link>.
             We ask that you do not publicly disclose the issue until we have had a chance to
@@ -142,7 +142,7 @@ export default function SecurityPage() {
           <p className="text-[14px] leading-relaxed text-graphite">
             For a complete breakdown of data protection, AI data flows, subprocessors, and
             analytics privacy, see the{" "}
-            <Link href="/trust" className="font-medium text-orange hover:underline">
+            <Link href="/trust" className="font-medium text-orange-ink hover:underline">
               Trust Center
             </Link>.
           </p>

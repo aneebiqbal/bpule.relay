@@ -166,12 +166,12 @@ export function EnrichPanel({ profileId, onApplied, onClose }: { profileId: stri
     <section data-testid="enrich-panel" className="rounded-xl border border-line bg-bone-raised overflow-hidden px-5 py-5 sm:px-6">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-light">Add / Import Data</p>
+          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Add / Import Data</p>
           <p className="mt-1 text-[12px] text-graphite">
             New sources are merged into this same profile. Nothing changes until you review and apply the diff.
           </p>
         </div>
-        <button onClick={phase === 'review' ? discard : onClose} className="text-[11px] text-graphite hover:text-orange">
+        <button onClick={phase === 'review' ? discard : onClose} className="text-[11px] text-graphite hover:text-orange-ink">
           {phase === 'review' ? 'Discard' : 'Close'}
         </button>
       </div>
@@ -189,7 +189,7 @@ export function EnrichPanel({ profileId, onApplied, onClose }: { profileId: stri
               onChange={(e) => e.target.files && setFiles(Array.from(e.target.files).slice(0, MAX_FILES))} />
             <p className="text-[13px] text-ink">Select sources for this profile</p>
             <p className="mt-1 text-[11px] text-graphite">PDF, DOCX, TXT, Markdown, CSV, XLSX · up to {MAX_FILES} files</p>
-            {files.length > 0 && <p className="mt-2 text-[12px] font-medium text-orange">{files.length} file{files.length > 1 ? 's' : ''} selected</p>}
+            {files.length > 0 && <p className="mt-2 text-[12px] font-medium text-orange-ink">{files.length} file{files.length > 1 ? 's' : ''} selected</p>}
           </div>
           {files.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
@@ -245,12 +245,12 @@ export function EnrichPanel({ profileId, onApplied, onClose }: { profileId: stri
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {[...new Set([...proposal.identity.matchedPeople, ...proposal.identity.otherPeople])].filter(Boolean).map((name) => (
                   <button key={name} onClick={() => choosePerson(name)} disabled={phase === 'applying'}
-                    className={`rounded px-2 py-0.5 ${proposal.identity.selectedPerson === name ? 'bg-orange text-on-orange' : 'border border-orange/30 text-orange hover:bg-orange/5'}`}>
+                    className={`rounded px-2 py-0.5 ${proposal.identity.selectedPerson === name ? 'bg-orange text-on-orange' : 'border border-orange/30 text-orange-ink hover:bg-orange/5'}`}>
                     {name}
                   </button>
                 ))}
                 {proposal.identity.selectedPerson && (
-                  <button onClick={() => choosePerson(null)} className="px-2 py-0.5 text-graphite hover:text-orange">Auto-match</button>
+                  <button onClick={() => choosePerson(null)} className="px-2 py-0.5 text-graphite hover:text-orange-ink">Auto-match</button>
                 )}
               </div>
               <p className="mt-1 text-[10px] text-graphite">Only the chosen person&apos;s facts, projects, proof and reviews are imported. Everyone else is ignored.</p>
@@ -313,7 +313,7 @@ export function EnrichPanel({ profileId, onApplied, onClose }: { profileId: stri
           )}
 
           <div className="flex items-center justify-end gap-3">
-            <button onClick={discard} disabled={phase === 'applying'} className="text-[12px] text-graphite hover:text-orange">Discard import</button>
+            <button onClick={discard} disabled={phase === 'applying'} className="text-[12px] text-graphite hover:text-orange-ink">Discard import</button>
             <button onClick={apply} disabled={phase === 'applying'} data-testid="enrich-apply"
               className="rounded bg-orange px-4 py-2 text-[12px] font-medium text-on-orange hover:bg-orange/90 disabled:opacity-50">
               {phase === 'applying' ? 'Applying…' : selectedCount > 0 ? `Apply ${selectedCount} change${selectedCount === 1 ? '' : 's'}` : 'Record provenance only'}
@@ -329,7 +329,7 @@ export function EnrichPanel({ profileId, onApplied, onClose }: { profileId: stri
             {Object.entries(result.result?.counts ?? {}).filter(([, n]) => (n as number) > 0).map(([k, n]) => `${String(k).replace(/_/g, ' ')}: ${n}`).join(' · ') || 'No new facts — provenance recorded.'}
           </p>
           <p className="text-[11px] text-graphite">Profile ID unchanged · all leads, messages and assignments untouched.</p>
-          <button onClick={onClose} className="mt-2 text-[11px] text-orange hover:underline">Close</button>
+          <button onClick={onClose} className="mt-2 text-[11px] text-orange-ink hover:underline">Close</button>
         </div>
       )}
     </section>

@@ -735,7 +735,7 @@ export function ProspectAnalyze() {
 
       <div className="srf-console p-4 sm:p-5">
         <label htmlFor="prospect-source" className="flex items-center gap-2 text-sm font-medium text-[color:var(--console-text)]">
-          <Search className="size-4 text-orange" aria-hidden="true" />
+          <Search className="size-4 text-orange-ink" aria-hidden="true" />
           Paste a LinkedIn profile
         </label>
         <p className="mt-1 text-xs leading-relaxed text-[color:var(--console-mute)]">

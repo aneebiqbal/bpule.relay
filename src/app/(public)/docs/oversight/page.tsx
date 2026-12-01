@@ -101,13 +101,13 @@ export default function OversightPage() {
         <h2 className="text-heading text-xl text-ink">Related</h2>
         <ul className="space-y-2 text-[14px]">
           <li>
-            <Link href="/docs/team" className="text-orange hover:underline">
+            <Link href="/docs/team" className="text-orange-ink hover:underline">
               Inviting &amp; Assigning BDs
             </Link>
             {" "}— the invitation and role system.
           </li>
           <li>
-            <Link href="/docs/analytics" className="text-orange hover:underline">
+            <Link href="/docs/analytics" className="text-orange-ink hover:underline">
               Analytics
             </Link>
             {" "}— the full metrics available.

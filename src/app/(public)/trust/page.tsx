@@ -14,7 +14,7 @@ export default function TrustCenterPage() {
   return (
     <div className="mx-auto max-w-3xl section-padding py-20 lg:py-28">
       <div className="space-y-4">
-        <span className="text-label text-orange">TRUST CENTER</span>
+        <span className="text-label text-orange-ink">TRUST CENTER</span>
         <h1 className="text-display text-3xl text-ink sm:text-4xl">
           Your data, your control.
         </h1>
@@ -348,7 +348,7 @@ export default function TrustCenterPage() {
           <h2 className="text-heading text-xl text-ink">Incident and contact process</h2>
           <p className="text-[14px] leading-relaxed text-graphite">
             If you discover a security issue or have a data concern, contact us at{" "}
-            <Link href="mailto:security@relay.bpulse.dev" className="font-medium text-orange hover:underline">
+            <Link href="mailto:security@relay.bpulse.dev" className="font-medium text-orange-ink hover:underline">
               security@relay.bpulse.dev
             </Link>.
             We will acknowledge receipt and investigate promptly.
@@ -381,31 +381,31 @@ export default function TrustCenterPage() {
         <h2 className="text-heading text-lg text-ink">Related documents</h2>
         <ul className="space-y-2 text-[14px]">
           <li>
-            <Link href="/privacy" className="text-orange hover:underline">
+            <Link href="/privacy" className="text-orange-ink hover:underline">
               Privacy Policy
             </Link>
             {" "}— how we collect, use, and protect your data.
           </li>
           <li>
-            <Link href="/terms" className="text-orange hover:underline">
+            <Link href="/terms" className="text-orange-ink hover:underline">
               Terms of Service
             </Link>
             {" "}— the agreement for using Relay.
           </li>
           <li>
-            <Link href="/acceptable-use" className="text-orange hover:underline">
+            <Link href="/acceptable-use" className="text-orange-ink hover:underline">
               Acceptable Use Policy
             </Link>
             {" "}— what you can and cannot do with Relay.
           </li>
           <li>
-            <Link href="/ai-policy" className="text-orange hover:underline">
+            <Link href="/ai-policy" className="text-orange-ink hover:underline">
               AI Policy
             </Link>
             {" "}— how Relay uses AI and what that means for your data.
           </li>
           <li>
-            <Link href="/security" className="text-orange hover:underline">
+            <Link href="/security" className="text-orange-ink hover:underline">
               Security
             </Link>
             {" "}— our security practices and posture.

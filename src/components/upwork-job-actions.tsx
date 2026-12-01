@@ -352,7 +352,7 @@ export function UpworkJobActions({
         <div className="flex flex-col items-start gap-3 rounded-xl bg-bone px-4 py-4 ring-1 ring-line sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-orange-faint ring-1 ring-orange/20">
-              <UserPlus className="size-4 text-orange" aria-hidden />
+              <UserPlus className="size-4 text-orange-ink" aria-hidden />
             </span>
             <div>
               <p className="text-[13px] font-medium text-ink">No Upwork profile assigned</p>
