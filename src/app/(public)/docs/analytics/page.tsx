@@ -94,13 +94,13 @@ export default function AnalyticsPage() {
         <h2 className="text-heading text-xl text-ink">Related</h2>
         <ul className="space-y-2 text-[14px]">
           <li>
-            <Link href="/docs/oversight" className="text-orange hover:underline">
+            <Link href="/docs/oversight" className="text-orange-ink hover:underline">
               Team Oversight
             </Link>
             {" "}— how admins use these metrics.
           </li>
           <li>
-            <Link href="/trust" className="text-orange hover:underline">
+            <Link href="/trust" className="text-orange-ink hover:underline">
               Trust Center
             </Link>
             {" "}— full analytics and data-flow details.

@@ -303,7 +303,7 @@ export function buildProfileAttentionSignals(
         reason: `Not started · 0 / ${profile.targetCount}`,
         severity: 'attention',
         oldestAgeHours: null,
-        href: '/manage-profiles',
+        href: '/team/profiles',
         subject: owner,
       })
       continue
@@ -317,7 +317,7 @@ export function buildProfileAttentionSignals(
         reason: `${profile.status === 'AT_RISK' ? 'At risk' : 'Behind'} · ${profile.remaining} remaining`,
         severity: profile.status === 'AT_RISK' ? 'critical' : 'attention',
         oldestAgeHours: null,
-        href: '/manage-profiles',
+        href: '/team/profiles',
         subject: owner,
       })
     }

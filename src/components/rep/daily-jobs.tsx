@@ -407,7 +407,7 @@ export function DailyJobs({
                     )}
                   </div>
                   <div className="mt-1.5 flex items-center justify-between gap-3">
-                    <p className={cn('text-[12px] font-medium', covered ? 'text-status-success' : behind ? 'text-status-danger' : isNext ? 'text-orange' : 'text-graphite')}>
+                    <p className={cn('text-[12px] font-medium', covered ? 'text-status-success' : behind ? 'text-status-danger' : isNext ? 'text-orange-ink' : 'text-graphite')}>
                       {status} · {job.done}/{job.goal}
                     </p>
                     <kbd className="rounded border border-line px-1.5 py-0.5 text-[11px] text-graphite">{index + 1}</kbd>

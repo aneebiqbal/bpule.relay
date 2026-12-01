@@ -121,7 +121,7 @@ export default function PrivacyPage() {
             Content you paste for analysis is processed by AI models to generate
             recommendations. This content is sent to the configured AI providers (Groq,
             LongCat, and OpenAI for escalation) as described in our{" "}
-            <Link href="/ai-policy" className="font-medium text-orange hover:underline">
+            <Link href="/ai-policy" className="font-medium text-orange-ink hover:underline">
               AI Policy
             </Link>.
             Relay itself does not use your data to train models.
@@ -175,7 +175,7 @@ export default function PrivacyPage() {
             Relay uses the following subprocessors: Vercel (hosting), Supabase (database,
             auth, storage), Groq, LongCat, and OpenAI (AI providers), and PostHog
             (analytics). For details on what data each receives, see the{" "}
-            <Link href="/trust" className="font-medium text-orange hover:underline">
+            <Link href="/trust" className="font-medium text-orange-ink hover:underline">
               Trust Center
             </Link>.
           </p>
@@ -194,7 +194,7 @@ export default function PrivacyPage() {
           <h2 className="text-heading text-xl text-ink">Contact</h2>
           <p className="text-[14px] leading-relaxed text-graphite">
             Questions about this policy or your data? Contact us at{" "}
-            <Link href="mailto:privacy@relay.bpulse.dev" className="font-medium text-orange hover:underline">
+            <Link href="mailto:privacy@relay.bpulse.dev" className="font-medium text-orange-ink hover:underline">
               privacy@relay.bpulse.dev
             </Link>.
           </p>

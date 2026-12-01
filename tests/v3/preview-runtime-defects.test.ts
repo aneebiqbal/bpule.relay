@@ -79,7 +79,7 @@ describe('HYDRATION_CLIENT_CLOCK_TEXT', () => {
     expect(primitives).toContain('suppressHydrationWarning')
     // The greeting lives in the page header; relative ages and activity times
     // are rendered through these primitives.
-    const repView = read('src/components/rep/rep-home-view.tsx')
+    const repView = read('src/components/v4/v4-rep-home.tsx')
     expect(repView).not.toContain('Good {greeting()}')
   })
 })

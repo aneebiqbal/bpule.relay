@@ -60,7 +60,7 @@ export default async function ActivatePage() {
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <section className="srf-console srf-console-edge overflow-hidden px-5 py-5 sm:px-6">
-        <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-light">Activation / Intent Setup</p>
+        <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Activation / Intent Setup</p>
         <h1 className="mt-2 text-[30px] leading-[1.05] tracking-[-0.03em] text-[color:var(--console-text)]">
           Welcome, {firstName}. What should Relay prioritize first?
         </h1>
@@ -88,11 +88,11 @@ export default async function ActivatePage() {
               ? 'flex size-9 items-center justify-center rounded bg-cobalt/10'
               : 'flex size-9 items-center justify-center rounded bg-orange/10'}
             >
-              <path.icon className={path.color === 'cobalt' ? 'size-4 text-cobalt-ink' : 'size-4 text-orange'} aria-hidden="true" />
+              <path.icon className={path.color === 'cobalt' ? 'size-4 text-cobalt-ink' : 'size-4 text-orange-ink'} aria-hidden="true" />
             </div>
             <h3 className="mt-3 text-[15px] font-medium text-ink">{path.title}</h3>
             <p className="mt-1 text-[13px] leading-relaxed text-graphite">{path.description}</p>
-            <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-orange">
+            <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-orange-ink">
               {path.cta} <ArrowRight className="size-3" />
             </span>
           </Link>
@@ -101,7 +101,7 @@ export default async function ActivatePage() {
 
       <section className="srf-proof px-4 py-3">
         <div className="flex items-start gap-3">
-          <Sparkles className="mt-0.5 size-4 shrink-0 text-orange" aria-hidden="true" />
+          <Sparkles className="mt-0.5 size-4 shrink-0 text-orange-ink" aria-hidden="true" />
           <p className="text-[13px] leading-relaxed text-graphite">
             You can pursue all tracks. This only tunes which lane Relay surfaces first.
           </p>

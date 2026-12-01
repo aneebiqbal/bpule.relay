@@ -368,7 +368,7 @@ export function StudioHome({
         </div>
       ) : !activeIdea ? (
         <div className="flex flex-col items-center rounded-lg border border-dashed border-line bg-bone-raised/60 px-6 py-12 text-center">
-          <Sparkles className="size-6 text-orange" aria-hidden />
+          <Sparkles className="size-6 text-orange-ink" aria-hidden />
           <p className="mt-3 text-[15px] font-medium text-ink">Ready to create</p>
           <p className="mt-1 text-[13px] text-graphite">Generate a brief for {persona.displayName}.</p>
           <button

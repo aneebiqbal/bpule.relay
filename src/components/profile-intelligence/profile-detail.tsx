@@ -87,14 +87,14 @@ export function ProfileDetail({ profileId, canImport = false, isAdmin = false }:
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-2 text-[11px] text-graphite">
-        <Link href="/profile-intelligence" className="hover:text-orange">Profiles</Link>
+        <Link href="/profile-intelligence" className="hover:text-orange-ink">Profiles</Link>
         <span>/</span>
         <span className="text-ink">{profile.fullName ?? profile.displayName ?? 'Profile'}</span>
       </div>
 
       {/* Identity */}
       <section className="rounded-xl border border-line bg-bone-raised overflow-hidden px-5 py-5 sm:px-6">
-        <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-light">Identity</p>
+        <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Identity</p>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <h1 className="text-[24px] leading-[1.1] tracking-[-0.02em] text-ink">
             {profile.fullName ?? profile.displayName ?? 'Unnamed'}
@@ -149,7 +149,7 @@ export function ProfileDetail({ profileId, canImport = false, isAdmin = false }:
       {/* Capabilities */}
       {(profile.primarySkills?.length > 0 || profile.technologies?.length > 0) && (
         <section className="rounded-xl border border-line bg-bone-raised overflow-hidden px-5 py-5 sm:px-6">
-          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-light">Best At</p>
+          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Best At</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {profile.primarySkills?.map((s) => (
               <span key={s} className="rounded bg-orange/10 px-2 py-0.5 text-[11px] text-orange-ink">{s}</span>
@@ -169,7 +169,7 @@ export function ProfileDetail({ profileId, canImport = false, isAdmin = false }:
       {/* Summary */}
       {(profile.professionalSummary || profile.bio) && (
         <section className="rounded-xl border border-line bg-bone-raised overflow-hidden px-5 py-5 sm:px-6">
-          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-light">Summary</p>
+          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Summary</p>
           <p className="mt-2 text-[13px] leading-relaxed text-ink">
             {profile.professionalSummary ?? profile.bio}
           </p>
@@ -179,7 +179,7 @@ export function ProfileDetail({ profileId, canImport = false, isAdmin = false }:
       {/* Role history */}
       {profile.experience?.length > 0 && (
         <section className="rounded-xl border border-line bg-bone-raised overflow-hidden px-5 py-5 sm:px-6">
-          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-light">Role History</p>
+          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Role History</p>
           <ul className="mt-3 space-y-1.5" data-testid="role-history">
             {profile.experience.map((e) => (
               <li key={e.id} className="text-[12px] text-ink">
@@ -200,7 +200,7 @@ export function ProfileDetail({ profileId, canImport = false, isAdmin = false }:
       {/* Projects */}
       {profile.portfolioProjects?.length > 0 && (
         <section className="rounded-xl border border-line bg-bone-raised overflow-hidden px-5 py-5 sm:px-6">
-          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-light">Projects</p>
+          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Projects</p>
           <div className="mt-3 space-y-3">
             {profile.portfolioProjects.map((p) => (
               <div key={p.id} className="border-l-2 border-orange/20 pl-3">
@@ -220,7 +220,7 @@ export function ProfileDetail({ profileId, canImport = false, isAdmin = false }:
       {/* Proof */}
       {profile.proofCards?.length > 0 && (
         <section className="rounded-xl border border-line bg-bone-raised overflow-hidden px-5 py-5 sm:px-6">
-          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-light">Proof</p>
+          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Proof</p>
           <div className="mt-3 space-y-2">
             {profile.proofCards.map((pc) => (
               <div key={pc.id} className="flex items-start gap-2">
@@ -244,7 +244,7 @@ export function ProfileDetail({ profileId, canImport = false, isAdmin = false }:
       {/* Reviews */}
       {profile.reviews?.length > 0 && (
         <section className="rounded-xl border border-line bg-bone-raised overflow-hidden px-5 py-5 sm:px-6">
-          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-light">Reviews</p>
+          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Reviews</p>
           <div className="mt-3 space-y-3">
             {profile.reviews.map((r) => (
               <div key={r.id} className="border-l-2 border-orange/20 pl-3">
@@ -261,7 +261,7 @@ export function ProfileDetail({ profileId, canImport = false, isAdmin = false }:
       {/* Sources */}
       {profile.sources?.length > 0 && (
         <section className="rounded-xl border border-line bg-bone-raised overflow-hidden px-5 py-5 sm:px-6">
-          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-light">Sources</p>
+          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Sources</p>
           <div className="mt-3 space-y-1">
             {profile.sources.map((s) => (
               <div key={s.id} className="flex items-center gap-2 text-[11px]">
@@ -277,7 +277,7 @@ export function ProfileDetail({ profileId, canImport = false, isAdmin = false }:
 
       {/* Assignment */}
       <section className="rounded-xl border border-line bg-bone-raised overflow-hidden px-5 py-5 sm:px-6">
-        <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-light">Assignment</p>
+        <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Assignment</p>
         <p className="mt-2 text-[12px] text-ink">
           {profile.assignments?.length > 0
             ? `Assigned to: ${profile.assignments.map((a) => a.rep.name).join(', ')}`
@@ -288,7 +288,7 @@ export function ProfileDetail({ profileId, canImport = false, isAdmin = false }:
       {/* Import history */}
       {canImport && runs.length > 0 && (
         <section className="rounded-xl border border-line bg-bone-raised overflow-hidden px-5 py-5 sm:px-6">
-          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-light">Import History</p>
+          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Import History</p>
           <ul className="mt-3 space-y-1" data-testid="import-history">
             {runs.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-2 text-[11px] text-ink">

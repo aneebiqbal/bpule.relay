@@ -99,7 +99,7 @@ export function FilterBar({
             <button
               type="button"
               onClick={onClearAll}
-              className="text-[12px] font-medium text-orange transition-colors hover:underline"
+              className="text-[12px] font-medium text-orange-ink transition-colors hover:underline"
             >
               Clear all
             </button>

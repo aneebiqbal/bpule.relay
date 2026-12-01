@@ -112,13 +112,13 @@ export default function LeadsPage() {
         <h2 className="text-heading text-xl text-ink">Related</h2>
         <ul className="space-y-2 text-[14px]">
           <li>
-            <Link href="/docs/prospect-check" className="text-orange hover:underline">
+            <Link href="/docs/prospect-check" className="text-orange-ink hover:underline">
               Prospect Check
             </Link>
             {" "}— how leads are scored.
           </li>
           <li>
-            <Link href="/docs/outreach" className="text-orange hover:underline">
+            <Link href="/docs/outreach" className="text-orange-ink hover:underline">
               Outreach
             </Link>
             {" "}— drafting and sending messages for a lead.

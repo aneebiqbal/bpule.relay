@@ -53,7 +53,7 @@ export default async function TeamsPage() {
                 <div className="flex items-baseline justify-between gap-2">
                   <h2 className="truncate text-[15px] font-medium text-ink">{team.name}</h2>
                   {team.needsAttention > 0 && (
-                    <span className="shrink-0 text-[12px] text-orange">{team.needsAttention} need attention</span>
+                    <span className="shrink-0 text-[12px] text-orange-ink">{team.needsAttention} need attention</span>
                   )}
                 </div>
                 <p className="mt-0.5 truncate text-[12px] text-graphite">

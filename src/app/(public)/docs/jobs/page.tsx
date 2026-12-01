@@ -84,13 +84,13 @@ export default function JobsPage() {
         <h2 className="text-heading text-xl text-ink">Related</h2>
         <ul className="space-y-2 text-[14px]">
           <li>
-            <Link href="/docs/outreach" className="text-orange hover:underline">
+            <Link href="/docs/outreach" className="text-orange-ink hover:underline">
               Outreach
             </Link>
             {" "}— the drafting and quality-gate system.
           </li>
           <li>
-            <Link href="/docs/analytics" className="text-orange hover:underline">
+            <Link href="/docs/analytics" className="text-orange-ink hover:underline">
               Analytics
             </Link>
             {" "}— tracking proposal outcomes and reply rates.

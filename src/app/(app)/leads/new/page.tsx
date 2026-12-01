@@ -406,7 +406,7 @@ export default function NewLeadPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-5">
       <section className="srf-console srf-console-edge overflow-hidden px-5 py-5 sm:px-6">
-        <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-light">Intake / Lead Qualification</p>
+        <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Intake / Lead Qualification</p>
         <h1 className="mt-2 text-[30px] leading-[1.05] tracking-[-0.03em] text-[color:var(--console-text)]">
           Convert raw research into a qualified lead.
         </h1>
@@ -415,15 +415,15 @@ export default function NewLeadPage() {
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <div className="rounded border border-orange/20 bg-orange/5 px-3 py-2">
-            <p className="text-mono-medium text-[9px] uppercase tracking-[0.14em] text-orange-light/80">Extraction</p>
+            <p className="text-mono-medium text-[9px] uppercase tracking-[0.14em] text-orange-ink/80">Extraction</p>
             <p className="mt-1 text-[18px] font-medium text-[color:var(--console-text)]">{extracted ? 'Ready' : 'Waiting'}</p>
           </div>
           <div className="rounded border border-orange/20 bg-orange/5 px-3 py-2">
-            <p className="text-mono-medium text-[9px] uppercase tracking-[0.14em] text-orange-light/80">Confidence</p>
+            <p className="text-mono-medium text-[9px] uppercase tracking-[0.14em] text-orange-ink/80">Confidence</p>
             <p className="mt-1 text-[18px] font-medium text-[color:var(--console-text)]">{confidenceLabel}</p>
           </div>
           <div className="rounded border border-orange/20 bg-orange/5 px-3 py-2">
-            <p className="text-mono-medium text-[9px] uppercase tracking-[0.14em] text-orange-light/80">Current Verdict</p>
+            <p className="text-mono-medium text-[9px] uppercase tracking-[0.14em] text-orange-ink/80">Current Verdict</p>
             <p className="mt-1 text-[18px] font-medium capitalize text-[color:var(--console-text)]">{quickVerdict}</p>
           </div>
         </div>
@@ -472,7 +472,7 @@ export default function NewLeadPage() {
         <div className="lg:sticky lg:top-7 lg:self-start">
           <div className="srf-proof px-4 py-4 sm:px-5">
             <div className="flex items-center gap-2">
-              <Sparkles className="size-4 text-orange" aria-hidden="true" />
+              <Sparkles className="size-4 text-orange-ink" aria-hidden="true" />
               <h2 className="text-sm font-medium text-ink">Paste the research</h2>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-stone">

@@ -35,7 +35,7 @@ export function DecisionTraceView({ trace }: DecisionTraceViewProps) {
         className="flex w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-bone"
       >
         <div className="flex items-center gap-2">
-          <HelpCircle className="size-3.5 text-orange" />
+          <HelpCircle className="size-3.5 text-orange-ink" />
           <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-stone">
             Decision Trace
           </span>

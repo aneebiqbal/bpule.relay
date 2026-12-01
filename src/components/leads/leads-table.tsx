@@ -649,7 +649,7 @@ export function LeadsTable({
               <Link
                 href={`/leads/${lead.id}`}
                 onClick={(event) => event.stopPropagation()}
-                className="block truncate text-[13px] font-medium text-ink transition-colors hover:text-orange"
+                className="block truncate text-[13px] font-medium text-ink transition-colors hover:text-orange-ink"
               >
                 {lead.contactName ?? 'Unnamed prospect'}
               </Link>

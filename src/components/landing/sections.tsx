@@ -212,7 +212,7 @@ export function ContextSection() {
                     <p className="truncate text-[12px] font-medium text-ink">{conv.name}</p>
                     <p className="truncate text-[10px] text-graphite">{conv.signal}</p>
                   </div>
-                  <span className={cn('shrink-0 text-[10px] font-medium', conv.next === 'Reply' ? 'text-orange' : 'text-stone')}>
+                  <span className={cn('shrink-0 text-[10px] font-medium', conv.next === 'Reply' ? 'text-orange-ink' : 'text-stone')}>
                     {conv.next === 'Reply' ? 'Next: Reply' : 'Waiting'}
                   </span>
                 </div>
@@ -308,7 +308,7 @@ export function ConversationSection() {
             </div>
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-[10px] uppercase tracking-[0.12em] text-stone">Move</span>
-              <span className={cn('text-[11px] font-medium', sent ? 'text-stone' : 'text-orange')}>
+              <span className={cn('text-[11px] font-medium', sent ? 'text-stone' : 'text-orange-ink')}>
                 {sent ? 'Theirs · waiting' : 'Yours'}
               </span>
             </div>
@@ -366,7 +366,7 @@ export function ConversationSection() {
                 <div className="flex justify-start">
                   <div className="max-w-[90%]">
                     <div className="rounded-md border border-dashed border-orange/30 bg-orange/[0.03] px-3.5 py-2.5">
-                      <p className="mb-2 text-[10px] uppercase tracking-[0.12em] text-orange">
+                      <p className="mb-2 text-[10px] uppercase tracking-[0.12em] text-orange-ink">
                         Draft · {step.goal}
                       </p>
                       <p className="text-[13px] leading-relaxed text-ink">{step.text}</p>
@@ -379,7 +379,7 @@ export function ConversationSection() {
                       </div>
                     </div>
                     <div className="mt-1 flex items-center gap-1.5 px-1 text-[10px] text-stone">
-                      <span className="font-medium text-orange/70">Relay prepared</span>
+                      <span className="font-medium text-orange-ink/70">Relay prepared</span>
                       <span aria-hidden="true">·</span>
                       <span>you send it</span>
                     </div>
