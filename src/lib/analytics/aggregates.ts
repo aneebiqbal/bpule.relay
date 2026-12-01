@@ -384,7 +384,7 @@ WHERE organization_id = ?
   AND occurred_at >= ?
   AND occurred_at < ?
   AND execution_status IS DISTINCT FROM 'failed'
-  AND action_type IN (${quoteList(ACTIVITY_EVENT_TYPES)})
+  AND action_type IN (${quoteList(EXECUTION_EVENT_TYPES)})
 GROUP BY 1, 2`,
     params: scope.repId
       ? [scope.timezone, scope.orgId, scope.repId, scope.start, scope.end]
@@ -422,7 +422,7 @@ WHERE organization_id = ?
   AND occurred_at >= ?
   AND occurred_at < ?
   AND execution_status IS DISTINCT FROM 'failed'
-  AND action_type IN (${quoteList(ACTIVITY_EVENT_TYPES)})
+  AND action_type IN (${quoteList(EXECUTION_EVENT_TYPES)})
 ORDER BY occurred_at ASC`,
     params: scope.repId
       ? [scope.orgId, scope.repId, scope.start, scope.end]
@@ -461,7 +461,7 @@ WHERE organization_id = ?
   AND occurred_at >= ?
   AND occurred_at < ?
   AND execution_status IS DISTINCT FROM 'failed'
-  AND action_type IN (${quoteList(ACTIVITY_EVENT_TYPES)})
+  AND action_type IN (${quoteList(EXECUTION_EVENT_TYPES)})
 GROUP BY 1, 2`,
     params: scope.repIds && scope.repIds.length > 0
       ? [scope.timezone, scope.orgId, ...scope.repIds, scope.start, scope.end]

@@ -7,6 +7,7 @@ import { loadTargets, PERIODS, targetTypeForEvent } from '@/lib/operations/targe
 import { dayKey } from '@/lib/analytics/pipeline-analytics'
 import {
   ACTIVITY_EVENT_TYPES,
+  EXECUTION_EVENT_TYPES,
   PERFORMANCE_EVENT_TYPES,
   TARGET_EVENT_TYPES,
   activityCoverageSql,
@@ -104,7 +105,6 @@ describe('HEATMAP_SQL_JS_PARITY', () => {
   it('produces the same daily breakdown, summary and coverage from grouped rows', async () => {
     const sql = neonClient({ action_events: HEAT_EVENTS }, {
       daily: [
-        { day: '2026-10-19', action_type: 'LEAD_EXTRACTED', n: 1 },
         { day: '2026-10-20', action_type: 'CONNECTION_SENT', n: 2 },
         { day: '2026-10-21', action_type: 'DM_SENT', n: 1 },
         { day: '2026-10-21', action_type: 'MEETING_BOOKED', n: 1 },
@@ -130,7 +130,7 @@ describe('HEATMAP_SQL_JS_PARITY', () => {
     const byDate = new Map(result.daily.map((d) => [d.date, d]))
 
     expect(byDate.get('2026-10-19')).toMatchObject({
-      totalActions: 1, active: true, breakdown: { leadsAnalyzed: 1 },
+      totalActions: 0, active: false, breakdown: { leadsAnalyzed: 0 },
     })
     expect(byDate.get('2026-10-20')).toMatchObject({
       totalActions: 2, active: true, breakdown: { connections: 2 },
@@ -141,10 +141,11 @@ describe('HEATMAP_SQL_JS_PARITY', () => {
       active: true,
       breakdown: { firstDMs: 1, meetings: 1, wins: 1, replies: 0 },
     })
-    // The failed reply and the unmapped recommendation never appear.
-    expect(result.summary.totalActions).toBe(6)
+    // LEAD_EXTRACTED is system noise, the failed reply and the unmapped
+    // recommendation never appear.
+    expect(result.summary.totalActions).toBe(5)
     expect(result.summary.breakdown).toEqual({
-      leadsAnalyzed: 1, leadsSaved: 0, connections: 2, firstDMs: 1,
+      leadsAnalyzed: 0, leadsSaved: 0, connections: 2, firstDMs: 1,
       followups: 0, replies: 0, upworkApplications: 0, meetings: 1, wins: 1, referrals: 0,
     })
   })
@@ -152,7 +153,6 @@ describe('HEATMAP_SQL_JS_PARITY', () => {
   it('loads raw events for the clicked day only', async () => {
     const sql = neonClient({ action_events: HEAT_EVENTS }, {
       daily: [
-        { day: '2026-10-19', action_type: 'LEAD_EXTRACTED', n: 1 },
         { day: '2026-10-20', action_type: 'CONNECTION_SENT', n: 2 },
         { day: '2026-10-21', action_type: 'DM_SENT', n: 1 },
         { day: '2026-10-21', action_type: 'MEETING_BOOKED', n: 1 },
@@ -176,7 +176,7 @@ describe('HEATMAP_SQL_JS_PARITY', () => {
     failing.provider = 'neon'
     failing.raw = async () => ({ data: null, error: { message: 'boom' } })
     const result = await getRepDailyActivity({ repId: REP, orgId: ORG, timezone: 'Asia/Karachi', supabase: failing, ...HEAT_RANGE })
-    expect(result.summary.totalActions).toBe(6)
+    expect(result.summary.totalActions).toBe(5)
   })
 })
 
@@ -196,7 +196,10 @@ describe('HEATMAP_TIMEZONE_PARITY', () => {
     expect(sql).toContain('actor_id = ?')
     expect(sql).toContain("execution_status IS DISTINCT FROM 'failed'")
     expect(params).toEqual(['UTC', ORG, REP, 'a', 'b'])
-    for (const type of ACTIVITY_EVENT_TYPES) expect(sql).toContain(`'${type}'`)
+    for (const type of EXECUTION_EVENT_TYPES) expect(sql).toContain(`'${type}'`)
+    for (const noisy of ['LEAD_EXTRACTED', 'OPPORTUNITY_CREATED', 'LEAD_REFERRED']) {
+      expect(sql).not.toContain(`'${noisy}'`)
+    }
   })
 
   it('reads coverage before the canonical filter, so an unmapped first event still counts', () => {
