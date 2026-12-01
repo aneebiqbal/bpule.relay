@@ -455,6 +455,25 @@ export function isLeadsViewId(value: string | undefined): value is LeadsViewId {
   return LEADS_VIEWS.some((view) => view.id === value)
 }
 
+/**
+ * Legacy `?filter=` aliases. Admin dashboards still deep-link with `filter=`;
+ * before this map they were silently ignored, so every alert opened the
+ * unfiltered All view. `view` wins when both are present.
+ */
+const LEGACY_FILTER_VIEW: Record<string, string> = {
+  new: 'new',
+  won: 'won',
+  lost: 'lost',
+  followup: 'follow_ups',
+  followups: 'follow_ups',
+  reply: 'needs_reply',
+}
+
+const LEGACY_FILTER_EXTRA: Record<string, Partial<LeadsQuery>> = {
+  contacted: { status: 'contacted' },
+  missing_profile: { profile: 'unassigned' },
+}
+
 function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value
 }
@@ -471,12 +490,18 @@ export function isPipelineView(value: string | undefined): boolean {
 export function parseLeadsQuery(
   params: Record<string, string | string[] | undefined>,
 ): LeadsQuery {
-  const preset = viewToQuery(firstParam(params.view) ?? 'all')
+  const rawView = firstParam(params.view)
+  const legacyFilter = rawView ? undefined : firstParam(params.filter)
+  const viewParam = rawView ?? (legacyFilter ? LEGACY_FILTER_VIEW[legacyFilter] : undefined)
+  const preset: LeadsQuery = {
+    ...viewToQuery(viewParam ?? 'all'),
+    ...(legacyFilter ? LEGACY_FILTER_EXTRA[legacyFilter] : {}),
+  }
   return {
     ...preset,
     // `view` is the representation toggle (table | pipeline) and the saved-view
     // id. It must survive parsing or `?view=pipeline` silently renders the table.
-    view: firstParam(params.view) ?? undefined,
+    view: viewParam ?? undefined,
     q: firstParam(params.q)?.trim() || undefined,
     stage: firstParam(params.stage) ?? preset.stage,
     priority: firstParam(params.priority) ?? preset.priority,

@@ -4,18 +4,18 @@ import type { LeadStatus, Verdict } from '@/lib/domain/types'
 const VERDICT_STYLES: Record<Verdict, { text: string; dot: string }> = {
   send: { text: 'text-status-success', dot: 'bg-status-success' },
   research_more: { text: 'text-status-warning', dot: 'bg-status-warning' },
-  skip: { text: 'text-slate', dot: 'bg-slate' },
+  skip: { text: 'text-stone', dot: 'bg-stone' },
 }
 
 const STATUS_STYLES: Record<LeadStatus, { text: string; dot: string }> = {
-  new: { text: 'text-slate', dot: 'bg-slate' },
+  new: { text: 'text-stone', dot: 'bg-stone' },
   contacted: { text: 'text-ink', dot: 'bg-ink/40' },
   followed_up: { text: 'text-ink', dot: 'bg-ink/40' },
   replied: { text: 'text-status-success', dot: 'bg-status-success' },
   won: { text: 'text-status-success', dot: 'bg-status-success' },
   lost: { text: 'text-status-danger', dot: 'bg-status-danger' },
   no: { text: 'text-status-danger', dot: 'bg-status-danger' },
-  dead: { text: 'text-slate', dot: 'bg-slate' },
+  dead: { text: 'text-stone', dot: 'bg-stone' },
 }
 
 export function VerdictWord({

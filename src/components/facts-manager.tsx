@@ -42,7 +42,7 @@ function FactValue({ value, isAdmin }: { value: string; isAdmin: boolean }) {
                 ? 'Permission to name publicly'
                 : k.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase())}
             </p>
-            <p className="text-sm text-slate">
+            <p className="text-sm text-stone">
               {typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v)}
             </p>
           </div>
@@ -127,16 +127,16 @@ export function FactsManager({
 
       {!isAdmin ? (
         <div className="flex items-start gap-3 rounded-2xl border border-line/60 bg-bone/30 px-4 py-3">
-          <Eye className="mt-0.5 size-4 shrink-0 text-slate" aria-hidden="true" />
+          <Eye className="mt-0.5 size-4 shrink-0 text-stone" aria-hidden="true" />
           <div>
             <p className="text-sm font-medium text-ink">Read-only</p>
-            <p className="text-xs text-slate">Facts are edited by admins only. Reps and sourcers can view them.</p>
+            <p className="text-xs text-stone">Facts are edited by admins only. Reps and sourcers can view them.</p>
           </div>
         </div>
       ) : null}
 
       {isAdmin ? (
-        <section className="reveal-up rounded-2xl border border-line/60 bg-bg-bone-raised p-6">
+        <section className="reveal-up rounded-2xl border border-line/60 bg-bone-raised p-6">
           <div className="flex items-center gap-2">
             <Plus className="size-4 text-orange" aria-hidden="true" />
             <h2 className="text-heading text-base text-ink">Add a fact</h2>
@@ -189,16 +189,16 @@ export function FactsManager({
       <div className="space-y-6">
         {facts.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line py-10 text-center">
-            <p className="text-sm text-slate">No facts yet.</p>
+            <p className="text-sm text-stone">No facts yet.</p>
           </div>
         ) : (
           Object.entries(factsByType).map(([type, typeFacts]) => (
             <div key={type} className="reveal-up space-y-3">
               <div className="flex items-center gap-2">
                 <Badge variant="outline" className="text-label">{type}</Badge>
-                <span className="text-mono-medium text-xs text-slate">{typeFacts.length}</span>
+                <span className="text-mono-medium text-xs text-stone">{typeFacts.length}</span>
               </div>
-              <div className="overflow-hidden rounded-2xl border border-line/60 bg-bg-bone-raised">
+              <div className="overflow-hidden rounded-2xl border border-line/60 bg-bone-raised">
                 <ul className="divide-y divide-line/50">
                   {typeFacts.map((f, i) => (
                     <li
@@ -208,13 +208,13 @@ export function FactsManager({
                     >
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-ink">{f.label}</p>
-                        <div className="mt-0.5 text-sm text-slate"><FactValue value={f.value} isAdmin={isAdmin} /></div>
+                        <div className="mt-0.5 text-sm text-stone"><FactValue value={f.value} isAdmin={isAdmin} /></div>
                       </div>
                       {isAdmin ? (
                         <button
                           onClick={() => remove(f.id)}
                           disabled={busy}
-                          className="flex size-7 shrink-0 items-center justify-center rounded-lg text-slate transition-colors hover:bg-status-danger/8 hover:text-status-danger disabled:opacity-50"
+                          className="flex size-7 shrink-0 items-center justify-center rounded-lg text-stone transition-colors hover:bg-status-danger/8 hover:text-status-danger disabled:opacity-50"
                           aria-label={`Delete ${f.label}`}
                         >
                           <X className="size-3.5" />

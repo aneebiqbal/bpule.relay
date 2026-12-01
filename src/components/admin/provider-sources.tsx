@@ -8,9 +8,10 @@
  * the canonical `operational_jobs` outbox. The Fresh Prospects tab is the
  * read-side of the same pipeline.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { V4Chip, V4Panel, V4PanelHeader } from '@/components/v4/primitives'
+import { useModalA11y } from '@/components/ui/use-modal-a11y'
 
 interface SavedSearch {
   id: string
@@ -66,6 +67,9 @@ export function ProviderSourcesDialog({
     if (open) void load()
   }, [open, load])
 
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  useModalA11y(open, onClose, panelRef)
+
   if (!open) return null
 
   async function create() {
@@ -112,10 +116,12 @@ export function ProviderSourcesDialog({
 
   return (
     <div
+      ref={panelRef}
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 pt-[8vh]"
       role="dialog"
       aria-modal="true"
       aria-label="Discovery sources"
+      tabIndex={-1}
       onClick={onClose}
     >
       <div

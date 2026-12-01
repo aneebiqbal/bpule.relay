@@ -109,7 +109,7 @@ const GOLDEN_SET: GoldenCase[] = [
 
 describe('draft quality gate: golden set through the real eval harness', () => {
   it('runs the golden set end to end and returns real per-case results', async () => {
-    const result = await runEval(GOLDEN_SET, 'test-run')
+    const result = await runEval(GOLDEN_SET, 'test-run', { demo: true })
 
     expect(result.goldenSetSize).toBe(GOLDEN_SET.length)
     expect(result.caseResults).toHaveLength(GOLDEN_SET.length)
@@ -119,7 +119,7 @@ describe('draft quality gate: golden set through the real eval harness', () => {
   })
 
   it('every generated draft mentions the actual lead company', async () => {
-    const result = await runEval(GOLDEN_SET, 'test-run')
+    const result = await runEval(GOLDEN_SET, 'test-run', { demo: true })
     for (const c of result.caseResults) {
       expect(c.companyMentioned).toBe(true)
     }
@@ -127,21 +127,21 @@ describe('draft quality gate: golden set through the real eval harness', () => {
   })
 
   it('no generated draft contains an exclamation mark', async () => {
-    const result = await runEval(GOLDEN_SET, 'test-run')
+    const result = await runEval(GOLDEN_SET, 'test-run', { demo: true })
     for (const c of result.caseResults) {
       expect(c.draftText).not.toMatch(/!/)
     }
   })
 
   it('no generated draft contains an em dash or en dash', async () => {
-    const result = await runEval(GOLDEN_SET, 'test-run')
+    const result = await runEval(GOLDEN_SET, 'test-run', { demo: true })
     for (const c of result.caseResults) {
       expect(c.draftText).not.toMatch(/[—–]/)
     }
   })
 
   it('no generated draft asks for a call, meeting, or chat — only the free Read', async () => {
-    const result = await runEval(GOLDEN_SET, 'test-run')
+    const result = await runEval(GOLDEN_SET, 'test-run', { demo: true })
     for (const c of result.caseResults) {
       expect(requestsCall(c.draftText)).toBe(false)
     }
@@ -149,7 +149,7 @@ describe('draft quality gate: golden set through the real eval harness', () => {
 
   it('no unauthorized number appears in any draft that is not sourced from the facts table', async () => {
     for (const goldenC of GOLDEN_SET) {
-      const draft = await import('@/lib/ai/draft').then((m) => m.generateDraft(goldenC.input))
+      const draft = await import('@/lib/ai/draft').then((m) => m.generateDraft(goldenC.input, { demo: true }))
       const sanitized = sanitizeDraft(draft.draftText, FACTS)
       // sanitizeDraft has already stripped anything unapproved; re-running
       // it against its own output must be a no-op if the guard worked.
@@ -168,7 +168,7 @@ describe('draft quality gate: banned phrases (fixed BD-pipeline set)', () => {
   ]
 
   it('no generated draft contains any banned phrase', async () => {
-    const result = await runEval(GOLDEN_SET, 'test-run')
+    const result = await runEval(GOLDEN_SET, 'test-run', { demo: true })
     for (const c of result.caseResults) {
       const lower = c.draftText.toLowerCase()
       for (const phrase of BANNED_PHRASES) {
@@ -191,7 +191,7 @@ describe('draft quality gate: a real failing case is scored honestly, not silent
     badCase.leadEvidence = mismatchedExtracted.signalEvidence
     badCase.input.lead = mismatchedLead
 
-    const result = await runEval([badCase], 'test-run')
+    const result = await runEval([badCase], 'test-run', { demo: true })
     const caseResult = result.caseResults[0]
 
     // generateDraft throws on a signal-evidence mismatch; runEval's catch

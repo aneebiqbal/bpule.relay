@@ -18,6 +18,13 @@ export const SEARCH_GROUP_LABEL: Record<SearchGroupKey, string> = {
   conversations: 'Conversations',
 }
 
+/**
+ * Commands that open an admin-only surface. The Admin *group* is already
+ * admin-gated; this covers admin-only destinations that live in another group
+ * (Growth sits beside Studio but the page requires an admin).
+ */
+export const ADMIN_ONLY_COMMANDS: ReadonlySet<string> = new Set(['growth'])
+
 /** Commands only managers / admins / owners see. Admin-group commands need admin. */
 export const MANAGER_ONLY_COMMANDS: ReadonlySet<string> = new Set([
   'create-task',
@@ -37,7 +44,7 @@ export function commandVisible(
   command: { id: string; group: string },
   role: { isAdmin: boolean; isManager: boolean },
 ): boolean {
-  if (command.group === 'Admin') return role.isAdmin
+  if (command.group === 'Admin' || ADMIN_ONLY_COMMANDS.has(command.id)) return role.isAdmin
   if (MANAGER_ONLY_COMMANDS.has(command.id)) return role.isAdmin || role.isManager
   return true
 }

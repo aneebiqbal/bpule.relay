@@ -70,7 +70,9 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
 
   // ── Inbox + follow-ups + assigned work, from the canonical unified task list ──
   for (const task of tasks) {
-    if (task.status === 'DONE' || task.status === 'CANCELLED') continue
+    // A WAITING task is blocked on someone else; the rep cannot act on it yet,
+    // so recommending it as a next action is a misleading queue.
+    if (task.status === 'DONE' || task.status === 'CANCELLED' || task.status === 'WAITING') continue
 
     const channel = channelFor(task)
     const profile = task.profileName
@@ -137,7 +139,28 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
         blocking: false,
         owner: 'You',
       })
+      continue
     }
+
+    // Every other open unified task (CONNECT, PROPOSAL, RESEARCH, REVIEW,
+    // ADMIN, MEETING, CUSTOM) is still real work. Dropping it made the queue
+    // read "caught up" while actionable work was pending.
+    actions.push({
+      id,
+      type: 'TASK',
+      urgency: 'P3',
+      urgencyRank: URGENCY_RANK.P3,
+      source: 'Tasks',
+      profile,
+      channel,
+      subject: task.title,
+      reason: task.reason || 'Open task',
+      age: ageText(due, now),
+      dueAt: due,
+      destination: `/tasks?task=${task.id}`,
+      blocking: false,
+      owner: 'You',
+    })
   }
 
   // ── Target shortfall, per profile ──────────────────────────────────────────
@@ -263,7 +286,7 @@ interface UpworkDailyAction {
  * due and archive review are computed from the application and follow-up
  * timestamps — never from a generated proposal or a stored status flag.
  */
-function upworkDailyAction(
+export function upworkDailyAction(
   job: { status?: string; submittedAt?: string | null; firstReplyAt?: string | null; followUps?: string[] },
   now: number,
 ): UpworkDailyAction | null {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dayVerdict, jobsFromTargets, paceReading, workWindowLabel } from '@/components/rep/daily-jobs'
+import type { OperatingPolicy } from '@/lib/org-clock'
 
 describe('daily jobs', () => {
   it('turns targets into one row per job, in the order a BD works', () => {
@@ -41,5 +42,15 @@ describe('daily jobs', () => {
     expect(paceReading(80, 100, noon).tone).toBe('ahead')
     expect(paceReading(100, 100, noon).tone).toBe('won')
     expect(paceReading(0, 100, new Date(2026, 8, 26, 8, 0)).tone).toBe('waiting')
+  })
+
+  it('uses the organization work window, not a hard-coded 9-17', () => {
+    const policy = { workdayStart: '07:30', workdayEnd: '15:30' } as OperatingPolicy
+    expect(workWindowLabel(new Date(2026, 8, 26, 7, 0), policy).text).toBe('Work starts in 30m')
+    expect(workWindowLabel(new Date(2026, 8, 26, 16, 0), policy).text).toBe('Work window is closed')
+    // 12:00 is 60% through a 07:30-15:30 window, so 0/100 is behind the clock.
+    expect(paceReading(0, 100, new Date(2026, 8, 26, 12, 0), policy).tone).toBe('behind')
+    // The default (no policy) still behaves as 9-17.
+    expect(workWindowLabel(new Date(2026, 8, 26, 8, 0)).text).toBe('Work starts in 1h')
   })
 })

@@ -144,6 +144,8 @@ async function loadDerivedActionsForCurrentUser(): Promise<RelayTodayAction[]> {
   const leadsById = new Map(scopedLeads.map((lead) => [lead.id, lead]))
 
   const roleContext = buildRoleContext(user.rep, user.organization)
+  // One suppression read feeds both the queue and the ranking layer.
+  const suppressedLeadIds = await store.getSuppressedLeadIds().catch(() => new Set<string>())
   const queue = buildRelayQueue({
     roleContext,
     queueData: dash.mine ? { ...dash.mine, queue: scopedLeads } : dash.mine,
@@ -155,7 +157,7 @@ async function loadDerivedActionsForCurrentUser(): Promise<RelayTodayAction[]> {
     assignedProfiles: relayData.assignedProfiles,
     allReps: undefined,
     allLeads: [],
-    suppressedLeadIds: await store.getSuppressedLeadIds().catch(() => new Set<string>()),
+    suppressedLeadIds,
   })
 
   const visibleTasks = filterQueueByRole(queue, roleContext.role)
@@ -173,6 +175,7 @@ async function loadDerivedActionsForCurrentUser(): Promise<RelayTodayAction[]> {
     queue: filteredQueue,
     leads: scopedLeads,
     messagesByLead: relayData.messagesByLead,
+    suppressedLeadIds,
   })
 
   const map = nbaToRelayAction(nbaToActionKind, workspace, activeWorkspace)

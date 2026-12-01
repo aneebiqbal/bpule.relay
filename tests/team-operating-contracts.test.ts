@@ -10,6 +10,10 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { secondaryItems, domainForPathname } from '@/lib/navigation/relay-shell-nav'
+import { COMMAND_ACTION_LIMIT, buildCommandActions } from '@/lib/team/command-center'
+import type { PeopleDirectory } from '@/lib/operations/people'
+import type { CoveragePlan } from '@/lib/coverage/engine'
+import type { CanonicalAssignmentSet } from '@/lib/profiles/canonical'
 
 const ROOT = process.cwd()
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
@@ -180,7 +184,7 @@ describe('ADMIN_QUALITY_TOOLS_GROUPED', () => {
 
   it('the System / Quality index links every tool', () => {
     const source = read('src/app/(app)/admin/system/page.tsx')
-    for (const tool of ['/admin/qa', '/admin/scoring-qa', '/facts', '/admin/dataset', '/admin/training-data', '/admin/ai-usage']) {
+    for (const tool of ['/admin/qa', '/admin/scoring-qa', '/facts', '/admin/dataset', '/admin/training-data', '/admin/ai-usage', '/team/eval']) {
       expect(source).toContain(tool)
     }
   })
@@ -197,5 +201,100 @@ describe('TEAM_ROUTE_COMPATIBILITY', () => {
     for (const pathname of ['/team/coverage', '/team/workload', '/team/activity', '/team/targets']) {
       expect(domainForPathname(pathname), pathname).toBe('team')
     }
+  })
+})
+
+describe('COMMAND_CENTER_DRILLDOWN', () => {
+  const source = read('src/components/team/team-command-center.tsx')
+
+  it('every stat traces to an existing canonical route', () => {
+    expect(source).toMatch(/key: 'working'[\s\S]*?href: '\/team'/)
+    // Work Setup is product-admin only; managers get the Team targets report.
+    expect(source).toMatch(/key: 'target'[\s\S]*?canManageTargets \? '\/admin\/targets' : '\/team\/performance\?view=targets'/)
+    expect(source).toMatch(/key: 'coverage'[\s\S]*?href: '\/team'/)
+    // No acknowledgement filter exists; the Profiles workspace is where the
+    // unconfirmed chips live.
+    expect(source).toMatch(/key: 'acknowledgement'[\s\S]*?href: '\/team\/profiles'/)
+    for (const route of [
+      'src/app/(app)/team/page.tsx',
+      'src/app/(app)/admin/targets/page.tsx',
+      'src/app/(app)/chats/page.tsx',
+      'src/app/(app)/tasks/page.tsx',
+      'src/app/(app)/leads/page.tsx',
+    ]) {
+      expect(existsSync(join(ROOT, route)), route).toBe(true)
+    }
+  })
+
+  it('renders pending coverage approvals instead of an empty list', () => {
+    expect(source).toContain('data.coverage.requiresApproval.map')
+    expect(source).toMatch(/requiresApproval\.length === 0 && uncoveredProfiles\.length === 0/)
+  })
+
+  it('surfaces availability from the people directory in the operator matrix', () => {
+    expect(source).toContain('labelForAvailability')
+    expect(source).toMatch(/row\.availability && row\.availability !== 'AVAILABLE'/)
+  })
+
+  it('labels the action queue with the pre-slice total and caps only the render', () => {
+    expect(source).toContain('{data.actions.length} open')
+    expect(source).toContain('COMMAND_ACTION_LIMIT')
+  })
+})
+
+describe('COMMAND_CENTER_ACKNOWLEDGEMENT_TARGET', () => {
+  const plan = {
+    businessDate: '2026-12-01',
+    isWorkingDay: true,
+    coveragePolicy: 'APPROVAL_REQUIRED',
+    totalProfiles: 1,
+    counts: { COVERED: 1, BACKUP_ACTIVE: 0, AT_RISK: 0, UNCOVERED: 0 },
+    profiles: [],
+    requiresApproval: [],
+    unchanged: 1,
+  } as CoveragePlan
+  const canonical = { businessDate: '2026-12-01', ambiguous: [], unassigned: [], profiles: [] } as CanonicalAssignmentSet
+  const directory = {
+    rows: [{ repId: 'r1', repName: 'Mehak', overdueTasks: 0, status: 'Active' }],
+    teams: [],
+    attention: [],
+    businessDate: '2026-12-01',
+  } as unknown as PeopleDirectory
+
+  it('opens the rep surface, which is where a responsibility is acknowledged', () => {
+    const actions = buildCommandActions({
+      plan,
+      canonical,
+      directory,
+      targets: [],
+      profiles: [
+        {
+          profileId: 'p1',
+          profileName: 'Aneeb',
+          channels: ['linkedin'],
+          pendingAcknowledgementRepIds: ['r1'],
+        },
+      ],
+    })
+    const ack = actions.find((action) => action.category === 'acknowledgement')
+    expect(ack?.href).toBe('/team/r1')
+    expect(ack?.href).not.toContain('/team/profiles/')
+  })
+
+  it('returns every ranked action so the UI can show the true open count', () => {
+    const rows = Array.from({ length: COMMAND_ACTION_LIMIT + 3 }, (_, i) => ({
+      repId: `r${i}`,
+      repName: `Rep ${i}`,
+      overdueTasks: 1,
+      status: 'Critical',
+    }))
+    const actions = buildCommandActions({
+      plan,
+      canonical,
+      directory: { ...directory, rows: rows as unknown as PeopleDirectory['rows'] },
+      targets: [],
+      profiles: [],
+    })
+    expect(actions.length).toBe(COMMAND_ACTION_LIMIT + 3)
   })
 })

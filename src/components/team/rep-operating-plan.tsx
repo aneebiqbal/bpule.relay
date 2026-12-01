@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { activityLabel, defaultTargetsForChannel } from '@/lib/accountability/default-targets'
 import { ChannelBadge } from '@/components/ui/channel-badge'
+import { useModalA11y } from '@/components/ui/use-modal-a11y'
 import { ResponsibilityStatus } from '@/components/ui/responsibility-status'
 import { channelLabel, normalizeChannel } from '@/lib/profiles/channel'
 import type { RepOperatingPlan, OperatingResponsibility } from '@/lib/operations/rep-operating-plan'
@@ -274,8 +275,10 @@ function Dialog({
   onClose: () => void
   children: React.ReactNode
 }) {
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  useModalA11y(true, onClose, panelRef)
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label={ariaLabel ?? 'Dialog'}>
+    <div ref={panelRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label={ariaLabel ?? 'Dialog'}>
       <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl border border-line bg-bone-raised p-4 shadow-xl">
         <div className="flex items-center justify-between">
           <h3 className="text-[14px] font-medium text-ink">{title}</h3>

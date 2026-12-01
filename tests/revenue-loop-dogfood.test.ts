@@ -132,7 +132,7 @@ describe('Dogfood — 20 representative messages', () => {
       const noMessage = input.strategy?.contact?.messageRecommended === false && c.type !== 'reply'
       let text = ''
       try {
-        const draft = await generateDraft(input)
+        const draft = await generateDraft(input, { demo: true })
         text = draft.draftText.trim()
       } catch {
         text = ''

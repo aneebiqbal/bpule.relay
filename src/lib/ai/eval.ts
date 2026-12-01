@@ -50,13 +50,14 @@ export interface EvalRunResult {
 export async function runEval(
   cases: GoldenCase[],
   promptVersion: string,
+  options?: { demo?: boolean },
 ): Promise<EvalRunResult> {
   const caseResults: EvalCaseResult[] = []
 
   for (const c of cases) {
     let draft: DraftResult
     try {
-      draft = await generateDraft(c.input)
+      draft = await generateDraft(c.input, { demo: options?.demo })
     } catch {
       caseResults.push({
         caseId: c.id,
