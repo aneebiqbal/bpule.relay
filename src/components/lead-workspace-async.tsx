@@ -11,7 +11,7 @@ import { LeadContextPanel } from '@/components/sales/lead-context-panel'
 import { LeadStageStrip } from '@/components/sales/lead-stage-strip'
 import { AssignTaskButton } from '@/components/operations/assign-task-button'
 import { LeadDetailSkeleton } from '@/components/sales/lead-detail-skeleton'
-import { V3ActivityRow } from '@/components/v3/primitives'
+import { ActivityRow } from '@/components/ui/activity-row'
 import { V4Skeleton } from '@/components/v4/primitives'
 import { formatRelativeTime } from '@/lib/ui/time'
 import type { LeadDetail } from '@/lib/store/types'
@@ -188,7 +188,7 @@ export function LeadWorkspaceAsync({
               ) : (
                 <ul className="rounded-lg border border-line">
                   {activity.map((item) => (
-                    <V3ActivityRow key={item.id} time={item.time} label={item.label} />
+                    <ActivityRow key={item.id} time={item.time} label={item.label} />
                   ))}
                 </ul>
               )}

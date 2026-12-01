@@ -1,6 +1,8 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { AlertTriangle, CheckCircle2, HelpCircle, RefreshCw } from 'lucide-react'
 import { cn } from 'cn'
 import { SCORING_VERSION } from '@/lib/intelligence-v3/versions'
@@ -31,12 +33,49 @@ function BasisTag({ basis }: { basis?: string | null }) {
   return <span className={cn('rounded-full px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide', cfg.className)}>{cfg.label}</span>
 }
 
+function ReanalyzeButton({ refreshing, onClick }: { refreshing: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={refreshing}
+      className="mt-2 inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-opacity hover:text-ink disabled:opacity-50"
+    >
+      <RefreshCw className="size-3" aria-hidden="true" />{refreshing ? 'Re-analyzing…' : 'Re-analyze'}
+    </button>
+  )
+}
+
 /**
  * The trust strip on Lead Detail: thread verification, score staleness and the
  * auto-derived sales thesis. A hypothesis is never rendered like a fact.
  */
 export function LeadTrustAndThesis({ lead }: { lead: LeadDetail }) {
   const messages = lead.messages ?? []
+  const router = useRouter()
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshNote, setRefreshNote] = useState<string | null>(null)
+
+  // Re-analysis goes through the canonical refresh endpoint, which reuses the
+  // stored research (never a name/title stub) and applies the same cost gates.
+  async function reanalyze() {
+    if (refreshing) return
+    setRefreshing(true)
+    setRefreshNote(null)
+    try {
+      const res = await fetch(`/api/leads/${lead.id}/refresh-intelligence`, {
+        method: 'POST',
+        headers: { 'x-force-refresh': 'true' },
+      })
+      const body = (await res.json().catch(() => ({}))) as { reason?: string; scoreChanged?: boolean }
+      setRefreshNote(body.reason ?? 'Re-analysis finished.')
+      router.refresh()
+    } catch {
+      setRefreshNote('Re-analysis failed — try again.')
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   // Presence comes from the same thread the Conversation tab and Archive read,
   // so a lead with a visible inbound is never called "no conversation".
@@ -63,10 +102,10 @@ export function LeadTrustAndThesis({ lead }: { lead: LeadDetail }) {
               <p className="text-[12px] text-graphite">
                 {unverified} inbound {unverified === 1 ? 'message has' : 'messages have'} no verified sender. Confirm the identity before treating this as conversation history.
               </p>
+              {/* The canonical identity action is reassignment; there is no
+                  rep-facing verify-thread mutation, so no inert buttons here. */}
               <div className="mt-2 flex flex-wrap gap-1.5">
-                <button type="button" className="rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid hover:opacity-90">Confirm</button>
-                <Link href={`/leads/${lead.id}?tab=sender`} className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite hover:text-ink">Reassign</Link>
-                <button type="button" className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite hover:text-ink">Dismiss</button>
+                <Link href={`/leads/${lead.id}?tab=sender`} className="rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid hover:opacity-90">Review sender</Link>
               </div>
             </div>
           </>
@@ -110,6 +149,7 @@ export function LeadTrustAndThesis({ lead }: { lead: LeadDetail }) {
             <div>
               <p className="text-[13px] font-medium text-ink">Not analyzed yet</p>
               <p className="text-[12px] text-graphite">Re-analyze from the stored research to get a canonical score.</p>
+              <ReanalyzeButton refreshing={refreshing} onClick={reanalyze} />
             </div>
           </>
         ) : stale ? (
@@ -118,9 +158,7 @@ export function LeadTrustAndThesis({ lead }: { lead: LeadDetail }) {
             <div className="min-w-0 flex-1">
               <p className="text-[13px] font-medium text-ink">Analyzed with an older intelligence version</p>
               <p className="text-[12px] text-graphite">Stored {version}. Current is {SCORING_VERSION}.</p>
-              <button type="button" className="mt-2 inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite hover:text-ink">
-                <RefreshCw className="size-3" aria-hidden="true" />Re-analyze
-              </button>
+              <ReanalyzeButton refreshing={refreshing} onClick={reanalyze} />
             </div>
           </>
         ) : (
@@ -130,6 +168,10 @@ export function LeadTrustAndThesis({ lead }: { lead: LeadDetail }) {
           </>
         )}
       </div>
+
+      {refreshNote && (
+        <p role="status" className="text-[12px] text-graphite">{refreshNote}</p>
+      )}
 
       {/* Sales thesis */}
       {thesis && (
