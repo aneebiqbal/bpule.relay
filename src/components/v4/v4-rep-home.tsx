@@ -26,9 +26,9 @@ import { RepHomeTrend } from '@/components/rep/rep-home-trend'
 import {
   V4Panel,
   V4PanelHeader,
-  V4PageHeader,
   V4PriorityMark,
 } from '@/components/v4/primitives'
+import { PageHeader } from '@/components/ui/page-header'
 
 function toPriority(priority: UnifiedTask['priority']): 'critical' | 'high' | 'normal' | 'watch' {
   if (priority === 'CRITICAL') return 'critical'
@@ -132,10 +132,10 @@ export function V4RepHome({
 
   return (
     <div className="space-y-6">
-      <V4PageHeader
+      <PageHeader
         eyebrow="Home / Today"
         title={`Good ${greeting}, ${data.rep.name.split(' ')[0]}`}
-        subtitle="Your day, your profiles, your next move."
+        description="Your day, your profiles, your next move."
         meta={
           <>
             <RepDayControl repDay={data.repDay} />
@@ -174,7 +174,7 @@ export function V4RepHome({
             </Link>
           </>
         }
-        actions={
+        action={
           <>
             <Link
               href={REP_V3_PRIMARY_CTA.href}

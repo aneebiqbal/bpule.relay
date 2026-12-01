@@ -11,7 +11,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { cn } from 'cn'
-import { V4Chip, V4Empty, V4PageHeader, V4Panel, V4PanelHeader, V4StatStrip } from '@/components/v4/primitives'
+import { PageHeader } from '@/components/ui/page-header'
+import { V4Chip, V4Empty, V4Panel, V4PanelHeader, V4StatStrip } from '@/components/v4/primitives'
 import { InlineEmpty, InlineError } from '@/components/operations/ops-primitives'
 import type { HistoryPeriod, TeamHistory } from '@/lib/admin/team-history'
 
@@ -84,11 +85,11 @@ export function TeamHistoryView({
 
   return (
     <div className="space-y-5">
-      <V4PageHeader
+      <PageHeader
         eyebrow="Admin · Team activity"
         title="Execution history"
-        subtitle="Credited actions per rep per day, on the organization's business-day boundary."
-        actions={
+        description="Credited actions per rep per day, on the organization's business-day boundary."
+        action={
           <div className="flex rounded-lg border border-line bg-bone p-0.5">
             {PERIODS.map((item) => (
               <button

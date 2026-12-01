@@ -49,12 +49,15 @@ export function Drawer({ open, onClose, title, children, side = "left", classNam
     }
     // Move focus into the panel and give it back on close (keyboard + SR users).
     const previouslyFocused = document.activeElement as HTMLElement | null
+    const previousOverflow = document.body.style.overflow
     panelRef.current?.focus()
     document.addEventListener("keydown", onKey)
     document.body.style.overflow = "hidden"
     return () => {
       document.removeEventListener("keydown", onKey)
-      document.body.style.overflow = ""
+      // Restore the previous value, not a blanket "": a nested drawer must not
+      // unlock the page while its parent is still open.
+      document.body.style.overflow = previousOverflow
       previouslyFocused?.focus?.()
     }
   }, [open, onClose])

@@ -11,7 +11,7 @@ import { Step } from '@/components/wizard-step'
 import { readSse } from '@/lib/sse/client'
 import { notifyError } from '@/lib/ui/notify'
 import { cn } from 'cn'
-import { V4PageHeader } from '@/components/v4/primitives'
+import { PageHeader } from '@/components/ui/page-header'
 import type { UpworkJob } from '@/lib/domain/types'
 import { computeUpworkScore } from '@/lib/score/upwork-rubric'
 import { logClientViolation } from '@/lib/relay/violation-kinds'
@@ -227,10 +227,10 @@ export default function NewUpworkJobPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <V4PageHeader
+      <PageHeader
         eyebrow="Sales / Upwork"
         title="Extract a job"
-        subtitle="Qualify job posts before spending Connects. Relay extracts budget and urgency, scores the job with rubric math, and keeps the apply decision explicit."
+        description="Qualify job posts before spending Connects. Relay extracts budget and urgency, scores the job with rubric math, and keeps the apply decision explicit."
         meta={
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span className="text-[12px] text-graphite">
@@ -244,7 +244,7 @@ export default function NewUpworkJobPage() {
             </span>
           </div>
         }
-        actions={
+        action={
           <Link
             href="/upwork"
             className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-bone-raised px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-bone"
