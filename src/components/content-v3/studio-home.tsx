@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { AlertCircle, Check, Copy, Plus, RefreshCw, Shuffle, Sparkles } from 'lucide-react'
 import { cn } from 'cn'
-import { V3PageHeader } from '@/components/v3/primitives'
+import { PageHeader } from '@/components/ui/page-header'
 import { ProfileSwitcher } from '@/components/shell/profile-switcher'
 import { copyFeedbackLabel, publishFeedbackLabel } from '@/lib/content/studio-feedback'
 import { errorMessage } from '@/lib/content/research/errors'
@@ -229,9 +229,9 @@ export function StudioHome({
 
   return (
     <div className="space-y-6 pb-10">
-      <V3PageHeader
+      <PageHeader
         title="Studio"
-        subtitle="Your content workspace for today."
+        description="Your content workspace for today."
         meta={
           <div className="flex flex-wrap items-center gap-2 text-[12px] text-graphite">
             <span className="font-medium text-ink">{persona.displayName}</span>
@@ -239,7 +239,7 @@ export function StudioHome({
             <span suppressHydrationWarning>· {today}</span>
           </div>
         }
-        actions={
+        action={
           <>
             <button
               type="button"

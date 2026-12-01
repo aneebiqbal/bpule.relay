@@ -1,15 +1,17 @@
 
 name: Deploy Relay
 
-# Deploy on every merge to main, and on manual dispatch.
+# Deploy only on an explicit, approved manual dispatch.
 #
-# A push/merge to `main` deploys automatically. A manual `workflow_dispatch`
-# still requires the explicit "I APPROVE" confirmation, which makes rollbacks
-# and pinned-SHA deploys a deliberate act. The job targets no protected
-# environment, so a merge is not held for a manual approval.
+# A merge to `main` no longer deploys by itself: that path let any merge (or any
+# push) reach production with no approval step. Deploys now require a person to
+# dispatch this workflow and type "I APPROVE" (see the gate below). Rollbacks
+# and pinned-SHA deploys are the same deliberate act.
+#
+# Admin-only hardening still recommended in the GitHub settings:
+#   - Require branch protection on `main` (review + status checks).
+#   - Restrict who can dispatch workflows / push to main.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       confirm_production_release:

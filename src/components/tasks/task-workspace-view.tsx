@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { cn } from 'cn'
 import { Drawer } from '@/components/ui/drawer'
-import { V3PageHeader } from '@/components/v3/primitives'
+import { PageHeader } from '@/components/ui/page-header'
 import { relativeTime } from '@/components/operations/ops-primitives'
 import type { UnifiedTask, UnifiedTaskKind, UnifiedTaskPriority } from '@/lib/tasks/types'
 import {
@@ -283,10 +283,10 @@ export function TaskWorkspaceView({
 
   return (
     <div className="space-y-6 pb-10">
-      <V3PageHeader
+      <PageHeader
         title={showAssignee ? 'Team work' : 'My work'}
-        subtitle={headerSubtitle}
-        actions={
+        description={headerSubtitle}
+        action={
           canAssign ? (
             <button
               type="button"
