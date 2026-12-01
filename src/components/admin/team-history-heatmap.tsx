@@ -14,12 +14,17 @@ import { cn } from 'cn'
 import { PageHeader } from '@/components/ui/page-header'
 import { V4Chip, V4Empty, V4Panel, V4PanelHeader, V4StatStrip } from '@/components/v4/primitives'
 import { InlineEmpty, InlineError } from '@/components/operations/ops-primitives'
-import type { HistoryPeriod, TeamHistory } from '@/lib/admin/team-history'
+import type { HistoryMode, HistoryPeriod, TeamHistory } from '@/lib/admin/team-history'
 
 const PERIODS: Array<{ key: HistoryPeriod; label: string }> = [
   { key: 'yesterday', label: 'Yesterday' },
   { key: 'week', label: 'Last 7 days' },
   { key: 'month', label: 'Last 30 days' },
+]
+
+const MODES: Array<{ key: HistoryMode; label: string; hint: string }> = [
+  { key: 'execution', label: 'Execution', hint: 'Rep-attributable work only' },
+  { key: 'activity', label: 'All activity', hint: 'Includes system-generated events' },
 ]
 
 interface HistoryEvent {
@@ -47,10 +52,12 @@ function shortDay(day: string): string {
 export function TeamHistoryView({
   history,
   period,
+  mode,
   error,
 }: {
   history: TeamHistory | null
   period: HistoryPeriod
+  mode: HistoryMode
   error: string | null
 }) {
   const router = useRouter()
@@ -66,7 +73,7 @@ export function TeamHistoryView({
     }
     setLoadingEvents(true)
     setEventsError(null)
-    fetch(`/api/admin/team-history/events?repId=${selected.repId}&date=${selected.date}`)
+    fetch(`/api/admin/team-history/events?repId=${selected.repId}&date=${selected.date}&mode=${mode}`)
       .then(async (res) => {
         const body = await res.json().catch(() => ({}))
         if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Could not load events.')
@@ -74,7 +81,7 @@ export function TeamHistoryView({
       })
       .catch((err: unknown) => setEventsError(err instanceof Error ? err.message : 'Could not load events.'))
       .finally(() => setLoadingEvents(false))
-  }, [selected])
+  }, [selected, mode])
 
   const max = useMemo(() => {
     if (!history) return 0
@@ -89,22 +96,45 @@ export function TeamHistoryView({
         eyebrow="Admin · Team activity"
         title="Execution history"
         description="Credited actions per rep per day, on the organization's business-day boundary."
+        meta={
+          <p className="text-[12px] text-graphite">
+            {MODES.find((item) => item.key === mode)?.hint}
+          </p>
+        }
         action={
-          <div className="flex rounded-lg border border-line bg-bone p-0.5">
-            {PERIODS.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                aria-pressed={period === item.key}
-                onClick={() => router.push(`/admin/activity?period=${item.key}`)}
-                className={cn(
-                  'rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors',
-                  period === item.key ? 'bg-bone text-ink shadow-sm' : 'text-graphite hover:text-ink',
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-lg border border-line bg-bone p-0.5">
+              {MODES.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  aria-pressed={mode === item.key}
+                  onClick={() => router.push(`/admin/activity?period=${period}&mode=${item.key}`)}
+                  className={cn(
+                    'rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors',
+                    mode === item.key ? 'bg-bone text-ink shadow-sm' : 'text-graphite hover:text-ink',
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex rounded-lg border border-line bg-bone p-0.5">
+              {PERIODS.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  aria-pressed={period === item.key}
+                  onClick={() => router.push(`/admin/activity?period=${item.key}&mode=${mode}`)}
+                  className={cn(
+                    'rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors',
+                    period === item.key ? 'bg-bone text-ink shadow-sm' : 'text-graphite hover:text-ink',
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
         }
       />
@@ -134,7 +164,7 @@ export function TeamHistoryView({
             <V4PanelHeader
               eyebrow="Heatmap"
               title="Team execution heatmap"
-              hint={`${PERIODS.find((item) => item.key === period)?.label} · ${history.timezone} · executed actions per rep per day`}
+              hint={`${PERIODS.find((item) => item.key === period)?.label} · ${history.timezone} · ${mode === 'execution' ? 'rep-attributable actions' : 'all activity'} per rep per day`}
             />
             <div className="mt-3">
               {history.rows.length === 0 ? (

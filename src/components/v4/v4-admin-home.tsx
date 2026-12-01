@@ -188,7 +188,14 @@ export function V4AdminHome({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <p className="text-[13px] text-graphite">
               Good <span>{greeting}</span>, {adminName.split(' ')[0]}.{' '}
-              <span className="font-medium text-ink">{data.teamCompleted} actions completed</span> today.
+              <span className="font-medium text-ink">{data.teamCompleted} actions completed</span> today
+              {data.teamTarget > 0 ? (
+                <span className="text-stone"> / {data.teamTarget} allocated</span>
+              ) : null}
+              {data.accountabilityError ? (
+                <span className="font-medium text-status-warning"> · target unavailable</span>
+              ) : null}
+              .
             </p>
             {data.unassignedProfiles ? (
               <Link
@@ -267,7 +274,7 @@ export function V4AdminHome({
                   {data.teamTarget > 0 ? data.teamCompleted : '—'}
                 </span>
                 {data.teamTarget > 0 && (
-                  <span className="text-[15px] text-stone tabular-nums">/ {data.teamTarget} required</span>
+                  <span className="text-[15px] text-stone tabular-nums">/ {data.teamTarget} allocated</span>
                 )}
                 <span className="ml-auto text-[15px] font-medium tabular-nums text-ink">
                   {data.teamTarget > 0 ? `${teamPct}%` : 'No target set'}
@@ -290,20 +297,22 @@ export function V4AdminHome({
                 />
               </div>
               <p className="mt-2 text-[12px] text-graphite">
-                {data.teamTarget > 0
-                  ? `${data.teamCompleted} of ${data.teamTarget} required actions completed · ${Math.max(0, data.teamTarget - data.teamCompleted)} remaining`
-                  : 'Assign daily targets to track today’s progress.'}
+                {data.accountabilityError
+                  ? 'Today’s target could not be read — the completion count above is still accurate.'
+                  : data.teamTarget > 0
+                    ? `${data.teamCompleted} of ${data.teamTarget} allocated actions completed · ${Math.max(0, data.teamTarget - data.teamCompleted)} remaining`
+                    : 'Assign daily targets to track today’s progress.'}
               </p>
               {data.orgRequirement > 0 && (
                 <div className="mt-2 rounded-lg bg-bone-raised px-3 py-2 text-[12px] tabular-nums text-graphite ring-1 ring-line">
-                  <span className="font-medium text-ink">{data.orgRequirement}</span> required ={' '}
+                  <span className="font-medium text-ink">{data.orgRequirement}</span> org requirement ={' '}
                   <span className="font-medium text-ink">{data.orgAssigned}</span> allocated +{' '}
                   <span className={cn('font-medium', data.orgUnallocated > 0 ? 'text-status-warning' : 'text-ink')}>
                     {data.orgUnallocated}
                   </span>{' '}
                   unallocated
                   <span className="ml-2 text-stone">
-                    · {data.teamCompleted} completed · tracked incl. non-targetable {data.orgTracked}
+                    · {data.orgTracked} tracked incl. non-targetable
                   </span>
                 </div>
               )}

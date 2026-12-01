@@ -109,7 +109,7 @@ describe('ADMIN_V3_ATTENTION_POLICY', () => {
     const labels = categories.map((category) =>
       buildAdminV3Attention([signal({ category })])[0].ctaLabel,
     )
-    expect(labels).toEqual(['View follow-ups', 'Review opportunities', 'Review tasks', 'Resolve'])
+    expect(labels).toEqual(['View follow-ups', 'Review opportunities', 'Review tasks', 'Assign profile'])
   })
 })
 

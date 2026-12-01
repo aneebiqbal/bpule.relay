@@ -156,6 +156,8 @@ export interface AdminCommandCenterData {
   /** Org-wide daily target and completion sums — the truthful denominator. */
   teamTarget: number
   teamCompleted: number
+  /** True when the canonical accountability read failed; the headline is a fallback, not the truth. */
+  accountabilityError: boolean
   /** Unique targetable lanes — the organization's real requirement. */
   orgRequirement: number
   /** Every unique lane, including tracked-only (non-targetable) lanes. */
@@ -337,7 +339,7 @@ export function buildOrgAttentionExtras(input: {
       repId: 'org',
       repName: 'Organization',
       count: input.missingProfileCount,
-      reason: `${input.missingProfileCount} leads have no profile assignment`,
+      reason: `${input.missingProfileCount} leads have no profile assignment — select them and assign a profile`,
       severity: input.missingProfileCount >= 5 ? 'critical' : 'attention',
       oldestAgeHours: null,
       href: '/leads?filter=missing_profile',
@@ -380,6 +382,7 @@ export function assembleAdminCommandCenter(input: {
   yesterday?: AdminYesterday
   teamTarget?: number
   teamCompleted?: number
+  accountabilityError?: boolean
   orgRequirement?: number
   orgTracked?: number
   orgAssigned?: number
@@ -449,6 +452,7 @@ export function assembleAdminCommandCenter(input: {
     teamDay: input.teamDay,
     teamTarget: input.teamTarget ?? 0,
     teamCompleted: input.teamCompleted ?? 0,
+    accountabilityError: input.accountabilityError ?? false,
     orgRequirement: input.orgRequirement ?? input.teamTarget ?? 0,
     orgTracked: input.orgTracked ?? input.orgRequirement ?? input.teamTarget ?? 0,
     orgAssigned: input.orgAssigned ?? 0,

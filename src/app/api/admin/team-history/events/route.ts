@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server'
 import { getAuthContext } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
-import { ACTIVITY_EVENT_TYPES } from '@/lib/analytics/aggregates'
+import { ACTIVITY_EVENT_TYPES, EXECUTION_EVENT_TYPES } from '@/lib/analytics/aggregates'
 import { businessDateRange } from '@/lib/org-clock'
-import { businessDateForOrg, loadOperatingPolicy } from '@/lib/org-clock/load'
+import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { safeErrorResponse } from '@/lib/errors'
+import type { HistoryMode } from '@/lib/admin/team-history'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,6 +23,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url)
   const repId = url.searchParams.get('repId') ?? ''
   const date = url.searchParams.get('date') ?? ''
+  const mode: HistoryMode = url.searchParams.get('mode') === 'activity' ? 'activity' : 'execution'
   if (!repId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return NextResponse.json({ error: 'repId and date (YYYY-MM-DD) are required.' }, { status: 400 })
   }
@@ -29,8 +31,6 @@ export async function GET(request: Request) {
   const client = await createServerSupabase()
   const policy = await loadOperatingPolicy(ctx.orgId, client).catch(() => null)
   const range = businessDateRange(date, policy?.timezone ?? 'UTC', policy?.dailyResetTime ?? '00:00')
-  const today = await businessDateForOrg(ctx.orgId, client).catch(() => date)
-  const end = date >= today ? new Date(range.end) : new Date(range.end)
 
   try {
     const { data: events, error } = await client
@@ -39,8 +39,9 @@ export async function GET(request: Request) {
       .eq('organization_id', ctx.orgId)
       .eq('actor_id', repId)
       .gte('occurred_at', range.start)
-      .lt('occurred_at', end.toISOString())
-      .in('action_type', ACTIVITY_EVENT_TYPES)
+      .lt('occurred_at', range.end)
+      .neq('execution_status', 'failed')
+      .in('action_type', mode === 'execution' ? EXECUTION_EVENT_TYPES : ACTIVITY_EVENT_TYPES)
       .order('occurred_at', { ascending: false })
       .limit(100)
     if (error) return safeErrorResponse(error, 500, 'Could not load events.', 'admin/team-history/events')

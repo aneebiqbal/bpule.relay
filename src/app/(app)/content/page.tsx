@@ -27,14 +27,17 @@ export default async function ContentStudioPage({
 
   const { persona: personaParam } = await searchParams
   const store = await createScoutStore()
-  const personas = await store.listContentPersonas(user.rep.id)
+  // OWNER/ADMIN run Studio for the whole organization; a rep sees only theirs.
+  const personas = user.rep.role === 'admin'
+    ? await store.listContentPersonasForOrg(user.organization.id)
+    : await store.listContentPersonas(user.rep.id)
 
   if (personas.length === 0) {
     return (
       <div className="space-y-6">
         <PageHeader title="Studio" description="Your content workspace for today." />
         <V4Empty
-          title="No content persona yet"
+          title={user.rep.role === 'admin' ? 'No content persona in this organization yet' : 'No content persona yet'}
           body="Create a persona to generate today's brief, recommended post and alternates."
         >
           <Link href="/content/new" className="relay-cta text-[12px]">
