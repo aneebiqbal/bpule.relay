@@ -72,7 +72,7 @@ export default async function SettingsPage() {
           </Panel>
           <Panel title="Writing voice" subtitle="Shapes the tone of every draft">
             <div className="flex items-center gap-2 rounded-md border border-line bg-bone px-3 py-2 text-[12px] font-medium text-ink">
-              <Sparkles className="size-3.5 text-orange" aria-hidden="true" />
+              <Sparkles className="size-3.5 text-orange-ink" aria-hidden="true" />
               <span className="flex-1">Voice calibration not available yet</span>
             </div>
           </Panel>

@@ -45,7 +45,7 @@ export default async function PerformancePage({
   return (
     <div className="space-y-6 pb-8">
       <header className="space-y-1.5">
-        <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange">
+        <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">
           Your Consistency
         </p>
         <h1 className="text-display text-[28px] font-light tracking-[-0.02em] text-ink">

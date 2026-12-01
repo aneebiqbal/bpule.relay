@@ -25,7 +25,7 @@ export default function StudioPage() {
         <h2 className="text-heading text-xl text-ink">How Studio differs from the revenue pipeline</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="rounded-lg border border-orange/20 bg-orange/5 p-4">
-            <p className="text-[13px] font-medium text-orange">Revenue pipeline</p>
+            <p className="text-[13px] font-medium text-orange-ink">Revenue pipeline</p>
             <p className="mt-1 text-[13px] text-graphite">
               Find prospects, qualify, draft outreach, send, track outcomes.
             </p>
@@ -147,13 +147,13 @@ export default function StudioPage() {
         <h2 className="text-heading text-xl text-ink">Related</h2>
         <ul className="space-y-2 text-[14px]">
           <li>
-            <Link href="/docs/identities" className="text-orange hover:underline">
+            <Link href="/docs/identities" className="text-orange-ink hover:underline">
               Revenue Identities
             </Link>
             {" "}— how Studio builds your content identity.
           </li>
           <li>
-            <Link href="/docs/usage" className="text-orange hover:underline">
+            <Link href="/docs/usage" className="text-orange-ink hover:underline">
               Usage &amp; Limits
             </Link>
             {" "}— Studio generation limits.

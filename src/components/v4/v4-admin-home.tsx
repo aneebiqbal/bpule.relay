@@ -113,7 +113,6 @@ function Fact({
     return (
       <Link
         href={href}
-        aria-label={`${label}: ${value}`}
         className="block rounded-xl bg-bone px-3 py-2.5 ring-1 ring-line/70 transition-colors hover:bg-bone-raised"
       >
         {body}

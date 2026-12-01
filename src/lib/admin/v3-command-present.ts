@@ -213,7 +213,7 @@ export function buildAdminV3QuickActions(isOwner: boolean): AdminV3QuickAction[]
   if (isOwner) {
     actions.push(
       { key: 'people', label: 'People & Roles', href: '/admin/people', ownerOnly: true },
-      { key: 'profiles', label: 'Profiles & identities', href: '/manage-profiles', ownerOnly: true },
+      { key: 'profiles', label: 'Profiles & identities', href: '/team/profiles', ownerOnly: true },
       { key: 'targets', label: 'Targets', href: '/admin/targets', ownerOnly: true },
       { key: 'aiUsage', label: 'AI usage', href: '/admin/ai-usage', ownerOnly: true },
     )

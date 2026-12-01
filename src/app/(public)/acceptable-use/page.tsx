@@ -97,7 +97,7 @@ export default function AcceptableUsePage() {
           <h2 className="text-heading text-xl text-ink">Reporting violations</h2>
           <p className="text-[14px] leading-relaxed text-graphite">
             If you become aware of a violation of this policy, contact us at{" "}
-            <Link href="mailto:abuse@relay.bpulse.dev" className="font-medium text-orange hover:underline">
+            <Link href="mailto:abuse@relay.bpulse.dev" className="font-medium text-orange-ink hover:underline">
               abuse@relay.bpulse.dev
             </Link>.
           </p>

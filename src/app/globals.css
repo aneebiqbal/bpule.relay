@@ -412,7 +412,9 @@
   --color-ink: #1c1c1a;
   --color-ink-soft: #3d3c39;
   --color-graphite: #5c5b57;
-  --color-stone: #8a8984;
+  /* Match --stone: the public canvas is forced-light, and #8a8984 failed AA
+     (3.24:1) for the 12-14px muted text that uses it. */
+  --color-stone: #6e6d68;
   --color-stone-light: #b0afa9;
   --color-line: #e0ddd6;
   --color-orange: #d4652f;
@@ -733,6 +735,8 @@
     text-transform: uppercase;
     color: var(--stone);
   }
+  /* Same label typography on the dark console surfaces. */
+  .text-label--console { color: var(--console-text); }
 
   .text-mono-medium {
     font-family: var(--font-mono);
@@ -2132,7 +2136,9 @@
   color: var(--console-text);
 }
 .marketing-footer__maker { margin-top: 0.5rem; font-size: 11px; color: var(--console-mute); }
-.marketing-footer__company { margin-top: 0.2rem; font-size: 10px; color: var(--console-mute); opacity: 0.6; }
+/* The footer sits on --console (dark): keep the light token, but the old 0.6
+   opacity dropped the effective contrast below AA. */
+.marketing-footer__company { margin-top: 0.2rem; font-size: 10px; color: var(--console-mute); }
 .marketing-footer__legal { display: flex; flex-wrap: wrap; gap: 1rem; }
 .marketing-footer__legal a {
   font-size: 11px;
@@ -2155,8 +2161,8 @@
   font-family: var(--font-mono);
   font-size: 9px;
   letter-spacing: 0.1em;
+  /* --console-mute on --console passes AA; the old 0.5 opacity did not. */
   color: var(--console-mute);
-  opacity: 0.5;
 }
 
 @media (max-width: 767px) {

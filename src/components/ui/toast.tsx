@@ -109,7 +109,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                     ) : t.variant === "success" ? (
                       <CheckCircle2 className="size-4 text-status-success" />
                     ) : t.variant === "info" ? (
-                      <Info className="size-4 text-orange" />
+                      <Info className="size-4 text-orange-ink" />
                     ) : (
                       <Info className="size-4 text-stone" />
                     )}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 
 import {
@@ -69,6 +69,18 @@ export function JobDetail({ job, detail, profiles, activeProfileId }: { job: Job
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
   const [compare, setCompare] = useState<{ a: DocumentRow; b: DocumentRow } | null>(null)
+  // `open` alone renders a non-modal dialog with no Escape, focus trap or scroll
+  // lock; showModal() gives the native modal behaviour.
+  const compareRef = useRef<HTMLDialogElement | null>(null)
+  useEffect(() => {
+    const el = compareRef.current
+    if (!el) return
+    if (compare) {
+      if (!el.open) el.showModal()
+    } else if (el.open) {
+      el.close()
+    }
+  }, [compare])
   const [layout, setLayout] = useState<'modern' | 'technical' | 'minimal' | 'ultra'>('modern')
   const [paper, setPaper] = useState<'a4' | 'letter'>('letter')
   const [preview, setPreview] = useState(false)
@@ -629,13 +641,14 @@ export function JobDetail({ job, detail, profiles, activeProfileId }: { job: Job
       </div>
 
       <dialog
-        open={Boolean(compare)}
+        ref={compareRef}
         onClose={() => setCompare(null)}
+        aria-labelledby="compare-cv-title"
         className="rounded-2xl border border-line bg-bone-raised p-0 shadow-2xl backdrop:bg-ink/40"
       >
         <div className="w-[min(900px,94vw)] p-6">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-ink">Compare CV versions</h2>
+            <h2 id="compare-cv-title" className="text-lg font-semibold text-ink">Compare CV versions</h2>
             <Button size="sm" variant="outline" onClick={() => setCompare(null)}>Close</Button>
           </div>
           {compare && (

@@ -12,7 +12,7 @@
  * navigation, and section tabs belong to the page they switch. At desktop
  * sizes the work surface owns ~85% of the width.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { Command, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
@@ -35,6 +35,7 @@ import {
   type RelayNavRoleFlags,
 } from '@/lib/navigation/relay-shell-nav'
 import { sidebarBadge, type SidebarCounts } from '@/lib/operations/sidebar-counts'
+import { useModalA11y } from '@/components/ui/use-modal-a11y'
 import type { RepRole } from '@/lib/domain/types'
 
 export interface V4AppShellProps {
@@ -78,6 +79,10 @@ export function V4AppShell({
   const [moreOpen, setMoreOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const { setOpen: openPalette } = useCommandPalette()
+  const navPanelRef = useRef<HTMLDivElement | null>(null)
+  const morePanelRef = useRef<HTMLDivElement | null>(null)
+  useModalA11y(navOpen, () => setNavOpen(false), navPanelRef)
+  useModalA11y(moreOpen, () => setMoreOpen(false), morePanelRef)
 
   const roleFlags: RelayNavRoleFlags = useMemo(
     () => ({ isOwner, isAdmin, isManager }),
@@ -294,7 +299,7 @@ export function V4AppShell({
   function renderMoreSheet() {
     if (!moreOpen) return null
     return (
-      <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="More navigation">
+      <div ref={morePanelRef} tabIndex={-1} className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="More navigation">
         <div className="absolute inset-0 bg-ink/30" aria-hidden onClick={() => setMoreOpen(false)} />
         <div className="absolute inset-x-0 bottom-0 max-h-[80dvh] overflow-y-auto rounded-t-2xl border-t border-line bg-bone shadow-xl">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
@@ -457,7 +462,7 @@ export function V4AppShell({
       {renderMoreSheet()}
 
       {navOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+        <div ref={navPanelRef} tabIndex={-1} className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
           <div className="absolute inset-0 bg-ink/30" aria-hidden onClick={() => setNavOpen(false)} />
           <div className="absolute inset-y-0 left-0 flex w-80 max-w-[85vw] flex-col bg-bone shadow-xl">
             <div className="flex items-center justify-between border-b border-line px-4 py-3">

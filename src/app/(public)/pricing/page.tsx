@@ -109,7 +109,7 @@ export default function PricingPage() {
       <section className="border-b border-line">
         <div className="mx-auto max-w-6xl section-padding py-20 lg:py-28">
           <div className="mx-auto max-w-2xl text-center">
-            <span className="text-label text-orange">PRICING</span>
+            <span className="text-label text-orange-ink">PRICING</span>
             <h1 className="mt-4 text-display text-4xl text-ink sm:text-5xl">
               Simple, honest pricing.
             </h1>
@@ -140,7 +140,7 @@ export default function PricingPage() {
                   </span>
                 )}
 
-                <p className={plan.featured ? "text-label text-[color:var(--console-text)]" : "text-label text-stone"}>{plan.name}</p>
+                <p className={plan.featured ? "text-label text-label--console" : "text-label text-stone"}>{plan.name}</p>
                 <div className="mt-3 flex items-baseline gap-1">
                   <span className={plan.featured ? "text-display text-4xl text-[color:var(--console-text)]" : "text-display text-4xl text-ink"}>{plan.price}</span>
                   {plan.period && (

@@ -89,13 +89,13 @@ export default function FollowUpsPage() {
         <h2 className="text-heading text-xl text-ink">Related</h2>
         <ul className="space-y-2 text-[14px]">
           <li>
-            <Link href="/docs/outreach" className="text-orange hover:underline">
+            <Link href="/docs/outreach" className="text-orange-ink hover:underline">
               Outreach
             </Link>
             {" "}— the first send that triggers the follow-up window.
           </li>
           <li>
-            <Link href="/docs/bd-workflow" className="text-orange hover:underline">
+            <Link href="/docs/bd-workflow" className="text-orange-ink hover:underline">
               BD Daily Workflow
             </Link>
             {" "}— how follow-ups fit into the daily routine.

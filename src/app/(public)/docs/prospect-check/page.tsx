@@ -113,13 +113,13 @@ export default function ProspectCheckPage() {
         <h2 className="text-heading text-xl text-ink">Related</h2>
         <ul className="space-y-2 text-[14px]">
           <li>
-            <Link href="/docs/leads" className="text-orange hover:underline">
+            <Link href="/docs/leads" className="text-orange-ink hover:underline">
               Leads
             </Link>
             {" "}— how leads are created, imported, and managed.
           </li>
           <li>
-            <Link href="/docs/founder-setup" className="text-orange hover:underline">
+            <Link href="/docs/founder-setup" className="text-orange-ink hover:underline">
               Founder/Admin Setup
             </Link>
             {" "}— configuring the scoring rubric.

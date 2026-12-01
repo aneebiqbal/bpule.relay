@@ -49,7 +49,7 @@ export default function ImportPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <section className="srf-console srf-console-edge overflow-hidden px-5 py-5 sm:px-6">
-        <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-light">Bulk Intake / CSV Import</p>
+        <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Bulk Intake / CSV Import</p>
         <h1 className="mt-2 text-[30px] leading-[1.05] tracking-[-0.03em] text-[color:var(--console-text)]">Import lead rows with validation gates.</h1>
         <p className="mt-2 max-w-2xl text-[13px] text-[color:var(--console-mute)]">
           Relay validates required fields, checks duplicates, and writes only safe rows.
@@ -145,7 +145,7 @@ export default function ImportPage() {
 function ImportSignal({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded border border-orange/20 bg-orange/5 px-3 py-2">
-      <p className="text-mono-medium text-[9px] uppercase tracking-[0.14em] text-orange-light/80">{label}</p>
+      <p className="text-mono-medium text-[9px] uppercase tracking-[0.14em] text-orange-ink/80">{label}</p>
       <p className="mt-1 text-[20px] font-medium text-[color:var(--console-text)]">{value}</p>
     </div>
   )

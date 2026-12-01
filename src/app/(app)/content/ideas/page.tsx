@@ -167,7 +167,7 @@ export default async function ContentIdeasPage({
                               : status === 'used'
                                 ? 'text-cobalt-ink'
                                 : status === 'recommended'
-                                  ? 'text-orange'
+                                  ? 'text-orange-ink'
                                   : 'text-graphite'
                           }
                         >

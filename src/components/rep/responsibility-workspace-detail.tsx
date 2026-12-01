@@ -126,7 +126,7 @@ export function ResponsibilityWorkspaceDetail({
                     {lead.company}
                     {lead.contactName ? <span className="text-graphite"> · {lead.contactName}</span> : null}
                   </span>
-                  <span className="shrink-0 text-[12px] font-medium text-orange">{leadLabel[lead.status] ?? lead.status}</span>
+                  <span className="shrink-0 text-[12px] font-medium text-orange-ink">{leadLabel[lead.status] ?? lead.status}</span>
                 </Link>
               </li>
             ))}

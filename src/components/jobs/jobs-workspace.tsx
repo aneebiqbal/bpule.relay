@@ -147,6 +147,18 @@ export function JobsWorkspace(props: JobsWorkspaceProps) {
   const [search, setSearch] = useState(props.search)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [importOpen, setImportOpen] = useState(false)
+  // showModal() supplies Escape, the focus trap and the scroll lock that the
+  // `open` attribute alone does not.
+  const importRef = useRef<HTMLDialogElement | null>(null)
+  useEffect(() => {
+    const el = importRef.current
+    if (!el) return
+    if (importOpen) {
+      if (!el.open) el.showModal()
+    } else if (el.open) {
+      el.close()
+    }
+  }, [importOpen])
   const [importBusy, setImportBusy] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
   const [importForm, setImportForm] = useState({ title: '', company: '', url: '', location: '', description: '', remote: true })
@@ -528,13 +540,14 @@ export function JobsWorkspace(props: JobsWorkspaceProps) {
       )}
 
       <dialog
-        open={importOpen}
+        ref={importRef}
         onClose={() => setImportOpen(false)}
+        aria-labelledby="import-job-title"
         className="rounded-2xl border border-line bg-bone-raised p-0 shadow-2xl backdrop:bg-ink/40"
       >
         <form onSubmit={submitImport} className="w-[min(560px,92vw)] p-6">
           <p className="mb-1 text-[10px] font-medium uppercase tracking-[0.2em] text-stone">Manual import</p>
-          <h2 className="mb-4 text-lg font-semibold text-ink">Add a job you found</h2>
+          <h2 id="import-job-title" className="mb-4 text-lg font-semibold text-ink">Add a job you found</h2>
           <p className="mb-4 text-xs text-graphite">
             Paste a posting you can already see. Relay stores it as <strong>verification needed</strong>; it never scrapes LinkedIn or claims the job is verified.
           </p>

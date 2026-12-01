@@ -79,7 +79,7 @@ export default function AccountPage() {
         </ul>
         <p className="text-[14px] leading-relaxed text-graphite">
           For the full technical breakdown, see the{" "}
-          <Link href="/trust" className="font-medium text-orange hover:underline">
+          <Link href="/trust" className="font-medium text-orange-ink hover:underline">
             Trust Center
           </Link>.
         </p>
@@ -89,13 +89,13 @@ export default function AccountPage() {
         <h2 className="text-heading text-xl text-ink">Related</h2>
         <ul className="space-y-2 text-[14px]">
           <li>
-            <Link href="/security" className="text-orange hover:underline">
+            <Link href="/security" className="text-orange-ink hover:underline">
               Security
             </Link>
             {" "}— our security posture and practices.
           </li>
           <li>
-            <Link href="/docs/faq" className="text-orange hover:underline">
+            <Link href="/docs/faq" className="text-orange-ink hover:underline">
               FAQ
             </Link>
             {" "}— common questions.

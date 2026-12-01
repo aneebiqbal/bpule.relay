@@ -120,13 +120,13 @@ export default function IdentitiesPage() {
         <h2 className="text-heading text-xl text-ink">Related</h2>
         <ul className="space-y-2 text-[14px]">
           <li>
-            <Link href="/docs/bd-workflow" className="text-orange hover:underline">
+            <Link href="/docs/bd-workflow" className="text-orange-ink hover:underline">
               BD Daily Workflow
             </Link>
             {" "}— how voice profiles are used in daily outreach.
           </li>
           <li>
-            <Link href="/docs/studio" className="text-orange hover:underline">
+            <Link href="/docs/studio" className="text-orange-ink hover:underline">
               Studio
             </Link>
             {" "}— how content identities drive post suggestions.
