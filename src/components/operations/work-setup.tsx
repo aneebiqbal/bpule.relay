@@ -361,7 +361,9 @@ export function WorkSetupManager() {
                   <th scope="col" className="py-2 pr-3 text-right font-medium">Remaining</th>
                   <th scope="col" className="py-2 pr-3 text-right font-medium">Completion</th>
                   <th scope="col" className="py-2 pr-3 text-right font-medium">Est. min</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">Available min</th>
+                  <th scope="col" className="py-2 pr-3 text-right font-medium" title="Minutes of planned outreach this person can do in a business day">
+                    Available (min)
+                  </th>
                   <th scope="col" className="py-2 pr-3 text-right font-medium">Capacity</th>
                   <th scope="col" className="py-2 pr-3 text-right font-medium">Overdue</th>
                 </tr>
@@ -398,6 +400,21 @@ export function WorkSetupManager() {
                           Save
                         </button>
                       </div>
+                      <p className="mt-1 text-right text-[10px] text-stone">
+                        {(() => {
+                          const minutes = Number(capacityDraft[person.repId] ?? person.availableMinutes ?? 0)
+                          if (!minutes || Number.isNaN(minutes)) return 'No available time set.'
+                          const hours = Math.floor(minutes / 60)
+                          const rest = Math.round(minutes % 60)
+                          const human = `${hours}h${rest ? ` ${rest}m` : ''}`
+                          if (!person.estimatedEffortMinutes) return `≈ ${human} of planned work a day.`
+                          const diff = minutes - person.estimatedEffortMinutes
+                          const diffHuman = `${Math.floor(Math.abs(diff) / 60)}h${Math.round(Math.abs(diff) % 60) ? ` ${Math.round(Math.abs(diff) % 60)}m` : ''}`
+                          return diff >= 0
+                            ? `≈ ${human} available · ${diffHuman} spare after estimated work.`
+                            : `≈ ${human} available · ${diffHuman} over the estimated work.`
+                        })()}
+                      </p>
                     </td>
                     <td className="py-2 pr-3 text-right text-[12px] tabular-nums">
                       {person.capacityStatus === 'not_configured'
