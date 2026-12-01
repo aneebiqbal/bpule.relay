@@ -133,7 +133,9 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       { id: 'overdue', label: 'Overdue', href: '/tasks?view=overdue', group: 'Views' },
       { id: 'upcoming', label: 'Upcoming', href: '/tasks?view=upcoming', group: 'Views' },
       { id: 'completed', label: 'Completed', href: '/tasks?view=completed', group: 'Views' },
-      { id: 'team-tasks', label: 'Team Tasks', href: '/tasks?scope=team', visible: managerUp, group: 'Team' },
+      // Managers already see team-assigned work at /tasks; the old ?scope=team
+      // param was never read, so it is not part of the destination.
+      { id: 'team-tasks', label: 'Team Tasks', href: '/tasks', visible: managerUp, group: 'Team' },
     ],
   },
   {

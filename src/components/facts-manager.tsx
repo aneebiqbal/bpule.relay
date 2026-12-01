@@ -138,7 +138,7 @@ export function FactsManager({
       {isAdmin ? (
         <section className="reveal-up rounded-2xl border border-line/60 bg-bone-raised p-6">
           <div className="flex items-center gap-2">
-            <Plus className="size-4 text-orange" aria-hidden="true" />
+            <Plus className="size-4 text-orange-ink" aria-hidden="true" />
             <h2 className="text-heading text-base text-ink">Add a fact</h2>
           </div>
           <form onSubmit={save} className="mt-4 grid gap-3">

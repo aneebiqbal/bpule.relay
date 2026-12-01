@@ -45,7 +45,7 @@ export function PeopleView({ dataPromise }: { dataPromise: Promise<PeopleData> }
       {/* Header */}
       <div className="flex items-end justify-between">
         <div>
-          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange">Organization</p>
+          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Organization</p>
           <h1 className="mt-1 text-[26px] font-medium tracking-[-0.02em] text-ink">{data.orgName}</h1>
           <p className="mt-1 text-[13px] text-graphite">{totalPeople} people · {totalTeams} teams</p>
         </div>
@@ -62,7 +62,7 @@ export function PeopleView({ dataPromise }: { dataPromise: Promise<PeopleData> }
           <p className="mt-1 text-[22px] font-medium text-ink">{totalPeople}</p>
         </div>
         <div className="rounded border border-orange/20 bg-orange/5 px-4 py-3">
-          <p className="text-mono-medium text-[9px] uppercase tracking-[0.14em] text-orange-light">Owners</p>
+          <p className="text-mono-medium text-[9px] uppercase tracking-[0.14em] text-orange-ink">Owners</p>
           <p className="mt-1 text-[22px] font-medium text-ink">{data.owners.length}</p>
         </div>
         <div className="rounded border border-cobalt/20 bg-cobalt/5 px-4 py-3">
@@ -78,7 +78,7 @@ export function PeopleView({ dataPromise }: { dataPromise: Promise<PeopleData> }
       {/* Owners */}
       {data.owners.length > 0 && (
         <section className="space-y-2">
-          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange">Owner</p>
+          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Owner</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {data.owners.map((person) => (
               <PersonCard key={person.id} person={person} />

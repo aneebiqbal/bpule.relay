@@ -78,7 +78,9 @@ export function MarketingNav() {
     return STATE_BY_SECTION[activeSection] ?? { label: 'RELAY / CAPTURE', tone: 'orange' as const }
   }, [activeSection, onHome])
 
-  const signalColor = system.tone === 'orange' ? 'var(--orange-signal)' : 'var(--cobalt-signal)'
+  // Text (and the dot) use the accessible ink tokens: --orange-signal is 3.4:1
+  // on bone and fails AA at the 9px status size.
+  const signalColor = system.tone === 'orange' ? 'var(--orange-ink)' : 'var(--cobalt-ink)'
 
   return (
     <header

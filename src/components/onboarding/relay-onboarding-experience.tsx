@@ -239,7 +239,7 @@ function buildFirstAction(args: {
     return {
       title: "Create your first revenue identity",
       detail: "Relay is ready. Add one active identity so routing and accountability can stay precise.",
-      href: "/manage-profiles",
+      href: "/team/profiles",
       cta: "Create identity",
       secondaryHref: "/dashboard",
       secondaryCta: "Open dashboard first",
@@ -250,7 +250,7 @@ function buildFirstAction(args: {
     return {
       title: "Review assigned profiles",
       detail: "You currently have no active profile assignments. Confirm access before running outreach.",
-      href: "/profiles",
+      href: "/team/profiles",
       cta: "Check profile assignments",
       secondaryHref: "/dashboard",
       secondaryCta: "Open dashboard first",

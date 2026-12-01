@@ -42,7 +42,7 @@ export default function BDWorkflowPage() {
         </p>
         <p className="text-[14px] leading-relaxed text-graphite">
           See{" "}
-          <Link href="/docs/prospect-check" className="font-medium text-orange hover:underline">
+          <Link href="/docs/prospect-check" className="font-medium text-orange-ink hover:underline">
             Prospect Check
           </Link>{" "}
           for the full scoring breakdown.
@@ -106,7 +106,7 @@ export default function BDWorkflowPage() {
         </p>
         <p className="text-[14px] leading-relaxed text-graphite">
           See{" "}
-          <Link href="/docs/follow-ups" className="font-medium text-orange hover:underline">
+          <Link href="/docs/follow-ups" className="font-medium text-orange-ink hover:underline">
             Follow-ups &amp; Replies
           </Link>{" "}
           for the exact rules.

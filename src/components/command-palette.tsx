@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { createPortal } from 'react-dom'
+import { useModalA11y } from '@/components/ui/use-modal-a11y'
 import { useRouter } from 'next/navigation'
 import {
   Search,
@@ -79,6 +80,8 @@ export function CommandPalette({
   const router = useRouter()
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  useModalA11y(open, () => onOpenChange(false), panelRef)
 
   const commands: CommandItem[] = useMemo(() => {
     const all: CommandItem[] = [
@@ -348,7 +351,7 @@ export function CommandPalette({
       description: 'Who has what work',
       icon: ListChecks,
       group: 'Navigation',
-      action: () => { router.push('/tasks?scope=team'); onOpenChange(false) },
+      action: () => { router.push('/tasks'); onOpenChange(false) },
     },
     {
       id: 'team-activity',
@@ -499,6 +502,8 @@ export function CommandPalette({
         onClick={() => onOpenChange(false)}
       />
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className="relative w-full max-w-lg rounded-xl border border-line bg-bone-raised shadow-xl scale-in overflow-hidden"
         role="dialog"
         aria-modal="true"

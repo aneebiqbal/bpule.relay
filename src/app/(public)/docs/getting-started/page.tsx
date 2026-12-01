@@ -24,7 +24,7 @@ export default function GettingStartedPage() {
         <h2 className="text-heading text-xl text-ink">1. Create your account</h2>
         <p className="text-[14px] leading-relaxed text-graphite">
           Go to{" "}
-          <Link href="/signup" className="font-medium text-orange hover:underline">
+          <Link href="/signup" className="font-medium text-orange-ink hover:underline">
             /signup
           </Link>{" "}
           and enter your organization name, email, and password. The first person to
@@ -67,7 +67,7 @@ export default function GettingStartedPage() {
         <h2 className="text-heading text-xl text-ink">3. Configure your organization</h2>
         <p className="text-[14px] leading-relaxed text-graphite">
           As admin, head to{" "}
-          <Link href="/docs/founder-setup" className="font-medium text-orange hover:underline">
+          <Link href="/docs/founder-setup" className="font-medium text-orange-ink hover:underline">
             Founder/Admin Setup
           </Link>{" "}
           to set up your scoring rubric, add company proof, and configure daily limits
@@ -80,7 +80,7 @@ export default function GettingStartedPage() {
         <p className="text-[14px] leading-relaxed text-graphite">
           Invite reps and sourcers from the Team page. Each invited person gets their
           own calibrated voice profile and access to the shared lead pipeline. See{" "}
-          <Link href="/docs/team" className="font-medium text-orange hover:underline">
+          <Link href="/docs/team" className="font-medium text-orange-ink hover:underline">
             Inviting &amp; Assigning BDs
           </Link>{" "}
           for details.
@@ -93,7 +93,7 @@ export default function GettingStartedPage() {
           Once your team is set up, the daily workflow is: open your queue, check a
           prospect, draft outreach, send it yourself, and log the outcome. Relay
           tracks everything from there. See{" "}
-          <Link href="/docs/bd-workflow" className="font-medium text-orange hover:underline">
+          <Link href="/docs/bd-workflow" className="font-medium text-orange-ink hover:underline">
             BD Daily Workflow
           </Link>{" "}
           for the full picture.

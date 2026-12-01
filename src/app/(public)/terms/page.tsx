@@ -63,7 +63,7 @@ export default function TermsPage() {
           </ul>
           <p className="text-[14px] leading-relaxed text-graphite">
             For a complete list of prohibited uses, see our{" "}
-            <Link href="/acceptable-use" className="font-medium text-orange hover:underline">
+            <Link href="/acceptable-use" className="font-medium text-orange-ink hover:underline">
               Acceptable Use Policy
             </Link>.
           </p>
@@ -86,7 +86,7 @@ export default function TermsPage() {
             You own your data. Organization-level data belongs to the organization.
             Relay does not sell your data or use it for any purpose other than providing
             the service. See our{" "}
-            <Link href="/privacy" className="font-medium text-orange hover:underline">
+            <Link href="/privacy" className="font-medium text-orange-ink hover:underline">
               Privacy Policy
             </Link>{" "}
             for details.
@@ -99,7 +99,7 @@ export default function TermsPage() {
             Relay uses AI models to assist with research, drafting, and content generation.
             AI outputs are recommendations, not facts. You are responsible for reviewing
             and approving all outputs before they are sent or published. See our{" "}
-            <Link href="/ai-policy" className="font-medium text-orange hover:underline">
+            <Link href="/ai-policy" className="font-medium text-orange-ink hover:underline">
               AI Policy
             </Link>{" "}
             for details on model selection, data flows, and guardrails.
@@ -147,7 +147,7 @@ export default function TermsPage() {
           <h2 className="text-heading text-xl text-ink">Contact</h2>
           <p className="text-[14px] leading-relaxed text-graphite">
             Questions about these terms? Contact us at{" "}
-            <Link href="mailto:legal@relay.bpulse.dev" className="font-medium text-orange hover:underline">
+            <Link href="mailto:legal@relay.bpulse.dev" className="font-medium text-orange-ink hover:underline">
               legal@relay.bpulse.dev
             </Link>.
           </p>

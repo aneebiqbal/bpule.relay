@@ -81,7 +81,7 @@ export default function UsagePage() {
         </p>
         <p className="mt-3 text-[14px] leading-relaxed text-graphite">
           See{" "}
-          <Link href="/pricing" className="font-medium text-orange hover:underline">
+          <Link href="/pricing" className="font-medium text-orange-ink hover:underline">
             Pricing
           </Link>{" "}
           for the latest.

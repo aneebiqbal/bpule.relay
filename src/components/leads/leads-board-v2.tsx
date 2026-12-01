@@ -42,8 +42,8 @@ const STAGE_META: Record<PipelineStage, {
 }> = {
   to_contact: { label: STAGE_LABELS.to_contact, icon: <Send className="size-3.5" />, color: 'text-stone', description: 'Qualified — waiting for first contact' },
   observe: { label: STAGE_LABELS.observe, icon: <Eye className="size-3.5" />, color: 'text-status-warning', description: 'Not a fit yet — watch, do not contact' },
-  needs_reply: { label: STAGE_LABELS.needs_reply, icon: <Reply className="size-3.5" />, color: 'text-orange', description: 'Prospect replied — respond now' },
-  follow_up_due: { label: STAGE_LABELS.follow_up_due, icon: <Bell className="size-3.5" />, color: 'text-orange', description: 'Time to re-engage' },
+  needs_reply: { label: STAGE_LABELS.needs_reply, icon: <Reply className="size-3.5" />, color: 'text-orange-ink', description: 'Prospect replied — respond now' },
+  follow_up_due: { label: STAGE_LABELS.follow_up_due, icon: <Bell className="size-3.5" />, color: 'text-orange-ink', description: 'Time to re-engage' },
   waiting: { label: STAGE_LABELS.waiting, icon: <Clock className="size-3.5" />, color: 'text-cobalt-ink', description: 'Sent, awaiting response' },
   done: { label: STAGE_LABELS.done, icon: <CheckCircle2 className="size-3.5" />, color: 'text-status-success', description: 'Won or closed' },
   cold: { label: STAGE_LABELS.cold, icon: <Snowflake className="size-3.5" />, color: 'text-status-warning', description: 'Unresponsive — will auto-archive' },
@@ -350,7 +350,7 @@ function LeadCard({ lead, index }: { lead: LeadRow; index: number }) {
         {/* Info */}
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
-            <Link href={`/leads/${lead.id}`} className="text-sm font-medium text-ink hover:text-orange transition-colors truncate">
+            <Link href={`/leads/${lead.id}`} className="text-sm font-medium text-ink hover:text-orange-ink transition-colors truncate">
               {lead.contactName ?? 'Unnamed prospect'}
             </Link>
             {lead.company && (

@@ -84,11 +84,11 @@ export default function FAQPage() {
         <h2 className="text-heading text-lg text-ink">Still have questions?</h2>
         <p className="mt-2 text-[14px] leading-relaxed text-graphite">
           Read the{" "}
-          <Link href="/trust" className="font-medium text-orange hover:underline">
+          <Link href="/trust" className="font-medium text-orange-ink hover:underline">
             Trust Center
           </Link>{" "}
           for security and privacy details, or the{" "}
-          <Link href="/docs" className="font-medium text-orange hover:underline">
+          <Link href="/docs" className="font-medium text-orange-ink hover:underline">
             Documentation
           </Link>{" "}
           for the full product walkthrough.

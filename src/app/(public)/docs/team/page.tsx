@@ -109,7 +109,7 @@ export default function TeamPage() {
         </p>
         <p className="mt-3 text-[14px] leading-relaxed text-graphite">
           See the{" "}
-          <Link href="/trust" className="font-medium text-orange hover:underline">
+          <Link href="/trust" className="font-medium text-orange-ink hover:underline">
             Trust Center
           </Link>{" "}
           for the technical details on how this isolation is enforced.
