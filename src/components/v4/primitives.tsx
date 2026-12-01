@@ -115,33 +115,6 @@ export function V4PanelHeader({
 }
 
 /** Page header — identity, context and the primary action. */
-export function V4PageHeader({
-  eyebrow,
-  title,
-  subtitle,
-  meta,
-  actions,
-}: {
-  eyebrow?: string
-  title: ReactNode
-  subtitle?: ReactNode
-  meta?: ReactNode
-  actions?: ReactNode
-}) {
-  return (
-    <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-      <div className="min-w-0 space-y-1.5">
-        {eyebrow && <V4Eyebrow>{eyebrow}</V4Eyebrow>}
-        <h1 suppressHydrationWarning className="text-[26px] font-light leading-tight tracking-[-0.02em] text-ink">
-          {title}
-        </h1>
-        {subtitle && <div suppressHydrationWarning className="text-[13px] text-graphite">{subtitle}</div>}
-        {meta && <div suppressHydrationWarning className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">{meta}</div>}
-      </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </header>
-  )
-}
 
 /** Dense stat strip — one surface, hairline dividers, never KPI cards. */
 export function V4StatStrip({

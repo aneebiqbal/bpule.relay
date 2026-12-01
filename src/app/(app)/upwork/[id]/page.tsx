@@ -13,7 +13,8 @@ import { upworkStageLabel } from '@/lib/upwork/pipeline'
 import { UpworkJobActions } from '@/components/upwork-job-actions'
 import { UpworkJobTimeline } from '@/components/upwork-job-timeline'
 import { UpworkCommunication } from '@/components/upwork-communication'
-import { V4PageHeader, V4Panel, V4PanelHeader, V4Chip } from '@/components/v4/primitives'
+import { PageHeader } from '@/components/ui/page-header'
+import { V4Panel, V4PanelHeader, V4Chip } from '@/components/v4/primitives'
 import {
   assignedProfileName,
   filterAssignedProfilesByChannel,
@@ -166,10 +167,10 @@ export default async function UpworkJobPage({
         All Upwork jobs
       </Link>
 
-      <V4PageHeader
+      <PageHeader
         eyebrow="Sales / Upwork"
         title={job.title}
-        subtitle={
+        description={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>{facts.join(' · ') || 'No extracted facts yet.'}</span>
             <span className="text-stone">·</span>
@@ -178,7 +179,7 @@ export default async function UpworkJobPage({
             <span>{upworkStageLabel(job.status)}</span>
           </span>
         }
-        actions={
+        action={
           <V4Chip tone={verdict.tone} className="px-3 py-1.5 text-[12px]">{verdict.label}</V4Chip>
         }
       />

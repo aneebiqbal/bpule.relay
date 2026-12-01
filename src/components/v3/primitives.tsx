@@ -12,31 +12,6 @@ import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { cn } from 'cn'
 
-export function V3PageHeader({
-  title,
-  subtitle,
-  meta,
-  actions,
-}: {
-  title: ReactNode
-  subtitle?: ReactNode
-  meta?: ReactNode
-  actions?: ReactNode
-}) {
-  return (
-    <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0 space-y-1.5">
-        {/* Greeting depends on the viewer's clock; suppress the server/client text mismatch. */}
-        <h1 suppressHydrationWarning className="text-[24px] font-light leading-tight tracking-[-0.02em] text-ink">
-          {title}
-        </h1>
-        {subtitle && <p suppressHydrationWarning className="text-[13px] text-graphite">{subtitle}</p>}
-        {meta && <div suppressHydrationWarning className="pt-1">{meta}</div>}
-      </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </header>
-  )
-}
 
 export function V3StageStrip({
   stages,

@@ -3,11 +3,13 @@ import { cn } from "cn"
 
 interface PageHeaderProps {
   title: string
-  description?: string
+  description?: React.ReactNode
   /** Small uppercase label above the title (e.g. "Sales"). */
   eyebrow?: string
   action?: React.ReactNode
   secondaryAction?: React.ReactNode
+  /** Meta row directly under the title (status chips, figures). */
+  meta?: React.ReactNode
   /** Reusable FilterBar, rendered under the title row. */
   filters?: React.ReactNode
   /** Saved-view / tab strip, rendered on the same row as the filters. */
@@ -26,6 +28,7 @@ export function PageHeader({
   eyebrow,
   action,
   secondaryAction,
+  meta,
   filters,
   savedView,
   breadcrumb,
@@ -58,6 +61,7 @@ export function PageHeader({
           {description && (
             <p className="mt-1.5 max-w-2xl text-[13px] text-graphite">{description}</p>
           )}
+          {meta && <div className="mt-1.5">{meta}</div>}
         </div>
 
         {hasActions && (

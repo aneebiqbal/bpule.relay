@@ -1,9 +1,8 @@
 /**
  * Production deploy pipeline.
  *
- * Merges to main deploy automatically. A manual `workflow_dispatch` still
- * requires the explicit "I APPROVE" input, which keeps rollbacks and pinned-SHA
- * deploys deliberate. CI still runs on push/PR.
+ * Deploys require an explicit, approved manual dispatch ("I APPROVE"). A merge
+ * or push to `main` must NOT deploy by itself. CI still runs on push/PR.
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -16,9 +15,9 @@ describe('production deploy pipeline', () => {
   const deploy = read('.github/workflows/deploy.yml')
   const ci = read('.github/workflows/ci.yml')
 
-  it('deploy triggers on push to main and on manual dispatch', () => {
-    expect(deploy).toMatch(/^\s*push:\s*$/m)
-    expect(deploy).toMatch(/^\s*branches:\s*\[main\]/m)
+  it('deploy triggers only on manual dispatch — a merge never auto-deploys', () => {
+    expect(deploy).not.toMatch(/^\s*push:\s*$/m)
+    expect(deploy).not.toMatch(/^\s*branches:\s*\[main\]/m)
     expect(deploy).toMatch(/^\s*workflow_dispatch:\s*$/m)
   })
 

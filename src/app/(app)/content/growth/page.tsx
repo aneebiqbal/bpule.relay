@@ -2,7 +2,7 @@ import { requireProductAdmin } from '@/lib/auth/admin-page'
 import { createScoutStore } from '@/lib/store'
 import { rankTrendsForPersona } from '@/lib/trends/engine'
 import { RELAY_TREND_PROFILE } from '@/lib/growth/v2/relay-brand-profile'
-import { V3PageHeader } from '@/components/v3/primitives'
+import { PageHeader } from '@/components/ui/page-header'
 import { GrowthV3, type GrowthTrend } from '@/components/content-v3/growth-v3'
 
 export const dynamic = 'force-dynamic'
@@ -29,7 +29,7 @@ export default async function ContentGrowthPage() {
 
   return (
     <div className="space-y-6 pb-10">
-      <V3PageHeader title="Growth" subtitle="Relay brand content and the trends behind it." />
+      <PageHeader title="Growth" description="Relay brand content and the trends behind it." />
       <GrowthV3 trends={trends} />
     </div>
   )

@@ -12,7 +12,8 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { cn } from 'cn'
 import { DataTable, type Column, type SortState } from '@/components/ui/data-table'
-import { V4Chip, V4Empty, V4PageHeader, V4StatStrip } from '@/components/v4/primitives'
+import { PageHeader } from '@/components/ui/page-header'
+import { V4Chip, V4Empty, V4StatStrip } from '@/components/v4/primitives'
 import { RepStatusBadge, clockTime, relativeTime } from '@/components/operations/ops-primitives'
 import { AssignmentDrawer } from '@/components/team/assignment-drawer'
 import { RepCommandDrawer } from './rep-command-drawer'
@@ -212,15 +213,15 @@ export function AdminTeamCommand({
 
   return (
     <div className="space-y-5">
-      <V4PageHeader
+      <PageHeader
         eyebrow={`Admin · ${data.businessDate}`}
         title="Team Command Center"
-        subtitle={
+        description={
           data.isWorkingDay
             ? `${data.timezone} · ${summary.reps} people · ${summary.capacity.overloaded} overloaded · ${summary.unallocated} unallocated requirement`
             : `Not a working day · ${data.timezone}`
         }
-        actions={
+        action={
           canManage ? (
             <>
               <Link
