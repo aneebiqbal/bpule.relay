@@ -35,8 +35,3 @@ export function StatusBadge({ status, variant = "neutral", className }: StatusBa
     </span>
   )
 }
-
-export function StatusDot({ variant = "neutral", className }: { variant?: StatusVariant; className?: string }) {
-  const styles = variantStyles[variant]
-  return <span className={cn("inline-block size-1.5 rounded-full", styles.dot, className)} />
-}

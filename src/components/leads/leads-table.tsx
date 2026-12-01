@@ -27,7 +27,7 @@ import { ChannelBadge } from '@/components/ui/channel-badge'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Button } from '@/components/ui/button'
 import { LeadScoreRing } from '@/components/score-ring'
-import { V3Avatar } from '@/components/v3/primitives'
+import { V4Avatar } from '@/components/v4/primitives'
 import { Input } from '@/components/ui/input'
 import { LeadPreviewDrawer } from '@/components/sales/lead-preview-drawer'
 import { useModalA11y } from '@/components/ui/use-modal-a11y'
@@ -644,7 +644,7 @@ export function LeadsTable({
         className: 'max-w-[280px]',
         render: (lead) => (
           <div className="flex min-w-0 items-center gap-2.5">
-            <V3Avatar name={lead.contactName ?? lead.company ?? '?'} size="sm" />
+            <V4Avatar name={lead.contactName ?? lead.company ?? '?'} size="sm" />
             <div className="min-w-0">
               <Link
                 href={`/leads/${lead.id}`}
@@ -775,7 +775,7 @@ export function LeadsTable({
       <div className="space-y-2.5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <V3Avatar name={lead.contactName ?? lead.company ?? '?'} size="sm" />
+            <V4Avatar name={lead.contactName ?? lead.company ?? '?'} size="sm" />
             <div className="min-w-0">
               <p className="truncate text-[13px] font-medium text-ink">
                 {lead.contactName ?? 'Unnamed prospect'}
@@ -1000,6 +1000,7 @@ export function LeadsTable({
               items={LEADS_VIEWS.map((item) => ({ value: item.id, label: item.label, hint: item.hint }))}
               value={view}
               onChange={selectView}
+              ariaLabel="Lead views"
             />
           </div>
         }

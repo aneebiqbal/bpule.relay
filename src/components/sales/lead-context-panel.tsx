@@ -9,7 +9,7 @@
  */
 import Link from 'next/link'
 import { ArrowRight, User } from 'lucide-react'
-import { V3Avatar } from '@/components/v3/primitives'
+import { V4Avatar } from '@/components/v4/primitives'
 import { formatRelativeTime } from '@/lib/ui/time'
 import { deriveNextLeadAction } from '@/lib/relay/lead-state-machine'
 import type { LeadDetail } from '@/lib/store/types'
@@ -49,7 +49,7 @@ export function LeadContextPanel({
           <ContextRow label="Owner">
             {ownerName ? (
               <span className="inline-flex items-center gap-1.5">
-                <V3Avatar name={ownerName} size="sm" />
+                <V4Avatar name={ownerName} size="sm" />
                 {ownerName}
               </span>
             ) : (

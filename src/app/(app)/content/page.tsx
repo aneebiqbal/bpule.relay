@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth/current'
 import { createScoutStore } from '@/lib/store'
-import { V3EmptyState, V3PageHeader } from '@/components/v3/primitives'
+import { V3PageHeader } from '@/components/v3/primitives'
+import { V4Empty } from '@/components/v4/primitives'
 import { StudioHome, type StudioIdea, type StudioPersona } from '@/components/content-v3/studio-home'
 import { canViewPersona } from '@/lib/content/persona-scope'
 
@@ -32,14 +33,14 @@ export default async function ContentStudioPage({
     return (
       <div className="space-y-6">
         <V3PageHeader title="Studio" subtitle="Your content workspace for today." />
-        <V3EmptyState
+        <V4Empty
           title="No content persona yet"
           body="Create a persona to generate today's brief, recommended post and alternates."
         >
           <Link href="/content/new" className="relay-cta text-[12px]">
             Create persona
           </Link>
-        </V3EmptyState>
+        </V4Empty>
       </div>
     )
   }

@@ -854,13 +854,13 @@ function SourcesView({ sources }: { sources: Array<Record<string, unknown>> }) {
                     <p className="text-xs text-stone">{String(row.kind)} · every {Math.round(Number(row.interval_secs) / 60)}m</p>
                     {isAts && (
                       <div className="mt-2 flex flex-col gap-1">
-                        <input
+                        <input aria-label="board slug"
                           defaultValue={String(config.slug ?? '')}
                           placeholder="board slug"
                           id={`slug-${String(row.id)}`}
                           className="h-7 w-40 rounded-md border border-line bg-bone px-2 text-[11px] text-ink outline-none"
                         />
-                        <input
+                        <input aria-label="company"
                           defaultValue={String(config.company ?? '')}
                           placeholder="company"
                           id={`company-${String(row.id)}`}
