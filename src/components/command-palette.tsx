@@ -346,14 +346,6 @@ export function CommandPalette({
       action: () => { router.push('/accounts'); onOpenChange(false) },
     },
     {
-      id: 'team-tasks',
-      label: 'Team Tasks',
-      description: 'Who has what work',
-      icon: ListChecks,
-      group: 'Navigation',
-      action: () => { router.push('/tasks'); onOpenChange(false) },
-    },
-    {
       id: 'team-activity',
       label: 'Activity report',
       description: 'Operational activity feed',
