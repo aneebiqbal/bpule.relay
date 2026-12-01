@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { notFound } from 'next/navigation'
+import { cn } from 'cn'
+import { RepSectionScroll } from '@/components/team/rep-section-scroll'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   InlineError,
@@ -34,6 +36,8 @@ import { getInboxCountsForRepIds } from '@/lib/operations/inbox-counts'
 import { loadConversationRows } from '@/lib/operations/conversations'
 import { currentInstant, orgDate } from '@/lib/org-clock'
 import { ACTIVITY_EVENT_FILTERS, loadTimeline } from '@/lib/operations/activity'
+import { EXECUTION_EVENT_TYPES } from '@/lib/analytics/aggregates'
+import { formatRelativeTime } from '@/lib/ui/time'
 import { loadUnifiedTasks } from '@/lib/tasks/load-unified-tasks'
 import { countOverdueUnifiedTasks, isOverdue } from '@/lib/tasks/rank-unified-tasks'
 import { loadLeadsPage, parseLeadsQuery } from '@/lib/leads/leads-page'
@@ -116,10 +120,25 @@ export default async function Rep360Page({
             )}
             <Suspense fallback={null}>
               <HeaderStatus repId={repId} />
+              <Suspense fallback={null}>
+                <LastActivity orgId={ctx.auth.orgId} repId={repId} />
+              </Suspense>
             </Suspense>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/team/profiles"
+            className="inline-flex h-8 items-center rounded-lg border border-line bg-bone px-2.5 text-[13px] text-ink transition-colors hover:bg-bone-raised"
+          >
+            Manage profiles
+          </Link>
+          <Link
+            href={ctx.auth.isAdmin || ctx.auth.isOwner ? '/admin/targets' : '/team/performance?view=targets'}
+            className="inline-flex h-8 items-center rounded-lg border border-line bg-bone px-2.5 text-[13px] text-ink transition-colors hover:bg-bone-raised"
+          >
+            Edit targets
+          </Link>
           <Link
             href={`/chats?rep=${repId}`}
             className="inline-flex h-8 items-center rounded-lg border border-line bg-bone px-2.5 text-[13px] text-ink transition-colors hover:bg-bone-raised"
@@ -142,20 +161,46 @@ export default async function Rep360Page({
         <RepMetrics repId={repId} />
       </Suspense>
 
-      <LinkTabs
-        label="Rep sections"
-        active={tab}
-        tabs={TABS.map((t) => ({ value: t, label: TAB_LABEL[t], href: t === 'overview' ? base : `${base}?tab=${t}` }))}
-      />
+      <RepSectionScroll />
 
-      <Suspense key={`${tab}:${JSON.stringify(sp)}`} fallback={<TabSkeleton />}>
-        {tab === 'overview' && <OverviewTab ctx={ctx} basics={basics} canAssign={canAssign} />}
-        {tab === 'profiles' && <ProfilesTab basics={basics} />}
-        {tab === 'leads' && <LeadsTab repId={repId} sp={sp} leadScope={ctx.leadScope} />}
-        {tab === 'work' && <WorkTab ctx={ctx} repId={repId} reps={reps} canAssign={canAssign} view={typeof sp.view === 'string' ? sp.view : null} />}
-        {tab === 'activity' && <ActivityTab ctx={ctx} repId={repId} filters={filters} />}
-        {tab === 'performance' && <PerformanceTab ctx={ctx} repId={repId} filters={filters} />}
+      <nav
+        aria-label="Rep sections"
+        className="sticky top-2 z-10 flex flex-wrap gap-1 rounded-lg border border-line bg-bone p-1 shadow-sm"
+      >
+        {TABS.map((t) => (
+          <a
+            key={t}
+            href={t === 'overview' ? `${base}#top` : `${base}#${t}`}
+            aria-current={tab === t ? 'true' : undefined}
+            className={cn(
+              'rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors',
+              tab === t ? 'bg-bone-raised text-ink shadow-sm' : 'text-graphite hover:text-ink',
+            )}
+          >
+            {TAB_LABEL[t]}
+          </a>
+        ))}
+      </nav>
+
+      <div id="top" className="scroll-mt-24" />
+      <Suspense fallback={<TabSkeleton />}>
+        <OverviewTab ctx={ctx} basics={basics} canAssign={canAssign} />
       </Suspense>
+      <div id="profiles" className="mt-5 scroll-mt-24 border-t border-line/60 pt-5">
+        <ProfilesTab basics={basics} />
+      </div>
+      <div id="leads" className="mt-5 scroll-mt-24 border-t border-line/60 pt-5">
+        <LeadsTab repId={repId} sp={sp} leadScope={ctx.leadScope} />
+      </div>
+      <div id="work" className="mt-5 scroll-mt-24 border-t border-line/60 pt-5">
+        <WorkTab ctx={ctx} repId={repId} reps={reps} canAssign={canAssign} view={typeof sp.view === 'string' ? sp.view : null} />
+      </div>
+      <div id="activity" className="mt-5 scroll-mt-24 border-t border-line/60 pt-5">
+        <ActivityTab ctx={ctx} repId={repId} filters={filters} />
+      </div>
+      <div id="performance" className="mt-5 scroll-mt-24 border-t border-line/60 pt-5">
+        <PerformanceTab ctx={ctx} repId={repId} filters={filters} />
+      </div>
     </div>
   )
 }
@@ -169,8 +214,29 @@ function TabSkeleton() {
   )
 }
 
-async function HeaderStatus({ repId }: { repId: string }) {
-  const directory = await getPeopleDirectory().catch(() => null)
+/** Last rep-attributable action, so "when did they last do something" is visible. */
+async function LastActivity({ orgId, repId }: { orgId: string; repId: string }) {
+  const client = await createServerSupabase()
+  const { data } = await client
+    .from('action_events')
+    .select('action_type, occurred_at')
+    .eq('organization_id', orgId)
+    .eq('actor_id', repId)
+    .in('action_type', EXECUTION_EVENT_TYPES)
+    .order('occurred_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (!data) return null
+  const label = String(data.action_type).replace(/_/g, ' ').toLowerCase()
+  return (
+    <span className="ml-2 inline-flex align-middle items-center gap-1 text-[12px] text-graphite">
+      · Last activity <span className="text-ink">{label}</span>
+      <span suppressHydrationWarning>{formatRelativeTime(String(data.occurred_at), Date.now())}</span>
+    </span>
+  )
+}
+
+async function HeaderStatus({ repId }: { repId: string }) {  const directory = await getPeopleDirectory().catch(() => null)
   const row = directory?.rows.find((r) => r.repId === repId)
   if (!row) return null
   return (
@@ -406,9 +472,17 @@ function ProfilesTab({ basics }: { basics: RepBasics }) {
   return (
     <Section title="Profiles" description="The channels this person operates.">
       {basics.identities.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-line px-3 py-4 text-[13px] text-graphite">
-          No profiles assigned yet.
-        </p>
+        <div className="rounded-lg border border-dashed border-line px-3 py-4">
+          <p className="text-[13px] text-graphite">
+            No profiles assigned yet — this person has no channel to send from, so nothing can be credited to them.
+          </p>
+          <Link
+            href="/team/profiles"
+            className="mt-2 inline-flex min-h-11 items-center rounded-md border border-line px-2.5 py-1.5 text-[12px] font-medium text-ink transition-colors hover:bg-bone-raised"
+          >
+            Assign a profile
+          </Link>
+        </div>
       ) : (
         <ul className="divide-y divide-line/70 overflow-hidden rounded-lg border border-line">
           {basics.identities.map((identity) => (
