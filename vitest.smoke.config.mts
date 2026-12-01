@@ -23,7 +23,8 @@ assertLiveTestIsolation()
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['tests/**/*.smoke.ts'],    testTimeout: 120_000,
+    include: ['tests/**/*.smoke.ts', 'tests/intelligence-v3/live-abdulhakim.test.ts'],
+    testTimeout: 120_000,
   },
   resolve: {
     alias: {

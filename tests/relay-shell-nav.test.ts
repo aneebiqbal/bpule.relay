@@ -420,8 +420,9 @@ describe('V3_SECONDARY_NAV_SINGLE_ACTIVE', () => {
   it('resolves query-scoped views to exactly one item', () => {
     expect(resolveSecondaryActiveId('sales', '/leads', search('view=pipeline'), admin)).toBe('pipeline')
     expect(resolveSecondaryActiveId('work', '/tasks', search('view=overdue'), admin)).toBe('overdue')
-    // The old ?scope=team param was never read; the canonical destination is /tasks.
-    expect(secondaryItems('work', admin).find((item) => item.id === 'team-tasks')?.href).toBe('/tasks')
+    // One destination per view: /tasks owns both personal and team work, so a
+    // second "Team Tasks" item with the same href is a dead duplicate.
+    expect(secondaryItems('work', admin).filter((item) => item.href === '/tasks')).toHaveLength(1)
     expect(resolveSecondaryActiveId('inbox', '/chats', search('view=waiting_me'), admin)).toBe('needs-reply')
   })
 })
