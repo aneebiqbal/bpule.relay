@@ -11,7 +11,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ChevronRight, CircleHelp, LogOut, Moon, Sun, SlidersHorizontal, UserRound } from 'lucide-react'
 import { cn } from 'cn'
-import { V3Avatar } from '@/components/v3/primitives'
+import { V4Avatar } from '@/components/v4/primitives'
 import { useTheme } from '@/components/theme-provider'
 
 export interface UserMenuProps {
@@ -71,7 +71,7 @@ export function UserMenu({ name, role, organizationName, demo, sends, dailyLimit
           'transition-colors hover:border-orange/30',
         )}
       >
-        <V3Avatar name={name} size="sm" />
+        <V4Avatar name={name} size="sm" />
         <span className="hidden max-w-[120px] truncate text-[12px] font-medium text-ink sm:block">{name}</span>
         <ChevronRight
           className={cn('size-3 shrink-0 text-stone transition-transform', open && 'rotate-90')}
@@ -86,7 +86,7 @@ export function UserMenu({ name, role, organizationName, demo, sends, dailyLimit
           className="absolute right-0 top-[calc(100%+0.35rem)] z-50 w-72 overflow-hidden rounded-lg border border-line bg-bone-raised shadow-lg"
         >
           <div className="flex items-center gap-2.5 border-b border-line px-3 py-2.5">
-            <V3Avatar name={name} />
+            <V4Avatar name={name} />
             <div className="min-w-0">
               <p className="truncate text-[13px] font-medium text-ink">{name}</p>
               <p className="truncate text-[10px] uppercase tracking-[0.12em] text-stone">

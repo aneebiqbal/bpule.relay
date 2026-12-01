@@ -200,7 +200,7 @@ export function LeadsBoardV2({
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-stone" />
-          <input
+          <input aria-label="Search by name, company, or title…"
             type="text"
             placeholder="Search by name, company, or title…"
             value={search}

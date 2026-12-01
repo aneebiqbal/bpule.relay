@@ -111,9 +111,9 @@ export function ChannelsAdmin() {
         <V4Panel className="lg:col-span-1">
           <h2 className="text-sm font-medium text-ink">New custom channel</h2>
           <div className="mt-3 space-y-2">
-            <input className={inputClass} placeholder="Name (e.g. Partner Outreach)" value={channelForm.name} onChange={(event) => setChannelForm({ ...channelForm, name: event.target.value })} />
-            <input className={inputClass} placeholder="slug (e.g. partner-outreach)" value={channelForm.slug} onChange={(event) => setChannelForm({ ...channelForm, slug: event.target.value.toLowerCase() })} />
-            <textarea className="min-h-16 w-full rounded-md border border-line bg-bone px-2 py-1.5 text-[12px] text-ink outline-none focus:border-orange/50" placeholder="Description" value={channelForm.description} onChange={(event) => setChannelForm({ ...channelForm, description: event.target.value })} />
+            <input aria-label="Name (e.g. Partner Outreach)" className={inputClass} placeholder="Name (e.g. Partner Outreach)" value={channelForm.name} onChange={(event) => setChannelForm({ ...channelForm, name: event.target.value })} />
+            <input aria-label="slug (e.g. partner-outreach)" className={inputClass} placeholder="slug (e.g. partner-outreach)" value={channelForm.slug} onChange={(event) => setChannelForm({ ...channelForm, slug: event.target.value.toLowerCase() })} />
+            <textarea aria-label="Description" className="min-h-16 w-full rounded-md border border-line bg-bone px-2 py-1.5 text-[12px] text-ink outline-none focus:border-orange/50" placeholder="Description" value={channelForm.description} onChange={(event) => setChannelForm({ ...channelForm, description: event.target.value })} />
             <select aria-label="Operation mode" className={inputClass} value={channelForm.operationMode} onChange={(event) => setChannelForm({ ...channelForm, operationMode: event.target.value })}>
               {OPERATION_MODES.map((mode) => <option key={mode} value={mode}>{mode.replace(/_/g, ' ')}</option>)}
             </select>

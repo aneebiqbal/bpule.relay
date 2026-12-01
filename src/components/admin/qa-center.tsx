@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { useTabsKeyboard } from '@/components/ui/tabs'
 import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react'
 import { cn } from 'cn'
 
@@ -49,6 +50,7 @@ const TABS: Array<{ id: Section; label: string }> = [
 
 export function QaCenter() {
   const [section, setSection] = useState<Section>('routing')
+  const sectionTabs = useTabsKeyboard<Section>(TABS.map((tab) => tab.id), section, setSection)
   const [data, setData] = useState<Record<string, unknown> | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [routingFilter, setRoutingFilter] = useState('all')
@@ -95,10 +97,10 @@ export function QaCenter() {
         <p className="text-[13px] text-graphite">Human review of routing, staleness, threads, messages and theses. Nothing here promotes a model.</p>
       </header>
 
-      <div role="tablist" aria-label="QA sections" className="flex flex-wrap gap-1 rounded-lg bg-bone-raised p-1">
+      <div role="tablist" aria-label="QA sections" data-tab-list onKeyDown={sectionTabs.onKeyDown} className="flex flex-wrap gap-1 rounded-lg bg-bone-raised p-1">
         {TABS.map((t) => (
           <button
-            key={t.id} role="tab" aria-selected={section === t.id} onClick={() => setSection(t.id)}
+            key={t.id} role="tab" aria-selected={section === t.id} data-tab-value={t.id} tabIndex={section === t.id ? 0 : -1} onClick={() => setSection(t.id)}
             className={cn('rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors', section === t.id ? 'bg-solid text-on-solid' : 'text-graphite hover:text-ink')}
           >
             {t.label}

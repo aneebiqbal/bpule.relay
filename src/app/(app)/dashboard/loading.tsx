@@ -1,4 +1,4 @@
-import { V3Skeleton } from '@/components/v3/primitives'
+import { V4Skeleton } from '@/components/v4/primitives'
 
 /** Shape-matched Rep / Admin Home skeleton — no full-page spinner. */
 export default function DashboardLoading() {
@@ -12,7 +12,7 @@ export default function DashboardLoading() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <V3Skeleton key={i} variant="metric" />
+          <V4Skeleton key={i} variant="metric" />
         ))}
       </div>
 
@@ -20,7 +20,7 @@ export default function DashboardLoading() {
         <div className="h-4 w-28 rounded bg-bone" />
         <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-bone-raised">
           {[0, 1, 2, 3, 4].map((i) => (
-            <V3Skeleton key={i} variant="row" />
+            <V4Skeleton key={i} variant="row" />
           ))}
         </div>
       </section>

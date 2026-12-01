@@ -17,12 +17,43 @@ interface TabsProps {
   value: string
   onChange: (value: string) => void
   className?: string
+  /** Accessible name for the tablist (e.g. "Lead views"). */
+  ariaLabel?: string
+  /** Associates each tab with the panel it controls. */
+  panelId?: string
 }
 
-export function Tabs({ items, value, onChange, className }: TabsProps) {
+export function Tabs({ items, value, onChange, className, ariaLabel, panelId }: TabsProps) {
+  const baseId = React.useId()
+  const selectedIndex = Math.max(0, items.findIndex((item) => item.value === value))
+
+  const select = (index: number) => {
+    const next = (index + items.length) % items.length
+    onChange(items[next].value)
+    document.getElementById(`${baseId}-${items[next].value}`)?.focus()
+  }
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === "ArrowRight") {
+      event.preventDefault()
+      select(selectedIndex + 1)
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault()
+      select(selectedIndex - 1)
+    } else if (event.key === "Home") {
+      event.preventDefault()
+      select(0)
+    } else if (event.key === "End") {
+      event.preventDefault()
+      select(items.length - 1)
+    }
+  }
+
   return (
     <div
       role="tablist"
+      aria-label={ariaLabel}
+      onKeyDown={onKeyDown}
       className={cn(
         "inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-line bg-bone-raised p-0.5",
         className
@@ -33,13 +64,16 @@ export function Tabs({ items, value, onChange, className }: TabsProps) {
         return (
           <button
             key={itemValue}
+            id={`${baseId}-${itemValue}`}
             type="button"
             role="tab"
             aria-selected={active}
+            aria-controls={panelId}
+            tabIndex={active ? 0 : -1}
             title={hint}
             onClick={() => onChange(itemValue)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium transition-all duration-150",
+              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors",
               active
                 ? "bg-solid text-on-solid shadow-sm"
                 : "text-graphite hover:bg-bone hover:text-ink"
@@ -64,18 +98,39 @@ export function Tabs({ items, value, onChange, className }: TabsProps) {
   )
 }
 
-interface TabContentProps {
-  value: string
-  activeValue: string
-  children: React.ReactNode
-  className?: string
-}
-
-export function TabContent({ value, activeValue, children, className }: TabContentProps) {
-  if (value !== activeValue) return null
-  return (
-    <div role="tabpanel" className={cn("fade-in", className)}>
-      {children}
-    </div>
-  )
+/**
+ * WAI-ARIA tabs keyboard behaviour for hand-rolled tablists: ArrowLeft/Right
+ * move, Home/End jump, and focus follows the newly selected tab (roving
+ * tabindex). Mark the list with `data-tab-list` and each tab with
+ * `data-tab-value`; the active tab gets `tabIndex={0}`, the rest `-1`.
+ */
+export function useTabsKeyboard<T extends string>(
+  values: ReadonlyArray<T>,
+  value: T,
+  onChange: (next: T) => void,
+) {
+  const selectedIndex = Math.max(0, values.indexOf(value))
+  return {
+    onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
+      const select = (index: number) => {
+        const next = (index + values.length) % values.length
+        onChange(values[next])
+        const root = event.currentTarget
+        root.querySelector<HTMLElement>(`[data-tab-value="${values[next]}"]`)?.focus()
+      }
+      if (event.key === "ArrowRight") {
+        event.preventDefault()
+        select(selectedIndex + 1)
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault()
+        select(selectedIndex - 1)
+      } else if (event.key === "Home") {
+        event.preventDefault()
+        select(0)
+      } else if (event.key === "End") {
+        event.preventDefault()
+        select(values.length - 1)
+      }
+    },
+  }
 }

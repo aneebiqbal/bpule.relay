@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth/current'
 import { createScoutStore } from '@/lib/store'
-import { V3EmptyState, V3PageHeader } from '@/components/v3/primitives'
+import { V3PageHeader } from '@/components/v3/primitives'
+import { V4Empty } from '@/components/v4/primitives'
 import { InlineEmpty, LinkTabs } from '@/components/operations/ops-primitives'
 import { OpsFilters } from '@/components/operations/ops-filters'
 import { opsHref } from '@/lib/operations/filters'
@@ -54,9 +55,9 @@ export default async function ContentIdeasPage({
     return (
       <div className="space-y-6">
         <V3PageHeader title="Ideas" subtitle="Browse and reuse your content ideas." />
-        <V3EmptyState title="No content persona yet" body="Create a persona to start generating ideas.">
+        <V4Empty title="No content persona yet" body="Create a persona to start generating ideas.">
           <Link href="/content/new" className="relay-cta text-[12px]">Create persona</Link>
-        </V3EmptyState>
+        </V4Empty>
       </div>
     )
   }
