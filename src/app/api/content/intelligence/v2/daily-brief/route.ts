@@ -7,6 +7,7 @@ import type { TrendRelevanceProfile } from '@/lib/trends/types'
 import { rankTrendsForPersona } from '@/lib/trends/engine'
 import { generateDailyBrief } from '@/lib/content/intelligence/v2/daily-brief-engine'
 import { buildResearchSignalBlock, runPersonaResearch } from '@/lib/content/research/persona-research'
+import { errorMessage } from '@/lib/content/research/errors'
 import { briefWorkLimits, claimWork, resolveWorkLimits } from '@/lib/content/work-limits'
 import type { ContentPersona, ContentProfile, DailyContentIdea } from '@/lib/domain/types'
 import type { ScoutStore } from '@/lib/store/types'
@@ -122,7 +123,7 @@ async function generateAndRespond(
     // Durable research grounds the ideas in verified sources. A research failure
     // is reported honestly and never blocks idea generation.
     const research = await runPersonaResearch({ persona, client: store.getSupabaseClient() }).catch(
-      (error) => ({ run: null, fromCache: false, reused: false, error: error instanceof Error ? error.message : String(error) }),
+      (error) => ({ run: null, fromCache: false, reused: false, error: errorMessage(error) }),
     )
     try {
       const result = await generateDailyBrief(store, {
