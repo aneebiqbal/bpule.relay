@@ -253,43 +253,18 @@ export function V4Avatar({ name, size = 'md' }: { name: string; size?: 'sm' | 'm
   return (
     <span
       aria-hidden
+      data-initial={initials || '·'}
       className={cn(
-        'flex shrink-0 items-center justify-center rounded-full bg-bone font-medium text-ink ring-1 ring-line',
+        // Initials come from a CSS pseudo-element, not a text node: a parent
+        // button's aria-label then still matches its visible text (axe
+        // label-content-name-mismatch).
+        'flex shrink-0 items-center justify-center rounded-full bg-bone font-medium text-ink ring-1 ring-line before:content-[attr(data-initial)]',
         size === 'sm' && 'size-6 text-[9px]',
         size === 'md' && 'size-8 text-[11px]',
         size === 'lg' && 'size-10 text-[13px]',
       )}
-    >
-      {initials || '·'}
-    </span>
+    />
   )
-}
-
-/** Dense operational row — 44–52px, record first, metadata last. */
-export function V4Row({
-  children,
-  href,
-  className,
-  ariaLabel,
-}: {
-  children: ReactNode
-  href?: string
-  className?: string
-  ariaLabel?: string
-}) {
-  const shell = cn(
-    'flex min-h-[48px] items-center gap-3 px-4 py-2.5 transition-colors',
-    href && 'hover:bg-bone cursor-pointer',
-    className,
-  )
-  if (href) {
-    return (
-      <Link href={href} aria-label={ariaLabel} className={shell}>
-        {children}
-      </Link>
-    )
-  }
-  return <div className={shell}>{children}</div>
 }
 
 /** Shape-matched skeleton. */

@@ -20,10 +20,6 @@ interface ToastItem extends ToastInput {
 
 const ToastContext = React.createContext<(toast: ToastInput) => void>(() => {})
 
-export function useToast() {
-  return React.useContext(ToastContext)
-}
-
 let nextId = 1
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {

@@ -332,7 +332,8 @@ describe('V3_LEAD360_ROLE_ACTIONS', () => {
 describe('V3_LEAD360_SECTION_FAILURE', () => {
   it('V3_LEAD360_SECTION_FAILURE: a failed section degrades without breaking the page', () => {
     const drawer = read('src/components/sales/lead-preview-drawer.tsx')
-    expect(drawer).toContain('V3SectionError')
+    // The section error now uses the canonical V4Error primitive.
+    expect(drawer).toContain('V4Error')
     const workspace = read('src/components/lead-workspace-async.tsx')
     expect(workspace).toContain('tasksError')
     expect(workspace).toContain("Couldn&apos;t load tasks")

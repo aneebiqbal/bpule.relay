@@ -16,6 +16,7 @@ import {
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { useTabsKeyboard } from '@/components/ui/tabs'
 import { Collapsible } from '@/components/chats/collapsible'
 import { notifyError, notifySuccess } from '@/lib/ui/notify'
 import type { ConversationView } from '@/lib/conversation/service'
@@ -112,6 +113,7 @@ export function LeadConversation({
   const [view, setView] = useState<ConversationView | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [mode, setMode] = useState<Mode>('write')
+  const modeTabs = useTabsKeyboard<Mode>(['write', 'client'], mode, setMode)
   const [intent, setIntent] = useState<ComposeIntent>('custom')
   const [text, setText] = useState('')
   const [draft, setDraft] = useState<ComposerDraft | null>(null)
@@ -564,11 +566,13 @@ export function LeadConversation({
           </div>
         ) : (
           <div className="border-t border-line bg-bone/60 p-3">
-            <div role="tablist" className="mb-2 flex gap-1">
+            <div role="tablist" aria-label="Message mode" data-tab-list onKeyDown={modeTabs.onKeyDown} className="mb-2 flex gap-1">
               <button
                 type="button"
                 role="tab"
                 aria-selected={mode === 'write'}
+                data-tab-value="write"
+                tabIndex={mode === 'write' ? 0 : -1}
                 onClick={() => setMode('write')}
                 className={cn('rounded-md px-2.5 py-1 text-[12px] font-medium', mode === 'write' ? 'bg-solid text-on-solid' : 'text-graphite hover:bg-bone-raised')}
               >
@@ -578,6 +582,8 @@ export function LeadConversation({
                 type="button"
                 role="tab"
                 aria-selected={mode === 'client'}
+                data-tab-value="client"
+                tabIndex={mode === 'client' ? 0 : -1}
                 onClick={() => setMode('client')}
                 className={cn('inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[12px] font-medium', mode === 'client' ? 'bg-solid text-on-solid' : 'text-graphite hover:bg-bone-raised')}
               >

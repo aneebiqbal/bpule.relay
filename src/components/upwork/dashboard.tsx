@@ -9,6 +9,7 @@ import Link from 'next/link'
 import { Plus, ChevronRight, Inbox } from 'lucide-react'
 import { cn } from 'cn'
 import { V4Panel, V4PanelHeader, V4Chip, V4Empty } from '@/components/v4/primitives'
+import { useTabsKeyboard } from '@/components/ui/tabs'
 import type { UpworkJob, UpworkJobStatus } from '@/lib/domain/types'
 import type { UpworkDashboardSummary } from '@/lib/upwork/dashboard'
 import type { UpworkView } from '@/lib/upwork/views'
@@ -100,6 +101,7 @@ export function UpworkDashboardView({
   isAdmin,
 }: DashboardProps) {
   const [view, setView] = useState<UpworkView>('needs_action')
+  const tabs = useTabsKeyboard<UpworkView>(VIEW_TABS.map((tab) => tab.key), view, setView)
   const jobs = view === 'all' ? views.all : views[view]
 
   return (
@@ -135,13 +137,15 @@ export function UpworkDashboardView({
           title="Jobs"
           hint={`${views.needs_action.length} need action · ${views.applied.length} applied`}
         />
-        <div className="mt-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Upwork views">
+        <div className="mt-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Upwork views" data-tab-list onKeyDown={tabs.onKeyDown}>
           {VIEW_TABS.map((tab) => (
             <button
               key={tab.key}
               type="button"
               role="tab"
               aria-selected={view === tab.key}
+              data-tab-value={tab.key}
+              tabIndex={view === tab.key ? 0 : -1}
               onClick={() => setView(tab.key)}
               className={cn(
                 'rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors',
