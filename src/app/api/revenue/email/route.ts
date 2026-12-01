@@ -36,6 +36,7 @@ export async function GET() {
     const identityIds = (assignmentRows ?? []).map((r) => r.revenue_identity_id as string)
     if (identityIds.length === 0) {
       return NextResponse.json({
+        configured: false,
         tabs: { TO_SEND: [], DRAFTS: [], WAITING: [], REPLIES: [], FAILED: [] },
         summary: { TO_SEND: 0, DRAFTS: 0, WAITING: 0, REPLIES: 0, FAILED: 0 },
       })
@@ -120,6 +121,7 @@ export async function GET() {
     }
 
     return NextResponse.json({
+      configured: true,
       tabs,
       summary: {
         TO_SEND: tabs.TO_SEND.length,

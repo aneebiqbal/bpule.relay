@@ -85,7 +85,7 @@ export function attentionCtaLabel(category: string): string {
     case 'TASKS_OVERDUE':
       return 'Review tasks'
     case 'NO_PROFILE_ASSIGNMENT':
-      return 'Resolve'
+      return 'Assign profile'
     case 'TARGET_AT_RISK':
       return 'Open rep'
     case 'PROFILE_NOT_STARTED':

@@ -2304,6 +2304,11 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
         .filter((p) => p.repId === repId)
         .sort((a, b) => a.displayName.localeCompare(b.displayName))
     },
+    async listContentPersonasForOrg(orgId) {
+      return contentPersonas
+        .filter((p) => p.organizationId === orgId)
+        .sort((a, b) => a.displayName.localeCompare(b.displayName))
+    },
     async getContentPersona(personaId) {
       return contentPersonas.find((p) => p.id === personaId) ?? null
     },
