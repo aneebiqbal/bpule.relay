@@ -20,6 +20,7 @@ import type { CommandCenterData, CommandMatrixRow } from '@/lib/team/command-cen
 import { COMMAND_ACTION_LIMIT } from '@/lib/team/command-center'
 import { AssignmentDrawer } from './assignment-drawer'
 import { SetupAssistant } from './setup-assistant'
+import { TeamWorkloadTable } from './team-workload-table'
 
 const CHANNEL_OPTIONS = ['linkedin', 'upwork', 'email', 'other']
 
@@ -156,6 +157,22 @@ export function TeamCommandCenter({
           <option value="BACKUP">Backup</option>
         </select>
       </div>
+
+      <V4Panel>
+        <V4PanelHeader
+          eyebrow="Workload"
+          title="Team workload"
+          hint="One row per rep · group by rep, profile or channel — the totals never change."
+        />
+        <div className="mt-3">
+          <TeamWorkloadTable
+            rows={data.directory.rows ?? []}
+            canManage={canManage}
+            businessDate={data.businessDate}
+            org={{ required: summary.target, completed: summary.completed }}
+          />
+        </div>
+      </V4Panel>
 
       <V4Panel>
         <V4PanelHeader
