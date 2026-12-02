@@ -45,13 +45,13 @@
 | MIG-01 | P2 | `20261202150000` pending in production | Open — additive + idempotent (rehearsed), owner apply |
 | MIG-02 | — | Duplicate migration version `20261110080000` | **Not a defect** — the runner matches file names and policy-skips the v4.9 file |
 | DEP-01 | **P1** | Failed deploy left production on the broken release (no rollback) | **FIXED** — `deploy/activate.sh` restores the previous release |
-| BUG-49 | **P1** | Follow-up back navigation lost the originating list | **IN PROGRESS** — href corrected; `from=` plumbing pending |
+| BUG-49 | **P1** | Follow-up back navigation lost the originating list | **FIXED** — shell-owned back link + `from=` filter preservation |
 | BUG-50 | **P1** | Save Draft double-credited on retry | **FIXED** — content-hash idempotency key + request-scoped ledger client |
 | BUG-51 | **P1** | Lead detail / preview drawer "Retry" for an authorized lead | **FIXED** — Lead 360 scope + fault-tolerant detail loader |
 | BUG-52 | **P1** | Technical prospects rejected as login screens | **FIXED** — prospect markers outrank UI vocabulary |
 | BUG-53a | **P1** | `mapProfile` dropped all structured profile knowledge | **FIXED** — full field mapping |
 | BUG-53b | **P1** | Artificial 100% match from missing competitors | **FIXED** — `comparisonReady` + honest surface copy |
-| BUG-53c | **P1** | Upwork ranker scored from `headline` only | Open |
+| BUG-53c | **P1** | Upwork ranker scored from `headline` only | **FIXED** — structured skills/technologies/industries/proof |
 | BUG-53d | **P1** | Upwork page ranked a different candidate set than the selector | Open |
 | BUG-53e | **P1** | `lead-referral.ts` queried non-existent `profiles` columns → 500 | **FIXED** |
 | ENH-01 | P1 | Lead Lost transition reliability | Investigating |
@@ -60,11 +60,11 @@
 | ACCT-D1 | **P1** | Heatmap/trend dropped `UPWORK_APPLICATION_SUBMITTED` | **FIXED** |
 | ACCT-D3 | **P1** | Team Day counted the narrowest event set | **FIXED** |
 | ACCT-D4 | **P1** | Admin/Manager activity lists hid most outreach | **FIXED** |
-| ACCT-D5 | **P1** | One send credited every executable lane | Open |
+| ACCT-D5 | **P1** | One send credited every executable lane | **FIXED** — the lead's own lane |
 | ACCT-D6/D7 | **P1** | Headline/Rep Today mixed populations | Open |
 | ACCT-D8/D9 | **P1** | `today` used UTC, not the org business day | Open |
 | ACCT-D10/D11/D12 | P1 | Task truth / archived applications / inbound replies | Open |
-| ACCT-S1 | **P1** | `/api/accountability/event` self-credit with no evidence | Open |
+| ACCT-S1 | **P1** | `/api/accountability/event` self-credit with no evidence | **FIXED** — `sourceEventId` mandatory |
 | SEC-01 | P2 | `ci.yml` declares no `permissions:` block | Open |
 
 ---
@@ -131,6 +131,15 @@
 | ACCT-D1 | `src/lib/performance/activity-model.ts`, `tests/upwork-application-counting.test.ts` | Map `UPWORK_APPLICATION_SUBMITTED → UPWORK_APPLIED`. |
 | ACCT-D3/D4 | `src/lib/rep-day/team.ts`, `src/lib/team/load-admin-command-center.ts`, `src/lib/team/load-manager-home.ts` | Count the canonical `PERFORMANCE_ACTION_TYPES` with `execution_status !== 'failed'`; activity feeds use `OPERATIONAL_ACTION_TYPES`. |
 
+### Second batch (2026-12-03)
+
+| ID | Files | Change |
+|---|---|---|
+| BUG-49 | `src/components/lead-workspace-async.tsx`, `src/app/(app)/leads/[id]/page.tsx`, `src/components/leads/pipeline-utils.ts`, `src/components/leads/leads-table.tsx`, `src/components/lead-workspace-simple.tsx` | The detail shell renders one unconditional back link on every tab, fed by a `from=` param rebuilt from the table's filters; the mode-gated Overview-only link is gone. |
+| BUG-53c | `src/app/api/upwork/jobs/[id]/generate/route.ts`, `tests/upwork-profile-ranking.test.ts` | The Upwork ranker scores structured skills, technologies, specialties, service capabilities, industries and proof tags — not only the headline. |
+| ACCT-D5 | `src/lib/store/supabase-store.ts`, `tests/activity-lane-credit.test.ts` | `markContacted` credits the lead's own revenue identity; the fan-out over every executable lane remains only for a lead with no identity. |
+| ACCT-S1 | `src/app/api/accountability/event/route.ts`, `tests/accountability-event-evidence.test.ts` | `sourceEventId` is mandatory for every activity; a replayed request can no longer self-credit. |
+
 ---
 
 ## 7. Regression tests
@@ -181,7 +190,7 @@ See §1. Rehearsed on disposable PostgreSQL only:
 | Branch | SHA | PR | State |
 |---|---|---|---|
 | `fix/analyzer-selected-profile` | `1773cb44` | #87 | **MERGED** |
-| `feat/relay-v65-completion-baseline` | `55960827` | — | pushed |
+| `feat/relay-v65-completion-baseline` | `6ab712ab` + V6.6 batch | — | pushed |
 
 ---
 
@@ -190,12 +199,26 @@ See §1. Rehearsed on disposable PostgreSQL only:
 - Live AI personalization uncertified (no provider credits).
 - PR creation requires a collaborator; push works.
 - Production migration `20261202150000` requires owner approval.
-- Open accounting items ACCT-D5…D12, ACCT-S1, ACCT-SEC, SEC-01.
-- BUG-49 `from=` plumbing; BUG-53c/d.
+- Open accounting items ACCT-D6…D12, ACCT-SEC, SEC-01, BUG-53d.
+- ENH-01 (Lead Lost) not yet reproduced.
 
 ---
 
 ## 14. Release GO / NO-GO
 
 **NO-GO** until §13 is resolved.
+
+### What a real user can now do that previously failed
+
+- A failed production deploy puts the previous release back instead of leaving the
+  broken build live.
+- A rep processing a teammate's follow-ups can open the row (not just the name
+  link) and return to the exact filtered list they came from.
+- A technical prospect about auth/UI work is analysed instead of being rejected
+  as a login screen.
+- A profile's real skills, technologies, industries and proof reach scoring, the
+  Upwork proposal ranker and the "profile data incomplete" check.
+- A lone knowledgeable sender no longer reads as a flat 100% match.
+- Applications appear on the Rep heatmap; one DM credits one lane; a retried
+  Save Draft credits once; a replayed manual-activity request is refused.
 

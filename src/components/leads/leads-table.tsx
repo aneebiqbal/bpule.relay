@@ -883,7 +883,7 @@ export function LeadsTable({
     }
 
     return base
-  }, [now, orgView, runAction])
+  }, [now, orgView, runAction, from])
 
   const renderCard = useCallback(
     (lead: LeadRow) => (
@@ -921,7 +921,7 @@ export function LeadsTable({
         </div>
       </div>
     ),
-    [orgView, runAction],
+    [from],
   )
 
   const hasFilters = Boolean(query.q || query.stage || query.priority || query.owner || query.source || query.status)
