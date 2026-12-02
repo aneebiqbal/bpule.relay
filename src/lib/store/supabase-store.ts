@@ -6400,12 +6400,15 @@ export class SupabaseStore implements ScoutStore {
     if (error) throw error
   }
 
-  async updateLeadStatus(leadId: string, status: 'won' | 'lost'): Promise<void> {
+  async updateLeadStatus(leadId: string, status: 'won' | 'lost', asRepId: string = this.rep.id): Promise<void> {
+    // Attribution is the LEAD OWNER, not the actor: a manager/admin marking a
+    // rep's lead must still transition that rep's lead. Without the owner filter
+    // the update silently matched zero rows and the outcome never persisted.
     const { error } = await this.client
       .from('leads')
       .update({ status })
       .eq('id', leadId)
-      .eq('owner_rep_id', this.rep.id)
+      .eq('owner_rep_id', asRepId)
     if (error) throw error
   }
 

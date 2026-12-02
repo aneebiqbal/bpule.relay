@@ -8,7 +8,9 @@
  */
 import { describe, expect, it } from 'vitest'
 import { rankProfilesForOpportunityForUpwork } from '@/app/api/upwork/jobs/[id]/generate/route'
+import { matchProfilesToJob } from '@/lib/upwork/score'
 import type { Profile } from '@/lib/domain/types'
+import type { SenderProfile } from '@/lib/relay/sender-routing-engine'
 
 function profile(over: Partial<Profile>): Profile {
   return {
@@ -63,5 +65,37 @@ describe('Upwork profile ranking uses structured knowledge (BUG-53)', () => {
       store as never,
     )
     expect(match!.matchScore).toBeGreaterThan(0)
+  })
+})
+
+describe('the ranked set equals the selectable set (BUG-53d)', () => {
+  const facts = { title: 'React Storefront', descriptionText: 'React and Node work', skills: ['React', 'Node'] } as never
+
+  function sender(id: string, platform: 'linkedin' | 'upwork'): SenderProfile {
+    return {
+      id,
+      personId: id,
+      name: id,
+      role: null,
+      platform,
+      skills: ['React', 'Node'],
+      industries: [],
+      proof: [],
+      holders: [],
+      accessibleToRep: true,
+      knowledgeReady: true,
+    }
+  }
+
+  it('includes an assigned profile even when its platform column says linkedin', () => {
+    const eligible = new Set(['p-assigned'])
+    const result = matchProfilesToJob(facts, [sender('p-assigned', 'linkedin'), sender('p-other', 'upwork')], null, eligible)
+    expect(result.rankings.map((row) => row.senderId)).toEqual(['p-assigned'])
+  })
+
+  it('excludes a profile the actor may not use, even if its platform says upwork', () => {
+    const eligible = new Set(['p-assigned'])
+    const result = matchProfilesToJob(facts, [sender('p-assigned', 'upwork'), sender('p-other', 'upwork')], null, eligible)
+    expect(result.rankings.map((row) => row.senderId)).toEqual(['p-assigned'])
   })
 })
