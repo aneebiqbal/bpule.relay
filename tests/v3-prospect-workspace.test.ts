@@ -202,7 +202,7 @@ describe('V3_PROSPECT_FACT_VS_INFERENCE', () => {
 describe('V3_PROSPECT_PROFILE_ATTRIBUTION', () => {
   it('attributes the result to the sending profile', () => {
     const html = render(createElement(ProspectResult, props({ profileName: 'Muhammad Aneeb' })))
-    expect(html).toContain('Analyzed for:')
+    expect(html).toContain('Analyzed using:')
     expect(html).toContain('Muhammad Aneeb')
   })
 })

@@ -1,10 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createScoutStore } from '@/lib/store'
 import { getAuthContext, can } from '@/lib/auth/organization'
-import {
-  filterAssignedProfilesByChannel,
-  listAssignedProfiles,
-} from '@/lib/profiles/assigned-profiles'
+import { filterAssignedProfilesByChannel } from '@/lib/profiles/assigned-profiles'
+import { listAnalysisEligibleProfiles } from '@/lib/profiles/analysis-eligibility'
 import type { RevenueIdentityChannel } from '@/lib/domain/types'
 
 export async function GET(request: Request) {
@@ -38,9 +36,12 @@ export async function GET(request: Request) {
     const channel = channelParam === 'linkedin' || channelParam === 'upwork' || channelParam === 'email'
       ? channelParam
       : null
+    // The Analyzer selector reads the SAME eligibility contract as the analyze
+    // endpoint, so an offered profile is always an acceptable one.
+    const eligible = await listAnalysisEligibleProfiles(store, authCtx)
     const profiles = channel
-      ? filterAssignedProfilesByChannel(await listAssignedProfiles(), channel as RevenueIdentityChannel)
-      : await listAssignedProfiles()
+      ? filterAssignedProfilesByChannel(eligible, channel as RevenueIdentityChannel)
+      : eligible
     // `identities` lets the caller resolve a selected profile to the revenue
     // identity it sends as, so a sender choice is never overwritten by the
     // active workspace (BUG-32).
