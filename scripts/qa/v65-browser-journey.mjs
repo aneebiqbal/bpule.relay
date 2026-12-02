@@ -161,12 +161,13 @@ try {
   check('rep completes the task', completed.status === 200 && completed.body?.task?.status === 'DONE', JSON.stringify(completed.body?.task?.status ?? completed.body))
 
   const before = await ledgerCompleted()
+  // A run-unique evidence reference: repeated requests collapse (the point of
+  // the fix), so each run needs its own key to observe a fresh credit.
+  const runKey = `browser-journey:dm:member:${Date.now()}`
   const activity = await api(member.page, '/api/accountability/event', json('POST', {
     revenueIdentityId: IDENTITY,
     activityType: 'dm',
-    // Mandatory evidence: a stable reference so a retried request cannot
-    // double-count the same action.
-    sourceEventId: 'browser-journey:dm:member:1',
+    sourceEventId: runKey,
   }))
   check('rep records one valid activity', activity.status === 200 && activity.body?.recorded === true, JSON.stringify(activity.body))
   const after = await ledgerCompleted()
