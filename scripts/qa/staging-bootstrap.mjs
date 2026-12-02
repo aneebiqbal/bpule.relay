@@ -144,6 +144,28 @@ async function main() {
   }
   for (const file of pending) if (!SKIP.has(path.basename(file))) failed[path.basename(file)] = failed[path.basename(file)] ?? 'deferred'
 
+  // Tables production created OUTSIDE the migration set — the V5.1 cutover was
+  // applied externally (see 20261110080000_upwork_lifecycle_v51.sql, which is a
+  // deliberate no-op). Without this the disposable database lacks
+  // upwork_proposal_versions, so every Upwork draft test hits a missing
+  // relation instead of exercising the behaviour. Shape taken from production.
+  await db.query(`
+    create table if not exists upwork_proposal_versions (
+      id uuid primary key default gen_random_uuid(),
+      organization_id uuid not null,
+      job_id uuid not null,
+      rep_id uuid,
+      profile_id uuid,
+      revenue_identity_id uuid,
+      proposal_text text not null,
+      model_tier text,
+      prompt_version text,
+      proof_refs jsonb not null default '[]'::jsonb,
+      screening_answers jsonb not null default '[]'::jsonb,
+      created_at timestamptz not null default now()
+    )
+  `)
+
   // The hosted default privileges target the Aiven admin role; on this cluster
   // the migrations ran as the bootstrap user, so grant the runtime role directly.
   await db.query(`
