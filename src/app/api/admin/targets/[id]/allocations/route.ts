@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { getAuthContext, can } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
 import type { DbClient } from '@/lib/db/types'
-import { replacePlanAllocations } from '@/lib/operations/work-setup-write'
+import { replacePlanAllocations, type ReplacePlanAllocationsResult } from '@/lib/operations/work-setup-write'
 
 export const dynamic = 'force-dynamic'
 
@@ -62,8 +62,10 @@ export async function POST(
   const body = (await req.json().catch(() => ({}))) as {
     mode?: unknown
     allocations?: unknown
+    expectedRevision?: unknown
   }
   const mode = body.mode === 'allocated' ? 'allocated' : 'shared'
+  const expectedRevision = typeof body.expectedRevision === 'string' ? body.expectedRevision : undefined
   const raw: unknown[] = Array.isArray(body.allocations) ? body.allocations : []
 
   const { data: plan } = await auth.supabase
@@ -153,6 +155,8 @@ export async function POST(
       planId: id,
       actorRepId: auth.ctx.repId,
       shares: mode === 'shared' ? new Map<string, number>() : deduped,
+      expectedRevision,
+      laneTarget: plan.target_count,
     })
   // Fail closed: allocation replacement is only safe inside one transaction.
   if (!auth.supabase.transaction) {
@@ -161,8 +165,22 @@ export async function POST(
       { status: 503 },
     )
   }
-  const replaced = await auth.supabase.transaction(write)
-  if (!replaced.ok) return NextResponse.json({ error: replaced.error }, { status: 500 })
+  let replaced: ReplacePlanAllocationsResult
+  try {
+    replaced = await auth.supabase.transaction(write)
+  } catch (error) {
+    // A partial write throws so the transaction rolls the whole lane back.
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Could not replace the allocations.' },
+      { status: 500 },
+    )
+  }
+  if (!replaced.ok) {
+    return NextResponse.json(
+      { error: replaced.error },
+      { status: replaced.code === 'CONFLICT' ? 409 : replaced.code === 'TRANSACTION_UNSUPPORTED' ? 503 : 500 },
+    )
+  }
 
   return NextResponse.json({ ok: true, mode, count: deduped.size })
 }
