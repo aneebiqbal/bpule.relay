@@ -197,10 +197,20 @@ describe('assignment boundary (source contract)', () => {
 
   it('LINKEDIN_CHANNEL_PROFILE_FILTER: the prospect route reads the canonical loader and keeps identity-linked senders', () => {
     const source = readFileSync(path.join(process.cwd(), PROSPECT_ROUTE), 'utf8')
-    expect(source).toContain('listAssignedProfiles')
+    expect(source).toContain('listAnalysisEligibleProfiles')
+    expect(source).toContain('analysisEligibility')
     expect(source).toContain("filterAssignedProfilesByChannel(assigned, 'linkedin')")
     // The owned-profile map must not be what filters the ranked senders.
     expect(source).not.toContain('store.listProfiles()')
+  })
+
+  it('ANALYZER_SELECTOR_PARITY: the selector endpoint and the analyze route read one eligibility contract', () => {
+    const selector = readFileSync(path.join(process.cwd(), 'src/app/api/profiles/route.ts'), 'utf8')
+    expect(selector).toContain('listAnalysisEligibleProfiles')
+    // The ranking the Analyzer renders is marked with the same eligibility set
+    // the endpoint validates a selection against.
+    const route = readFileSync(path.join(process.cwd(), PROSPECT_ROUTE), 'utf8')
+    expect(route).toMatch(/loadSenderProfiles\([\s\S]*?eligibleProfileIds/)
   })
 
   it('the Upwork job page lists assigned Upwork profiles, not owned ones', () => {

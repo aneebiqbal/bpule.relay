@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { AlertTriangle, Search, SkipForward, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -59,6 +60,8 @@ interface SenderRankView {
   primaryProof: string | null
   /** False when the person has no skills and no proof on any channel row. */
   knowledgeReady?: boolean
+  /** Reps who hold this profile, shown when the actor cannot use it. */
+  holders?: string[]
 }
 
 type AnalyzeEvent =
@@ -96,6 +99,10 @@ type AnalyzeEvent =
       alternativeSenders: Array<{ profile: Profile; matchScore: number; topProof: string | null }>
       senderRouting?: { rankings?: SenderRankView[]; currentSenderId?: string | null } | null
   senderSuggestion?: { profileId: string; name: string | null; role: string | null; platform: string | null; score: number; currentBestScore: number; currentSenderName: string | null; matchedTerms: string[]; topProof: string | null; holders: string[]; reason: string } | null
+      /** Provenance returned by the server: the profile the analysis used. */
+      selectedProfileId?: string | null
+      selectedProfileName?: string | null
+      selectedProfileKnowledgeReady?: boolean | null
       qualification: ProspectQualificationAssessment
       revenue?: RevenueLoopSnapshot
       reused?: boolean
@@ -134,6 +141,10 @@ export interface AnalysisState {
   strategy: { whyConnect: string; relevantObservation: string; forbidden: string[]; candidateAngles: string[] }
   alternativeSenders: Array<{ profile: Profile; matchScore: number; topProof: string | null }>
   senderRankings: SenderRankView[]
+  /** The profile the server actually analysed as — the result's authority. */
+  selectedProfileId: string | null
+  selectedProfileName: string | null
+  selectedProfileKnowledgeReady: boolean | null
   senderSuggestion?: { profileId: string; name: string | null; role: string | null; platform: string | null; score: number; currentBestScore: number; currentSenderName: string | null; matchedTerms: string[]; topProof: string | null; holders: string[]; reason: string } | null
   draftFailed: boolean
   demoMode: boolean
@@ -226,6 +237,9 @@ export function ProspectAnalyze() {
   // Preserve sender preference across re-analyses. The sidebar workspace
   // is the default sender; changing sender here is only for this check.
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null)
+  // True once the user picks a sender themselves. A manual pick outranks every
+  // automatic default, including the workspace-derived one.
+  const manualSelectionRef = useRef(false)
 
   // The selected sender is authoritative: it decides the revenue identity the
   // lead is attributed to, not the workspace that happened to be active.
@@ -266,6 +280,12 @@ export function ProspectAnalyze() {
     const parsed = readProspectDraft(localStorage.getItem(DRAFT_KEY))
     if (parsed?.rawInput) setRawInput(parsed.rawInput)
     if (parsed?.result) setResult(parsed.result as AnalysisState)
+    // A restored sender is a deliberate choice, so the automatic default must
+    // not overwrite it while the selector loads.
+    if (parsed?.selectedProfileId) {
+      manualSelectionRef.current = true
+      setSelectedProfileId(parsed.selectedProfileId)
+    }
     setDraftRestored(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -273,9 +293,9 @@ export function ProspectAnalyze() {
     if (!draftRestored) return
     if (!isProspectDraftWorthSaving({ rawInput, result })) return
     try {
-      localStorage.setItem(DRAFT_KEY, serializeProspectDraft({ rawInput, result }))
+      localStorage.setItem(DRAFT_KEY, serializeProspectDraft({ rawInput, result, selectedProfileId }))
     } catch { /* quota or unavailable — never block the analysis */ }
-  }, [rawInput, result, draftRestored, DRAFT_KEY])
+  }, [rawInput, result, draftRestored, DRAFT_KEY, selectedProfileId])
 
   useEffect(() => {
     return () => {
@@ -318,11 +338,17 @@ export function ProspectAnalyze() {
     const nextProfileId = workspace.active?.profileId ?? null
     if (seenWorkspaceId.current === undefined) {
       seenWorkspaceId.current = nextId
+      // A sender restored from the draft is a deliberate choice; the workspace
+      // default must not overwrite it on refresh.
+      if (manualSelectionRef.current) return
       setSelectedProfileId(nextProfileId)
       return
     }
     if (seenWorkspaceId.current === nextId) return
     seenWorkspaceId.current = nextId
+    // Switching workspace is an explicit context change, so the next sender
+    // default may follow it; a hand-made pick within one workspace is untouched.
+    manualSelectionRef.current = false
     setSelectedProfileId(nextProfileId)
     resetResult()
   }, [workspace.active?.id, workspace.active?.profileId, resetResult])
@@ -331,9 +357,13 @@ export function ProspectAnalyze() {
   // offers only LinkedIn senders, but the active workspace can be an Upwork
   // account. Defaulting to it made the page claim "Prospecting as <Upwork
   // account>" and the analyze call then fail with an unusable selection.
-  // Fall back to a profile this surface can actually send as.
+  //
+  // A profile the user chose by hand is never replaced: only the workspace
+  // default is corrected, and a selection that becomes ineligible is reported
+  // by the analyze call rather than silently swapped.
   useEffect(() => {
     if (profiles.length === 0) return
+    if (manualSelectionRef.current) return
     if (selectedProfileId && profiles.some((profile) => profile.id === selectedProfileId)) return
     setSelectedProfileId(profiles[0].id)
   }, [profiles, selectedProfileId])
@@ -402,7 +432,7 @@ export function ProspectAnalyze() {
     // analyze call reaches the server with the active workspace profile (which
     // may be an Upwork account) and fails as inaccessible.
     if (profiles.length > 0 && !profiles.some((profile) => profile.id === effectiveProfileId)) {
-      setError('Choose one of your assigned profiles to prospect as.')
+      setError('That profile is not available for this check. Pick one of the profiles above, or ask an admin for access.')
       return
     }
 
@@ -481,6 +511,11 @@ export function ProspectAnalyze() {
                   return top
                 })(),
                 senderSuggestion: event.senderSuggestion ?? null,
+                // Provenance from the server is the authority: it is what the
+                // analysis actually ran as, not what the selector shows.
+                selectedProfileId: event.selectedProfileId ?? null,
+                selectedProfileName: event.selectedProfileName ?? null,
+                selectedProfileKnowledgeReady: event.selectedProfileKnowledgeReady ?? null,
                 draftFailed: event.draftFailed,
                 demoMode: event.demoMode,
                 qualification: event.qualification,
@@ -618,6 +653,7 @@ export function ProspectAnalyze() {
   }
 
   function changeSender(profileId: string) {
+    manualSelectionRef.current = true
     setSelectedProfileId(profileId)
     if (rawInput.trim()) {
       setTimeout(() => analyze('analyze', profileId), 50)
@@ -660,17 +696,23 @@ export function ProspectAnalyze() {
   const canSaveLead = prospectCanBeSaved(result)
   const duplicateCopy = duplicateConflict ? duplicateNotice(duplicateConflict) : null
   const profileName =
-    profiles.find((profile) => profile.id === (selectedProfileId ?? workspace.active?.profileId))?.label
+    result?.selectedProfileName
+    ?? profiles.find((profile) => profile.id === (selectedProfileId ?? workspace.active?.profileId))?.label
     ?? workspace.active?.identityName
     ?? null
+  // The profile in force for the NEXT check, shown before the user commits to
+  // it. This is the selection, not the last result and not the active workspace.
+  const selectedProfileLabel =
+    profiles.find((profile) => profile.id === selectedProfileId)?.label
+    ?? (selectedProfileId ? 'Selected profile' : null)
 
   return (
     <div className="space-y-5">
-      {/* The workspace supplies the page header; this line is the profile
-          attribution (BUG-24/29/30) and must stay visible. It names the
-          SELECTED sender, not the active workspace, so a sender switch is
-          never invisible (BUG-32 / §38). */}
-      {workspace.active ? (
+      {/* Profile attribution (BUG-24/29/30). It names the SELECTED sender, not
+          the active workspace, so a sender switch is never invisible
+          (BUG-32 / §38). Rendered whenever there is a selection — including
+          before a first analysis, when there is no workspace header yet. */}
+      {selectedProfileLabel || workspace.active ? (
         <p className="flex flex-wrap items-center gap-1.5 text-[13px] text-ink">
           <span>Prospecting as</span>
           <span className="inline-flex items-center gap-1 font-medium">
@@ -678,14 +720,36 @@ export function ProspectAnalyze() {
               <ChannelBadge channel={senderContext.channel} />
             ) : null}
             <span>
-              {senderContext
-                ? (profiles.find((profile) => profile.id === senderContext.profileId)?.label
-                  ?? workspace.active.identityName)
-                : workspace.active.identityName}
+              {selectedProfileLabel
+                ?? (senderContext
+                  ? (profiles.find((profile) => profile.id === senderContext.profileId)?.label
+                    ?? workspace.active?.identityName)
+                  : workspace.active?.identityName)}
             </span>
-            {workspace.active.title ? <span className="text-graphite"> · {workspace.active.title}</span> : null}
+            {workspace.active?.title ? <span className="text-graphite"> · {workspace.active.title}</span> : null}
           </span>
         </p>
+      ) : null}
+
+      {/* Missing profile data is a data problem with a fix, never an
+          authorization verdict. Named before the check so the rep can complete
+          the profile instead of hunting for an access problem. */}
+      {result && result.selectedProfileId === selectedProfileId && result.selectedProfileKnowledgeReady === false ? (
+        <Alert>
+          <AlertTitle>Profile data incomplete</AlertTitle>
+          <AlertDescription className="space-y-2">
+            <p>
+              {selectedProfileLabel ?? 'The selected profile'} has no skills or approved proof on any
+              channel, so the match score and any note will be limited.
+            </p>
+            <Link
+              href={`/team/profiles/${selectedProfileId}?tab=knowledge`}
+              className="inline-flex h-7 items-center rounded-md border border-line px-2 text-[11px] font-medium text-ink transition-colors hover:bg-bone"
+            >
+              Complete the profile
+            </Link>
+          </AlertDescription>
+        </Alert>
       ) : null}
 
       {error ? (
