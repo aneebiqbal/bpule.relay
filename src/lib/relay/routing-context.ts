@@ -79,10 +79,19 @@ export function factsFromCanonical(ci: unknown): SourceFactsSummary | null {
 /**
  * Sender profiles for routing. Callers pass the request-scoped RLS client;
  * service access must be explicit (used only by trusted dataset capture).
+ *
+ * `eligibleProfileIds` carries the caller's canonical Analyzer eligibility so
+ * the ranking's `accessibleToRep` is exactly the set the analysis endpoint will
+ * accept — the ranking list and the sender selector can never disagree again.
  */
-export async function loadSenderProfiles(client: DbClient, orgId: string, repId: string): Promise<SenderProfile[]> {
+export async function loadSenderProfiles(
+  client: DbClient,
+  orgId: string,
+  repId: string,
+  eligibleProfileIds?: Set<string> | null,
+): Promise<SenderProfile[]> {
   const [candidates, historicalMap] = await Promise.all([
-    loadSenderCandidates(client, orgId, repId),
+    loadSenderCandidates(client, orgId, repId, eligibleProfileIds),
     computeHistoricalOutcomes(client, orgId).catch(() => new Map()),
   ])
   const { data: industryRows } = await client

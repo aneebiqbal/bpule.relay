@@ -424,7 +424,10 @@ describe('PROFILE_EXECUTION_CHANNEL_SPECIFIC', () => {
   it('platform and accessibility stay per row even though knowledge is shared', () => {
     const source = read('src', 'lib', 'relay', 'sender-suggestion.ts')
     expect(source).toMatch(/platform: p\.platform \?\? null/)
-    expect(source).toMatch(/accessibleToRep: p\.rep_id === repId \|\| holders\.has\(repId\)/)
+    // Accessibility is the caller's canonical scope when one is supplied, and
+    // the historical owner-or-holder rule otherwise.
+    expect(source).toMatch(/eligibleProfileIds === undefined/)
+    expect(source).toMatch(/eligibleProfileIds === null \? true : eligibleProfileIds\.has\(p\.id\)/)
   })
 })
 

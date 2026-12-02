@@ -55,9 +55,12 @@ import { newRequestId, runWithTraceContext } from '@/lib/observability/trace-con
 import { recordExplanationViolations } from '@/lib/relay/contract-violations'
 import {
   filterAssignedProfilesByChannel,
-  listAssignedProfiles,
   type AssignedProfile,
 } from '@/lib/profiles/assigned-profiles'
+import {
+  analysisEligibility,
+  listAnalysisEligibleProfiles,
+} from '@/lib/profiles/analysis-eligibility'
 import { normalizeChannel } from '@/lib/profiles/channel'
 import type { WorkspaceIdentity } from '@/lib/workspace/active-identity'
 
@@ -257,7 +260,8 @@ async function handlePost(request: Request) {
     }
   }
   const requestedWorkspaceId = requestedWorkspace?.id ?? null
-  const orgId = (await getAuthContext().catch(() => null))?.orgId ?? null
+  const auth = await getAuthContext().catch(() => null)
+  const orgId = auth?.orgId ?? null
 
   const minimumExtracted: ExtractedLead = {
     name: null,
@@ -573,21 +577,31 @@ async function handlePost(request: Request) {
     let profiles: Profile[] = []
     let assignedById = new Map<string, AssignedProfile>()
     let fewShotPool: Array<{ id: string; messageId: string; leadId: string; playId: string | null; signalType: number | null; sentText: string; company: string; signalEvidence: string | null; tags: string[]; createdAt: string }> = []
-    try {
-      if (store) {
+    let eligibleProfileIds: Set<string> | null = null
+    if (store && auth) {
+      try {
         // LinkedIn analysis offers LinkedIn senders. Showing Upwork profiles
         // here made the analyzer appear to choose an Upwork identity for a
         // LinkedIn prospect (BUG-32); the Upwork analyzer has its own surface.
+        //
+        // The selector (`/api/profiles?assigned=1`) and this endpoint read the
+        // SAME eligibility contract, so a profile the Analyzer offers is always a
+        // profile this route accepts.
+        const eligibility = await analysisEligibility(store.getSupabaseClient(), auth)
         const [assigned, fs] = await Promise.all([
-          listAssignedProfiles(),
+          listAnalysisEligibleProfiles(store, auth, eligibility),
           store.listFewShotWins(50),
         ])
+        eligibleProfileIds = eligibility.profileIds === null ? null : new Set(eligibility.profileIds)
         assignedById = new Map(assigned.map((a) => [a.profile.id, a]))
         profiles = filterAssignedProfilesByChannel(assigned, 'linkedin').map((a) => a.profile)
         fewShotPool = fs
+      } catch {
+        // A data/load failure is never an authorization verdict. Reporting it
+        // as "profile not available" sent reps to request access they had.
+        emit({ type: 'error', message: 'Your sender profiles could not be loaded. Reload the page and try again.' })
+        return
       }
-    } catch {
-      // Profiles/ephemeral — continue without them
     }
 
     // Tags still feed proof-card matching for the note writer.
@@ -632,9 +646,11 @@ async function handlePost(request: Request) {
 
     let senderRouting: RoutingResult | null = null
     try {
-      const auth = await getAuthContext()
       if (auth) {
-        const senders = await loadSenderProfiles(await createServerSupabase(), auth.orgId, auth.repId)
+        // The ranking's `accessibleToRep` is the SAME eligibility set the
+        // selection above was validated against, so the Analyzer never offers a
+        // "Use this sender" action for a profile the endpoint would reject.
+        const senders = await loadSenderProfiles(await createServerSupabase(), auth.orgId, auth.repId, eligibleProfileIds)
         senderRouting = routeLead(
           { company: extracted.company, contactName: extracted.name, contactTitle: extracted.title, rawInput: rawText, senderProfileId: explicitProfileId },
           packet,
@@ -1075,6 +1091,13 @@ async function handlePost(request: Request) {
       // show this, never the active workspace (BUG-38).
       selectedProfileId: explicitProfile?.id ?? null,
       selectedIdentityId: effectiveIdentityId,
+      // The name and knowledge readiness of the profile the analysis used, so
+      // the result can say "Analyzed using Aneeb" and flag incomplete profile
+      // data as a data problem rather than an authorization one.
+      selectedProfileName: explicitProfile ? (explicitProfile.displayName ?? explicitProfile.fullName ?? explicitProfile.label ?? 'Unnamed profile') : null,
+      selectedProfileKnowledgeReady: explicitProfile
+        ? (senderRouting?.rankings.find((ranking) => ranking.senderId === explicitProfile.id)?.knowledgeReady ?? null)
+        : null,
       connectionNote: qualityResult.text,
       charCount: qualityResult.charCount,
       maxChars: CONNECTION_NOTE_MAX_CHARS,
