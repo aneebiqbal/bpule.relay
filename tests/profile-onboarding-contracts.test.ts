@@ -61,7 +61,7 @@ describe('LINKEDIN_PROFILE_CAPABILITY_REQUIRED', () => {
 
   it('the prospect route reads the canonical loader and filters the LinkedIn channel', () => {
     const source = read('src/app/api/prospect/analyze/route.ts')
-    expect(source).toContain('listAssignedProfiles')
+    expect(source).toContain('listAnalysisEligibleProfiles')
     expect(source).toContain("filterAssignedProfilesByChannel(assigned, 'linkedin')")
   })
 })
@@ -115,7 +115,7 @@ describe('PROFILE_ASSIGNMENT_END_TO_END_PARITY', () => {
     const readModel = read('src/lib/profiles/assigned-profiles.ts')
     expect(readModel).toContain('getAuthorizedIdentities')
     expect(read('src/app/api/upwork/jobs/[id]/generate/route.ts')).toContain('listAssignedProfiles')
-    expect(read('src/app/api/prospect/analyze/route.ts')).toContain('listAssignedProfiles')
+    expect(read('src/app/api/prospect/analyze/route.ts')).toContain('listAnalysisEligibleProfiles')
     expect(read('src/app/(app)/team/profiles/page.tsx')).toContain('loadTeamProfileDirectory')
   })
 })

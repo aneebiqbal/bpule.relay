@@ -14,6 +14,8 @@ export const PROSPECT_DRAFT_KEY = 'relay.prospect.draft.v1'
 export interface ProspectDraft {
   rawInput?: string
   result?: unknown
+  /** The sender the rep chose, kept so a refresh never silently resets it. */
+  selectedProfileId?: string | null
 }
 
 /** Parse a stored draft. Corrupt or unavailable storage yields null, never a throw. */
@@ -25,6 +27,7 @@ export function readProspectDraft(raw: string | null | undefined): ProspectDraft
     return {
       rawInput: typeof parsed.rawInput === 'string' ? parsed.rawInput : undefined,
       result: parsed.result ?? undefined,
+      selectedProfileId: typeof parsed.selectedProfileId === 'string' ? parsed.selectedProfileId : null,
     }
   } catch {
     return null
@@ -32,7 +35,11 @@ export function readProspectDraft(raw: string | null | undefined): ProspectDraft
 }
 
 export function serializeProspectDraft(draft: ProspectDraft): string {
-  return JSON.stringify({ rawInput: draft.rawInput ?? '', result: draft.result ?? null })
+  return JSON.stringify({
+    rawInput: draft.rawInput ?? '',
+    result: draft.result ?? null,
+    selectedProfileId: draft.selectedProfileId ?? null,
+  })
 }
 
 /**

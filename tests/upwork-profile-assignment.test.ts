@@ -359,7 +359,7 @@ describe('LINKEDIN_PROFILE_FILTER_UNCHANGED', () => {
 
   it('the prospect route still reads the canonical loader', () => {
     const source = read('src/app/api/prospect/analyze/route.ts')
-    expect(source).toContain('listAssignedProfiles')
+    expect(source).toContain('listAnalysisEligibleProfiles')
     expect(source).toContain("filterAssignedProfilesByChannel(assigned, 'linkedin')")
   })
 

@@ -66,7 +66,7 @@ export function ProspectResult(props: ProspectResultProps) {
     <div className="space-y-5">
       {props.profileName ? (
         <p className="text-[12px] text-graphite">
-          Analyzed for: <span className="font-medium text-ink">{props.profileName}</span>
+          Analyzed using: <span className="font-medium text-ink">{props.profileName}</span>
         </p>
       ) : null}
 
@@ -418,6 +418,63 @@ function commercialContext(result: AnalysisState): Array<{ label: string; value:
 
 // ── Sender match ─────────────────────────────────────────────────────────────
 
+/**
+ * One sender row. A profile the actor may analyse with is a button; one they
+ * may not is a labelled, non-interactive row naming who holds it — it must
+ * never look clickable and then fail with "not available to you".
+ */
+function SenderRankRow({
+  ranking,
+  index,
+  active,
+  onSenderChange,
+}: {
+  ranking: AnalysisState['senderRankings'][number]
+  index: number | null
+  active: boolean
+  onSenderChange: (id: string) => void
+}) {
+  const label = (
+    <>
+      <span className="w-4 shrink-0 text-stone">{index === null ? null : index + 1}</span>
+      <span className="min-w-0 flex-1 truncate font-medium">
+        {ranking.name ?? 'Unnamed'}
+        {ranking.role ? <span className="font-normal"> · {ranking.role}</span> : null}
+      </span>
+      <span className="shrink-0 tabular-nums">{ranking.profileMatch}%</span>
+    </>
+  )
+
+  if (!ranking.accessibleToRep) {
+    return (
+      <div
+        className="flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-left text-[11px] text-stone"
+        title="You cannot analyse as this profile"
+      >
+        {label}
+        <span className="shrink-0 text-[10px] text-stone">
+          Held by {ranking.holders?.join(', ') || 'another rep'}
+        </span>
+      </div>
+    )
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSenderChange(ranking.senderId)}
+      title={ranking.knowledgeReady === false ? 'Profile data incomplete — match confidence is limited' : undefined}
+      aria-label={ranking.knowledgeReady === false ? `${ranking.name ?? 'Profile'} (profile data incomplete)` : undefined}
+      className={cn(
+        'flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-left text-[11px] transition-colors',
+        active ? 'bg-bone text-ink' : 'text-graphite hover:text-ink',
+      )}
+    >
+      {label}
+    </button>
+  )
+}
+
 function SenderMatch({
   result,
   activeSenderId,
@@ -492,15 +549,21 @@ function SenderMatch({
             <span className="font-medium">{stronger.name ?? 'Another profile'}</span> is +{delta}% stronger for this
             lead. Current sender: {active?.name ?? 'Unknown'} ({active?.profileMatch ?? 0}%).
           </p>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="mt-2 h-7 text-[11px]"
-            onClick={() => onSenderChange(stronger.senderId)}
-          >
-            Use {stronger.name ?? 'this sender'}
-          </Button>
+          {stronger.accessibleToRep ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="mt-2 h-7 text-[11px]"
+              onClick={() => onSenderChange(stronger.senderId)}
+            >
+              Use {stronger.name ?? 'this sender'}
+            </Button>
+          ) : (
+            <p className="mt-2 text-[11px] text-graphite">
+              You cannot analyse as this profile. Ask {stronger.holders?.join(', ') || 'an admin'} for access.
+            </p>
+          )}
         </div>
       )}
 
@@ -508,23 +571,12 @@ function SenderMatch({
         <ul className="mt-2 space-y-1">
           {visible.map((ranking, index) => (
             <li key={ranking.senderId}>
-              <button
-                type="button"
-                onClick={() => onSenderChange(ranking.senderId)}
-                title={ranking.knowledgeReady === false ? 'Profile data incomplete — match confidence is limited' : undefined}
-                aria-label={ranking.knowledgeReady === false ? `${ranking.name ?? 'Profile'} (profile data incomplete)` : undefined}
-                className={cn(
-                  'flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-left text-[11px] transition-colors',
-                  ranking.senderId === activeId ? 'bg-bone text-ink' : 'text-graphite hover:text-ink',
-                )}
-              >
-                <span className="w-4 shrink-0 text-stone">{index + 1}</span>
-                <span className="min-w-0 flex-1 truncate font-medium">
-                  {ranking.name ?? 'Unnamed'}
-                  {ranking.role ? <span className="font-normal"> · {ranking.role}</span> : null}
-                </span>
-                <span className="shrink-0 tabular-nums">{ranking.profileMatch}%</span>
-              </button>
+              <SenderRankRow
+                ranking={ranking}
+                index={index}
+                active={ranking.senderId === activeId}
+                onSenderChange={onSenderChange}
+              />
             </li>
           ))}
         </ul>
@@ -545,21 +597,12 @@ function SenderMatch({
             <ul className="mt-1 space-y-1">
               {others.map((ranking, index) => (
                 <li key={ranking.senderId}>
-                  <button
-                    type="button"
-                    onClick={() => onSenderChange(ranking.senderId)}
-                    className={cn(
-                      'flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-left text-[11px] transition-colors',
-                      ranking.senderId === activeId ? 'bg-bone text-ink' : 'text-graphite hover:text-ink',
-                    )}
-                  >
-                    <span className="w-4 shrink-0 text-stone">{index + 4}</span>
-                    <span className="min-w-0 flex-1 truncate font-medium">
-                      {ranking.name ?? 'Unnamed'}
-                      {ranking.role ? <span className="font-normal"> · {ranking.role}</span> : null}
-                    </span>
-                    <span className="shrink-0 tabular-nums">{ranking.profileMatch}%</span>
-                  </button>
+                  <SenderRankRow
+                    ranking={ranking}
+                    index={index + 3}
+                    active={ranking.senderId === activeId}
+                    onSenderChange={onSenderChange}
+                  />
                 </li>
               ))}
             </ul>
