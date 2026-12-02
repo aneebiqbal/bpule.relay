@@ -49,6 +49,10 @@ export default defineConfig({
       'tests/accountability-service.test.ts',
       'tests/job-retention-contracts.test.ts',
       'tests/job-discovery-ingest.live.test.ts',
+      // Live-provider regression: it asserts the model (not the deterministic
+      // fallback) produced the decision, so it belongs to the non-gating
+      // `qa:live-provider` smoke gate, never the deterministic release suite.
+      'tests/intelligence-v3/live-abdulhakim.test.ts',
     ],
     testTimeout: 120_000,
     // Live-DB suites do several sequential writes in beforeEach/afterAll; the

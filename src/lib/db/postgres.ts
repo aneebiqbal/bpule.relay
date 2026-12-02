@@ -234,11 +234,15 @@ class BoundPostgresExecutor implements NeonExecutorApi {
 
 export class PostgresDbClient implements DbClient {
   readonly provider = 'postgres' as const
+  readonly inTransaction: boolean
 
   constructor(
     private readonly executor: NeonExecutorApi,
     private readonly userId: string | null,
-  ) {}
+    inTransaction = false,
+  ) {
+    this.inTransaction = inTransaction
+  }
 
   from<T = Record<string, unknown>>(table: string): DbQueryBuilder<T> {
     return new PostgresQueryBuilder<T>(this.executor, table)
@@ -272,7 +276,7 @@ export class PostgresDbClient implements DbClient {
     if (!this.executor.transaction) {
       throw new Error('Transactions are not supported by this Postgres executor')
     }
-    return this.executor.transaction((bound) => fn(new PostgresDbClient(bound, this.userId)))
+    return this.executor.transaction((bound) => fn(new PostgresDbClient(bound, this.userId, true)))
   }
 }
 

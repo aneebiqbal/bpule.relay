@@ -71,6 +71,7 @@ function result(overrides: Partial<AnalysisState> = {}): AnalysisState {
     strategy: { whyConnect: '', relevantObservation: '', forbidden: [], candidateAngles: [] },
     alternativeSenders: [],
     senderRankings: [],
+    senderComparisonReady: null,
     senderSuggestion: null,
     selectedProfileId: null,
     selectedProfileName: null,

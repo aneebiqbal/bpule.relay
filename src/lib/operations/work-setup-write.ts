@@ -205,72 +205,182 @@ export async function computeAccountRevision(
   return newest ?? null
 }
 
+export interface ReplacePlanAllocationsInput {
+  orgId: string
+  planId: string
+  actorRepId: string
+  shares: Map<string, number>
+  /**
+   * Revision the admin read before editing. When supplied, the replacement
+   * aborts with `code: 'CONFLICT'` if this lane changed since — compare-and-set,
+   * so two admins cannot silently overwrite each other's shares.
+   */
+  expectedRevision?: string
+  /**
+   * Lane target for the sum check; read from `daily_target_plans` when omitted.
+   * The direct route passes the stored target so neither caller can bypass it.
+   */
+  laneTarget?: number
+}
+
+export type ReplacePlanAllocationsResult =
+  | { ok: true; written: number }
+  | { ok: false; error: string; code?: 'CONFLICT' | 'TRANSACTION_UNSUPPORTED' }
+
 /**
- * Replace one lane's allocations without a data-loss window.
+ * Lane revision: the newest write across the plan and its shares. Compare-and-set
+ * clock for allocation edits, independent of the account-level revision.
+ */
+async function planLaneRevision(client: DbClient, orgId: string, planId: string): Promise<string | null> {
+  const raw = client.raw ? client.raw.bind(client) : null
+  if (client.provider !== 'supabase' && raw) {
+    const { data, error } = await raw(
+      `SELECT GREATEST(
+         COALESCE((SELECT MAX(updated_at) FROM daily_target_plans WHERE organization_id = $1 AND id = $2), to_timestamp(0)),
+         COALESCE((SELECT MAX(updated_at) FROM daily_plan_allocations WHERE organization_id = $1 AND plan_id = $2), to_timestamp(0))
+       )::text AS revision`,
+      [orgId, planId],
+    )
+    if (error) throw new Error(error.message)
+    return ((data as Array<{ revision: string }>)[0]?.revision) ?? null
+  }
+  const [planRows, allocationRows] = await Promise.all([
+    client.from('daily_target_plans').select('updated_at').eq('organization_id', orgId).eq('id', planId).limit(1),
+    client.from('daily_plan_allocations').select('updated_at').eq('organization_id', orgId).eq('plan_id', planId).limit(200),
+  ])
+  if (planRows.error) throw planRows.error
+  if (allocationRows.error) throw allocationRows.error
+  const newest = [...((planRows.data ?? []) as Array<{ updated_at: string | null }>), ...((allocationRows.data ?? []) as Array<{ updated_at: string | null }>)]
+    .map((row) => row.updated_at)
+    .filter((value): value is string => Boolean(value))
+    .sort()
+    .at(-1)
+  return newest ?? null
+}
+
+/**
+ * Replace one lane's allocations atomically, without a data-loss window.
  *
  * `dpa_active_uniq` is a partial unique index on (plan_id, rep_id) WHERE active,
  * so a new share cannot be inserted while the old one is active. Deactivating
  * everything first would leave the lane with zero allocations if the following
  * insert failed. Instead an existing share is updated in place, a new share is
- * inserted, and only then are removed shares deactivated — a mid-write failure
- * can leave stale values but never an empty lane.
+ * inserted, and only then are removed shares deactivated.
  *
- * shortcut: still not one SQL transaction; upgrade when DbClient grows a
- * transaction primitive and the Neon/Supabase adapters implement it.
+ * The replacement runs in ONE transaction when the provider has one and the
+ * caller is not already inside one (`saveWorkSetup` joins its own). Without
+ * either, it fails closed rather than committing a partial lane. Removed shares
+ * are deactivated, never deleted, so credited activity stays attributable.
  */
 export async function replacePlanAllocations(
   client: DbClient,
-  input: { orgId: string; planId: string; actorRepId: string; shares: Map<string, number> },
-): Promise<{ ok: true; written: number } | { ok: false; error: string }> {
-  const now = new Date().toISOString()
-  for (const [repId, targetCount] of input.shares) {
-    const { data: existingRows, error: readError } = await client
+  input: ReplacePlanAllocationsInput,
+): Promise<ReplacePlanAllocationsResult> {
+  const apply = async (c: DbClient): Promise<ReplacePlanAllocationsResult> => {
+    const now = new Date().toISOString()
+
+    // Cross-organization guard: the plan row is the authority. A plan id from
+    // another org must never be writable under this org's id.
+    const { data: plan, error: planError } = await c
+      .from('daily_target_plans')
+      .select('id, target_count, active')
+      .eq('id', input.planId)
+      .eq('organization_id', input.orgId)
+      .maybeSingle()
+    if (planError) return { ok: false, error: planError.message }
+    if (!plan) return { ok: false, error: 'Plan not found in this organization.' }
+
+    if (input.expectedRevision !== undefined) {
+      const current = await planLaneRevision(c, input.orgId, input.planId)
+      if (current && current !== input.expectedRevision) {
+        return {
+          ok: false,
+          code: 'CONFLICT',
+          error: 'These allocations were changed by someone else. Review the current values and retry.',
+        }
+      }
+    }
+
+    // Validate every share before writing: one seat per rep, positive integers,
+    // and the lane total may never exceed the lane target.
+    const shares = new Map<string, number>()
+    for (const [repId, rawCount] of input.shares) {
+      const rep = repId.trim()
+      const count = Math.round(Number(rawCount))
+      if (!rep) return { ok: false, error: 'An allocation has no rep.' }
+      if (!Number.isFinite(count) || count <= 0) {
+        return { ok: false, error: 'Allocations must be positive numbers.' }
+      }
+      shares.set(rep, count)
+    }
+    const laneTarget = input.laneTarget ?? (plan as { target_count: number }).target_count
+    const total = [...shares.values()].reduce((sum, value) => sum + value, 0)
+    if (Number.isFinite(laneTarget) && total > laneTarget) {
+      return { ok: false, error: `Allocations total ${total}, above the lane target of ${laneTarget}.` }
+    }
+
+    for (const [repId, targetCount] of shares) {
+      const { data: existingRows, error: readError } = await c
+        .from('daily_plan_allocations')
+        .select('id')
+        .eq('organization_id', input.orgId)
+        .eq('plan_id', input.planId)
+        .eq('rep_id', repId)
+        .eq('active', true)
+        .limit(1)
+      if (readError) throw new Error(readError.message)
+      const existingId = (existingRows?.[0] as { id: string } | undefined)?.id
+      const { error: writeError } = existingId
+        ? await c
+            .from('daily_plan_allocations')
+            .update({ target_count: targetCount, updated_at: now })
+            .eq('id', existingId)
+        : await c.from('daily_plan_allocations').insert({
+            organization_id: input.orgId,
+            plan_id: input.planId,
+            rep_id: repId,
+            target_count: targetCount,
+            active: true,
+            created_by: input.actorRepId,
+          })
+      // Throw, never return: a partial write must roll the whole lane back
+      // rather than commit a half-applied replacement.
+      if (writeError) throw new Error(writeError.message)
+    }
+
+    const { data: currentRows, error: listError } = await c
       .from('daily_plan_allocations')
-      .select('id')
+      .select('rep_id')
       .eq('organization_id', input.orgId)
       .eq('plan_id', input.planId)
-      .eq('rep_id', repId)
       .eq('active', true)
-      .limit(1)
-    if (readError) return { ok: false, error: readError.message }
-    const existingId = (existingRows?.[0] as { id: string } | undefined)?.id
-    const { error: writeError } = existingId
-      ? await client
-          .from('daily_plan_allocations')
-          .update({ target_count: targetCount, updated_at: now })
-          .eq('id', existingId)
-      : await client.from('daily_plan_allocations').insert({
-          organization_id: input.orgId,
-          plan_id: input.planId,
-          rep_id: repId,
-          target_count: targetCount,
-          active: true,
-          created_by: input.actorRepId,
-        })
-    if (writeError) return { ok: false, error: writeError.message }
+      .limit(100)
+    if (listError) throw new Error(listError.message)
+    const removeIds = [
+      ...new Set(((currentRows ?? []) as Array<{ rep_id: string }>).map((row) => row.rep_id)),
+    ].filter((repId) => !shares.has(repId))
+    if (removeIds.length > 0) {
+      const { error: deactivateError } = await c
+        .from('daily_plan_allocations')
+        .update({ active: false, updated_at: now })
+        .eq('organization_id', input.orgId)
+        .eq('plan_id', input.planId)
+        .in('rep_id', removeIds)
+      if (deactivateError) throw new Error(deactivateError.message)
+    }
+    return { ok: true, written: shares.size }
   }
 
-  const { data: currentRows, error: listError } = await client
-    .from('daily_plan_allocations')
-    .select('rep_id')
-    .eq('organization_id', input.orgId)
-    .eq('plan_id', input.planId)
-    .eq('active', true)
-    .limit(100)
-  if (listError) return { ok: false, error: listError.message }
-  const removeIds = [
-    ...new Set(((currentRows ?? []) as Array<{ rep_id: string }>).map((row) => row.rep_id)),
-  ].filter((repId) => !input.shares.has(repId))
-  if (removeIds.length > 0) {
-    const { error: deactivateError } = await client
-      .from('daily_plan_allocations')
-      .update({ active: false, updated_at: now })
-      .eq('organization_id', input.orgId)
-      .eq('plan_id', input.planId)
-      .in('rep_id', removeIds)
-    if (deactivateError) return { ok: false, error: deactivateError.message }
+  // Already inside a caller's transaction (saveWorkSetup) → join it, never nest.
+  if (client.inTransaction) return apply(client)
+  if (!client.transaction) {
+    return {
+      ok: false,
+      code: 'TRANSACTION_UNSUPPORTED',
+      error: 'This database provider does not support transactions; refusing a non-atomic allocation update.',
+    }
   }
-  return { ok: true, written: input.shares.size }
+  return client.transaction(apply)
 }
 
 export async function saveWorkSetup(client: DbClient, input: WorkSetupInput): Promise<WorkSetupSaveResult> {
@@ -288,7 +398,7 @@ export async function saveWorkSetup(client: DbClient, input: WorkSetupInput): Pr
   // Requirements become effective on the ORGANIZATION's business date, never
   // the server-local date; otherwise a lane created late in the day is
   // invisible to Rep Today while credits already count against it.
-  const businessDate = await businessDateForOrg(input.orgId).catch(() => new Date().toISOString().slice(0, 10))
+  const businessDate = await businessDateForOrg(input.orgId, client).catch(() => new Date().toISOString().slice(0, 10))
 
   const profileId = identity.profile_id as string
 

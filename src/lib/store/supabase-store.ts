@@ -459,7 +459,9 @@ function mapPlay(r: Row): Play {
   }
 }
 
-function mapProfile(r: Row): Profile {
+export function mapProfile(r: Row): Profile {
+  const strings = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : []
   return {
     id: r.id as string,
     repId: r.rep_id as string,
@@ -476,9 +478,27 @@ function mapProfile(r: Row): Profile {
     fullName: (r.full_name as string) ?? null,
     displayName: (r.display_name as string) ?? null,
     currentRole: (r.current_role as string) ?? null,
+    company: (r.company as string) ?? null,
+    location: (r.location as string) ?? null,
+    bio: (r.bio as string) ?? null,
     professionalSummary: (r.professional_summary as string) ?? null,
-    primarySkills: Array.isArray(r.primary_skills) ? (r.primary_skills as string[]) : [],
+    seniority: (r.seniority as string) ?? null,
+    yearsExperience: r.years_experience != null ? Number(r.years_experience) : null,
+    primarySkills: strings(r.primary_skills),
+    secondarySkills: strings(r.secondary_skills),
+    technologies: strings(r.technologies),
+    industries: strings(r.industries),
+    serviceCapabilities: strings(r.service_capabilities),
+    specialties: strings(r.specialties),
+    positioning: (r.positioning as string) ?? null,
+    differentiators: strings(r.differentiators),
+    languages: strings(r.languages),
+    profileConfidence: r.profile_confidence != null ? Number(r.profile_confidence) : null,
+    readiness: (r.readiness as string) ?? 'needs_source',
+    aiContext: (r.ai_context as Record<string, unknown>) ?? undefined,
     archivedAt: (r.archived_at as string) ?? null,
+    sourceCount: (r.source_count as number) ?? 0,
+    proofCount: (r.proof_count as number) ?? 0,
   }
 }
 
@@ -1953,8 +1973,9 @@ export class SupabaseStore implements ScoutStore {
       // Action ledger must never break domain operations
     }
 
-    // Record accountability increment (non-fatal, only for outbound activity)
-    // Finds all active targets for this rep+activity and increments each.
+    // Record accountability increment (non-fatal, only for outbound activity).
+    // One send credits the lane it happened on. Fanning out over every
+    // executable lane with a plan of that type gave a rep N credits for one DM.
     if (type !== 'reply') {
       try {
         const activityType = type === 'connection' ? 'connection_request' : type
@@ -1966,9 +1987,15 @@ export class SupabaseStore implements ScoutStore {
           .select('revenue_identity_id')
           .eq('activity_type', activityType)
           .eq('active', true)
-        const identityIds = (plans ?? [])
+        const planned = (plans ?? [])
           .map((row) => row.revenue_identity_id as string)
           .filter((id) => executableIds.has(id))
+        const leadIdentityId =
+          (leadRow as unknown as { revenue_identity_id?: string | null }).revenue_identity_id ?? null
+        const identityIds =
+          leadIdentityId && planned.includes(leadIdentityId)
+            ? [leadIdentityId]
+            : planned
         if (identityIds.length > 0) {
           for (const identityId of identityIds) {
             try {
@@ -6373,12 +6400,15 @@ export class SupabaseStore implements ScoutStore {
     if (error) throw error
   }
 
-  async updateLeadStatus(leadId: string, status: 'won' | 'lost'): Promise<void> {
+  async updateLeadStatus(leadId: string, status: 'won' | 'lost', asRepId: string = this.rep.id): Promise<void> {
+    // Attribution is the LEAD OWNER, not the actor: a manager/admin marking a
+    // rep's lead must still transition that rep's lead. Without the owner filter
+    // the update silently matched zero rows and the outcome never persisted.
     const { error } = await this.client
       .from('leads')
       .update({ status })
       .eq('id', leadId)
-      .eq('owner_rep_id', this.rep.id)
+      .eq('owner_rep_id', asRepId)
     if (error) throw error
   }
 
@@ -7234,8 +7264,10 @@ export class SupabaseStore implements ScoutStore {
         const laneTarget = t.target_count as number
         const allocation = allocationByPlan.get(t.id as string) ?? null
         const personal = allocation ?? (shared ? 0 : laneTarget)
+        // Only a lane with a personal expectation contributes to the headline
+        // (a shared, unallocated lane would read "12/0").
         totalTarget += personal
-        totalCompleted += completed
+        if (personal > 0) totalCompleted += completed
         return {
           targetId: t.id as string,
           activityType: t.activity_type as ActivityType,

@@ -38,6 +38,11 @@ const ACTION_MAP: Record<string, CanonicalAction> = {
   'FOLLOWUP_SENT': 'FOLLOWUP_SENT',
   'REPLY_SENT': 'REPLY_SENT',
   'UPWORK_APPLIED': 'UPWORK_APPLIED',
+  // The live application emitter. `UPWORK_APPLIED` is the legacy alias; without
+  // this entry every real Upwork application was counted by the SQL heatmap
+  // query and then discarded here, so Rep Performance showed 0 applications
+  // while Admin showed the true number.
+  'UPWORK_APPLICATION_SUBMITTED': 'UPWORK_APPLIED',
   'MEETING_BOOKED': 'MEETING_BOOKED',
   'CLIENT_WON': 'LEAD_WON',
 }

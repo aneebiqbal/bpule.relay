@@ -4,6 +4,8 @@
  * defensive: unknown values fall back to defaults, never throw.
  */
 
+import { businessDateRange, orgDate } from '@/lib/org-clock'
+
 export type OpsRange = 'today' | '7d' | '30d' | '90d'
 
 export const OPS_RANGES: Array<{ value: OpsRange; label: string; days: number }> = [
@@ -60,12 +62,26 @@ export function parseOpsFilters(params: Params, defaults?: Partial<Pick<OpsFilte
   }
 }
 
-/** Range → [start, end) ISO instants. `today` is the last 24h window ending now. */
-export function rangeWindow(range: OpsRange, now: Date = new Date()): { start: string; end: string; days: number } {
+/** Range → [start, end) ISO instants. `today` is the org business day when a policy is supplied. */
+export function rangeWindow(
+  range: OpsRange,
+  now: Date = new Date(),
+  policy?: { timezone?: string | null; dailyResetTime?: string | null },
+): { start: string; end: string; days: number } {
   const days = OPS_RANGES.find((r) => r.value === range)?.days ?? 7
   // Minute precision so every loader in one request shares the same window.
   const minute = Math.floor(now.getTime() / 60_000) * 60_000
   const end = new Date(minute + 60_000)
+  if (range === 'today' && policy?.timezone) {
+    // The organization's business day and reset, never the server's UTC day.
+    // Without this the Activity/Performance "today" disagreed with the Admin
+    // heatmap and Rep Today for every non-UTC organization.
+    const timezone = policy.timezone
+    const reset = policy.dailyResetTime ?? '00:00'
+    const businessDate = orgDate(now, timezone, reset)
+    const day = businessDateRange(businessDate, timezone, reset)
+    return { start: day.start, end: day.end, days: 0 }
+  }
   const start = new Date(minute)
   if (range === 'today') {
     start.setUTCHours(0, 0, 0, 0)

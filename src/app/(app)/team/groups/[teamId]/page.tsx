@@ -23,6 +23,7 @@ import {
 } from '@/lib/operations/page-context'
 import { filterRepIdsToScope } from '@/lib/operations/scope'
 import { OPS_RANGES, opsHref, parseOpsFilters, rangeWindow, type OpsFilters as Filters } from '@/lib/operations/filters'
+import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { CONVERSATION_VIEWS, countConversationViews, filterConversationRows, loadConversationRows } from '@/lib/operations/conversations'
 import { ACTIVITY_EVENT_FILTERS, loadTimeline } from '@/lib/operations/activity'
 import { loadUnifiedTasks } from '@/lib/tasks/load-unified-tasks'
@@ -108,7 +109,7 @@ export default async function TeamDetailPage({
         {tab === 'leads' && <LeadsTab ctx={ctx} memberIds={memberIds} base={base} filters={filters} />}
         {tab === 'tasks' && <TasksTab ctx={ctx} memberIds={memberIds} view={typeof sp.view === 'string' ? sp.view : null} />}
         {tab === 'activity' && <ActivityTab ctx={ctx} memberIds={memberIds} base={base} filters={filters} />}
-        {tab === 'performance' && <PerformanceTab memberIds={memberIds} base={base} filters={filters} />}
+        {tab === 'performance' && <PerformanceTab memberIds={memberIds} base={base} filters={filters} orgId={ctx.auth.orgId} />}
       </Suspense>
     </div>
   )
@@ -125,7 +126,7 @@ async function OverviewTab({
   members: PeopleRow[]
   memberIds: string[]
 }) {
-  const window = rangeWindow('7d')
+  const window = rangeWindow('7d', new Date(), await loadOperatingPolicy(ctx.auth.orgId))
   const rows = await loadTimeline(ctx.client, {
     orgId: ctx.auth.orgId,
     repIds: memberIds,
@@ -215,7 +216,7 @@ async function TasksTab({ ctx, memberIds, view }: { ctx: OpsPageContext; memberI
 }
 
 async function ActivityTab({ ctx, memberIds, base, filters }: { ctx: OpsPageContext; memberIds: string[]; base: string; filters: Filters }) {
-  const window = rangeWindow(filters.range)
+  const window = rangeWindow(filters.range, new Date(), await loadOperatingPolicy(ctx.auth.orgId))
   const rows = await loadTimeline(ctx.client, {
     orgId: ctx.auth.orgId,
     repIds: memberIds,
@@ -239,8 +240,8 @@ async function ActivityTab({ ctx, memberIds, base, filters }: { ctx: OpsPageCont
   )
 }
 
-async function PerformanceTab({ memberIds, base, filters }: { memberIds: string[]; base: string; filters: Filters }) {
-  const window = rangeWindow(filters.range)
+async function PerformanceTab({ memberIds, base, filters, orgId }: { memberIds: string[]; base: string; filters: Filters; orgId: string }) {
+  const window = rangeWindow(filters.range, new Date(), await loadOperatingPolicy(orgId))
   const perf = await getPerformance([...memberIds].sort().join(','), window.start, window.end, null, null).catch(() => null)
   if (!perf) return <InlineError>Performance could not be loaded.</InlineError>
   const activityHref = (event: string | null) => opsHref(base, { tab: 'activity', range: filters.range }, { event })

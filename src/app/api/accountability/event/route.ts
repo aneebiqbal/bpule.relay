@@ -60,7 +60,20 @@ export async function POST(request: Request) {
       { status: 400 },
     )
   }
-  const sourceEventId = typeof body.sourceEventId === 'string' ? body.sourceEventId : null
+  // Evidence is mandatory for EVERY activity, not just provider-event ones.
+  // `record_activity_event` treats a NULL `p_source_event_id` as
+  // "not dedupeable" and appends a NULL element while still incrementing, so an
+  // optional reference let any authenticated rep inflate their own count by
+  // replaying the same request.
+  const sourceEventId = typeof body.sourceEventId === 'string' && body.sourceEventId.trim()
+    ? body.sourceEventId.trim()
+    : null
+  if (!sourceEventId) {
+    return NextResponse.json(
+      { error: 'A sourceEventId is required so repeated requests cannot double-count.' },
+      { status: 400 },
+    )
+  }
   const policy = resolver.resolveActivityCountingPolicy(resolution.key, channel?.id)
   if (policy?.evidencePolicy === 'provider_event_id' && !sourceEventId) {
     return NextResponse.json({ error: `"${resolution.label}" requires a provider event reference.` }, { status: 400 })
@@ -71,7 +84,7 @@ export async function POST(request: Request) {
     p_identity_id: rawIdentityId,
     p_activity_type: resolution.key,
     p_org_id: user.organization.id,
-    p_source_event_id: typeof body.sourceEventId === 'string' ? body.sourceEventId : null,
+    p_source_event_id: sourceEventId,
     p_date: await businessDateForOrg(user.organization.id),
   })
 

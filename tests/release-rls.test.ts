@@ -50,6 +50,8 @@ const DRAFT_MEMBER = 'b0b0b0b0-0000-4000-8000-000000000044'
 const DRAFT_B = 'b0b0b0b0-0000-4000-8000-000000000045'
 
 const REVISION_A = 'b0b0b0b0-0000-4000-8000-000000000051'
+const REVISION_MANAGER_A = 'b0b0b0b0-0000-4000-8000-000000000053'
+const REVISION_MEMBER_A = 'b0b0b0b0-0000-4000-8000-000000000054'
 const REVISION_B = 'b0b0b0b0-0000-4000-8000-000000000052'
 const REVIEW_EVENT_A = 'b0b0b0b0-0000-4000-8000-000000000061'
 const REVIEW_EVENT_B = 'b0b0b0b0-0000-4000-8000-000000000062'
@@ -198,6 +200,10 @@ async function provisionFixture(): Promise<void> {
 
     const revisions: Array<[string, string, string]> = [
       [REVISION_A, DRAFT_OWNER, ORG_A],
+      // Each non-admin role must have a same-org revision it is entitled to:
+      // the draft-revision policy is `own persona or org admin`.
+      [REVISION_MANAGER_A, DRAFT_MANAGER, ORG_A],
+      [REVISION_MEMBER_A, DRAFT_MEMBER, ORG_A],
       [REVISION_B, DRAFT_B, ORG_B],
     ]
     for (const [id, draft, org] of revisions) {

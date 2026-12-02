@@ -575,7 +575,7 @@ export async function POST(
  * Rank profiles for an Upwork job using the profile-match engine.
  * Fetches profile intelligence data and ranks by skill overlap.
  */
-async function rankProfilesForOpportunityForUpwork(
+export async function rankProfilesForOpportunityForUpwork(
   job: { requiredSkills: string[]; description: string },
   profiles: Profile[],
   store: Awaited<ReturnType<typeof createScoutStore>>,
@@ -584,16 +584,27 @@ async function rankProfilesForOpportunityForUpwork(
 
   for (const profile of profiles) {
     const proofCards = await store.listProofCards(profile.id)
+    // The structured profile knowledge, not just the headline. Scoring from the
+    // headline alone gave a profile with rich primary_skills/technologies/proof
+    // a 0 match whenever its headline was short or empty (BUG-53).
     const headlineSkills = profile.headline?.split(/[,·|]/).map((s: string) => s.trim()).filter(Boolean) ?? []
+    const skills = [
+      ...headlineSkills,
+      ...(profile.primarySkills ?? []),
+      ...(profile.secondarySkills ?? []),
+      ...(profile.specialties ?? []),
+      ...(profile.serviceCapabilities ?? []),
+    ]
+    const proofTags = proofCards.flatMap((pc: import('@/lib/domain/types').ProofCard) => pc.tags ?? [])
 
     const profileData = {
       profileId: profile.id,
-      identityName: profile.label,
-      skills: headlineSkills,
-      technologies: [] as string[],
-      expertise: [] as string[],
-      industries: [] as string[],
-      allowedClaims: [] as string[],
+      identityName: profile.label ?? profile.displayName ?? 'Profile',
+      skills,
+      technologies: [...(profile.technologies ?? []), ...proofTags],
+      expertise: [...(profile.specialties ?? []), ...(profile.serviceCapabilities ?? [])],
+      industries: [...(profile.industries ?? [])],
+      allowedClaims: [...(profile.positioning ? [profile.positioning] : []), ...(profile.differentiators ?? [])],
       projects: proofCards.map((pc: import('@/lib/domain/types').ProofCard) => ({
         id: pc.id,
         title: pc.capability,

@@ -2046,6 +2046,19 @@ function extractCompany(lines: string[], title: string | null, rawText: string):
     return worksForMatch[1].trim()
   }
 
+  // "for Acme, a fast-growing HR tech startup" — an appositive that explicitly
+  // describes the capitalized token as an organization. The company-noun test
+  // on the appositive is what keeps "for Alice, a friend of mine" and the
+  // lower-case "for fast-growing startups" from becoming a company.
+  const orgAppositive = rawText.match(/\bfor\s+([A-Z][A-Za-z0-9&.'-]{1,40}),\s+(?:a|an)\s+([^,.\n]{0,60})/)
+  if (
+    orgAppositive?.[1] &&
+    /(?:startup|company|agency|firm|studio|platform|brand|business|organisation|organization|consultancy|scaleup|enterprise|labs?|group|practice|venture|collective)\b/i.test(orgAppositive[2] ?? '') &&
+    !NON_COMPANY_WORD.test(orgAppositive[1])
+  ) {
+    return orgAppositive[1].trim()
+  }
+
   return extractHiringOrganization(rawText)?.name ?? null
 }
 
