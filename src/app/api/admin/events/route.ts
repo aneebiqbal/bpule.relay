@@ -1,6 +1,8 @@
 import { createServerSupabase } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthContext, can } from '@/lib/auth/organization'
+import { loadOperatingPolicy } from '@/lib/org-clock/load'
+import { businessDateRange } from '@/lib/org-clock'
 
 export const maxDuration = 30
 
@@ -23,8 +25,12 @@ export async function GET(req: NextRequest) {
 
   if (!action) return NextResponse.json({ error: 'action required.' }, { status: 400 })
 
-  const startOfDay = `${date}T00:00:00.000Z`
-  const endOfDay = `${date}T23:59:59.999Z`
+  // The organization's business day, not the UTC day: the heatmap cell this
+  // drill-down answers for uses businessDateRange, so the two must agree.
+  const policy = await loadOperatingPolicy(ctx.orgId)
+  const day = businessDateRange(date, policy.timezone, policy.dailyResetTime)
+  const startOfDay = day.start
+  const endOfDay = day.end
 
   let query = store
     .from('action_events')

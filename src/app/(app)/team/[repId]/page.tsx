@@ -329,8 +329,9 @@ async function OverviewTab({
   canAssign: boolean
 }) {
   const now = Date.now()
-  const today = rangeWindow('today')
-  const week = rangeWindow('7d')
+  const policy = await loadOperatingPolicy(ctx.auth.orgId)
+  const today = rangeWindow('today', new Date(now), policy)
+  const week = rangeWindow('7d', new Date(now), policy)
   const [directory, conversations, tasks, todayPerf, weekPerf, plan, assignable] = await Promise.all([
     getPeopleDirectory().catch(() => null),
     loadConversationRows(ctx.client, { orgId: ctx.auth.orgId, repIds: [basics.id] }, now).catch(() => []),
@@ -590,7 +591,7 @@ async function WorkTab({
 }
 
 async function ActivityTab({ ctx, repId, filters }: { ctx: OpsPageContext; repId: string; filters: Filters }) {
-  const window = rangeWindow(filters.range)
+  const window = rangeWindow(filters.range, new Date(), await loadOperatingPolicy(ctx.auth.orgId))
   const rows = await loadTimeline(ctx.client, {
     orgId: ctx.auth.orgId,
     repIds: [repId],
@@ -619,7 +620,8 @@ async function ActivityTab({ ctx, repId, filters }: { ctx: OpsPageContext; repId
 }
 
 async function PerformanceTab({ ctx, repId, filters }: { ctx: OpsPageContext; repId: string; filters: Filters }) {
-  const window = rangeWindow(filters.range === 'today' ? 'today' : filters.range)
+  const policy = await loadOperatingPolicy(ctx.auth.orgId)
+  const window = rangeWindow(filters.range === 'today' ? 'today' : filters.range, new Date(), policy)
   const perf = await getPerformance(repId, window.start, window.end, filters.profile, filters.source).catch(() => null)
   const base = `/team/${repId}`
   if (!perf) return <InlineError>Performance could not be loaded.</InlineError>

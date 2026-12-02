@@ -97,7 +97,7 @@ type TargetRow = {
   allocation?: number | null
 }
 type AccountabilityRow = { rep_id: string; revenue_identity_id: string; activity_type: string; completed_count: number | null; status?: string | null }
-type MessageRow = { rep_id: string | null; type: string | null; sent_at: string | null }
+type MessageRow = { rep_id: string | null; type: string | null; direction: string | null; sent_at: string | null }
 type LeadTodayRow = { owner_rep_id: string | null; created_at: string | null }
 type ExtractionRow = { rep_id: string | null; success: boolean | null; created_at: string | null }
 type OpenLeadRow = {
@@ -219,7 +219,10 @@ export function assembleTeamLive(rows: TeamLiveRows): TeamLivePayload {
 
     const repMessages = (rows.messages ?? []).filter((m) => m.rep_id === rep.id)
     const outreachCount = repMessages.filter((m) => m.type !== 'reply').length
-    const replyCount = repMessages.filter((m) => m.type === 'reply').length
+    // "Replies handled" is outbound replies only. Inbound replies also carry
+    // type='reply' with sent_at set, so counting every row reported replies the
+    // rep had not answered.
+    const replyCount = repMessages.filter((m) => m.type === 'reply' && m.direction !== 'inbound').length
     const savedRows = (rows.leadsToday ?? []).filter((l) => l.owner_rep_id === rep.id)
     const extractionRuns = (rows.extractions ?? []).filter((e) => e.rep_id === rep.id)
 

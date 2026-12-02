@@ -6,6 +6,7 @@ import { assignableReps, getPeopleDirectory, requireOpsContext } from '@/lib/ope
 import { effectiveRepIds } from '@/lib/operations/scope'
 import { OPS_RANGES, parseOpsFilters, rangeWindow } from '@/lib/operations/filters'
 import { ACTIVITY_EVENT_FILTERS, loadTimeline } from '@/lib/operations/activity'
+import { loadOperatingPolicy } from '@/lib/org-clock/load'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,7 +32,7 @@ export default async function ActivityReportPage({
   const repIds = managerUp
     ? effectiveRepIds(ctx.scope, { repId: filters.rep, teamMemberIds })
     : [ctx.auth.repId]
-  const window = rangeWindow(filters.range)
+  const window = rangeWindow(filters.range, new Date(), await loadOperatingPolicy(ctx.auth.orgId))
 
   const rows = await loadTimeline(ctx.client, {
     orgId: ctx.auth.orgId,

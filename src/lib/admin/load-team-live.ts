@@ -31,7 +31,7 @@ export async function loadTeamLive(orgId: string, now = currentInstant()): Promi
     supabase.from('identity_assignments').select('revenue_identity_id, rep_id').eq('organization_id', orgId),
     supabase.from('daily_target_plans').select('id, revenue_identity_id, activity_type, target_count, targetable, effective_from, effective_until, active').eq('organization_id', orgId).eq('active', true),
     supabase.from('daily_accountability').select('rep_id, revenue_identity_id, activity_type, completed_count, status').eq('organization_id', orgId).eq('target_date', businessDate),
-    supabase.from('messages').select('rep_id, type, sent_at').eq('organization_id', orgId).not('sent_at', 'is', null).gte('sent_at', startOfDay).lt('sent_at', endOfDay),
+    supabase.from('messages').select('rep_id, type, direction, sent_at').eq('organization_id', orgId).not('sent_at', 'is', null).gte('sent_at', startOfDay).lt('sent_at', endOfDay),
     supabase.from('leads').select('owner_rep_id, created_at').eq('organization_id', orgId).gte('created_at', startOfDay).lt('created_at', endOfDay),
     supabase.from('extraction_runs').select('rep_id, success, created_at').eq('organization_id', orgId).gte('created_at', startOfDay).lt('created_at', endOfDay),
     supabase.from('leads').select('id, owner_rep_id, company, contact_name, status, canonical_score, score').eq('organization_id', orgId).in('status', OPEN_STATUSES).order('created_at', { ascending: false }).limit(800),

@@ -6,9 +6,22 @@ on:
   pull_request:
     branches: [main]
 
+# Least privilege (SEC-01). CI only reads the repository.
+#   - No PR-target trigger: untrusted pull-request code never runs with
+#     repository secrets or an elevated token. This file reacts to ordinary
+#     pull_request events, so a fork's code runs with no secret access at all.
+#   - Read-only scopes only: no write scope for the repository and no OIDC
+#     token for cloud providers.
+#   - Nothing here can deploy; deploy.yml is a separate, manually dispatched
+#     workflow that requires typing "I APPROVE".
+permissions:
+  contents: read
+
 jobs:
   lint-typecheck-build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -60,6 +73,8 @@ jobs:
   # of depending on someone remembering to run this by hand.
   rls-adversarial:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     if: ${{ github.event_name == 'pull_request' }}
     steps:
       - uses: actions/checkout@v4
@@ -124,6 +139,8 @@ jobs:
   # contract test skipped.
   release-gate:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
