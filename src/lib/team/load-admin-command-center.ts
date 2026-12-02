@@ -327,11 +327,15 @@ export async function loadAdminCommandCenter(): Promise<{
     const teamTarget = canonicalPopulations
       ? canonicalPopulations.personal
       : teamLive.people.reduce((sum, person) => sum + person.totalTarget, 0)
-    // Same population as the denominator: per-seat CONTRIBUTIONS, not the lane
-    // totals. A shared, unallocated lane contributes completions but no personal
-    // target, which made the headline exceed 100%.
+    // Same population as the denominator: only completions on lanes where the
+    // rep holds a personal expectation. A shared, unallocated lane contributes
+    // completions but no personal target, which made the headline exceed 100%.
     const teamCompleted = canonicalSummary
-      ? canonicalSummary.reps.reduce((sum, rep) => sum + rep.completed, 0)
+      ? canonicalSummary.reps.reduce(
+          (sum, rep) =>
+            sum + rep.lanes.filter((lane) => lane.personal > 0).reduce((laneSum, lane) => laneSum + lane.completed, 0),
+          0,
+        )
       : teamLive.people.reduce((sum, person) => sum + person.totalCompleted, 0)
 
     const movement: AdminMovement = {
