@@ -41,6 +41,7 @@ const DRAFT_MANAGER = 'a0a0a0a0-0000-4000-8000-000000000051'
 const DRAFT_MEMBER = 'a0a0a0a0-0000-4000-8000-000000000052'
 const DRAFT_B = 'a0a0a0a0-0000-4000-8000-000000000053'
 const REVISION_MANAGER = 'a0a0a0a0-0000-4000-8000-000000000061'
+const REVISION_MEMBER = 'a0a0a0a0-0000-4000-8000-000000000063'
 const REVISION_B = 'a0a0a0a0-0000-4000-8000-000000000062'
 const MEMORY_MANAGER = 'a0a0a0a0-0000-4000-8000-000000000071'
 const MEMORY_MEMBER = 'a0a0a0a0-0000-4000-8000-000000000073'
@@ -204,6 +205,7 @@ async function provisionRlsFixture(): Promise<void> {
 
     const revisions: Array<[string, string, string]> = [
       [REVISION_MANAGER, DRAFT_MANAGER, ORG_A],
+      [REVISION_MEMBER, DRAFT_MEMBER, ORG_A],
       [REVISION_B, DRAFT_B, ORG_B],
     ]
     for (const [id, draft, org] of revisions) {
