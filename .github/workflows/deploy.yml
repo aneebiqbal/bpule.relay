@@ -27,6 +27,12 @@ concurrency:
   group: relay-production
   cancel-in-progress: false
 
+# Least privilege: the deploy job only reads the repository. The SSH key and DDL
+# URL arrive as repository secrets, available only on a manual dispatch from the
+# default branch — never from untrusted pull-request code.
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest

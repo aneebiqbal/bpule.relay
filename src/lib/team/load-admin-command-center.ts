@@ -227,6 +227,7 @@ export async function loadAdminCommandCenter(): Promise<{
           .from('upwork_applications')
           .select('id', { head: true, count: 'exact' })
           .eq('organization_id', ctx.orgId)
+          .neq('status', 'archived')
           .gte('submitted_at', dayRange.start)
           .lt('submitted_at', dayRange.end),
         getInboxCountsForOrg(supabase, { orgId: ctx.orgId }).catch(() => null),

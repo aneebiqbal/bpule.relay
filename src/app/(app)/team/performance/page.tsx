@@ -52,12 +52,13 @@ export default async function TeamPerformancePage({
   const teamMemberIds = filters.team ? directory?.teams.find((t) => t.id === filters.team)?.memberIds ?? [] : null
   const repIds = effectiveRepIds(ctx.scope, { repId: filters.rep, teamMemberIds })
   const repKey = repIds === null ? 'scope' : [...repIds].sort().join(',')
-  const window = rangeWindow(filters.range)
+  const policy = await loadOperatingPolicy(ctx.auth.orgId)
+  const window = rangeWindow(filters.range, new Date(), policy)
   const perf = await getPerformance(repKey, window.start, window.end, filters.profile, filters.source).catch((err) => {
     console.error('team performance failed:', err)
     return null
   })
-  const timezone = await loadOperatingPolicy(ctx.auth.orgId).then((p) => p.timezone).catch(() => 'UTC')
+  const timezone = policy.timezone
   const trend = await loadTeamTrend(
     ctx.client,
     { orgId: ctx.auth.orgId, repIds, start: window.start, end: window.end, timezone },
