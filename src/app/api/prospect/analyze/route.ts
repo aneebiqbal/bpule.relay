@@ -365,7 +365,10 @@ async function handlePost(request: Request) {
       }
 
       try {
-        const dedupKey = `analyze:${rawText.slice(0, 200)}`
+        // The dedup cache is per sender as well as per paste: the canonical
+        // decision is sender-independent, but a sender-scoped result must never
+        // be served from a cache entry built for a different sender.
+        const dedupKey = `analyze:${rawText.slice(0, 200)}:${typeof body.profileId === 'string' ? body.profileId : 'none'}`
 
         if (V3_CANONICAL) {
           // V3 is canonical: V3 bridge runs its own extraction + decision pipeline
@@ -672,6 +675,36 @@ async function handlePost(request: Request) {
     const bestSenderProof: MatchedProof[] = bestSender
       ? matchProofToLead(buildProfileIntelligence(bestSender, []), tagsForMatching, 3)
       : []
+
+    // Provider provenance. A deterministic fallback must never be presented as
+    // a genuine model recommendation. The V3 packet names the decision model;
+    // the V2 path has no packet, so the extraction call log is the authority.
+    const extractionCallLog = (canonical as CanonicalProspectIntelligence).extractionCallLog ?? []
+    const extractionFallback = extractionCallLog.some((entry) => entry.fallback)
+    const fallbackProvider = extractionFallback ? 'deterministic_fallback' : null
+    const decisionProvider = packet?.decisionProvider ?? fallbackProvider ?? extractionCallLog.find((entry) => !entry.fallback)?.provider ?? null
+    const decisionModel = packet?.decisionModel ?? (extractionFallback ? 'v3_fallback' : null) ?? extractionCallLog.find((entry) => !entry.fallback)?.model ?? null
+
+    // Which parts of the SELECTED profile's approved knowledge are missing, so
+    // an incomplete profile is actionable data rather than an access error.
+    const selectedProfileKnowledgeGap: string[] = []
+    if (explicitProfile && store) {
+      const skills = [
+        ...(explicitProfile.primarySkills ?? []),
+        ...(explicitProfile.technologies ?? []),
+        ...(explicitProfile.serviceCapabilities ?? []),
+      ]
+      if (skills.length === 0) selectedProfileKnowledgeGap.push('skills')
+      if (!explicitProfile.headline && !explicitProfile.professionalSummary) selectedProfileKnowledgeGap.push('headline')
+      try {
+        const evidence = await store.getProfileEvidence(explicitProfile.id)
+        if (evidence.proofCards.length === 0 && evidence.proofItems.length === 0) {
+          selectedProfileKnowledgeGap.push('approved proof')
+        }
+      } catch {
+        // Readiness is best-effort; never block the analysis on it.
+      }
+    }
 
     // Routing mismatch: a sender the rep does not hold ranks clearly above
     // the rep's current sender → surface as a suggestion with who holds it.
@@ -1098,6 +1131,13 @@ async function handlePost(request: Request) {
       selectedProfileKnowledgeReady: explicitProfile
         ? (senderRouting?.rankings.find((ranking) => ranking.senderId === explicitProfile.id)?.knowledgeReady ?? null)
         : null,
+      // Which approved-knowledge fields are empty on the profile that was used.
+      selectedProfileKnowledgeGap,
+      // Provider provenance: `decisionFallback` is true when no model answered.
+      decisionProvider,
+      decisionModel,
+      decisionFallback: decisionProvider === 'deterministic_fallback',
+      extractionFallback,
       connectionNote: qualityResult.text,
       charCount: qualityResult.charCount,
       maxChars: CONNECTION_NOTE_MAX_CHARS,
