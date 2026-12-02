@@ -35,6 +35,24 @@ describe('production deploy pipeline', () => {
     expect(activate).toContain('deploy-status.json')
   })
 
+  it('CI runs at least privilege and never with an escalating trigger', () => {
+    expect(ci).toMatch(/^\s*permissions:\s*$/m)
+    expect(ci).toMatch(/contents:\s*read/)
+    // Read-only scopes only, and the only triggers are push and pull_request —
+    // a PR-target trigger would run untrusted code with repository secrets.
+    expect(ci).not.toMatch(/id-token:\s*write/)
+    expect(ci).not.toMatch(/contents:\s*write/)
+    const onBlock = ci.split(/^on:\s*$/m)[1]?.split(/^\S/m)[0] ?? ''
+    const triggers = [...onBlock.matchAll(/^ {2}([A-Za-z_][\w-]*):/gm)].map((match) => match[1])
+    expect(triggers).toEqual(['push', 'pull_request'])
+    expect(deploy).not.toMatch(/pull_request_target/)
+  })
+
+  it('deploy declares least privilege too', () => {
+    expect(deploy).toMatch(/^\s*permissions:\s*$/m)
+    expect(deploy).toMatch(/contents:\s*read/)
+  })
+
   it('the app exposes deploy status for the progress banner', () => {
     expect(read('src/app/api/deploy-status/route.ts')).toContain('deploy-status.json')
     const banner = read('src/components/deploy-status-banner.tsx')

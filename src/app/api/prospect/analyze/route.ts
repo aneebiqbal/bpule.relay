@@ -1164,6 +1164,9 @@ async function handlePost(request: Request) {
           topProof: r.primaryProof,
         })),
       senderRouting,
+      // A lone knowledgeable sender would otherwise read as a flat 100% match
+      // against missing competitors.
+      senderComparisonReady: senderRouting?.comparisonReady ?? null,
       routingRecommendation: routingOverlay,
       recommendedAction: recommended,
       versions: packet?.versions ?? null,

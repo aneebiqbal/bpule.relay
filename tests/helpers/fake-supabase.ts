@@ -438,6 +438,7 @@ export function createFakeSupabase(
           },
           rpc: client.rpc,
           provider: 'postgres' as const,
+          inTransaction: true,
           transaction: client.transaction,
         }
         return await fn(txClient)

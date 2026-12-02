@@ -13,7 +13,8 @@
 set -euo pipefail
 
 SHA="${1:?usage: activate.sh <sha>}"
-BASE=/home/deploy/apps
+# Overridable so the rollback path can be exercised on a disposable filesystem.
+BASE="${RELAY_DEPLOY_BASE:-/home/deploy/apps}"
 SRC="$BASE/relay"
 RELEASE="$BASE/relay-releases/$SHA"
 CURRENT="$BASE/relay-current"
@@ -81,7 +82,10 @@ else
   echo "passwordless sudo unavailable; install deploy/install-job-discovery.sh manually"
 fi
 
-# Atomic switch.
+# Atomic switch. The release we were serving is remembered so a failed health
+# check can put it back — switching `relay-current` and then discovering the new
+# build is unhealthy would otherwise leave production on the broken release.
+PREVIOUS="$(readlink -f "$CURRENT" 2>/dev/null || true)"
 ln -sfn "$RELEASE" "$BASE/relay-next"
 mv -Tf "$BASE/relay-next" "$CURRENT"
 
@@ -94,11 +98,26 @@ for _ in $(seq 1 30); do
   if curl -fsS http://127.0.0.1:3000/login -o /dev/null; then ok=1; break; fi
   sleep 2
 done
-[ "$ok" = "1" ] || fail "health check failed"
+if [ "$ok" != "1" ]; then
+  # Roll back to the release that was live before this attempt.
+  if [ -n "$PREVIOUS" ] && [ -d "$PREVIOUS" ]; then
+    echo "health check failed; rolling back to $PREVIOUS"
+    ln -sfn "$PREVIOUS" "$CURRENT"
+    pm2 delete relay || true
+    cd "$PREVIOUS"
+    HOSTNAME=127.0.0.1 PORT=3000 RELAY_GIT_SHA="$(basename "$PREVIOUS")" pm2 start server.js --name relay
+    for _ in $(seq 1 30); do
+      if curl -fsS http://127.0.0.1:3000/login -o /dev/null; then break; fi
+      sleep 2
+    done
+  fi
+  fail "health check failed"
+fi
 pm2 save
 
-# Keep exactly one release: the one we just activated.
-find "$BASE/relay-releases" -mindepth 1 -maxdepth 1 -type d ! -name "$SHA" -exec rm -rf {} +
+# Keep the last few releases so a rollback target survives, not just this one.
+find "$BASE/relay-releases" -mindepth 1 -maxdepth 1 -type d ! -name "$SHA" \
+  | xargs -r ls -dt | tail -n +3 | xargs -r rm -rf
 
 write_status live
 echo "activated $SHA"

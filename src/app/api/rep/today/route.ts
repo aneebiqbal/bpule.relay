@@ -118,8 +118,10 @@ export async function GET() {
       const personal = allocation ?? (seats > 1 ? 0 : t.target_count)
       const status = acc?.status ?? computeStatus(personal, completed, progress)
 
+      // Only a lane with a personal expectation contributes to the headline.
+      // A shared, unallocated lane shows "12/0 completed" and >100% otherwise.
       totalTarget += personal
-      totalCompleted += completed
+      if (personal > 0) totalCompleted += completed
 
       return {
         targetId: t.id,

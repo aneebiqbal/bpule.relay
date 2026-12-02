@@ -66,7 +66,7 @@ export interface RepDailySummary {
   remaining: number
   /** Lanes this rep works that nobody has an explicit allocation on. */
   sharedTarget: number
-  lanes: Array<{ identityId: string; activityType: string; targetCount: number; completed: number; allocation: number | null }>
+  lanes: Array<{ identityId: string; activityType: string; targetCount: number; completed: number; allocation: number | null; /** This rep's personal expectation on the lane. */ personal: number }>
 }
 
 export interface OrganizationDailySummary {
@@ -305,6 +305,7 @@ export async function getOrganizationDailySummary(
         targetCount: lane.targetCount,
         completed: contribution,
         allocation,
+        personal: lanePersonalTarget(lane, repId),
       })
     }
     // A lane with no seat at all is unowned; it still counts toward `tracked`.

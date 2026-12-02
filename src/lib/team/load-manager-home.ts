@@ -17,17 +17,10 @@ import { loadOutcomeEventCounts } from '@/lib/operations/outcome-events'
 import { listExecutableIdentityScope } from '@/lib/coverage/access'
 import { getInboxCountsForRep } from '@/lib/operations/inbox-counts'
 import { perfTrace } from '@/lib/perf-trace'
+import { OPERATIONAL_ACTION_TYPES } from '@/lib/operations/activity'
 
-const MEANINGFUL_ACTIONS = [
-  'REPLY_SENT',
-  'MEETING_BOOKED',
-  'UPWORK_APPLIED',
-  'UPWORK_PROPOSAL_PREPARED',
-  'CLIENT_WON',
-  'LEAD_LOST',
-  'CLIENT_LOST',
-  'LEAD_REFERRED',
-] as const
+// Same canonical set as /reports/activity — see load-admin-command-center.
+const MEANINGFUL_ACTIONS = OPERATIONAL_ACTION_TYPES
 
 /**
  * Manager Home team payload.

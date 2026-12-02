@@ -4,6 +4,7 @@ import { InlineError, Section } from '@/components/operations/ops-primitives'
 import { CountTable, ReportFilters } from '@/components/reports/report-views'
 import { requireOpsContext, resolveReportContext } from '@/lib/operations/page-context'
 import { opsHref, parseOpsFilters, rangeWindow } from '@/lib/operations/filters'
+import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { loadSalesReport, QUALIFIED_MIN_SCORE, type SalesReport } from '@/lib/operations/reports'
 
 export const dynamic = 'force-dynamic'
@@ -21,7 +22,7 @@ export default async function SalesReportPage({
   const ctx = await requireOpsContext()
   const filters = parseOpsFilters(await searchParams, { range: '30d' })
   const report = await resolveReportContext(ctx, filters)
-  const window = rangeWindow(filters.range)
+  const window = rangeWindow(filters.range, new Date(), await loadOperatingPolicy(ctx.auth.orgId))
   const scopeParam = ctx.leadScope
   const keep = { rep: filters.rep, team: filters.team, profile: filters.profile, source: filters.source }
 

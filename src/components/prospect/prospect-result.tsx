@@ -561,6 +561,11 @@ function SenderMatch({
         Sending as: <span className="font-medium">{bestName ?? 'Profile not assigned'}</span>
         {activeMatch !== null ? <span className="text-graphite"> · {activeMatch}% sender match</span> : null}
       </p>
+      {result.senderComparisonReady === false ? (
+        <p className="mt-1 text-[11px] text-status-warning">
+          Only one profile has skills or proof on record, so this percentage is not a real comparison.
+        </p>
+      ) : null}
       {activeReason ? (
         <p className="mt-0.5 text-[11px] text-graphite">
           {activeReason.slice(0, 140)}

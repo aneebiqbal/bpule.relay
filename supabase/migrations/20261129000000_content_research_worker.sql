@@ -32,7 +32,7 @@ alter table operational_jobs add constraint operational_jobs_job_kind_check
 -- executor's own JSON shapes; the worker runs as the service role and is the
 -- only writer.
 create table if not exists content_research_runs (
-  id uuid primary key,
+  id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id) on delete cascade,
   persona_id uuid not null references content_personas(id) on delete cascade,
   profession text not null,

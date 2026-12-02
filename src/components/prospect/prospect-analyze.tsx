@@ -96,7 +96,7 @@ type AnalyzeEvent =
       draftFailed: boolean
       demoMode: boolean
       alternativeSenders: Array<{ profile: Profile; matchScore: number; topProof: string | null }>
-      senderRouting?: { rankings?: SenderRankView[]; currentSenderId?: string | null } | null
+      senderRouting?: { rankings?: SenderRankView[]; currentSenderId?: string | null; comparisonReady?: boolean } | null
   senderSuggestion?: { profileId: string; name: string | null; role: string | null; platform: string | null; score: number; currentBestScore: number; currentSenderName: string | null; matchedTerms: string[]; topProof: string | null; holders: string[]; reason: string } | null
       /** Provenance returned by the server: the profile the analysis used. */
       selectedProfileId?: string | null
@@ -148,6 +148,8 @@ export interface AnalysisState {
   strategy: { whyConnect: string; relevantObservation: string; forbidden: string[]; candidateAngles: string[] }
   alternativeSenders: Array<{ profile: Profile; matchScore: number; topProof: string | null }>
   senderRankings: SenderRankView[]
+  /** False when fewer than two senders carry knowledge — scores are not a real comparison. */
+  senderComparisonReady: boolean | null
   /** The profile the server actually analysed as — the result's authority. */
   selectedProfileId: string | null
   selectedProfileName: string | null
@@ -522,6 +524,7 @@ export function ProspectAnalyze() {
                   if (current && !top.some((ranking) => ranking.senderId === current.senderId)) return [...top, current]
                   return top
                 })(),
+                senderComparisonReady: event.senderRouting?.comparisonReady ?? null,
                 senderSuggestion: event.senderSuggestion ?? null,
                 // Provenance from the server is the authority: it is what the
                 // analysis actually ran as, not what the selector shows.

@@ -2,7 +2,8 @@
 
 import { use, useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { LayoutList, MessagesSquare, ClipboardList, History } from 'lucide-react'
+import Link from 'next/link'
+import { ArrowLeft, LayoutList, MessagesSquare, ClipboardList, History } from 'lucide-react'
 import { LeadWorkspace } from './lead-workspace-simple'
 import { LeadConversation } from './conversation/lead-conversation'
 import { Tabs } from './ui/tabs'
@@ -43,12 +44,17 @@ export function LeadWorkspaceAsync({
   initialTab,
   now,
   reps = [],
+  backHref,
+  backLabel,
 }: {
   dataPromise: Promise<LeadData>
   initialTab: Tab
   now: number
   /** Empty for a plain rep — the composer then stays out of the lead surface. */
   reps?: Array<{ id: string; name: string }>
+  /** Where "back" returns to — the originating list, filters preserved. */
+  backHref?: string | null
+  backLabel?: string | null
 }) {
   const { lead, profiles, dailyLimit, todaySends, ownerName } = use(dataPromise)
   const router = useRouter()
@@ -128,6 +134,18 @@ export function LeadWorkspaceAsync({
   return (
     <div className="space-y-4">
       <LeadStageStrip lead={lead} />
+
+      {/* One back link, owned by the shell, on every tab. It used to live inside
+          the Overview-only composer and disappear as soon as the work was done. */}
+      {backHref ? (
+        <Link
+          href={backHref}
+          className="inline-flex items-center gap-1.5 text-[12px] font-medium text-graphite transition-colors hover:text-ink"
+        >
+          <ArrowLeft className="size-3.5" aria-hidden="true" />
+          {backLabel ?? 'Back to leads'}
+        </Link>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">

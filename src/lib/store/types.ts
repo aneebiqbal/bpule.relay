@@ -1085,7 +1085,7 @@ export interface ScoutStore {
   /** The current rep's most recent sends where the AI draft was edited, newest first. */
   listRecentEdits(limit: number): Promise<Array<{ originalText: string; editedText: string; createdAt: string }>>
   updateLeadSenderProfile(leadId: string, senderProfileId: string | null): Promise<void>
-  updateLeadStatus(leadId: string, status: 'won' | 'lost'): Promise<void>
+  updateLeadStatus(leadId: string, status: 'won' | 'lost', asRepId?: string): Promise<void>
   updateLeadRevenueIdentity(leadId: string, revenueIdentityId: string): Promise<void>
   getCurrentRepId(): string
   captureProspect(input: {

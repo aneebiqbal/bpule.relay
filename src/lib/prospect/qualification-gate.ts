@@ -90,7 +90,14 @@ export function classifyInput(rawText: string): ClassificationResult {
   const hasPasswordField = /\bpassword\b/i.test(text) && /\bsign\s*in\b|\blog\s*in\b/i.test(text)
   const isLikelyUIFragment = (hasPasswordField && wordCount < 30) || uiFragmentHits >= 2
 
-  if (hasLoginForm || isLikelyUIFragment) {
+  // Real prospect evidence outranks UI vocabulary. A technical job post about
+  // "login, email verification and password reset flows", or one about
+  // rebuilding the "header, footer and submit flows", is prospect content that
+  // happens to contain those words — rejecting it as a login screen was a
+  // false negative (BUG-52). A genuine sign-in screen has no prospect markers.
+  const hasProspectSignal = markerHits > 0
+
+  if ((hasLoginForm || isLikelyUIFragment) && !hasProspectSignal) {
     reasons.push(hasLoginForm
       ? 'Input appears to be a login form or authentication UI fragment.'
       : 'Input contains multiple UI/navigation fragments rather than prospect content.')

@@ -29,7 +29,6 @@ export const ADMIN_ONLY_COMMANDS: ReadonlySet<string> = new Set(['growth'])
 export const MANAGER_ONLY_COMMANDS: ReadonlySet<string> = new Set([
   'create-task',
   'team',
-  'team-tasks',
   'team-activity',
   'team-performance',
   // Profile configuration is a Team capability; reps reach their own

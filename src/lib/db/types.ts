@@ -116,6 +116,12 @@ export interface DbClient {
    * so a caller must fall back to sequential writes when it is absent.
    */
   transaction?<T>(fn: (tx: DbClient) => Promise<T>): Promise<T>
+  /**
+   * True when this client is already bound to an open transaction. A write that
+   * wraps itself in `transaction()` must not nest on one of these: the adapter
+   * would check out a second connection and commit its work independently.
+   */
+  readonly inTransaction?: boolean
   /** The provider that produced this client, for diagnostics only. */
   readonly provider: 'supabase' | 'neon' | 'postgres'
 }

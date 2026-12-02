@@ -126,8 +126,11 @@ export default async function UpworkJobPage({
   let profileMatch: RoutingResult | null = null
   try {
     if (auth && actingRepId) {
-      const senders = await loadSenderProfiles(await createServerSupabase(), auth.orgId, actingRepId)
-      if (senders.length) profileMatch = matchProfilesToJob(score.canonical.facts, senders, null)
+      // The ranked set is exactly the selectable set: the acting rep's assigned
+      // Upwork profiles, not every profile whose platform column says upwork.
+      const eligibleProfileIds = new Set(upworkAssigned.map((assigned) => assigned.profile.id))
+      const senders = await loadSenderProfiles(await createServerSupabase(), auth.orgId, actingRepId, eligibleProfileIds)
+      if (senders.length) profileMatch = matchProfilesToJob(score.canonical.facts, senders, null, eligibleProfileIds)
     }
   } catch { profileMatch = null }
 

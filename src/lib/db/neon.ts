@@ -851,11 +851,15 @@ export class PostgresQueryBuilder<T = Record<string, unknown>> implements DbQuer
 
 export class NeonDbClient implements DbClient {
   readonly provider = 'neon' as const
+  readonly inTransaction: boolean
 
   constructor(
     private readonly executor: NeonExecutorApi,
     private readonly userId: string | null,
-  ) {}
+    inTransaction = false,
+  ) {
+    this.inTransaction = inTransaction
+  }
 
   from<T = Record<string, unknown>>(table: string): DbQueryBuilder<T> {
     return new PostgresQueryBuilder<T>(this.executor, table)
@@ -895,7 +899,7 @@ export class NeonDbClient implements DbClient {
     if (!this.executor.transaction) {
       throw new Error('Transactions are not supported by this Neon executor')
     }
-    return this.executor.transaction((bound) => fn(new NeonDbClient(bound, this.userId)))
+    return this.executor.transaction((bound) => fn(new NeonDbClient(bound, this.userId, true)))
   }
 }
 

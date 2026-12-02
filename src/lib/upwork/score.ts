@@ -288,18 +288,33 @@ export function scoreUpworkJob(input: UpworkScoreInput): UpworkJobScore {
  * Profile/sender match for a job — SEPARATE from the job score. Uses the
  * same deterministic routing engine as LinkedIn leads so one engine ranks
  * senders everywhere.
+ *
+ * `eligibleProfileIds` is the authoritative candidate set when supplied (the
+ * acting rep's assigned Upwork profiles). Ranking by `profiles.platform` alone
+ * dropped a profile that had an assigned Upwork identity but a `linkedin`
+ * platform column, so the match list disagreed with the selector.
  */
-export function matchProfilesToJob(facts: UpworkJobFacts, senders: SenderProfile[], currentSenderId?: string | null): RoutingResult {
+export function matchProfilesToJob(
+  facts: UpworkJobFacts,
+  senders: SenderProfile[],
+  currentSenderId?: string | null,
+  eligibleProfileIds?: Set<string> | null,
+): RoutingResult {
   const title = (facts.title ?? '').toLowerCase().split(/[^a-z0-9.+#]+/).filter((t) => t.length > 2)
   const industries = detectIndustries(facts.descriptionText)
+  const candidates = eligibleProfileIds
+    ? senders.filter((sender) => eligibleProfileIds.has(sender.id))
+    : senders.filter((sender) => !sender.platform || sender.platform === 'upwork')
   return rankSendersForLead({
     capabilities: facts.skills,
     industries,
     buyerRequestProbability: 0.9,
     fitLevel: facts.skills.length ? 'STRONG' : 'MEDIUM',
     rawTerms: [...new Set([...facts.skills, ...industries, ...title])],
-    platform: 'upwork',
-  }, senders.filter((s) => !s.platform || s.platform === 'upwork'), currentSenderId)
+    // With an explicit eligible set the assignment is the authority; the
+    // profile's platform column is not (it defaults to linkedin on import).
+    platform: eligibleProfileIds ? null : 'upwork',
+  }, candidates, currentSenderId)
 }
 
 const INDUSTRY_HINTS: Array<[string, RegExp]> = [

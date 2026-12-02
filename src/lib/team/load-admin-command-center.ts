@@ -37,17 +37,12 @@ import { chunkedIn } from '@/lib/supabase/chunked-in'
 import { taskCompletionCountsSql } from '@/lib/analytics/aggregates'
 import { buildAdminExecutionByRep } from '@/lib/admin/v3-command-present'
 import { perfTrace } from '@/lib/perf-trace'
+import { OPERATIONAL_ACTION_TYPES } from '@/lib/operations/activity'
 
-const MEANINGFUL_ACTIONS = [
-  'REPLY_SENT',
-  'MEETING_BOOKED',
-  'UPWORK_APPLIED',
-  'UPWORK_PROPOSAL_PREPARED',
-  'CLIENT_WON',
-  'LEAD_LOST',
-  'CLIENT_LOST',
-  'LEAD_REFERRED',
-] as const
+// The same canonical action set /reports/activity shows. A local hard-coded list
+// here hid every connection, DM, follow-up, email and real Upwork application
+// from Admin activity, Command Center and Manager Home.
+const MEANINGFUL_ACTIONS = OPERATIONAL_ACTION_TYPES
 
 const OPEN_STATUSES = ['new', 'contacted', 'followed_up', 'replied', 'meeting', 'proposal', 'won']
 
@@ -232,6 +227,7 @@ export async function loadAdminCommandCenter(): Promise<{
           .from('upwork_applications')
           .select('id', { head: true, count: 'exact' })
           .eq('organization_id', ctx.orgId)
+          .neq('status', 'archived')
           .gte('submitted_at', dayRange.start)
           .lt('submitted_at', dayRange.end),
         getInboxCountsForOrg(supabase, { orgId: ctx.orgId }).catch(() => null),
@@ -331,8 +327,15 @@ export async function loadAdminCommandCenter(): Promise<{
     const teamTarget = canonicalPopulations
       ? canonicalPopulations.personal
       : teamLive.people.reduce((sum, person) => sum + person.totalTarget, 0)
+    // Same population as the denominator: only completions on lanes where the
+    // rep holds a personal expectation. A shared, unallocated lane contributes
+    // completions but no personal target, which made the headline exceed 100%.
     const teamCompleted = canonicalSummary
-      ? canonicalSummary.completed
+      ? canonicalSummary.reps.reduce(
+          (sum, rep) =>
+            sum + rep.lanes.filter((lane) => lane.personal > 0).reduce((laneSum, lane) => laneSum + lane.completed, 0),
+          0,
+        )
       : teamLive.people.reduce((sum, person) => sum + person.totalCompleted, 0)
 
     const movement: AdminMovement = {
