@@ -1,0 +1,12 @@
+-- content_research_runs shipped its id default in the WRONG file.
+--
+-- 20261129000000_content_research_worker.sql created the table with
+-- `id uuid primary key` (no default). The follow-up
+-- 20261129090000_research_runs.sql declared `default gen_random_uuid()` but was
+-- a silent no-op: `create table if not exists` skipped a table that already
+-- existed. Every other table in this schema defaults its uuid PK, so an insert
+-- that omits the id fails on this one.
+--
+-- The application always supplies run.id, so this is a latent trap rather than
+-- a live outage — but the schema should not depend on that.
+alter table content_research_runs alter column id set default gen_random_uuid();

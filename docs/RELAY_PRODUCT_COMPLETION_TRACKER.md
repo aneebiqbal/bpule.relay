@@ -10,10 +10,10 @@
 | Item | Value | Verified by |
 |---|---|---|
 | Date | 2026-12-02 | — |
-| Working branch | `feat/team-work-part2` @ `5230da1c` | `git rev-parse HEAD` |
+| Working branch | `feat/relay-v65-completion-baseline` @ `14530ae1` | `git rev-parse HEAD` |
 | `origin/main` | `05b48317` (merge of PR #86) | `git fetch` + `git log` |
-| Branch vs main | `origin/main` is **1 ahead / 0 behind** this branch | `git rev-list --left-right --count` |
-| Working tree | clean at session start | `git status --short` |
+| Branch vs main | **3 ahead / 0 behind** (`5f65589e`, `8e1e2387`, `14530ae1`) | `git rev-list --left-right --count` |
+| Working tree | clean | `git status --short` |
 | PR #83 / #84 / #85 | MERGED | `gh pr list` |
 | PR #86 | **MERGED** 2026-12-01T22:16:41Z | `gh pr list` |
 | App routes `(app)` | **80** | `find src/app/(app) -name page.tsx` |
@@ -21,6 +21,7 @@
 | Public/landing routes | 29 + 1 | `find` |
 | API route handlers | 281 | `find src/app/api -name route.ts` |
 | Test files | 462 (451 in `tests/` + helpers) | `ls tests \| wc -l` |
+| Disposable PostgreSQL | **available** — `127.0.0.1:5433/relay_staging_local`, 218 migrations, 186 tables, roles `relay_app`/`relay_service` | `psql` + `pg_isready` |
 
 **Correction to the brief:** the brief states "PR #86 remains open". It is merged.
 `origin/main` already contains Slice C Part 2. No rebase/reconciliation was needed.
@@ -152,14 +153,14 @@ Known mutation surfaces already implemented and covered by tests:
 |---|---|---|
 | Profile assignment / operators / backups | `configureCoverage()` via `/api/team/profiles/[id]/coverage` | tests + prior browser certification |
 | Responsibility chain | `saveResponsibilityChain()` via `/api/team/assignments` | tests |
-| Work Setup allocations | `replacePlanAllocations()` via `/api/admin/targets/[id]/allocations` | tests |
+| Work Setup allocations | `replacePlanAllocations()` via `/api/admin/targets/[id]/allocations` | deterministic hardening + **real PostgreSQL regressions** |
 | Task assign/reassign/complete | `/api/tasks`, `loadUnifiedTasks` | tests |
 | Lead owner | `/api/leads/[id]/owner` | tests |
 | Admin team command (per-rep) | `/api/admin/team-command/[repId]` | tests |
 
-**Known limitation (documented, not fixed):** `replacePlanAllocations` is not a
-single SQL transaction (`src/lib/operations/work-setup-write.ts:218`). A mid-write
-failure can leave stale values, never an empty lane.
+**Resolved:** `replacePlanAllocations` is now one physical transaction with
+cross-org validation, lane-target validation, duplicate prevention,
+compare-and-set revision protection, and rollback on partial failure (F4).
 
 ---
 
@@ -173,8 +174,8 @@ failure can leave stale values, never an empty lane.
 | Contracts | `npm run qa:contracts` | **pass** — 4 files / 80 passed |
 | Production build | `npm run build` | **pass** — standalone output emitted |
 | Live provider | `npm run qa:live-provider` | non-gating; lives in smoke config |
-| Live DB / RLS | `npm run test:live` | requires disposable DB marker; skipped |
-| Authenticated E2E | Playwright | **not run** — needs owner-approved environment/credentials |
+| Live DB / RLS | `npm run test:live` | **runs** — disposable cluster on `127.0.0.1:5433`; 186 passed / 3 pre-existing failures (see §10) |
+| Authenticated E2E | Playwright | **not run** — needs owner-approved environment/credentials. The 20-step Admin→Rep journey is covered against real PostgreSQL by `tests/admin-rep-journey-live.test.ts` |
 
 ---
 
@@ -185,6 +186,9 @@ failure can leave stale values, never an empty lane.
 | 2026-12-02 | Baseline typecheck / lint / deterministic suite | 2 red tests found and fixed (§6) |
 | 2026-12-02 | Extraction regression: connector-phrase company | Fixed deterministically; 235 extraction tests pass |
 | 2026-12-02 | Navigation duplicate: Work "Team Tasks" | Removed from rail + palette; 75 nav tests pass |
+| 2026-12-02 | Disposable PostgreSQL unblocked | `.env.test` pointed at a dead port; live suite now runs |
+| 2026-12-02 | Work Setup allocation integrity (F4) | Atomic + guarded; 6 real-PostgreSQL regressions pass |
+| 2026-12-02 | Admin→Rep journey (F5) | 20 steps pass against real PostgreSQL with RLS clients |
 
 ---
 
@@ -233,6 +237,77 @@ asserts exactly one `/tasks` destination.
 
 **Verified:** `tests/relay-shell-nav.test.ts` + v3 shell suites → 75 passed;
 `tsc --noEmit` clean; ESLint 0 errors on changed files.
+
+### F4 — Work Setup allocation integrity (Phase: transaction)
+
+`replacePlanAllocations` wrote update-in-place → insert → deactivate with no
+transaction of its own; its docstring called that a known shortcut. Both real
+callers happened to wrap it, but the function was not safe to call directly and
+performed no validation of its own.
+
+**Fix** (`src/lib/operations/work-setup-write.ts`):
+- the whole replacement runs in ONE transaction when the provider has one and
+  the caller is not already inside one;
+- `DbClient.inTransaction` lets a write join the caller's transaction instead of
+  nesting a second connection (`saveWorkSetup` path);
+- cross-organization guard — the plan row must belong to the actor's org;
+- lane-target sum validation (stored target or explicit override);
+- one seat per rep, positive integer shares;
+- optional `expectedRevision` compare-and-set → `409 CONFLICT`;
+- a partial write **throws**, so the transaction rolls the whole lane back;
+- removed shares are deactivated, never deleted (credited history preserved);
+- fails closed (`TRANSACTION_UNSUPPORTED`) when the provider has no transaction.
+
+The route surfaces `expectedRevision` and maps `CONFLICT` → 409.
+
+**Verified:** `tests/work-setup-hardening.test.ts` → 11 passed;
+`tests/work-setup-allocations-live.test.ts` → **6 passed against real
+PostgreSQL**, including a trigger-injected failure that proves ROLLBACK (the
+successful update is undone with the failed insert) and the `dpa_active_uniq`
+partial unique index rejecting a duplicate active seat.
+
+### F5 — Admin → Rep journey (Phase 4/6)
+
+`tests/admin-rep-journey-live.test.ts` drives the 20 acceptance steps through
+canonical writers and real RLS clients (`dbClientFor(authUserId)`), against the
+disposable PostgreSQL:
+
+admin assigns a profile (`configureCoverage`) → sets a daily target and
+allocates the lane (`saveWorkSetup`) → assigns a task (`createAssignedTask`) →
+the rep sees the profile and the task (`listExecutableIdentitiesForRep`,
+`listAssignedTaskRows`) → completes the task (`completeAssignedTask`) → records
+one valid activity (`record_activity_event`) → the ledger credits **exactly one**
+(`daily_accountability`) → dashboard / team workload / rep performance all
+reflect it → a follow-up is reassigned (`reassignAssignedTask`) → both rep
+dashboards update → assignment and coverage history survives → cross-org access
+is denied → a stale `expectedRevision` returns `CONFLICT` → summary totals
+reconcile to direct SQL.
+
+`saveWorkSetup` now resolves the org business date from its own client instead
+of a request-scoped Supabase, so the canonical writer runs outside a request and
+uses the organization date rather than UTC.
+
+**Verified:** 1 passed; fixture self-cleans (0 rows left behind).
+
+---
+
+## 10. Live PostgreSQL — state and failures
+
+The disposable cluster is `127.0.0.1:5433/relay_staging_local` (219 migrations,
+186 tables, roles `relay_app` / `relay_service`). `.env.test` pointed at a dead
+port `5439`; corrected to `5433` (gitignored, local only).
+
+`npx vitest run --config vitest.live.config.mts` → **0 failed** after this
+program's fixes. Three pre-existing failures were found and cleared:
+
+| File | Root cause | Fix |
+|---|---|---|
+| `tests/research-live.test.ts` | `content_research_runs.id` had no default — the migration that added `default gen_random_uuid()` was a silent no-op behind `create table if not exists` | new migration `20261202150000_research_runs_id_default.sql` + corrected source migration |
+| `tests/studio-rls-adversarial.test.ts` | fixture created a draft revision only for the owner persona, so a MEMBER had no same-org row to see (the policy is `own persona or org admin`, working as designed) | fixture now gives each role a revision it is entitled to |
+| `tests/release-rls.test.ts` | same fixture gap for the MANAGER role | fixture now gives MANAGER and MEMBER their own revision |
+
+The RLS policies themselves were **not** weakened: every assertion still proves
+cross-organization rows are invisible and cross-org writes affect zero rows.
 
 ---
 
