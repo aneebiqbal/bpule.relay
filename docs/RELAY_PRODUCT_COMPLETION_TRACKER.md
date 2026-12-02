@@ -383,6 +383,7 @@ rep tasks, post-reassign, mobile tasks, mobile Team).
 
 | Blocker | Impact | Needed |
 |---|---|---|
-| Push denied: active GitHub account `fizza04` has no write access to `aneebiqbal/bpule.relay`; the token embedded in `origin` is invalid | Commit `d72bc8c8` is **local only**; not on any remote | Owner grants `fizza04` repo write, or updates `origin` with a valid token |
-| No disposable database marker (`RELAY_TEST_DATABASE`) | Live-DB / RLS adversarial gates skip | Owner provides a disposable Postgres |
-| No owner-approved E2E environment | Phase 13 authenticated journeys not run | Owner approves a target environment + credentials |
+| ~~Push denied~~ **Resolved 2026-12-02** — branch pushed to `origin` | `feat/relay-v65-completion-baseline` @ `9ca5aaf1` is on the remote | — |
+| PR creation denied: `fizza04` is not a collaborator (`must be a collaborator (createPullRequest)`) | No PR opened; owner can open one from the pushed branch | Owner grants `fizza04` collaborator, or opens the PR |
+| Production migration `20261202150000` not applied | Research-run inserts that omit `id` still fail in production | Owner reviews and applies the migration |
+| Dev-only proxy artifact | Unauthenticated `/dashboard` over plain-HTTP dev returns 500 instead of redirecting to `/login`; production returns 307 correctly | Decide whether to harden the dev path |
