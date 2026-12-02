@@ -5,6 +5,7 @@ import { getAuthContext } from '@/lib/auth/organization'
 import { canOpenLead, resolveOperationalScope } from '@/lib/operations/scope'
 import { LeadWorkspaceAsync } from '@/components/lead-workspace-async'
 import { LeadDetailSkeleton } from '@/components/sales/lead-detail-skeleton'
+import { backLabelForFrom } from '@/components/leads/pipeline-utils'
 
 export const dynamic = 'force-dynamic'
 
@@ -53,9 +54,15 @@ async function loadLeadData(id: string) {
   // workspace reads "Profile not assigned" on a lead that plainly has one.
   // `listProfilesByIds` is org-scoped; `getProfile` is rep-scoped and returns
   // null for a colleague's profile, which is exactly the case we must cover.
-  const [profiles, queue, owner, senderProfiles] = await Promise.all([
-    store.listProfiles(),
-    store.getQueue(),
+  //
+  // Only the send counters are needed here — the rep's whole owned queue is
+  // NOT. Loading it made an authorized, existing lead fall through to the
+  // generic "Try again" error screen whenever that heavy read failed
+  // (BUG-51). `getSendSummary` reads two small aggregates instead, and every
+  // decorative read is fault-tolerant so it can never take the record down.
+  const [profiles, sendSummary, owner, senderProfiles] = await Promise.all([
+    store.listProfiles().catch(() => []),
+    store.getSendSummary().catch(() => ({ todaySends: 0, dailyLimit: 0 })),
     lead.ownerRepId ? store.getRepInfo(lead.ownerRepId).catch(() => null) : Promise.resolve(null),
     lead.senderProfileId
       ? store.listProfilesByIds([lead.senderProfileId]).catch(() => [])
@@ -66,7 +73,13 @@ async function loadLeadData(id: string) {
     ? [...profiles, senderProfile]
     : profiles
 
-  return { lead, profiles: mergedProfiles, dailyLimit: queue.dailyLimit, todaySends: queue.todaySends, ownerName: owner?.name ?? null }
+  return {
+    lead,
+    profiles: mergedProfiles,
+    dailyLimit: sendSummary.dailyLimit,
+    todaySends: sendSummary.todaySends,
+    ownerName: owner?.name ?? null,
+  }
 }
 
 export default async function LeadPage({ params, searchParams }: LeadPageProps) {
@@ -77,6 +90,9 @@ export default async function LeadPage({ params, searchParams }: LeadPageProps) 
   const initialTab = LEAD_TABS.includes(rawTab as (typeof LEAD_TABS)[number])
     ? (rawTab as (typeof LEAD_TABS)[number])
     : 'overview'
+  // The list this lead was opened from, so "back" restores its filters.
+  const rawFrom = Array.isArray(raw.from) ? raw.from[0] : raw.from
+  const backHref = typeof rawFrom === 'string' && rawFrom.trim() ? rawFrom : null
 
   return (
     <Suspense fallback={<LeadDetailSkeleton />}>
@@ -85,6 +101,8 @@ export default async function LeadPage({ params, searchParams }: LeadPageProps) 
         initialTab={initialTab}
         now={Date.now()}
         reps={reps}
+        backHref={backHref}
+        backLabel={backLabelForFrom(backHref)}
       />
     </Suspense>
   )

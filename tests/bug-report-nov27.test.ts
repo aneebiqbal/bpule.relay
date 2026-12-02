@@ -14,6 +14,7 @@ import {
   orgTodayRange,
 } from '@/lib/org-clock'
 import { defaultTargetsForChannel } from '@/lib/accountability/default-targets'
+import { backLabelForFrom, leadsListHref, withFrom } from '@/components/leads/pipeline-utils'
 
 function draftInput(overrides: Partial<DraftInput> = {}): DraftInput {
   return {
@@ -179,9 +180,38 @@ describe('BUG-48 back navigation', () => {
     expect(source).not.toMatch(/md:hidden[^>]*>\s*<ArrowLeft/)
   })
 
-  it('the lead follow-up mode links back to the due-follow-up list', () => {
-    const source = readFileSync('src/components/lead-workspace-simple.tsx', 'utf8')
-    expect(source).toContain('href="/leads?stage=follow_up_due"')
+  it('the detail shell owns one unconditional back link on every tab', () => {
+    const shell = readFileSync('src/components/lead-workspace-async.tsx', 'utf8')
+    expect(shell).toContain('backHref')
+    expect(shell).toContain('ArrowLeft')
+    // No second, conditional link left in the Overview-only composer.
+    const simple = readFileSync('src/components/lead-workspace-simple.tsx', 'utf8')
+    expect(simple).not.toContain('Back to follow-ups')
+  })
+
+  it('follow-up entry links carry the originating list', () => {
+    const table = readFileSync('src/components/leads/leads-table.tsx', 'utf8')
+    expect(table).toMatch(/from=/)
+    expect(table).toContain('leadsListHref')
+    const utils = readFileSync('src/components/leads/pipeline-utils.ts', 'utf8')
+    expect(utils).toContain('withFrom')
+    expect(utils).toContain('leadsListHref')
+  })
+
+  it('the detail page reads `from` and hands it to the shell', () => {
+    const page = readFileSync('src/app/(app)/leads/[id]/page.tsx', 'utf8')
+    expect(page).toContain('rawFrom')
+    expect(page).toContain('backHref')
+    expect(page).toContain('backLabelForFrom')
+  })
+
+  it('the href builder preserves the list filters', () => {
+    expect(leadsListHref('/leads', { view: 'follow_ups', q: 'acme', page: 3 }, { tab: 'leads' }))
+      .toBe('/leads?tab=leads&view=follow_ups&q=acme')
+    expect(withFrom('/leads/lead-1?tab=conversation', '/leads?view=follow_ups'))
+      .toBe('/leads/lead-1?tab=conversation&from=%2Fleads%3Fview%3Dfollow_ups')
+    expect(backLabelForFrom('/chats?view=followups')).toBe('Back to follow-ups')
+    expect(backLabelForFrom('/leads')).toBe('Back to leads')
   })
 })
 
