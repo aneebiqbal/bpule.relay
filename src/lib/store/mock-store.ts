@@ -3103,9 +3103,9 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
       const lead = leads.find((l) => l.id === leadId)
       if (lead) (lead as Lead & { senderProfileId?: string | null }).senderProfileId = senderProfileId
     },
-    async updateLeadStatus(leadId: string, status: 'won' | 'lost') {
+    async updateLeadStatus(leadId: string, status: 'won' | 'lost', asRepId?: string) {
       const lead = leads.find((l) => l.id === leadId)
-      if (lead) lead.status = status
+      if (lead && (asRepId === undefined || lead.ownerRepId === asRepId)) lead.status = status
     },
     async updateLeadRevenueIdentity(leadId: string, revenueIdentityId: string) {
       const lead = leads.find((l) => l.id === leadId)
