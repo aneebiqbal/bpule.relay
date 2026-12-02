@@ -449,18 +449,41 @@ function buildCohort(query: PerformanceQuery, rows: CohortRow[], states: CohortS
     })
 }
 
-async function loadTaskRows(client: DbClient, query: PerformanceQuery): Promise<Array<{ actor_rep_id: string | null }>> {
+type TaskCountRow = { actor_rep_id: string | null; n: number }
+
+/**
+ * Completed tasks in the window, NET of reopenings in the same window.
+ *
+ * `task_events` is the historical record and is never rewritten. For a window
+ * count, a completion that was reopened inside that same window is not a
+ * completed task; a completion in an earlier window stays counted there. That
+ * keeps Performance's "completed in this window" equal to the current state
+ * without deleting history.
+ */
+async function loadTaskRows(client: DbClient, query: PerformanceQuery): Promise<TaskCountRow[]> {
   let q = client
     .from('task_events')
-    .select('actor_rep_id')
+    .select('actor_rep_id, event_type')
     .eq('organization_id', query.orgId)
-    .eq('event_type', 'TASK_COMPLETED')
+    .in('event_type', ['TASK_COMPLETED', 'TASK_REOPENED'])
     .gte('created_at', query.start)
     .lt('created_at', query.end)
-    .limit(EVENT_CAP)
+    .limit(EVENT_CAP * 2)
   if (query.repIds) q = q.in('actor_rep_id', query.repIds)
   const res = await q
-  return res.error ? [] : ((res.data ?? []) as Array<{ actor_rep_id: string | null }>)
+  if (res.error) return []
+  const counts = new Map<string, { completed: number; reopened: number }>()
+  for (const row of (res.data ?? []) as Array<{ actor_rep_id: string | null; event_type: string }>) {
+    if (!row.actor_rep_id) continue
+    const entry = counts.get(row.actor_rep_id) ?? { completed: 0, reopened: 0 }
+    if (row.event_type === 'TASK_COMPLETED') entry.completed += 1
+    else if (row.event_type === 'TASK_REOPENED') entry.reopened += 1
+    counts.set(row.actor_rep_id, entry)
+  }
+  return [...counts.entries()].map(([repId, value]) => ({
+    actor_rep_id: repId,
+    n: Math.max(0, value.completed - value.reopened),
+  }))
 }
 
 const SOURCE_LABEL: Record<OpsSource, string> = { linkedin: 'LinkedIn', upwork: 'Upwork', other: 'Other sources' }
@@ -493,7 +516,7 @@ async function loadPerformanceAggregate(client: DbClient, query: PerformanceQuer
       client.raw<Record<string, unknown>[]>(profile.sql, profile.params),
       client.raw<Record<string, unknown>[]>(source.sql, source.params),
       client.raw<Record<string, unknown>[]>(total.sql, total.params),
-      needsTasks ? loadTaskRows(client, query) : Promise.resolve([] as Array<{ actor_rep_id: string | null }>),
+      needsTasks ? loadTaskRows(client, query) : Promise.resolve([] as TaskCountRow[]),
     ])
     if (actorRes.error || profileRes.error || sourceRes.error || totalRes.error) {
       console.error('[performance] aggregate failed, falling back to event reads')
@@ -517,9 +540,9 @@ async function loadPerformanceAggregate(client: DbClient, query: PerformanceQuer
 
     const tasksByRep = new Map<string, number>()
     for (const t of taskRows) {
-      if (t.actor_rep_id) tasksByRep.set(t.actor_rep_id, (tasksByRep.get(t.actor_rep_id) ?? 0) + 1)
+      if (t.actor_rep_id) tasksByRep.set(t.actor_rep_id, (tasksByRep.get(t.actor_rep_id) ?? 0) + t.n)
     }
-    const totalTasks = needsTasks ? taskRows.length : 0
+    const totalTasks = needsTasks ? taskRows.reduce((sum, t) => sum + t.n, 0) : 0
 
     // groupMetrics inserts event groups first, then task-only reps.
     const repKeys = [...actorByKey.keys()]
@@ -648,8 +671,8 @@ async function loadPerformanceFromEvents(client: DbClient, query: PerformanceQue
   const cohort = buildCohort(query, cohortRowsRaw, states)
 
   const tasksByRep = new Map<string, number>()
-  for (const t of taskRows) if (t.actor_rep_id) tasksByRep.set(t.actor_rep_id, (tasksByRep.get(t.actor_rep_id) ?? 0) + 1)
-  const totalTasks = query.profileId || query.source ? 0 : taskRows.length
+  for (const t of taskRows) if (t.actor_rep_id) tasksByRep.set(t.actor_rep_id, (tasksByRep.get(t.actor_rep_id) ?? 0) + t.n)
+  const totalTasks = query.profileId || query.source ? 0 : taskRows.reduce((sum, t) => sum + t.n, 0)
 
   const repGroups = groupMetrics(scopedEvents, (e) => e.actor_id, query.profileId || query.source ? undefined : tasksByRep)
   // Meetings are MEETING_BOOKED events like every other surface
