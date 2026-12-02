@@ -191,26 +191,64 @@ export const STAGE_LABELS: Record<PipelineStage, string> = {
 }
 
 /** The canonical next action for a lead. Never derived per page. */
-export function leadNextAction(lead: LeadRow): { label: string; href: string } {
+export function leadNextAction(lead: LeadRow, from?: string | null): { label: string; href: string } {
   const stage = derivePipelineStage(lead)
-  switch (stage) {
-    case 'needs_reply':
-      return { label: 'Reply', href: `/leads/${lead.id}?tab=conversation` }
-    case 'follow_up_due':
-      return { label: 'Follow up', href: `/leads/${lead.id}?tab=conversation` }
-    case 'to_contact':
-      return lead.connectionAcceptedAt && !lead.hasDmSent
-        ? { label: 'Send first message', href: `/leads/${lead.id}` }
-        : { label: 'Send connection', href: `/leads/${lead.id}` }
-    case 'observe':
-      return { label: 'Research', href: `/leads/${lead.id}` }
-    case 'cold':
-      return { label: 'Reactivate', href: `/leads/${lead.id}` }
-    case 'done':
-      return { label: '—', href: `/leads/${lead.id}` }
-    default:
-      return { label: 'Watch', href: `/leads/${lead.id}` }
+  const base = (() => {
+    switch (stage) {
+      case 'needs_reply':
+      case 'follow_up_due':
+        return `/leads/${lead.id}?tab=conversation`
+      case 'to_contact':
+      case 'observe':
+      case 'cold':
+      case 'done':
+        return `/leads/${lead.id}`
+      default:
+        return `/leads/${lead.id}`
+    }
+  })()
+  const label = (() => {
+    switch (stage) {
+      case 'needs_reply': return 'Reply'
+      case 'follow_up_due': return 'Follow up'
+      case 'to_contact':
+        return lead.connectionAcceptedAt && !lead.hasDmSent ? 'Send first message' : 'Send connection'
+      case 'observe': return 'Research'
+      case 'cold': return 'Reactivate'
+      case 'done': return '—'
+      default: return 'Watch'
+    }
+  })()
+  return { label, href: withFrom(base, from) }
+}
+
+/** Carry the originating list into a detail link so "back" restores it. */
+export function withFrom(href: string, from?: string | null): string {
+  if (!from) return href
+  const separator = href.includes('?') ? '&' : '?'
+  return `${href}${separator}from=${encodeURIComponent(from)}`
+}
+
+/** Rebuild the list URL for the current table state (page excluded). */
+export function leadsListHref(
+  basePath: string,
+  query: Record<string, unknown>,
+  fixedParams?: Record<string, string> | null,
+): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(fixedParams ?? {})) params.set(key, value)
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value === null || value === undefined || value === '' || key === 'page') continue
+    params.set(key, String(value))
   }
+  const qs = params.toString()
+  return qs ? `${basePath}?${qs}` : basePath
+}
+
+/** The back-link label for an originating list. */
+export function backLabelForFrom(from: string | null | undefined): string {
+  if (!from) return 'Back to leads'
+  return /follow.?up/i.test(from) ? 'Back to follow-ups' : 'Back to leads'
 }
 
 /**

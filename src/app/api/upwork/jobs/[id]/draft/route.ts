@@ -7,6 +7,7 @@ import {
   listAssignedProfilesForRep,
 } from '@/lib/profiles/assigned-profiles'
 import type { UpworkScreeningAnswer } from '@/lib/domain/types'
+import { draftIdempotencyHash } from '@/lib/upwork/draft-key'
 
 /**
  * POST /api/upwork/jobs/[id]/draft
@@ -117,7 +118,21 @@ export async function POST(
       senderProfileId: sender.profile.id,
       executionStatus: 'generated',
       channel: 'upwork',
-      idempotencyKey: `upwork_proposal:${version.id}`,
+      // Keyed on the LOGICAL save, not the row id: `version.id` is new on every
+      // request, so a client retry (timeout, dropped response, second tab) used
+      // to insert a second event and double-count the action (BUG-50). An edited
+      // draft hashes differently and is correctly a new action.
+      idempotencyKey: `upwork_proposal:${draftIdempotencyHash({
+        organizationId: authCtx.orgId,
+        repId: actingRepId,
+        jobId,
+        profileId: sender.profile.id,
+        proposalText,
+        screeningAnswers,
+      })}`,
+      // Request-scoped client: the ledger's module-level cache is bound to the
+      // first caller's identity and silently drops events for other orgs.
+      client: store.getSupabaseClient(),
     })
   } catch {
     // Ledger must never break domain operations.

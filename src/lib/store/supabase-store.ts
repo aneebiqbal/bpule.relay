@@ -459,7 +459,9 @@ function mapPlay(r: Row): Play {
   }
 }
 
-function mapProfile(r: Row): Profile {
+export function mapProfile(r: Row): Profile {
+  const strings = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : []
   return {
     id: r.id as string,
     repId: r.rep_id as string,
@@ -476,9 +478,27 @@ function mapProfile(r: Row): Profile {
     fullName: (r.full_name as string) ?? null,
     displayName: (r.display_name as string) ?? null,
     currentRole: (r.current_role as string) ?? null,
+    company: (r.company as string) ?? null,
+    location: (r.location as string) ?? null,
+    bio: (r.bio as string) ?? null,
     professionalSummary: (r.professional_summary as string) ?? null,
-    primarySkills: Array.isArray(r.primary_skills) ? (r.primary_skills as string[]) : [],
+    seniority: (r.seniority as string) ?? null,
+    yearsExperience: r.years_experience != null ? Number(r.years_experience) : null,
+    primarySkills: strings(r.primary_skills),
+    secondarySkills: strings(r.secondary_skills),
+    technologies: strings(r.technologies),
+    industries: strings(r.industries),
+    serviceCapabilities: strings(r.service_capabilities),
+    specialties: strings(r.specialties),
+    positioning: (r.positioning as string) ?? null,
+    differentiators: strings(r.differentiators),
+    languages: strings(r.languages),
+    profileConfidence: r.profile_confidence != null ? Number(r.profile_confidence) : null,
+    readiness: (r.readiness as string) ?? 'needs_source',
+    aiContext: (r.ai_context as Record<string, unknown>) ?? undefined,
     archivedAt: (r.archived_at as string) ?? null,
+    sourceCount: (r.source_count as number) ?? 0,
+    proofCount: (r.proof_count as number) ?? 0,
   }
 }
 

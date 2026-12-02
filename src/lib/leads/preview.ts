@@ -8,10 +8,8 @@
  */
 import { createServerSupabase } from '@/lib/supabase/server'
 import { createScoutStore } from '@/lib/store'
-import { getCurrentUser } from '@/lib/auth/current'
 import { getAuthContext } from '@/lib/auth/organization'
-import { isProductAdmin } from '@/lib/auth/admin-page'
-import { resolveActiveWorkspace } from '@/lib/workspace/resolve-active-identity'
+import { canOpenLead, resolveOperationalScope } from '@/lib/operations/scope'
 import { derivePipelineStage, leadNextAction, leadPriority, type LeadPriority } from '@/components/leads/pipeline-utils'
 import { formatRoleLine } from '@/lib/leads/role-line'
 
@@ -59,7 +57,6 @@ export interface LeadPreviewData {
 
 /** The drawer's contract: never returns raw source, AI traces or embeddings. */
 export async function loadLeadPreview(leadId: string): Promise<LeadPreviewData | null> {
-  const user = await getCurrentUser()
   const authCtx = await getAuthContext()
   if (!authCtx) return null
 
@@ -72,16 +69,18 @@ export async function loadLeadPreview(leadId: string): Promise<LeadPreviewData |
     .maybeSingle()
   if (error || !row) return null
 
-  const orgView = isProductAdmin(user, authCtx)
-  const workspace = await resolveActiveWorkspace().catch(() => null)
+  // The drawer must authorize with the SAME rule as the lead record page
+  // (Lead 360: operational scope). The old rule — product admin, or the lead's
+  // owner, or the lead's identity === the viewer's ACTIVE WORKSPACE — meant a
+  // manager/rep could open a teammate's follow-up from the list, get a 404 and
+  // land on the drawer's "Retry" screen, while the name link to the same record
+  // worked (BUG-51).
+  const scope = await resolveOperationalScope(client, authCtx)
   const ownerId = row.owner_rep_id as string | null
-  // An unowned lead is claimable by any rep; otherwise the acting rep must own it.
-  const ownedByRep = ownerId === null || ownerId === authCtx.repId
-  const inWorkspace = Boolean(
-    workspace && (row.revenue_identity_id === workspace.id || row.sender_profile_id === workspace.id),
-  )
-  const inScope = orgView || ownedByRep || inWorkspace
-
+  const inScope = canOpenLead(authCtx, scope, {
+    organizationId: row.organization_id as string,
+    ownerRepId: ownerId,
+  })
   if (!inScope) return null
 
   const profileId = row.sender_profile_id as string | null

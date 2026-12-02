@@ -220,6 +220,7 @@ function analysis(overrides: Partial<AnalysisState> = {}): AnalysisState {
     strategy: { whyConnect: '', relevantObservation: '', forbidden: [], candidateAngles: [] },
     alternativeSenders: [],
     senderRankings: [],
+    senderComparisonReady: null,
     selectedProfileId: 'p-aneeb',
     selectedProfileName: 'Aneeb',
     selectedProfileKnowledgeReady: true,

@@ -164,6 +164,9 @@ try {
   const activity = await api(member.page, '/api/accountability/event', json('POST', {
     revenueIdentityId: IDENTITY,
     activityType: 'dm',
+    // Mandatory evidence: a stable reference so a retried request cannot
+    // double-count the same action.
+    sourceEventId: 'browser-journey:dm:member:1',
   }))
   check('rep records one valid activity', activity.status === 200 && activity.body?.recorded === true, JSON.stringify(activity.body))
   const after = await ledgerCompleted()

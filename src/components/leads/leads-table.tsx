@@ -44,6 +44,8 @@ import {
   leadIntentLevel,
   leadNextAction,
   leadPriority,
+  leadsListHref,
+  withFrom,
   type LeadIntent,
   type LeadPriority,
   type LeadRow,
@@ -162,8 +164,8 @@ export function ProfileCell({ lead }: { lead: LeadRow }) {
   return <span className="block truncate text-[13px] text-ink">{lead.senderProfileName}</span>
 }
 
-function NextActionCell({ lead }: { lead: LeadRow }) {
-  const action = leadNextAction(lead)
+function NextActionCell({ lead, from }: { lead: LeadRow; from?: string | null }) {
+  const action = leadNextAction(lead, from)
   return (
     <Link
       href={action.href}
@@ -670,6 +672,9 @@ export function LeadsTable({
 
   const view = isLeadsViewId(query.view) ? query.view : 'all'
 
+  // The list URL a detail link should return to, so "back" restores the filters.
+  const from = leadsListHref(basePath, query as Record<string, unknown>, fixedParams)
+
   const push = useCallback(
     (params: URLSearchParams) => {
       for (const [key, value] of Object.entries(fixedParams ?? {})) params.set(key, value)
@@ -757,7 +762,7 @@ export function LeadsTable({
             <V4Avatar name={lead.contactName ?? lead.company ?? '?'} size="sm" />
             <div className="min-w-0">
               <Link
-                href={`/leads/${lead.id}`}
+                href={withFrom(`/leads/${lead.id}`, from)}
                 onClick={(event) => event.stopPropagation()}
                 className="block truncate text-[13px] font-medium text-ink transition-colors hover:text-orange-ink"
               >
@@ -803,7 +808,7 @@ export function LeadsTable({
         header: 'Next action',
         render: (lead) => (
           <div className="min-w-0">
-            <NextActionCell lead={lead} />
+            <NextActionCell lead={lead} from={from} />
             {(lead.openAssignedTaskCount ?? 0) > 0 ? (
               <p className="mt-0.5 text-[11px] text-graphite">
                 {lead.openAssignedTaskCount} open task{lead.openAssignedTaskCount === 1 ? '' : 's'}
@@ -911,7 +916,7 @@ export function LeadsTable({
           ) : null}
         </div>
         <div className="flex items-center justify-between gap-3">
-          <NextActionCell lead={lead} />
+          <NextActionCell lead={lead} from={from} />
           <ProfileCell lead={lead} />
         </div>
       </div>

@@ -37,17 +37,12 @@ import { chunkedIn } from '@/lib/supabase/chunked-in'
 import { taskCompletionCountsSql } from '@/lib/analytics/aggregates'
 import { buildAdminExecutionByRep } from '@/lib/admin/v3-command-present'
 import { perfTrace } from '@/lib/perf-trace'
+import { OPERATIONAL_ACTION_TYPES } from '@/lib/operations/activity'
 
-const MEANINGFUL_ACTIONS = [
-  'REPLY_SENT',
-  'MEETING_BOOKED',
-  'UPWORK_APPLIED',
-  'UPWORK_PROPOSAL_PREPARED',
-  'CLIENT_WON',
-  'LEAD_LOST',
-  'CLIENT_LOST',
-  'LEAD_REFERRED',
-] as const
+// The same canonical action set /reports/activity shows. A local hard-coded list
+// here hid every connection, DM, follow-up, email and real Upwork application
+// from Admin activity, Command Center and Manager Home.
+const MEANINGFUL_ACTIONS = OPERATIONAL_ACTION_TYPES
 
 const OPEN_STATUSES = ['new', 'contacted', 'followed_up', 'replied', 'meeting', 'proposal', 'won']
 

@@ -79,6 +79,13 @@ export interface RoutingResult {
   bestSenderMatch: number | null
   mismatchDelta: number | null       // best - current
   generatedAt: string
+  /**
+   * False when fewer than two candidates carry any skills or proof. The match
+   * score is then an unbounded point total against missing competitors, so a
+   * single knowledgeable profile can read as a flat 100%. Surfaces must say the
+   * comparison is incomplete rather than presenting the number as meaningful.
+   */
+  comparisonReady: boolean
 }
 
 /** Bumped when ranking algorithm changes. Cached results with older versions are stale. */
@@ -139,6 +146,7 @@ export function rankSendersForLead(
     bestSenderMatch: best?.profileMatch ?? null,
     mismatchDelta: current && best ? best.profileMatch - current.profileMatch : null,
     generatedAt: new Date().toISOString(),
+    comparisonReady: rankings.filter((ranking) => ranking.knowledgeReady).length >= 2,
   }
 }
 

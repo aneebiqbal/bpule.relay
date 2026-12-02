@@ -109,13 +109,52 @@ export async function getReferralRecommendations(
 
   if (!lead) return []
 
-  const { data: profiles } = await supabase
+  // `profiles` carries the structured knowledge; `identity_name` lives on
+  // `revenue_identities`. The previous select asked `profiles` for columns it
+  // does not have (identity_name, skills, expertise, allowed_first_person_claims)
+  // and filtered on a `status` column that does not exist, so the referral
+  // picker threw and the route returned 500.
+  const { data: profileRows } = await supabase
     .from('profiles')
-    .select('id, identity_name, skills, technologies, expertise, industries, allowed_first_person_claims')
+    .select('id, display_name, full_name, label, primary_skills, secondary_skills, technologies, specialties, industries, archived_at')
+    .eq('organization_id', orgId)
+    .is('archived_at', null)
+
+  if (!profileRows || profileRows.length === 0) return []
+
+  const { data: identityRows } = await supabase
+    .from('revenue_identities')
+    .select('profile_id, identity_name')
     .eq('organization_id', orgId)
     .eq('status', 'active')
+    .in(
+      'profile_id',
+      (profileRows as Array<{ id: string }>).map((row) => row.id),
+    )
+    .limit(500)
+  const identityNameByProfile = new Map(
+    ((identityRows ?? []) as Array<{ profile_id: string | null; identity_name: string }>)
+      .filter((row) => row.profile_id)
+      .map((row) => [row.profile_id as string, row.identity_name as string]),
+  )
 
-  if (!profiles) return []
+  const profiles = (profileRows as Array<Record<string, unknown>>).map((row) => {
+    const id = row.id as string
+    return {
+      profileId: id,
+      identityName:
+        identityNameByProfile.get(id)
+        ?? (row.display_name as string)
+        ?? (row.full_name as string)
+        ?? (row.label as string)
+        ?? 'Profile',
+      skills: [...(row.primary_skills as string[] | null) ?? [], ...(row.secondary_skills as string[] | null) ?? []],
+      technologies: (row.technologies as string[] | null) ?? [],
+      expertise: (row.specialties as string[] | null) ?? [],
+      industries: (row.industries as string[] | null) ?? [],
+      allowedClaims: [],
+    }
+  })
 
   const v3Packet = (lead.canonical_intelligence as Record<string, unknown>)?.v3DecisionPacket as Record<string, unknown> | undefined
   const capabilities = extractCapabilitiesFromV3(v3Packet)
@@ -126,15 +165,7 @@ export async function getReferralRecommendations(
   const { rankProfilesForOpportunity } = await import('@/lib/profile-match')
   const ranked = rankProfilesForOpportunity(
     { opportunityCapabilities: capabilities, opportunityIndustries: [], opportunityType: 'lead', leadId },
-    profiles.map(p => ({
-      profileId: p.id,
-      identityName: p.identity_name,
-      skills: p.skills || [],
-      technologies: p.technologies || [],
-      expertise: p.expertise || [],
-      industries: p.industries || [],
-      allowedClaims: p.allowed_first_person_claims || [],
-    })),
+    profiles,
   )
 
   return ranked
