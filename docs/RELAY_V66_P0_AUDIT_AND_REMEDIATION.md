@@ -292,6 +292,163 @@ and Admin disagree after a task reopen.
   Draft credits once; a replayed manual-activity request is refused; archived
   applications and inbound replies are no longer miscounted.
 - The Upwork match list equals the selectable list and scores real knowledge.
+- Reopening a task no longer inflates "completed"; deleting a task no longer
+  erases its history.
+
+---
+
+# V6.8 — final accounting, security and release packaging
+
+## 15. Git state (verified)
+
+| Item | Value |
+|---|---|
+| `origin/main` | `10801115` — **PR #88 merged** (V6.6 + V6.7 are in main) |
+| V6.8 branch | `feat/relay-v68` @ `23ec6504` (3 commits, pushed) |
+| Release B branch | `fix/v68-task-lifecycle` @ `233d97e2` (cherry-picked ACCT-D10, pushed) |
+| Production ledger | 159 versions; pending = `20261203120000`, `20261203123000`, `20261204120000` |
+| PR creation | **blocked** — `must be a collaborator (createPullRequest)`; push works |
+
+## 16. ACCT-D10 — root cause and fix
+
+Two truths, two sources. `task_events` is append-only history;
+`assigned_tasks` is current state.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| A reopened task kept inflating "completed" | Performance counted `TASK_COMPLETED` events forever | `loadTaskRows` reads `TASK_COMPLETED` + `TASK_REOPENED` per window and reports the **net**; history is never rewritten |
+| A completion stayed after a reopen | — | a completion in an earlier window stays counted **there** |
+| Repeated completion double-counted | every call emitted an event | a repeat completion is a no-op |
+| Deleting a task erased its history | `task_events_task_id_fkey` was `ON DELETE CASCADE` | migration `20261204120000` → `ON DELETE RESTRICT` |
+
+**Time-window semantics:** completions net of reopenings *in the same window*.
+A task completed yesterday and reopened today: yesterday = 1, today = 0.
+
+10 real-PostgreSQL regressions in `tests/task-lifecycle-accounting-live.test.ts`.
+
+## 17. Unallocated work — three measurements
+
+| Measurement | Shared lane, no allocation, 5 valid actions |
+|---|---|
+| Actual credited work (`daily_accountability`) | **5** (unchanged) |
+| Progress toward a personal allocation | **0** — no target was assigned |
+| Headline status | not "behind"; no artificial percentage |
+| Historical activity | still contains all five actions |
+
+`tests/accounting-population-consistency.test.ts` asserts the ledger row keeps
+`completed_count = 5` while the rep headline reports `0/0`.
+
+## 18. Security-definer audit (`20261203120000`)
+
+Verified on the live catalog and by contract:
+
+| Property | Result |
+|---|---|
+| `search_path` | pinned to `public` on both helpers |
+| Owner | the migration role, **not** `authenticated` / `relay_app` |
+| `SECURITY DEFINER` | yes |
+| EXECUTE | `authenticated` yes, `PUBLIC` **no** |
+| Dynamic SQL | none (static bodies, `$$` quoting only) |
+| Tenant guard | `teams.organization_id = current_org_id()` in the membership join |
+| Membership | active `MANAGER` row held by `current_rep_id()`, target an active `MEMBER` |
+| Scope on reassignment | verified — removing the seat revokes the manager |
+| `profile_coverage` | deliberately untouched (documented Admin/Owner) |
+
+`tests/security-definer-contract.test.ts` + live assertions in
+`tests/manager-target-rls-live.test.ts`.
+
+## 19. Lead Lost lifecycle
+
+| Case | Result |
+|---|---|
+| Active → Lost | persists; `LEAD_LOST` emitted with `lead_lost:<id>` |
+| Lost → Active (won) → Lost | all three keys distinct — no suppression of a legitimate transition |
+| Repeated Lost | one event (unique key) |
+| Manager, authorized lead | allowed |
+| Manager, out of scope | 404, nothing written |
+| Cross-org | denied |
+| Follow-ups | cleared when the lead is decided |
+| History | never overwritten |
+
+## 20. Manager / Upwork browser evidence (`scripts/qa/v68-manager-upwork.mjs`, 11/11)
+
+Manager opens Team; a manager with no managed team cannot persist target
+writes (1 → 1); a cross-org write does not persist (0 → 0); the **owner can
+analyse with an organisation profile but the same profile is refused for a
+proposal (403 "not assigned to you for Upwork")** — analysis permission does not
+imply a sending seat; Save Draft succeeds for the seated rep, a repeated Save
+Draft credits once (1 → 1), the draft persists a version.
+
+**Honest gap:** `Mark as Applied` returns 500 against the disposable fixture job
+(the RPC needs the full production application payload); the browser journey
+asserts the separation it can prove (applying adds no second draft event) and
+does **not** claim the application row. The application path is covered by
+`tests/upwork-accountability.test.ts` and the RPC signature test.
+
+## 21. Migration readiness
+
+| Migration | Pending in prod | Rehearsed |
+|---|---|---|
+| `20261202150000` | no — **now applied** | idempotent |
+| `20261203120000` | yes | re-run clean; helpers verified |
+| `20261203123000` | yes | re-run clean; parity contract green |
+| `20261204120000` | yes | re-run clean |
+
+The historical duplicate version `20261110080000` remains handled by
+`scripts/apply-migrations.mjs` (file-name matching + policy skip); it is absent
+from the production ledger by design.
+
+## 22. Packaging
+
+| Release | Branch | SHA | Contents |
+|---|---|---|---|
+| **B — accounting** | `fix/v68-task-lifecycle` | `233d97e2` | ACCT-D10 production fix + migration + live test (6 files) |
+| **A/C — certification** | `feat/relay-v68` | `23ec6504` | security-definer contract, manager scope audit, Lead Lost lifecycle tests, Manager/Upwork browser journey, `upwork_proposal_versions` fixture |
+
+Release ordering: **B first** (schema + Performance), then A/C (tests and QA
+evidence). Everything else in A/C is test/fixture only, so A/C does not block on
+B except for the live Performance assertions.
+
+Owner-side PR links (creation blocked by collaborator permission):
+
+- B: `https://github.com/aneebiqbal/bpule.relay/compare/main...fix/v68-task-lifecycle`
+- A/C: `https://github.com/aneebiqbal/bpule.relay/compare/main...feat/relay-v68`
+
+## 23. Gates
+
+`tsc` clean · ESLint **0 errors** · deterministic **6404 passed / 0 failed** ·
+live PostgreSQL/RLS (see below) · contracts 80 · production build pass ·
+browser: Analyzer 26/26, Admin→Rep 19/19, lead nav 4/4, Manager/Upwork 11/11.
+
+## 24. Remaining P0/P1
+
+- **P1:** `Mark as Applied` against the disposable fixture (see §20).
+- Live AI personalization remains **BLOCKED** (no credits) — independent of these
+  releases; it must not hold A/C hostage.
+- Production migrations `20261203120000`, `20261203123000`, `20261204120000` need
+  owner approval.
+
+## 25. Merge / production GO
+
+- **Release B: merge GO (owner review), production NO-GO** pending migration apply.
+- **Release A/C: merge GO** — test and QA evidence only.
+- **Production GO: NO-GO** — three migrations unapplied, `Mark as Applied`
+  unverified in a production-shaped fixture, live AI personalization uncertified.
+
+No merge, deploy, production migration or credential change performed.
+
+### What a real user can now do that previously failed
+
+- A Manager can save Work Setup (was accepted by the route, rejected by RLS).
+- A Lost lead persists, is attributed to its owner, is auditable, and no longer
+  leaves a scheduled follow-up; an unauthorized rep can no longer set an outcome.
+- Admin, Manager and Rep headline figures use one population — a shared lane no
+  longer reads "12/0" or >100%.
+- "Today" is the organization's business day everywhere it is labelled today.
+- Applications reach the Rep heatmap; one DM credits one lane; a retried Save
+  Draft credits once; a replayed manual-activity request is refused; archived
+  applications and inbound replies are no longer miscounted.
+- The Upwork match list equals the selectable list and scores real knowledge.
 
 ### What a real user can now do that previously failed
 
