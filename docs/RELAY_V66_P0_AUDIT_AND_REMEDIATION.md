@@ -159,9 +159,9 @@ plus updated `tests/bug-report-nov27.test.ts`.
 | Gate | Result |
 |---|---|
 | `tsc --noEmit` | clean |
-| `eslint .` | **0 errors**, 800 warnings (baseline 801) |
-| deterministic suite | **6376 passed / 29 skipped / 0 failed** |
-| live PostgreSQL/RLS suite | **202 passed / 17 skipped / 0 failed** |
+| `eslint .` | **0 errors** |
+| deterministic suite | **6395 passed / 0 failed** |
+| live PostgreSQL/RLS suite | **207 passed / 0 failed** |
 | `npm run qa:contracts` | 80 passed |
 | `npm run build` | pass |
 | Browser — Analyzer selected profile | **26/26** |
@@ -259,17 +259,39 @@ allocation, or the solo lane target, or `0` on a shared lane with no allocation.
 
 ## 13. Remaining blockers
 
-- Live AI personalization uncertified (no provider credits).
-- PR creation requires a collaborator; push works.
-- Production migration `20261202150000` requires owner approval.
-- Open accounting items ACCT-D6…D12, ACCT-SEC, SEC-01, BUG-53d.
-- ENH-01 (Lead Lost) not yet reproduced.
+- **Live AI personalization is BLOCKED** — no provider credits in this run. The
+  deterministic provider-adapter payload tests (`provider-payload-profile`)
+  prove the grounding material changes with the selected sender; the live
+  smoke test remains the one unexecuted acceptance criterion.
+- **PR creation requires a collaborator**; push works. V6.7 has no separate
+  focused branch — the work is on `feat/relay-v65-completion-baseline`.
+- **Production migrations** `20261202150000`, `20261203120000`,
+  `20261203123000` require owner approval.
+- **Open:** ACCT-D10 (task completions read `task_events` in Performance and
+  `assigned_tasks` in Admin, and a reopen does not supersede the event).
+- Not exercised: Manager/Upwork on-behalf browser journeys (covered by the
+  `manager-target-rls-live` PostgreSQL test instead).
 
 ---
 
 ## 14. Release GO / NO-GO
 
-**NO-GO** until §13 is resolved.
+**NO-GO** until §13 is resolved. No contradictory totals were found after the
+D6/D7 population fix, but the remaining ACCT-D10 split still makes Performance
+and Admin disagree after a task reopen.
+
+### What a real user can now do that previously failed
+
+- A Manager can save Work Setup (was accepted by the route, rejected by RLS).
+- A Lost lead persists, is attributed to its owner, is auditable, and no longer
+  leaves a scheduled follow-up; an unauthorized rep can no longer set an outcome.
+- Admin, Manager and Rep headline figures use one population — a shared lane no
+  longer reads "12/0" or >100%.
+- "Today" is the organization's business day everywhere it is labelled today.
+- Applications reach the Rep heatmap; one DM credits one lane; a retried Save
+  Draft credits once; a replayed manual-activity request is refused; archived
+  applications and inbound replies are no longer miscounted.
+- The Upwork match list equals the selectable list and scores real knowledge.
 
 ### What a real user can now do that previously failed
 
