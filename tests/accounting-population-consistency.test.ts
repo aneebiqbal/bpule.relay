@@ -107,4 +107,21 @@ describe('headline population consistency (ACCT-D6/D7)', () => {
     expect(summary.totalCompleted).toBe(5)
     expect(summary.overallStatus).toBe('completed')
   })
+
+  it('the five actions remain actual credited work — only the target progress excludes them', async () => {
+    const fake = createFakeSupabase(seed({ allocatedToRep: false }))
+    const store = new SupabaseStore(REP, fake.client as never, ORG)
+    const summary = await store.getMyTodayAccountability()
+
+    // Actual execution: the ledger row is untouched.
+    const ledger = fake.tables.daily_accountability.find((row) => row.rep_id === REP_ID)
+    expect(ledger?.completed_count).toBe(5)
+
+    // Progress toward a personal target: nothing, because no target was assigned.
+    expect(summary.totalTarget).toBe(0)
+    expect(summary.totalCompleted).toBe(0)
+    // No artificial shortfall / "behind" status.
+    expect(summary.overallStatus).not.toBe('at_risk')
+    expect(summary.overallStatus).not.toBe('off_track')
+  })
 })

@@ -940,6 +940,9 @@ export async function completeAssignedTask(
   if (!canComplete) throw new Error('Not allowed to complete this task')
   // A cancelled task must be reopened before it can be completed.
   if (current.status === 'CANCELLED') throw new Error('Reopen the task before completing it')
+  // Repeating a completion is a no-op: emitting a second TASK_COMPLETED would
+  // double-count the task in every window.
+  if (current.status === 'DONE') return current as AssignedTaskRow
 
   const now = new Date().toISOString()
   const { data, error } = await client
