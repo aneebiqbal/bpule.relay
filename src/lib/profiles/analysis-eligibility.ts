@@ -52,6 +52,42 @@ function unique(values: Array<string | null | undefined>): string[] {
   return [...new Set(values.filter((value): value is string => Boolean(value)))]
 }
 
+const PROFILE_CHUNK_SIZE = 200
+const IDENTITY_PAGE_SIZE = 500
+
+/**
+ * Every active channel identity on `profileIds`, paged to completion.
+ *
+ * A hard `.limit()` silently dropped senders from a large organization: the
+ * Analyzer offered a profile the endpoint then could not resolve, which is the
+ * same class of bug as the eligibility mismatch. Paging keeps the contract
+ * "everything the scope allows is offered" true at any org size.
+ */
+async function listIdentitiesForProfiles(
+  client: DbClient,
+  orgId: string,
+  profileIds: string[],
+): Promise<Array<{ id: string; profile_id: string | null; channel: string; status: string }>> {
+  const rows: Array<{ id: string; profile_id: string | null; channel: string; status: string }> = []
+  for (let start = 0; start < profileIds.length; start += PROFILE_CHUNK_SIZE) {
+    const chunk = profileIds.slice(start, start + PROFILE_CHUNK_SIZE)
+    for (let offset = 0; ; offset += IDENTITY_PAGE_SIZE) {
+      const { data, error } = await client
+        .from('revenue_identities')
+        .select('id, profile_id, channel, status')
+        .eq('organization_id', orgId)
+        .in('profile_id', chunk)
+        .order('id', { ascending: true })
+        .range(offset, offset + IDENTITY_PAGE_SIZE - 1)
+      if (error) throw error
+      const page = (data ?? []) as typeof rows
+      rows.push(...page)
+      if (page.length < IDENTITY_PAGE_SIZE) break
+    }
+  }
+  return rows
+}
+
 export async function analysisEligibility(client: DbClient, auth: AuthContext): Promise<AnalysisEligibility> {
   if (auth.isOwner || auth.isAdmin) {
     return { scope: 'org', profileIds: null, identityIds: null }
@@ -89,33 +125,30 @@ export async function listAnalysisEligibleProfiles(
   const client = store.getSupabaseClient()
   const resolved = await eligibility
 
-  let profiles: Profile[]
+  let profiles: Profile[] = []
   if (resolved.profileIds === null) {
     profiles = await store.listAllProfiles()
   } else {
-    profiles = await store.listProfilesByIds(resolved.profileIds)
+    // Chunked so a large allow-list never becomes one enormous `IN (...)`.
+    for (let start = 0; start < resolved.profileIds.length; start += PROFILE_CHUNK_SIZE) {
+      const chunk = resolved.profileIds.slice(start, start + PROFILE_CHUNK_SIZE)
+      profiles.push(...(await store.listProfilesByIds(chunk)))
+    }
   }
   // An archived profile is never an analysis sender, whatever the scope says.
   profiles = profiles.filter((profile) => !profile.archivedAt)
 
   if (profiles.length === 0) return []
 
-  const { data: identityRows, error } = await client
-    .from('revenue_identities')
-    .select('id, profile_id, channel, status')
-    .eq('organization_id', auth.orgId)
-    .in(
-      'profile_id',
-      profiles.map((profile) => profile.id),
-    )
-    // shortcut: 500 identities per analyze call; an org with more channel rows
-    // than that truncates the sender list. Upgrade when it is hit.
-    .limit(500)
-  if (error) throw error
+  const identityRows = await listIdentitiesForProfiles(
+    client,
+    auth.orgId,
+    profiles.map((profile) => profile.id),
+  )
 
   const allowedIdentityIds = resolved.identityIds === null ? null : new Set(resolved.identityIds)
   const identitiesByProfile = new Map<string, AssignedProfile['identities']>()
-  for (const row of (identityRows ?? []) as Array<{ id: string; profile_id: string | null; channel: string; status: string }>) {
+  for (const row of identityRows) {
     if (!row.profile_id || row.status === 'archived') continue
     if (allowedIdentityIds && !allowedIdentityIds.has(row.id)) continue
     const channelOfIdentity = normalizeChannel(row.channel)

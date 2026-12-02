@@ -10,7 +10,8 @@
 | Item | Value | Verified by |
 |---|---|---|
 | Date | 2026-12-02 | — |
-| Working branch | `feat/relay-v65-completion-baseline` @ `eb167791` (F6 P0 — see §6) | `git rev-parse HEAD` |
+| Working branch | `feat/relay-v65-completion-baseline` (V6.5 completion program) | `git rev-parse HEAD` |
+| Focused P0 branch | `fix/analyzer-selected-profile` @ `1773cb44` on `origin`, based on `origin/main` — Analyzer fix only | `git ls-remote` |
 | `origin/main` | `05b48317` (merge of PR #86) | `git fetch` + `git log` |
 | Branch vs main | **6 ahead / 1 behind** (the 1 behind is the PR #86 merge commit, already an ancestor) | `git rev-list --left-right --count` |
 | Working tree | clean | `git status --short` |
@@ -32,12 +33,12 @@
 |---|---|
 | `tsc --noEmit` | **clean** |
 | `eslint .` | **0 errors**, pre-existing warnings only |
-| `vitest run` (deterministic) | **6338 passed / 27 skipped / 0 failed** |
-| `vitest run --config vitest.live.config.mts` | **200 passed / 17 skipped / 0 failed** |
+| `vitest run` (deterministic) | **6340 passed / 29 skipped / 0 failed** |
+| `vitest run --config vitest.live.config.mts` | **202 passed / 17 skipped / 0 failed** |
 | `npm run qa:contracts` | 80 passed |
 | `npm run build` | pass |
 | Browser journey (Admin→Rep) | 19/19 |
-| Browser journey (Analyzer selected profile) | **16/16** |
+| Browser journey (Analyzer selected profile) | **26/26** |
 
 ---
 
@@ -381,6 +382,67 @@ analyses with a data warning. Screenshots: `docs/qa-shots/analyzer-01…02`.
 
 ---
 
+### F7 — Analyzer final certification (P0 close-out)
+
+**1. No truncation.** `listAnalysisEligibleProfiles` pages `revenue_identities`
+with `.range()` (500/page, ordered by id) and chunks the profile allow-list
+(200/call). `tests/analyzer-eligibility-live.test.ts` provisions **505 eligible
+profiles / 505 identities** and asserts every one is discovered — the old
+`.limit(500)` dropped the tail.
+
+**2. End-to-end binding.** The browser journey selects Aneeb and asserts the
+server's own provenance: `selectedProfileId` = Aneeb's canonical id,
+`selectedProfileName` = "Aneeb", `senderRankings` entry `senderId` = Aneeb with
+`accessibleToRep: true`, and `Analyzed using: Aneeb` on screen. **Verified
+profile-specific evidence** from the run:
+
+```json
+{"senderId":"…0001","name":"Aneeb","platform":"linkedin","profileMatch":70,
+ "reasons":["Strong skill overlap: react, node, node.js",
+           "Verified proof directly relevant to lead needs"],
+ "primaryProof":"Built a React and Node tenant portal for a property SaaS",
+ "knowledgeReady":true,"accessibleToRep":true}
+```
+
+The match is computed from `loadSenderCandidates`, which reads that profile's
+`primary_skills` / `technologies` / `service_capabilities` / `specialties` and
+its proof cards; the connection note is generated from `bestSender` +
+`bestSenderProof`. Persistence binds the same id: `captureProspect` stores
+`senderProfileId` and the selected `revenueIdentityId`.
+
+**3. No cross-sender leak.** The analysis cache key (`analysisFingerprint`) and
+the in-process SSE cache key include the selected `profileId` **and**
+`identityId`, and the legacy dedup key now carries the profile too. Switching to
+Fiza re-runs with Fiza's id and produces `Analyzed using: Fiza` with no Aneeb
+attribution.
+
+**4. Fallback ≠ live generation.** The route now returns `decisionProvider`,
+`decisionModel`, `decisionFallback` and `extractionFallback`. The result panel
+shows **"AI provider unavailable — deterministic fallback … Scores and reasoning
+are unverified. Treat them as a draft, not a provider-generated recommendation."**
+The browser journey asserts the banner's presence matches the server flag, so a
+live result can never carry it.
+
+**5. Role matrix (real persisted assignments).** OWNER (`owner.stg`) and ADMIN
+(`admin.stg`) are offered the org profiles and analyse with Aneeb; MANAGER
+(`manager.stg`) and REP (`member.stg`) are not offered them and their analyse is
+refused; a signed-in org-B user is refused. `tests/analyzer-eligibility-live.test.ts`
+also proves **analysis permission ≠ sending permission**: the owner may analyse
+with Hassan's profile while `listExecutableIdentitiesForRep` (the canonical
+sending scope) excludes it.
+
+**6. Incomplete profile data.** The route returns
+`selectedProfileKnowledgeGap` (skills / headline / approved proof, read from the
+profile and `getProfileEvidence`). The result panel names the missing fields and
+offers **Complete the profile**. No credentials or experience are fabricated.
+
+**7. Gates.** Deterministic, live PostgreSQL/RLS, contracts, production build and
+authenticated Playwright all run (see §0). Live AI personalization stays
+**BLOCKED** while provider credits are unavailable — every result in this run is
+flagged as a deterministic fallback.
+
+---
+
 ## 10. Live PostgreSQL — state and failures
 
 The disposable cluster is `127.0.0.1:5433/relay_staging_local` (219 migrations,
@@ -452,7 +514,8 @@ rep tasks, post-reassign, mobile tasks, mobile Team).
 (React/Node/PostgreSQL) and **Fiza** (Python/Django/AWS) — plus an **Empty
 Profile** with no skills or proof, none of which any rep holds a seat on.
 
-**Result: 16/16 checks passed** against a production build on `relay_browser_qa`.
+**Result: 26/26 checks passed** against a production build (`V3_CANONICAL=true`)
+on `relay_browser_qa`.
 
 | # | Check |
 |---|---|
@@ -463,14 +526,18 @@ Profile** with no skills or proof, none of which any rep holds a seat on.
 | 7–8 | a refresh keeps the selected sender **and** the completed analysis |
 | 9 | the ranking lists each profile separately (not one shared sender model) |
 | 10 | the server returns `selectedProfileId` = Aneeb and `selectedProfileName` = Aneeb |
-| 11 | the ranking marks Aneeb analysable by this admin |
-| 12 | the empty profile still analyses and returns `selectedProfileKnowledgeReady: false` |
-| 13 | a cross-organization profile id is refused — "That profile is not available to you." |
-| 14 | a rep is not offered Aneeb or Fiza in the selector |
-| 15–16 | a rep's unauthorized analyse is refused — "That identity is not available to you." |
+| 11 | the ranking marks Aneeb analysable **and scores it from Aneeb's own data** — 70% match, "Strong skill overlap: react, node, node.js", proof "Built a React and Node tenant portal for a property SaaS" |
+| 12 | the fallback banner's presence matches the server's `decisionFallback` / `extractionFallback` flag |
+| 13 | the result reports `decisionProvider` / `decisionModel` (`deterministic_fallback` / `v3_fallback` in this run) |
+| 14–16 | the empty profile still analyses; the server names the missing fields; the UI shows them and offers "Complete the profile" |
+| 17 | a cross-organization profile id is refused — "That profile is not available to you." |
+| 18–20 | a rep is not offered Aneeb/Fiza; a rep's unauthorized analyse is refused as unavailable, not as a generic failure |
+| 21–22 | an OWNER is offered the org profiles and analyses using Aneeb |
+| 23–24 | a MANAGER is not offered them and cannot analyse them |
+| 25 | a signed-in org-B user's analyse is refused |
 
 Screenshots: `docs/qa-shots/analyzer-01-selector.png`,
-`docs/qa-shots/analyzer-02-analyzed-aneeb.png`.
+`analyzer-02-analyzed-aneeb.png`, `analyzer-03-incomplete-profile.png`.
 
 ---
 
@@ -499,6 +566,6 @@ Screenshots: `docs/qa-shots/analyzer-01-selector.png`,
 | Blocker | Impact | Needed |
 |---|---|---|
 | ~~Push denied~~ **Resolved 2026-12-02** — branch pushed to `origin` | `feat/relay-v65-completion-baseline` @ `9ca5aaf1` is on the remote | — |
-| PR creation denied: `fizza04` is not a collaborator (`must be a collaborator (createPullRequest)`) | No PR opened; owner can open one from the pushed branch | Owner grants `fizza04` collaborator, or opens the PR |
+| PR creation denied: `fizza04` can **push** but is not a collaborator (`must be a collaborator (createPullRequest)`) | The focused branch `fix/analyzer-selected-profile` @ `1773cb44` is on `origin`; no PR exists | Open https://github.com/aneebiqbal/bpule.relay/pull/new/fix/analyzer-selected-profile as a collaborator, or grant `fizza04` the **Triage** role |
 | Production migration `20261202150000` not applied | Research-run inserts that omit `id` still fail in production | Owner reviews and applies the migration |
 | Dev-only proxy artifact | Unauthenticated `/dashboard` over plain-HTTP dev returns 500 instead of redirecting to `/login`; production returns 307 correctly | Decide whether to harden the dev path |
