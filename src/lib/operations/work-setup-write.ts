@@ -398,7 +398,7 @@ export async function saveWorkSetup(client: DbClient, input: WorkSetupInput): Pr
   // Requirements become effective on the ORGANIZATION's business date, never
   // the server-local date; otherwise a lane created late in the day is
   // invisible to Rep Today while credits already count against it.
-  const businessDate = await businessDateForOrg(input.orgId).catch(() => new Date().toISOString().slice(0, 10))
+  const businessDate = await businessDateForOrg(input.orgId, client).catch(() => new Date().toISOString().slice(0, 10))
 
   const profileId = identity.profile_id as string
 
