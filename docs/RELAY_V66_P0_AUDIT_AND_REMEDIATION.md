@@ -52,18 +52,20 @@
 | BUG-53a | **P1** | `mapProfile` dropped all structured profile knowledge | **FIXED** — full field mapping |
 | BUG-53b | **P1** | Artificial 100% match from missing competitors | **FIXED** — `comparisonReady` + honest surface copy |
 | BUG-53c | **P1** | Upwork ranker scored from `headline` only | **FIXED** — structured skills/technologies/industries/proof |
-| BUG-53d | **P1** | Upwork page ranked a different candidate set than the selector | Open |
+| BUG-53d | **P1** | Upwork page ranked a different candidate set than the selector | **FIXED** — eligible ids are the authority |
+| ENH-01 | **P1** | Lead Lost: unauthorized route, owner mis-attribution, no audit event | **FIXED** |
 | BUG-53e | **P1** | `lead-referral.ts` queried non-existent `profiles` columns → 500 | **FIXED** |
-| ENH-01 | P1 | Lead Lost transition reliability | Investigating |
 | ENH-02 | — | Three-follow-up policy | **Already implemented** — `MAX_FOLLOWUPS_PER_LEAD = 3`, 3/6/6 cadence |
 | ENH-03 | P2 | Sender comparison before proposal | Partly addressed by BUG-53b |
 | ACCT-D1 | **P1** | Heatmap/trend dropped `UPWORK_APPLICATION_SUBMITTED` | **FIXED** |
 | ACCT-D3 | **P1** | Team Day counted the narrowest event set | **FIXED** |
 | ACCT-D4 | **P1** | Admin/Manager activity lists hid most outreach | **FIXED** |
 | ACCT-D5 | **P1** | One send credited every executable lane | **FIXED** — the lead's own lane |
-| ACCT-D6/D7 | **P1** | Headline/Rep Today mixed populations | Open |
-| ACCT-D8/D9 | **P1** | `today` used UTC, not the org business day | Open |
-| ACCT-D10/D11/D12 | P1 | Task truth / archived applications / inbound replies | Open |
+| ACCT-D6/D7 | **P1** | Headline/Rep Today mixed populations | **FIXED** — one population |
+| ACCT-D8/D9 | **P1** | `today` used UTC, not the org business day | **FIXED** |
+| ACCT-D10 | P1 | Task truth split (`task_events` vs `assigned_tasks`) | Open |
+| ACCT-D11 | P1 | Archived Upwork applications counted by Admin | **FIXED** |
+| ACCT-D12 | P1 | Team Live "replies handled" counted inbound | **FIXED** |
 | ACCT-S1 | **P1** | `/api/accountability/event` self-credit with no evidence | **FIXED** — `sourceEventId` mandatory |
 | SEC-01 | P2 | `ci.yml` declares no `permissions:` block | Open |
 
@@ -197,12 +199,56 @@ labelled as provider-generated.
 
 ## 11. Production migration inventory
 
-See §1. Rehearsed on disposable PostgreSQL only:
-`20261202150000` applied twice — idempotent, additive, no RLS change.
+### V6.7 migrations (disposable-only; owner must approve)
+
+| Migration | Kind | Rehearsed |
+|---|---|---|
+| `20261203120000_manager_target_scope.sql` | 2 `security definer` helpers + 8 replaced policies (dtp/dpa select/insert/update/delete) | applied to `relay_staging_local` + `relay_browser_qa`; idempotent (drop/create); the live adversarial test passes against it |
+| `20261203123000_lead_lost_event_type.sql` | widens the `action_events_action_type_check` CHECK additively | applied; schema-parity contract green |
 
 ---
 
-## 12. Exact PRs and SHAs
+## 12. Before / after accounting reconciliation
+
+All values are from the disposable fixtures; `personal` = the rep's explicit
+allocation, or the solo lane target, or `0` on a shared lane with no allocation.
+
+| Metric | Before | After | Why |
+|---|---|---|---|
+| Rep Today `Target today` (shared lane, no allocation) | 0 | 0 | unchanged |
+| Rep Today `Completed today` (same) | **5** | **0** | a lane with no personal expectation no longer contributes completions |
+| Rep Today `Completed today` (allocated 4, completed 5) | 5 | 5 | unchanged — a personal expectation contributes |
+| Admin headline `teamCompleted` | Σ all lanes | Σ per-seat contributions | numerator and denominator now the same population |
+| Admin headline vs 100% | could exceed 100% | bounded by target | shared unallocated lanes no longer inflate it |
+| Rep Today on a non-working day | not credited (`not_working_day`) | unchanged | working-day policy untouched |
+| Manager plan write (in-team) | **RLS reject → whole request rolled back** | **accepted** | ACCT-SEC |
+| Manager plan write (out-of-team) | rejected | rejected | unchanged |
+| Member plan write | rejected | rejected | unchanged |
+| Cross-org plan write | rejected | rejected | unchanged |
+| Heatmap `upworkApplications` | **0** | real count | ACCT-D1 |
+| Team Day `actionsToday` (Upwork, email, meeting, win) | 0 | counted | ACCT-D3 |
+| Admin/Manager activity feed (connections, DMs, follow-ups, emails, applications) | hidden | shown | ACCT-D4 |
+| One DM with two executable lanes | **2 credits** | **1 credit** | ACCT-D5 |
+| Save Draft retried | 2 events / 2 actions | 1 event | BUG-50 |
+| `/api/accountability/event` replayed | increments | **400** | ACCT-S1 |
+| Activity `today` for a non-UTC org | UTC day | org business day | ACCT-D8/D9 |
+| Admin "applications" after archiving one | counted | excluded | ACCT-D11 |
+| Team Live "replies handled" (1 inbound + 1 outbound) | **2** | **1** | ACCT-D12 |
+| Activity History for a Lost lead | no event | `LEAD_LOST` | ENH-01 |
+
+**Policy choices documented, not silently applied**
+
+- A lane contributes to a rep's headline only with a personal expectation. This is
+  the reading of "shared-lane work must not create artificial personal
+  shortfalls"; the alternative (attribute the whole lane) would overstate the
+  rep. Chosen: exclude.
+- Working-day gating in `record_activity_event` is unchanged. Historical
+  coverage on non-working days is therefore still labelled, not zeroed.
+- Manager target scope is "a rep they actively manage", not organization-wide.
+
+---
+
+## 13. Exact PRs and SHAs
 
 | Branch | SHA | PR | State |
 |---|---|---|---|
