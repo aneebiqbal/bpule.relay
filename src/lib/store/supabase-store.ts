@@ -7264,8 +7264,10 @@ export class SupabaseStore implements ScoutStore {
         const laneTarget = t.target_count as number
         const allocation = allocationByPlan.get(t.id as string) ?? null
         const personal = allocation ?? (shared ? 0 : laneTarget)
+        // Only a lane with a personal expectation contributes to the headline
+        // (a shared, unallocated lane would read "12/0").
         totalTarget += personal
-        totalCompleted += completed
+        if (personal > 0) totalCompleted += completed
         return {
           targetId: t.id as string,
           activityType: t.activity_type as ActivityType,
