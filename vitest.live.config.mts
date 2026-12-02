@@ -38,6 +38,7 @@ export const LIVE_TEST_FILES = [
   'tests/work-setup-allocations-live.test.ts',
   'tests/admin-rep-journey-live.test.ts',
   'tests/manager-target-rls-live.test.ts',
+  'tests/task-lifecycle-accounting-live.test.ts',
   'tests/analyzer-eligibility-live.test.ts',
   'tests/profile-truth-parity.test.ts',
   'tests/relay-app-integration.test.ts',
