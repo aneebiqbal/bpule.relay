@@ -10,9 +10,9 @@
 | Item | Value | Verified by |
 |---|---|---|
 | Date | 2026-12-02 | — |
-| Working branch | `feat/relay-v65-completion-baseline` @ `14530ae1` | `git rev-parse HEAD` |
+| Working branch | `feat/relay-v65-completion-baseline` @ `eb167791` (F6 P0 — see §6) | `git rev-parse HEAD` |
 | `origin/main` | `05b48317` (merge of PR #86) | `git fetch` + `git log` |
-| Branch vs main | **3 ahead / 0 behind** (`5f65589e`, `8e1e2387`, `14530ae1`) | `git rev-list --left-right --count` |
+| Branch vs main | **6 ahead / 1 behind** (the 1 behind is the PR #86 merge commit, already an ancestor) | `git rev-list --left-right --count` |
 | Working tree | clean | `git status --short` |
 | PR #83 / #84 / #85 | MERGED | `gh pr list` |
 | PR #86 | **MERGED** 2026-12-01T22:16:41Z | `gh pr list` |
@@ -20,8 +20,8 @@
 | Non-app routes | 4 (`/onboarding`, `/inbox-fixture`, `/studio/drafts/new`, `/studio/drafts/[id]`) | `find |
 | Public/landing routes | 29 + 1 | `find` |
 | API route handlers | 281 | `find src/app/api -name route.ts` |
-| Test files | 462 (451 in `tests/` + helpers) | `ls tests \| wc -l` |
-| Disposable PostgreSQL | **available** — `127.0.0.1:5433/relay_staging_local`, 218 migrations, 186 tables, roles `relay_app`/`relay_service` | `psql` + `pg_isready` |
+| Test files | 465 (454 in `tests/` + helpers) | `ls tests \| wc -l` |
+| Disposable PostgreSQL | **available** — `127.0.0.1:5433/relay_staging_local`, 219 migrations, 186 tables, roles `relay_app`/`relay_service`; `relay_browser_qa` for browser QA | `psql` + `pg_isready` |
 
 **Correction to the brief:** the brief states "PR #86 remains open". It is merged.
 `origin/main` already contains Slice C Part 2. No rebase/reconciliation was needed.
@@ -31,9 +31,13 @@
 | Gate | Result |
 |---|---|
 | `tsc --noEmit` | **clean** |
-| `eslint .` | **0 errors**, 801 pre-existing warnings |
-| `vitest run` (deterministic) | **2 failed / 6323 passed** at baseline; see §6 |
-| `vitest run` after this session's fixes | green (see §6) |
+| `eslint .` | **0 errors**, pre-existing warnings only |
+| `vitest run` (deterministic) | **6338 passed / 27 skipped / 0 failed** |
+| `vitest run --config vitest.live.config.mts` | **200 passed / 17 skipped / 0 failed** |
+| `npm run qa:contracts` | 80 passed |
+| `npm run build` | pass |
+| Browser journey (Admin→Rep) | 19/19 |
+| Browser journey (Analyzer selected profile) | **16/16** |
 
 ---
 
@@ -293,6 +297,90 @@ uses the organization date rather than UTC.
 
 ---
 
+### F6 — Analyzer uses the SELECTED profile (P0)
+
+**Reported symptom.** The Analyzer displayed two sender profiles. Selecting Aneeb
+and clicking **Analyze** returned *"Something failed. That profile is not
+available to you. Choose one of your assigned profiles."*
+
+**Root cause (two defects, one contract).**
+
+1. The Analyzer's **Sender match** panel is fed by the org-wide routing ranking
+   (`senderRouting.rankings` ← `loadSenderCandidates`, which returns *every*
+   active profile in the organization). Every row rendered a **Use this sender**
+   button. But `/api/prospect/analyze` resolved the selection against the
+   actor's **assignment-scoped** candidate set (`listAssignedProfiles`). Any
+   profile the actor did not hold a seat on was therefore displayed as
+   selectable and then refused — an OWNER/ADMIN was refused an organization
+   profile they are authorized to use.
+2. The route swallowed a profile-load failure into `profiles = []`, which
+   produced the **same** "not available to you" message for a data/load problem.
+   Missing data was reported as missing authorization.
+
+**Fix — one canonical eligibility contract**
+(`src/lib/profiles/analysis-eligibility.ts`), read by both surfaces:
+
+| Role | Eligible profiles |
+|---|---|
+| OWNER / ADMIN | every active profile in the organization |
+| MANAGER | the canonical executable scope (a profile is analyzable only when the manager holds a seat) |
+| REP / MEMBER | the same canonical executable scope (owned, operator, coverage) |
+
+The organization is a hard boundary; cross-organization ids never resolve.
+Analyzing with a profile stays separate from sending with it.
+
+- `GET /api/profiles?assigned=1` (the Analyzer selector) and
+  `POST /api/prospect/analyze` now both call `listAnalysisEligibleProfiles`, so
+  an offered profile is always an acceptable one.
+- `loadSenderProfiles` / `loadSenderCandidates` accept the canonical eligibility
+  set, so the ranking's `accessibleToRep` is exactly the set the endpoint
+  validates against.
+- The route reports a profile-load failure as *"Your sender profiles could not be
+  loaded. Reload the page and try again."* — never as an authorization verdict.
+- The result carries `selectedProfileName` and `selectedProfileKnowledgeReady`;
+  the UI renders **"Analyzed using: Aneeb"** and a *Profile data incomplete*
+  notice with a **Complete the profile** link instead of an access error.
+
+**UI behaviour.** Only an eligible ranking row is a button; every other profile
+is a labelled, non-interactive row naming who holds it. A manual selection is
+never overwritten (the workspace default is corrected, a hand-made pick is not),
+and the selection is persisted in the prospect draft so a refresh keeps it.
+
+**Files changed.** `src/lib/profiles/analysis-eligibility.ts` (new),
+`src/app/api/prospect/analyze/route.ts`, `src/app/api/profiles/route.ts`,
+`src/lib/relay/sender-suggestion.ts`, `src/lib/relay/routing-context.ts`,
+`src/components/prospect/prospect-analyze.tsx`,
+`src/components/prospect/prospect-result.tsx`, `src/lib/prospect/draft.ts`.
+
+**Tests.**
+- `tests/analyzer-selected-profile.test.ts` — role rules, the selector/analyze
+  parity, and the sender-ranking UI (a held profile is never a "Use" action).
+- `tests/analyzer-eligibility-live.test.ts` — real RLS clients against the
+  disposable PostgreSQL: owner org scope, member executable scope, selector set
+  == analyze candidate set, held profile refused, and per-profile match scores
+  computed from each profile's own knowledge.
+- Source contracts updated in `tests/profile-assignment-parity.test.ts`,
+  `tests/profile-onboarding-contracts.test.ts`,
+  `tests/upwork-profile-assignment.test.ts`,
+  `tests/prospect-lead-flow-contracts.test.ts`.
+
+**Browser evidence.** `scripts/qa/v65-analyzer-selected-profile.mjs` — production
+build, real Better Auth sessions, disposable database: **16/16 checks**. Selecting
+Aneeb analyses as Aneeb (`selectedProfileId` + `selectedProfileName`), switching
+to Fiza clears the Aneeb attribution, a refresh keeps the selected sender and the
+result, a held profile is not offered to a rep, a rep's unauthorized analyse is
+refused, a cross-organization profile id is refused, and an incomplete profile
+analyses with a data warning. Screenshots: `docs/qa-shots/analyzer-01…02`.
+
+> **Provider note.** In this run every AI provider was unavailable
+> (`opencode/groq/longcat: missing_credentials`, `openai: 429`), so the V3
+> pipeline used its built-in deterministic fallback. Sender eligibility and
+> sender selection run **after** scoring and are provider-independent, so the
+> selection evidence above is unaffected. No fallback output was fabricated by
+> this change.
+
+---
+
 ## 10. Live PostgreSQL — state and failures
 
 The disposable cluster is `127.0.0.1:5433/relay_staging_local` (219 migrations,
@@ -356,6 +444,33 @@ rep tasks, post-reassign, mobile tasks, mobile Team).
   redirecting to `/login`. In production mode it correctly returns `307 →
   /login?next=%2Fdashboard`. Not fixed here (dev-only, and the proxy bypass is
   deliberate for the secure-cookie prefix).
+
+### 11.1 Analyzer selected-profile journey
+
+`scripts/qa/v65-analyzer-selected-profile.mjs` (fixtures:
+`scripts/qa/analyzer-fixtures.mjs`) adds two organization profiles — **Aneeb**
+(React/Node/PostgreSQL) and **Fiza** (Python/Django/AWS) — plus an **Empty
+Profile** with no skills or proof, none of which any rep holds a seat on.
+
+**Result: 16/16 checks passed** against a production build on `relay_browser_qa`.
+
+| # | Check |
+|---|---|
+| 1–3 | the Analyzer offers Aneeb and Fiza, and Aneeb's option carries its canonical profile id |
+| 4 | the pre-analysis summary reads "Prospecting as · LinkedIn · Aneeb" |
+| 5 | selecting Aneeb and clicking Analyze reports "Analyzed using: Aneeb" |
+| 6 | switching to Fiza reports "Analyzed using: Fiza" with no stale Aneeb attribution |
+| 7–8 | a refresh keeps the selected sender **and** the completed analysis |
+| 9 | the ranking lists each profile separately (not one shared sender model) |
+| 10 | the server returns `selectedProfileId` = Aneeb and `selectedProfileName` = Aneeb |
+| 11 | the ranking marks Aneeb analysable by this admin |
+| 12 | the empty profile still analyses and returns `selectedProfileKnowledgeReady: false` |
+| 13 | a cross-organization profile id is refused — "That profile is not available to you." |
+| 14 | a rep is not offered Aneeb or Fiza in the selector |
+| 15–16 | a rep's unauthorized analyse is refused — "That identity is not available to you." |
+
+Screenshots: `docs/qa-shots/analyzer-01-selector.png`,
+`docs/qa-shots/analyzer-02-analyzed-aneeb.png`.
 
 ---
 
