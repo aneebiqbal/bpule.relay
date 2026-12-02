@@ -72,6 +72,14 @@ function result(overrides: Partial<AnalysisState> = {}): AnalysisState {
     alternativeSenders: [],
     senderRankings: [],
     senderSuggestion: null,
+    selectedProfileId: null,
+    selectedProfileName: null,
+    selectedProfileKnowledgeReady: null,
+    selectedProfileKnowledgeGap: [],
+    decisionFallback: false,
+    decisionProvider: null,
+    decisionModel: null,
+    extractionFallback: false,
     draftFailed: false,
     demoMode: false,
     qualification: {} as AnalysisState['qualification'],
@@ -202,7 +210,7 @@ describe('V3_PROSPECT_FACT_VS_INFERENCE', () => {
 describe('V3_PROSPECT_PROFILE_ATTRIBUTION', () => {
   it('attributes the result to the sending profile', () => {
     const html = render(createElement(ProspectResult, props({ profileName: 'Muhammad Aneeb' })))
-    expect(html).toContain('Analyzed for:')
+    expect(html).toContain('Analyzed using:')
     expect(html).toContain('Muhammad Aneeb')
   })
 })

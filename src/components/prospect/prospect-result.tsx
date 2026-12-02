@@ -10,8 +10,10 @@
  */
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { AlertTriangle, ArrowRight, Check, ChevronDown, Copy, RefreshCw, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { ScoreRing } from '@/components/score-ring'
 import { ScoreBreakdown } from '@/components/score-breakdown'
 import { RejectedSignalInspector } from '@/components/scoring/rejected-signal-inspector'
@@ -64,9 +66,49 @@ export function ProspectResult(props: ProspectResultProps) {
 
   return (
     <div className="space-y-5">
+      {/* Missing profile data is a data problem with a fix, never an
+          authorization verdict. Named with the result so the rep can complete
+          the profile instead of hunting for an access problem. */}
+      {result.selectedProfileId && result.selectedProfileKnowledgeReady === false ? (
+        <Alert>
+          <AlertTitle>Profile data incomplete</AlertTitle>
+          <AlertDescription className="space-y-2">
+            <p>
+              {result.selectedProfileName ?? 'The selected profile'} is missing{' '}
+              {result.selectedProfileKnowledgeGap.length > 0
+                ? result.selectedProfileKnowledgeGap.join(', ')
+                : 'skills or approved proof'}
+              , so the match score and any note will be limited.
+            </p>
+            <Link
+              href={`/team/profiles/${result.selectedProfileId}?tab=knowledge`}
+              className="inline-flex h-7 items-center rounded-md border border-line px-2 text-[11px] font-medium text-ink transition-colors hover:bg-bone"
+            >
+              Complete the profile
+            </Link>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {/* A deterministic fallback is not a provider-generated recommendation.
+          Say so plainly instead of letting the rep treat it as model output. */}
+      {result.decisionFallback || result.extractionFallback ? (
+        <Alert>
+          <AlertTitle>AI provider unavailable — deterministic fallback</AlertTitle>
+          <AlertDescription className="space-y-1">
+            <p>
+              Relay could not reach the AI provider
+              {result.decisionProvider ? ` (${result.decisionProvider})` : ''}, so this reading was
+              produced by the deterministic fallback.
+            </p>
+            <p>Scores and reasoning are unverified. Treat them as a draft, not a provider-generated recommendation.</p>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       {props.profileName ? (
         <p className="text-[12px] text-graphite">
-          Analyzed for: <span className="font-medium text-ink">{props.profileName}</span>
+          Analyzed using: <span className="font-medium text-ink">{props.profileName}</span>
         </p>
       ) : null}
 
@@ -418,6 +460,63 @@ function commercialContext(result: AnalysisState): Array<{ label: string; value:
 
 // ── Sender match ─────────────────────────────────────────────────────────────
 
+/**
+ * One sender row. A profile the actor may analyse with is a button; one they
+ * may not is a labelled, non-interactive row naming who holds it — it must
+ * never look clickable and then fail with "not available to you".
+ */
+function SenderRankRow({
+  ranking,
+  index,
+  active,
+  onSenderChange,
+}: {
+  ranking: AnalysisState['senderRankings'][number]
+  index: number | null
+  active: boolean
+  onSenderChange: (id: string) => void
+}) {
+  const label = (
+    <>
+      <span className="w-4 shrink-0 text-stone">{index === null ? null : index + 1}</span>
+      <span className="min-w-0 flex-1 truncate font-medium">
+        {ranking.name ?? 'Unnamed'}
+        {ranking.role ? <span className="font-normal"> · {ranking.role}</span> : null}
+      </span>
+      <span className="shrink-0 tabular-nums">{ranking.profileMatch}%</span>
+    </>
+  )
+
+  if (!ranking.accessibleToRep) {
+    return (
+      <div
+        className="flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-left text-[11px] text-stone"
+        title="You cannot analyse as this profile"
+      >
+        {label}
+        <span className="shrink-0 text-[10px] text-stone">
+          Held by {ranking.holders?.join(', ') || 'another rep'}
+        </span>
+      </div>
+    )
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSenderChange(ranking.senderId)}
+      title={ranking.knowledgeReady === false ? 'Profile data incomplete — match confidence is limited' : undefined}
+      aria-label={ranking.knowledgeReady === false ? `${ranking.name ?? 'Profile'} (profile data incomplete)` : undefined}
+      className={cn(
+        'flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-left text-[11px] transition-colors',
+        active ? 'bg-bone text-ink' : 'text-graphite hover:text-ink',
+      )}
+    >
+      {label}
+    </button>
+  )
+}
+
 function SenderMatch({
   result,
   activeSenderId,
@@ -492,15 +591,21 @@ function SenderMatch({
             <span className="font-medium">{stronger.name ?? 'Another profile'}</span> is +{delta}% stronger for this
             lead. Current sender: {active?.name ?? 'Unknown'} ({active?.profileMatch ?? 0}%).
           </p>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="mt-2 h-7 text-[11px]"
-            onClick={() => onSenderChange(stronger.senderId)}
-          >
-            Use {stronger.name ?? 'this sender'}
-          </Button>
+          {stronger.accessibleToRep ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="mt-2 h-7 text-[11px]"
+              onClick={() => onSenderChange(stronger.senderId)}
+            >
+              Use {stronger.name ?? 'this sender'}
+            </Button>
+          ) : (
+            <p className="mt-2 text-[11px] text-graphite">
+              You cannot analyse as this profile. Ask {stronger.holders?.join(', ') || 'an admin'} for access.
+            </p>
+          )}
         </div>
       )}
 
@@ -508,23 +613,12 @@ function SenderMatch({
         <ul className="mt-2 space-y-1">
           {visible.map((ranking, index) => (
             <li key={ranking.senderId}>
-              <button
-                type="button"
-                onClick={() => onSenderChange(ranking.senderId)}
-                title={ranking.knowledgeReady === false ? 'Profile data incomplete — match confidence is limited' : undefined}
-                aria-label={ranking.knowledgeReady === false ? `${ranking.name ?? 'Profile'} (profile data incomplete)` : undefined}
-                className={cn(
-                  'flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-left text-[11px] transition-colors',
-                  ranking.senderId === activeId ? 'bg-bone text-ink' : 'text-graphite hover:text-ink',
-                )}
-              >
-                <span className="w-4 shrink-0 text-stone">{index + 1}</span>
-                <span className="min-w-0 flex-1 truncate font-medium">
-                  {ranking.name ?? 'Unnamed'}
-                  {ranking.role ? <span className="font-normal"> · {ranking.role}</span> : null}
-                </span>
-                <span className="shrink-0 tabular-nums">{ranking.profileMatch}%</span>
-              </button>
+              <SenderRankRow
+                ranking={ranking}
+                index={index}
+                active={ranking.senderId === activeId}
+                onSenderChange={onSenderChange}
+              />
             </li>
           ))}
         </ul>
@@ -545,21 +639,12 @@ function SenderMatch({
             <ul className="mt-1 space-y-1">
               {others.map((ranking, index) => (
                 <li key={ranking.senderId}>
-                  <button
-                    type="button"
-                    onClick={() => onSenderChange(ranking.senderId)}
-                    className={cn(
-                      'flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-left text-[11px] transition-colors',
-                      ranking.senderId === activeId ? 'bg-bone text-ink' : 'text-graphite hover:text-ink',
-                    )}
-                  >
-                    <span className="w-4 shrink-0 text-stone">{index + 4}</span>
-                    <span className="min-w-0 flex-1 truncate font-medium">
-                      {ranking.name ?? 'Unnamed'}
-                      {ranking.role ? <span className="font-normal"> · {ranking.role}</span> : null}
-                    </span>
-                    <span className="shrink-0 tabular-nums">{ranking.profileMatch}%</span>
-                  </button>
+                  <SenderRankRow
+                    ranking={ranking}
+                    index={index + 3}
+                    active={ranking.senderId === activeId}
+                    onSenderChange={onSenderChange}
+                  />
                 </li>
               ))}
             </ul>

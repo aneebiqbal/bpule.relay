@@ -123,11 +123,20 @@ export function pickSuggestion(
   }
 }
 
-/** Loads every active profile in the org with its proof, marking which ones the rep can use. */
+/**
+ * Loads every active profile in the org with its proof, marking which ones the rep can use.
+ *
+ * `eligibleProfileIds` overrides the default owner-or-holder rule when a caller
+ * has already resolved a canonical scope: `null` means the whole org is
+ * eligible, a `Set` is the exact allow-list. Leaving it undefined keeps the
+ * historical owner-or-holder behaviour for surfaces that have no scope of their
+ * own.
+ */
 export async function loadSenderCandidates(
   client: DbClient,
   orgId: string,
   repId: string,
+  eligibleProfileIds?: Set<string> | null,
 ): Promise<SenderCandidate[]> {
   const { data, error } = await client
     .from('profiles')
@@ -260,7 +269,10 @@ export async function loadSenderCandidates(
       skills: [...(skillsByPerson.get(personId) ?? new Set<string>())],
       proof: (proofByPerson.get(personId) ?? []).filter((x) => x.text),
       holders: [...holders].map(([id, name]) => ({ repId: id, name })),
-      accessibleToRep: p.rep_id === repId || holders.has(repId),
+      accessibleToRep:
+        eligibleProfileIds === undefined
+          ? p.rep_id === repId || holders.has(repId)
+          : eligibleProfileIds === null ? true : eligibleProfileIds.has(p.id),
       knowledgeReady: (skillsByPerson.get(personId)?.size ?? 0) > 0
         || (proofByPerson.get(personId)?.length ?? 0) > 0,
     }
