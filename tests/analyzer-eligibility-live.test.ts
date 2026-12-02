@@ -18,6 +18,7 @@ import {
   analysisEligibility,
   listAnalysisEligibleProfiles,
 } from '@/lib/profiles/analysis-eligibility'
+import { listExecutableIdentitiesForRep } from '@/lib/coverage/access'
 import { filterAssignedProfilesByChannel } from '@/lib/profiles/assigned-profiles'
 import { resolveAnalysisSender } from '@/lib/prospect/sender-selection'
 import { loadSenderProfiles, routeLead } from '@/lib/relay/routing-context'
@@ -46,6 +47,12 @@ const REACT_PROFILE = 'e5e5e5e5-0000-4000-8000-000000000005'
 const REACT_IDENTITY = 'e5e5e5e5-0000-4000-8000-000000000006'
 const PYTHON_PROFILE = 'e5e5e5e5-0000-4000-8000-000000000007'
 const PYTHON_IDENTITY = 'e5e5e5e5-0000-4000-8000-000000000008'
+// Pagination fixture: more eligible profiles and channel identities than the
+// old hard limit, so truncation is observable. One active identity per person
+// per channel (ri_one_active_person_channel_idx), so each profile is a person.
+const PAGE_PROFILE_COUNT = 505
+const pageProfileId = (i: number) => `e6e6e6e6-0000-4000-8000-${String(i + 1).padStart(12, '0')}`
+const pageIdentityId = (i: number) => `e7e7e7e7-0000-4000-8000-${String(i + 1).padStart(12, '0')}`
 
 function ctx(repId: string, owner: boolean): AuthContext {
   return {
@@ -159,13 +166,49 @@ beforeAll(async () => {
     })
     if (iError) throw new Error(`fixture sender identity: ${iError.message}`)
   }
+
+  // 505 eligible profiles, each with one channel identity — past both the
+  // 200-id profile chunk and the old 500-identity cap.
+  for (let i = 0; i < PAGE_PROFILE_COUNT; i += 1) {
+    const pid = pageProfileId(i)
+    const { error: pError } = await service.from('profiles').insert({
+      id: pid,
+      organization_id: ORG,
+      rep_id: OWNER_REP,
+      platform: 'linkedin',
+      label: `Pagination sender ${i}`,
+      display_name: `Pagination sender ${i}`,
+      person_id: pid,
+    })
+    if (pError) throw new Error(`fixture pagination profile: ${pError.message}`)
+    const { error: iError } = await service.from('revenue_identities').insert({
+      id: pageIdentityId(i),
+      organization_id: ORG,
+      slug: `pagination-${i}`,
+      identity_name: `Pagination identity ${i}`,
+      channel: 'linkedin',
+      profile_id: pid,
+      status: 'active',
+    })
+    if (iError) throw new Error(`fixture pagination identity: ${iError.message}`)
+  }
 })
 
 afterAll(async () => {
   await service.from('profile_coverage').delete().eq('id', SEAT)
   await service.from('identity_assignments').delete().eq('id', ASSIGNMENT)
-  await service.from('revenue_identities').delete().in('id', [IDENTITY, REACT_IDENTITY, PYTHON_IDENTITY])
-  await service.from('profiles').delete().in('id', [PROFILE, REACT_PROFILE, PYTHON_PROFILE])
+  await service
+    .from('revenue_identities')
+    .delete()
+    .in('id', [IDENTITY, REACT_IDENTITY, PYTHON_IDENTITY])
+  await service
+    .from('revenue_identities')
+    .delete()
+    .in('id', Array.from({ length: PAGE_PROFILE_COUNT }, (_, i) => pageIdentityId(i)))
+  await service
+    .from('profiles')
+    .delete()
+    .in('id', [PROFILE, REACT_PROFILE, PYTHON_PROFILE, ...Array.from({ length: PAGE_PROFILE_COUNT }, (_, i) => pageProfileId(i))])
   await closeDbPool()
 })
 
@@ -249,5 +292,31 @@ describeLive('Analyzer eligibility (live PostgreSQL, RLS clients)', () => {
     // Both are organization profiles, so the owner may analyse with either.
     expect(react!.accessibleToRep).toBe(true)
     expect(python!.accessibleToRep).toBe(true)
+  })
+
+  it('analysis permission does not grant sending permission', async () => {
+    // The owner may ANALYSE with an organization profile they hold no seat on.
+    const eligibility = await analysisEligibility(service, ctx(OWNER_REP, true))
+    const analysable = await listAnalysisEligibleProfiles(storeOver(service) as never, ctx(OWNER_REP, true), eligibility)
+    expect(analysable.map((row) => row.profile.id)).toContain(LIVE_PROFILE_HASSAN_LINKEDIN)
+
+    // The same owner has no executable seat on it, so it is not a sending
+    // account: the canonical execution scope excludes it.
+    const today = new Date().toISOString().slice(0, 10)
+    const sending = await listExecutableIdentitiesForRep(service, ORG, OWNER_REP, today)
+    const sendingProfileIds = new Set(sending.map((row) => row.profileId).filter(Boolean))
+    expect(sendingProfileIds.has(LIVE_PROFILE_HASSAN_LINKEDIN)).toBe(false)
+  })
+
+  it('discovers every eligible profile and identity beyond the old 500 cap', async () => {
+    const eligibility = await analysisEligibility(service, ctx(OWNER_REP, true))
+    const offered = await listAnalysisEligibleProfiles(storeOver(service) as never, ctx(OWNER_REP, true), eligibility)
+    const offeredIds = offered.map((row) => row.profile.id)
+    // Every one of the 505 fixture profiles is offered, each with its identity.
+    for (let i = 0; i < PAGE_PROFILE_COUNT; i += 1) {
+      expect(offeredIds).toContain(pageProfileId(i))
+    }
+    const totalIdentities = offered.reduce((sum, row) => sum + row.identities.length, 0)
+    expect(totalIdentities).toBeGreaterThanOrEqual(PAGE_PROFILE_COUNT)
   })
 })

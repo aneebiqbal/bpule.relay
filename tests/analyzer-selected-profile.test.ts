@@ -74,6 +74,8 @@ function mockClient(rows: Array<Record<string, unknown>>) {
     select: () => chain,
     eq: () => chain,
     in: () => chain,
+    order: () => chain,
+    range: () => Promise.resolve({ data: rows, error: null }),
     limit: () => Promise.resolve({ data: rows, error: null }),
   }
   return { from: () => chain }
@@ -221,6 +223,11 @@ function analysis(overrides: Partial<AnalysisState> = {}): AnalysisState {
     selectedProfileId: 'p-aneeb',
     selectedProfileName: 'Aneeb',
     selectedProfileKnowledgeReady: true,
+    selectedProfileKnowledgeGap: [],
+    decisionFallback: false,
+    decisionProvider: null,
+    decisionModel: null,
+    extractionFallback: false,
     draftFailed: false,
     demoMode: false,
     qualification: {} as AnalysisState['qualification'],
@@ -270,5 +277,35 @@ describe('sender ranking actions', () => {
     const html = render(createElement(ProspectResult, baseProps(analysis())))
     expect(html).toContain('Analyzed using')
     expect(html).toContain('Aneeb')
+  })
+
+  it('labels an incomplete profile with the missing fields, not an access error', () => {
+    const html = render(
+      createElement(ProspectResult, baseProps(analysis({
+        selectedProfileKnowledgeReady: false,
+        selectedProfileKnowledgeGap: ['skills', 'approved proof'],
+        senderRankings: [
+          { senderId: 'p-aneeb', name: 'Aneeb', role: null, profileMatch: 10, reasons: [], accessibleToRep: true, holders: [], knowledgeReady: false },
+        ],
+      }))),
+    )
+    expect(html).toContain('Profile data incomplete')
+    expect(html).toContain('Match confidence is limited')
+    expect(html).toContain('Review profile')
+    expect(html).not.toContain('not available to you')
+  })
+
+  it('never presents a deterministic fallback as a provider recommendation', () => {
+    const html = render(
+      createElement(ProspectResult, baseProps(analysis({
+        decisionFallback: true,
+        decisionProvider: 'deterministic_fallback',
+        extractionFallback: true,
+      }))),
+    )
+    expect(html).toContain('AI provider unavailable')
+    expect(html).toContain('deterministic fallback')
+    expect(html).toContain('unverified')
+    expect(html).toContain('not a provider-generated recommendation')
   })
 })

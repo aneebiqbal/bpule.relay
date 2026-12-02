@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
 import { AlertTriangle, Search, SkipForward, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -103,6 +102,14 @@ type AnalyzeEvent =
       selectedProfileId?: string | null
       selectedProfileName?: string | null
       selectedProfileKnowledgeReady?: boolean | null
+      /** Approved-knowledge fields that are empty on the selected profile. */
+      selectedProfileKnowledgeGap?: string[]
+      /** True when no AI model answered and the deterministic fallback decided. */
+      decisionFallback?: boolean
+      decisionProvider?: string | null
+      decisionModel?: string | null
+      /** True when an extraction pass fell back to deterministic parsing. */
+      extractionFallback?: boolean
       qualification: ProspectQualificationAssessment
       revenue?: RevenueLoopSnapshot
       reused?: boolean
@@ -145,6 +152,11 @@ export interface AnalysisState {
   selectedProfileId: string | null
   selectedProfileName: string | null
   selectedProfileKnowledgeReady: boolean | null
+  selectedProfileKnowledgeGap: string[]
+  decisionFallback: boolean
+  decisionProvider: string | null
+  decisionModel: string | null
+  extractionFallback: boolean
   senderSuggestion?: { profileId: string; name: string | null; role: string | null; platform: string | null; score: number; currentBestScore: number; currentSenderName: string | null; matchedTerms: string[]; topProof: string | null; holders: string[]; reason: string } | null
   draftFailed: boolean
   demoMode: boolean
@@ -516,6 +528,13 @@ export function ProspectAnalyze() {
                 selectedProfileId: event.selectedProfileId ?? null,
                 selectedProfileName: event.selectedProfileName ?? null,
                 selectedProfileKnowledgeReady: event.selectedProfileKnowledgeReady ?? null,
+                selectedProfileKnowledgeGap: Array.isArray(event.selectedProfileKnowledgeGap)
+                  ? event.selectedProfileKnowledgeGap.filter((field): field is string => typeof field === 'string')
+                  : [],
+                decisionFallback: event.decisionFallback === true,
+                decisionProvider: event.decisionProvider ?? null,
+                decisionModel: event.decisionModel ?? null,
+                extractionFallback: event.extractionFallback === true,
                 draftFailed: event.draftFailed,
                 demoMode: event.demoMode,
                 qualification: event.qualification,
@@ -729,27 +748,6 @@ export function ProspectAnalyze() {
             {workspace.active?.title ? <span className="text-graphite"> · {workspace.active.title}</span> : null}
           </span>
         </p>
-      ) : null}
-
-      {/* Missing profile data is a data problem with a fix, never an
-          authorization verdict. Named before the check so the rep can complete
-          the profile instead of hunting for an access problem. */}
-      {result && result.selectedProfileId === selectedProfileId && result.selectedProfileKnowledgeReady === false ? (
-        <Alert>
-          <AlertTitle>Profile data incomplete</AlertTitle>
-          <AlertDescription className="space-y-2">
-            <p>
-              {selectedProfileLabel ?? 'The selected profile'} has no skills or approved proof on any
-              channel, so the match score and any note will be limited.
-            </p>
-            <Link
-              href={`/team/profiles/${selectedProfileId}?tab=knowledge`}
-              className="inline-flex h-7 items-center rounded-md border border-line px-2 text-[11px] font-medium text-ink transition-colors hover:bg-bone"
-            >
-              Complete the profile
-            </Link>
-          </AlertDescription>
-        </Alert>
       ) : null}
 
       {error ? (

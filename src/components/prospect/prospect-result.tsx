@@ -10,8 +10,10 @@
  */
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { AlertTriangle, ArrowRight, Check, ChevronDown, Copy, RefreshCw, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { ScoreRing } from '@/components/score-ring'
 import { ScoreBreakdown } from '@/components/score-breakdown'
 import { RejectedSignalInspector } from '@/components/scoring/rejected-signal-inspector'
@@ -64,6 +66,46 @@ export function ProspectResult(props: ProspectResultProps) {
 
   return (
     <div className="space-y-5">
+      {/* Missing profile data is a data problem with a fix, never an
+          authorization verdict. Named with the result so the rep can complete
+          the profile instead of hunting for an access problem. */}
+      {result.selectedProfileId && result.selectedProfileKnowledgeReady === false ? (
+        <Alert>
+          <AlertTitle>Profile data incomplete</AlertTitle>
+          <AlertDescription className="space-y-2">
+            <p>
+              {result.selectedProfileName ?? 'The selected profile'} is missing{' '}
+              {result.selectedProfileKnowledgeGap.length > 0
+                ? result.selectedProfileKnowledgeGap.join(', ')
+                : 'skills or approved proof'}
+              , so the match score and any note will be limited.
+            </p>
+            <Link
+              href={`/team/profiles/${result.selectedProfileId}?tab=knowledge`}
+              className="inline-flex h-7 items-center rounded-md border border-line px-2 text-[11px] font-medium text-ink transition-colors hover:bg-bone"
+            >
+              Complete the profile
+            </Link>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {/* A deterministic fallback is not a provider-generated recommendation.
+          Say so plainly instead of letting the rep treat it as model output. */}
+      {result.decisionFallback || result.extractionFallback ? (
+        <Alert>
+          <AlertTitle>AI provider unavailable — deterministic fallback</AlertTitle>
+          <AlertDescription className="space-y-1">
+            <p>
+              Relay could not reach the AI provider
+              {result.decisionProvider ? ` (${result.decisionProvider})` : ''}, so this reading was
+              produced by the deterministic fallback.
+            </p>
+            <p>Scores and reasoning are unverified. Treat them as a draft, not a provider-generated recommendation.</p>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       {props.profileName ? (
         <p className="text-[12px] text-graphite">
           Analyzed using: <span className="font-medium text-ink">{props.profileName}</span>

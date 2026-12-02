@@ -182,6 +182,22 @@ try {
   )
   check('the ranking marks Aneeb analysable by this admin', aneebRank?.accessibleToRep === true, JSON.stringify(aneebRank ?? null))
 
+  // 4. Provider provenance: a deterministic fallback must be declared, and a
+  // live provider result must NOT carry the banner. The invariant is what
+  // matters, so this holds with or without provider credits.
+  const usedFallback = aneebRun.done?.decisionFallback === true || aneebRun.done?.extractionFallback === true
+  const bannerCount = await admin.page.locator('text=AI provider unavailable').count()
+  check(
+    'the fallback banner presence matches the server provenance',
+    (bannerCount > 0) === usedFallback,
+    `banner=${bannerCount} fallback=${usedFallback}`,
+  )
+  check(
+    'the result reports where the decision came from',
+    Boolean(aneebRun.done?.decisionProvider) && Boolean(aneebRun.done?.decisionModel),
+    JSON.stringify({ provider: aneebRun.done?.decisionProvider, model: aneebRun.done?.decisionModel }),
+  )
+
   // 12. Missing profile data is reported as incomplete, not as authorization.
   const emptyRun = await analyzeRaw(admin.page, EMPTY, ID_EMPTY)
   check(
@@ -189,6 +205,26 @@ try {
     Boolean(emptyRun.done) && emptyRun.done?.selectedProfileKnowledgeReady === false,
     emptyRun.error ?? JSON.stringify({ id: emptyRun.done?.selectedProfileId, ready: emptyRun.done?.selectedProfileKnowledgeReady }),
   )
+  check(
+    'the server names which approved-knowledge fields are missing',
+    (emptyRun.done?.selectedProfileKnowledgeGap?.length ?? 0) > 0,
+    JSON.stringify(emptyRun.done?.selectedProfileKnowledgeGap ?? []),
+  )
+
+  // The same warning in the UI, naming the fields and offering a fix.
+  await admin.page.selectOption('select#prospect-sender', EMPTY)
+  await admin.page.waitForTimeout(500)
+  await admin.page.getByRole('button', { name: /^(Analyze|Re-analyze)$/ }).click()
+  await admin.page.waitForSelector('text=Profile data incomplete', { timeout: 120_000 })
+  const gapText = await admin.page.locator('body').innerText().catch(() => '')
+  check(
+    'the incomplete-profile notice names the missing fields',
+    /Profile data incomplete/.test(gapText) && /is missing/.test(gapText) && /skills/.test(gapText),
+    gapText.split('\n').find((line) => line.includes('is missing')) ?? '',
+  )
+  const completeLink = await admin.page.locator('text=Complete the profile').first().innerText().catch(() => '')
+  check('the incomplete-profile notice offers a way to complete it', completeLink === 'Complete the profile', completeLink)
+  await shot(admin.page, 'analyzer-03-incomplete-profile.png')
 
   // 10. A cross-organization profile id is a safe denial.
   const foreignRun = await analyzeRaw(admin.page, ORG_B_PROFILE, null)
@@ -219,6 +255,47 @@ try {
     repRun.error ?? '',
   )
   await member.ctx.close()
+
+  // 5. OWNER and MANAGER against real persisted assignments.
+  const owner = await signIn('owner.stg@org-a.test')
+  await owner.page.goto(`${base}/prospect`, { waitUntil: 'domcontentloaded' })
+  await owner.page.waitForTimeout(2500)
+  const ownerOptions = (await optionLabels(owner.page)).map((option) => option.label)
+  check('an OWNER is offered the organization profiles', ownerOptions.includes('Aneeb') && ownerOptions.includes('Fiza'), JSON.stringify(ownerOptions))
+  const ownerRun = await analyzeRaw(owner.page, ANEEB, ID_ANEEB)
+  check(
+    'an OWNER analyses using the selected organization profile',
+    ownerRun.done?.selectedProfileId === ANEEB && ownerRun.done?.selectedProfileName === 'Aneeb',
+    ownerRun.error ?? JSON.stringify({ id: ownerRun.done?.selectedProfileId, name: ownerRun.done?.selectedProfileName }),
+  )
+  await owner.ctx.close()
+
+  const manager = await signIn('manager.stg@org-a.test')
+  await manager.page.goto(`${base}/prospect`, { waitUntil: 'domcontentloaded' })
+  await manager.page.waitForTimeout(2500)
+  const managerOptions = (await optionLabels(manager.page)).map((option) => option.label)
+  check(
+    'a MANAGER is not offered profiles outside their executable scope',
+    !managerOptions.includes('Aneeb') && !managerOptions.includes('Fiza'),
+    JSON.stringify(managerOptions),
+  )
+  const managerRun = await analyzeRaw(manager.page, ANEEB, ID_ANEEB)
+  check(
+    'a MANAGER cannot analyse a profile outside their scope',
+    Boolean(managerRun.error) && !managerRun.done,
+    managerRun.error ?? JSON.stringify(managerRun.done?.selectedProfileId ?? null),
+  )
+  await manager.ctx.close()
+
+  // Cross-organization: a signed-in foreign user cannot analyse an org A profile.
+  const foreign = await signIn('bowner.stg@org-b.test')
+  const foreignUserRun = await analyzeRaw(foreign.page, ANEEB, ID_ANEEB)
+  check(
+    'a cross-organization analyse is denied',
+    Boolean(foreignUserRun.error) && !foreignUserRun.done,
+    foreignUserRun.error ?? String(foreignUserRun.status),
+  )
+  await foreign.ctx.close()
 } finally {
   await browser.close()
 }
