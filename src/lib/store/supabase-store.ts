@@ -1973,8 +1973,9 @@ export class SupabaseStore implements ScoutStore {
       // Action ledger must never break domain operations
     }
 
-    // Record accountability increment (non-fatal, only for outbound activity)
-    // Finds all active targets for this rep+activity and increments each.
+    // Record accountability increment (non-fatal, only for outbound activity).
+    // One send credits the lane it happened on. Fanning out over every
+    // executable lane with a plan of that type gave a rep N credits for one DM.
     if (type !== 'reply') {
       try {
         const activityType = type === 'connection' ? 'connection_request' : type
@@ -1986,9 +1987,15 @@ export class SupabaseStore implements ScoutStore {
           .select('revenue_identity_id')
           .eq('activity_type', activityType)
           .eq('active', true)
-        const identityIds = (plans ?? [])
+        const planned = (plans ?? [])
           .map((row) => row.revenue_identity_id as string)
           .filter((id) => executableIds.has(id))
+        const leadIdentityId =
+          (leadRow as unknown as { revenue_identity_id?: string | null }).revenue_identity_id ?? null
+        const identityIds =
+          leadIdentityId && planned.includes(leadIdentityId)
+            ? [leadIdentityId]
+            : planned
         if (identityIds.length > 0) {
           for (const identityId of identityIds) {
             try {
