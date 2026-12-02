@@ -307,3 +307,147 @@ and Admin disagree after a task reopen.
 - Applications appear on the Rep heatmap; one DM credits one lane; a retried
   Save Draft credits once; a replayed manual-activity request is refused.
 
+
+---
+
+# RELAY V6.9 — Upwork Mark-as-Applied repair and release certification
+
+## 26. Source of truth (verified)
+
+| Item | Value |
+|---|---|
+| `origin/main` | `606c8332` — PR #89 merged, so ACCT-D10 is in main |
+| `feat/relay-v68` | `409be6a5` — **not merged** (5 ahead / 2 behind) |
+| `fix/v68-task-lifecycle` | `233d97e2` — merged as PR #89 |
+| Release branch | `fix/v69-upwork-apply` @ `6db6b5fd` (3 files vs main) |
+| V6.8 certification | `feat/relay-v68` @ `409be6a5` (11 files vs main) |
+
+## 27. Mark as Applied — root cause
+
+**Not a fixture gap.** `submit_upwork_application` inserts
+`proposal_version_id` plus the submission/lifecycle columns. The migration set
+never produced them:
+
+- `20261005000000_action_ledger_upwork.sql` created `upwork_applications` with
+  the pre-V5.1 shape — `profile_id NOT NULL`, `owner_rep_id`, `cover_letter`,
+  `question_answers`, and a status CHECK of `('draft','ready','submitted')`.
+- Production replaced that table **externally** in the V5.1 cutover (the same
+  externally-applied change that produced `upwork_proposal_versions`), so
+  production works and every migrations-built database does not.
+
+On a migrations-built database the RPC insert fails on the missing
+`proposal_version_id` (and would then fail on the `NOT NULL profile_id`), so
+`POST /api/upwork/jobs/[id]/apply` returned **HTTP 500**. The disposable fixture
+was a symptom of exactly this drift.
+
+**Fix:** migration `20261205120000_upwork_applications_contract.sql` — creates
+`upwork_proposal_versions` (also missing from the migration set) and adds
+`proposal_version_id`, `interview_at`, `won_at`, `lost_at`, `archived_at`, then
+narrows `status` to production's `('submitted','archived')`. Additive and
+idempotent; no row is changed and nothing is deleted.
+
+## 28. Actual successful application (browser, real sessions, production build)
+
+`scripts/qa/v68-manager-upwork.mjs` — **15/15**, every claim reconciled to SQL:
+
+| Check | Result |
+|---|---|
+| Save Draft | 200, version persisted |
+| Repeated Save Draft | credits **once** (1 → 1) |
+| Mark as Applied | 200, `upwork_applications` row persisted |
+| Application row | `proposal_version_id` linked, `status='submitted'`, `connects_spent=2` |
+| Job status | **APPLIED** |
+| Application events | exactly **1** `UPWORK_APPLICATION_SUBMITTED` |
+| Duplicate Apply | still 1 row, still 1 event |
+| Draft credit preserved | 1 |
+
+Also verified: a manager with no managed team cannot persist target writes;
+a cross-org write does not persist; **the owner can analyse with an organisation
+profile but the same profile is refused for a proposal (403)** — analysis
+permission never grants application submission rights.
+
+## 29. Idempotency and permission boundaries
+
+- Save Draft twice → one ledger event (content-hash key).
+- Apply twice → one application row, one event (RPC pre-check + unique key).
+- Failed apply → no credit: the ledger event is emitted only after the RPC
+  returns, and the RPC is one transaction.
+- A changed draft hashes differently and is a new version.
+- Seated REP submits through an authorized identity; OWNER/ADMIN may **analyse**
+  but not submit without a seat; unauthorized manager and cross-org writes do
+  not persist.
+
+## 30. Migration inventory and rehearsal
+
+Production ledger: 159 versions. `20261202150000` is **applied**. Pending:
+`20261203120000`, `20261203123000`, `20261204120000`, `20261205120000`.
+
+**Fresh-database rehearsal:** `relay_v69_rehearsal` built end-to-end from the
+migration set alone → **225 applied, 0 failed**, and `upwork_applications` ends
+with exactly the production column set (24 columns) with
+`upwork_proposal_versions` present. Re-running the four pending files is clean
+(idempotent).
+
+The historical duplicate version `20261110080000` remains handled by
+`scripts/apply-migrations.mjs` (file-name matching + policy skip); it is absent
+from the production ledger by design.
+
+## 31. Security-definer re-review
+
+The previous audit is unchanged and still holds: `search_path = public` on both
+helpers, owner is the migration role, EXECUTE granted to `authenticated` and
+revoked from PUBLIC, no dynamic SQL, tenant guard `teams.organization_id =
+current_org_id()`, active MANAGER membership, stale-seat revocation verified.
+`search_path = public` is not taken on trust: the schemas the helpers touch
+(`team_memberships`, `teams`, `revenue_identities`, `profile_coverage`) are
+owner-created public tables with no CREATE privilege for `authenticated`, and
+`PUBLIC` holds no EXECUTE.
+
+## 32. Task-accounting certification across surfaces
+
+- **Currently completed** = `assigned_tasks.status = 'DONE'` (Admin, Team,
+  Dashboard, trend).
+- **Completion transitions in a period** = Performance, net of reopenings **in
+  the same window**; `task_events` stays append-only.
+- A completion yesterday and a reopen today: yesterday = 1, today = 0; the daily
+  chart is labelled as net movement, not total productivity.
+- Repeated completion is a no-op; a task with immutable history cannot be deleted
+  (`ON DELETE RESTRICT`); archive, do not delete.
+- `tests/task-lifecycle-accounting-live.test.ts` — 10/10 real-PostgreSQL cases.
+
+## 33. Release packaging (isolated)
+
+| Release | Branch | SHA | Files vs main |
+|---|---|---|---|
+| **Upwork repair** | `fix/v69-upwork-apply` | `6db6b5fd` | 3 — migration, bootstrap fixture, browser journey |
+| V6.8 certification | `feat/relay-v68` | `409be6a5` | 11 — tests, fixtures, QA scripts (no production code beyond ACCT-D10, which is now in main) |
+
+`feat/relay-v69` was reset onto main and equals `fix/v69-upwork-apply`; the
+V6.8 work stays on its own branch. Nothing obsolete was carried forward — the
+merge had silently dropped `scripts/qa/staging-bootstrap.mjs`'s
+`upwork_proposal_versions` fixture, which is restored and now also covered by
+the migration.
+
+## 34. Gates
+
+`tsc` clean · ESLint **0 errors** · deterministic **6404 passed / 0 failed** ·
+live PostgreSQL/RLS **219 passed / 0 failed** · contracts 80 · production build
+pass · browser: Upwork/Manager **15/15**, Analyzer **26/26**, Admin→Rep **19/19**,
+lead navigation **4/4**.
+
+## 35. Remaining issues
+
+| Sev | Issue | Blocker |
+|---|---|---|
+| P1 | Live AI personalization | no provider credits — independent of these releases |
+| P2 | `upwork_proposal_versions` has no production migration | production already has the table; only migrations-built databases needed it, now fixed |
+
+## 36. GO / NO-GO
+
+- **Upwork repair (`fix/v69-upwork-apply`): merge GO**, production NO-GO pending
+  migration apply.
+- **V6.8 certification (`feat/relay-v68`): merge GO** — tests and QA evidence.
+- **Production GO: NO-GO** — four migrations unapplied; live AI personalization
+  still BLOCKED.
+
+No merge, deploy, production migration or credential change performed.
