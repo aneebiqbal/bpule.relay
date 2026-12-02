@@ -189,6 +189,8 @@ compare-and-set revision protection, and rollback on partial failure (F4).
 | 2026-12-02 | Disposable PostgreSQL unblocked | `.env.test` pointed at a dead port; live suite now runs |
 | 2026-12-02 | Work Setup allocation integrity (F4) | Atomic + guarded; 6 real-PostgreSQL regressions pass |
 | 2026-12-02 | Admin→Rep journey (F5) | 20 steps pass against real PostgreSQL with RLS clients |
+| 2026-12-02 | Research-run schema + RLS fixtures | 3 pre-existing live failures cleared; live suite 196 passed / 0 failed |
+| 2026-12-02 | Authenticated browser journey | **19/19 checks pass** in production mode with real Better Auth sessions; 8 screenshots |
 
 ---
 
@@ -308,6 +310,52 @@ program's fixes. Three pre-existing failures were found and cleared:
 
 The RLS policies themselves were **not** weakened: every assertion still proves
 cross-organization rows are invisible and cross-org writes affect zero rows.
+
+---
+
+## 11. Authenticated browser journey (real sessions, real routes)
+
+`scripts/qa/v65-browser-journey.mjs` runs against a production build of the app
+(`next start`) pinned to a **separate disposable database**
+(`relay_browser_qa` on `127.0.0.1:5433`, built by `staging-bootstrap.mjs` +
+`staging-fixtures.mjs`). It signs in with real Better Auth credentials
+(`admin.stg@org-a.test` / `member.stg@org-a.test` / `bowner.stg@org-b.test`),
+drives the real route handlers through `page.evaluate(fetch)`, and reconciles
+the result against direct SQL.
+
+**Result: 19/19 checks passed.**
+
+| # | Check |
+|---|---|
+| 1–3 | admin signs in; dashboard, Team Command Center and Work Setup render |
+| 4 | assignment dry-run reports `ready` |
+| 5 | admin assigns a profile (primary + operator) through `/api/team/assignments` |
+| 6 | admin assigns a task through `/api/tasks` |
+| 7–8 | rep signs in and sees the assigned task |
+| 9 | rep completes the task (`DONE`) |
+| 10–11 | rep records one valid activity; the ledger credits **exactly one** (2 → 3) |
+| 12 | admin reassigns a follow-up; the record shows the new assignee |
+| 13 | mobile viewport (390×844, touch) renders the rep task view |
+| 14 | cross-org assignment is rejected — `Profile not found in this organization` |
+| 15 | cross-org task write is rejected — `403` |
+| 16–17 | task is `DONE` and the credit is persisted in `daily_accountability` (SQL) |
+
+Screenshots: `docs/qa-shots/01…07` (desktop admin dashboard / Team / Work Setup,
+rep tasks, post-reassign, mobile tasks, mobile Team).
+
+### Environment notes (important)
+
+- `.env.local` in the working tree points at the **production** Aiven database.
+  The browser journey must never run against it. It runs with explicit
+  `DATABASE_URL` / `SERVICE_DATABASE_URL` overrides pointed at
+  `relay_browser_qa`.
+- A separate git worktree was used because the project's primary `next dev`
+  server (user-owned, port 3000) holds the dev lock.
+- Dev-mode-only artifact found: over plain HTTP the proxy defers its auth
+  redirect, so an unauthenticated `/dashboard` returns **500** instead of
+  redirecting to `/login`. In production mode it correctly returns `307 →
+  /login?next=%2Fdashboard`. Not fixed here (dev-only, and the proxy bypass is
+  deliberate for the secure-cookie prefix).
 
 ---
 
