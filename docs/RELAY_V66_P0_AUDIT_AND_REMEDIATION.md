@@ -154,7 +154,24 @@ plus updated `tests/bug-report-nov27.test.ts`.
 
 ## 8. Database integrity evidence
 
-*(live PostgreSQL results filled after the suite run)*
+| Gate | Result |
+|---|---|
+| `tsc --noEmit` | clean |
+| `eslint .` | **0 errors**, 800 warnings (baseline 801) |
+| deterministic suite | **6376 passed / 29 skipped / 0 failed** |
+| live PostgreSQL/RLS suite | **202 passed / 17 skipped / 0 failed** |
+| `npm run qa:contracts` | 80 passed |
+| `npm run build` | pass |
+| Browser — Analyzer selected profile | **26/26** |
+| Browser — Admin → Rep journey | **19/19** |
+| Browser — lead navigation (BUG-49/51) | **4/4** |
+
+`20261202150000_research_runs_id_default.sql` was applied twice on the disposable
+database: idempotent, additive, no RLS change, default present afterwards.
+
+Live AI personalization remains **BLOCKED** — every provider unavailable in this
+run (`opencode/groq/longcat: missing_credentials`, `openai: 429`), so results
+carry the deterministic-fallback banner.
 
 ---
 
@@ -190,7 +207,7 @@ See §1. Rehearsed on disposable PostgreSQL only:
 | Branch | SHA | PR | State |
 |---|---|---|---|
 | `fix/analyzer-selected-profile` | `1773cb44` | #87 | **MERGED** |
-| `feat/relay-v65-completion-baseline` | `6ab712ab` + V6.6 batch | — | pushed |
+| `feat/relay-v65-completion-baseline` | `70e7437f` | — | pushed |
 
 ---
 
