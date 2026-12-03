@@ -1,9 +1,7 @@
 # Relay V7 — Dashboard Reconstruction
 
 **Branch:** `feat/relay-v7-dashboard-reconstruction`  
-**Status:** Stages 1–6 implemented on branch; Stage 7–8 in certification (unit/typecheck green; authenticated browser journeys rate-limited against live auth — re-run required).  
-**Authority preserved:** [`RELAY_ACCOUNTING_CONTRACT.md`](./RELAY_ACCOUNTING_CONTRACT.md).
-
+**Status:** V7.1 certification complete on local disposable Postgres (auth journeys green, SQL reconciled, populated after screenshots reviewed). Base commit `732fa58b` + uncommitted V7.1 polish/seed/e2e fixes in working tree — do not push/PR without owner approval.  
 **Authority preserved:** [`RELAY_ACCOUNTING_CONTRACT.md`](./RELAY_ACCOUNTING_CONTRACT.md) — every target/completion headline continues to derive from `getOrganizationDailySummary` / `lanePersonalTarget`; V6.8 ACCT-D10 net task completions; V6.9 Upwork apply idempotency; org business date via org-clock.
 
 ---
@@ -289,7 +287,9 @@ Observed BEFORE issues to watch in V7: dense empty admin pages; uniform “No se
 
 ### After screenshots (`artifacts/v7-after/`)
 
-Retried 2026-12-03 against `http://127.0.0.1:3002` — still blocked by auth rate limit (`Could not sign you in right now` after 50s retry). Playwright journeys also fail at login; mobile project additionally lacks WebKit in this environment. Re-capture and `pnpm exec playwright test e2e/v7-dashboard-journeys.spec.ts --project=desktop-chrome` once the auth window clears. Script: `artifacts/v7-before/capture.mjs` with `CAPTURE_BASE_URL` → write into `artifacts/v7-after/`.
+Captured 2026-12-03 against `http://127.0.0.1:3002` with storageState auth + disposable seed. See `artifacts/v7-after/NOTES.md`.
+
+**Visual review (14 dimensions, populated data):** hierarchy/period control 8; typography 7; color/status cells 7; spacing 7; layout 8; density 7; tables 8; charts 7; nav 7; interaction (matrix/period) 8; mobile (Chromium) 6 (WebKit outstanding); a11y 6; operational clarity 8; craft 7. Weak spots fixed in-loop: period strip overflow scroll, missing-day grammar, mobile main bottom padding, seed targeting app DB so screenshots are not empty-login shells.
 
 ---
 
@@ -298,6 +298,7 @@ Retried 2026-12-03 against `http://127.0.0.1:3002` — still blocked by auth rat
 | Area | Change |
 |---|---|
 | Reporting period | URL `?period=` / `?from=` / `?to=` presets including today, yesterday, two_days_ago, last_3/7/14/30, custom |
+| Period totals | `aggregatePeriodDays` — multi-day headlines sum daily populations (not final-day-only) |
 | Execution matrix | Personal assigned vs credited per rep × day via `lanePersonalTarget`; clickable cells → `/team/[repId]?tab=activity&from=&to=` |
 | Admin dashboard | Removed customize chrome + 8+8 tile wall; 5 exec metrics; intervention center; team table; matrix + trend |
 | Admin redirects | `/admin/command-center` → `/dashboard`; `/admin/activity` → `/dashboard?focus=matrix` |
@@ -305,15 +306,18 @@ Retried 2026-12-03 against `http://127.0.0.1:3002` — still blocked by auth rat
 | Rep home | My Day hierarchy; next actions first; commitments day-off safe |
 | Manager home | Team exceptions first, then personal next actions |
 | Rep 360 | overview / work / activity / management (+ legacy tab remap) |
-| Tests | `tests/reporting-period.test.ts`, `tests/execution-matrix.test.ts`, `e2e/v7-dashboard-journeys.spec.ts` |
+| QA seed | `scripts/qa/v7-dashboard-seed.mjs` provisions profiles/seats/plans/allocations/accountability/tasks |
+| SQL reconcile | `scripts/qa/v7-sql-reconcile.mjs` vs `artifacts/v7-seed/truth.json` |
+| Tests | `tests/v7-period-aggregation.test.ts`, reporting/matrix unit tests, `playwright.v7.config.ts` + storageState journeys |
 
-### Removed redundancy
+### Removed / replaced
 
 - Customize layout localStorage chrome
 - Duplicate Admin Command Center / Activity History as separate homes (redirected)
 - Raw `daily_accountability.target_count` trend semantics (replaced by personal-assigned series)
 - Eight outcome tiles on the admin home
 - Six nested Rep 360 tabs
+- Per-test password logins in V7 Playwright (replaced by role `storageState`)
 
 ---
 
@@ -321,20 +325,34 @@ Retried 2026-12-03 against `http://127.0.0.1:3002` — still blocked by auth rat
 
 | Surface | Principal actions | Unit / contract | Browser-tested |
 |---|---|---|---|
-| **Admin Dashboard** | Period switch; exec metrics; open intervention; search team; open matrix cell → rep day; open Work Setup | Yes | **Pending** (auth rate-limit) |
-| **Rep Dashboard** | See My Day; open next action; open profiles; open/complete task path; history links | Yes (layout contracts) | **Pending** |
-| **Manager Dashboard** | Team exceptions → `/team`; personal next actions | Yes | **Pending** |
-| **Admin Reps Management** | Roster search; open rep; Overview/Work/Activity/Management tabs; assign/intervene controls preserved | Yes | **Pending** |
+| **Admin Dashboard** | Period switch (today → yesterday → last_3 → last_7); exec metrics; interventions; team table; matrix; redirects | Yes | **Pass** (5/5 Playwright projects, Chromium) |
+| **Rep Dashboard** | My Day; next actions; profiles; commitments visible under seeded assignment | Yes | **Pass** (rep-desktop storageState) |
+| **Manager Dashboard** | Team exceptions → `/team`; personal next actions | Yes | Partial (no dedicated manager storageState in this run) |
+| **Admin Reps Management** | Roster; open UUID rep; Overview/Work/Activity/Management | Yes | **Pass** (admin-desktop) |
 
-Do not mark incomplete features as finished. Live mutation journeys (reassign, edit commitment, complete task with DB assert) remain on the certification backlog once auth is stable.
+### Auth strategy (fixed)
 
-### Remaining risks
+Root cause of earlier failures: repeated password logins against Better Auth / app rate limiting, plus seed writing to `.env.test` DB (`relay_staging_local`) while `next dev` read `.env.local` (`relay_local_mac`). Fix: one login per role → `e2e/.auth/{admin,rep}.json`; `SKIP_V7_GLOBAL_SETUP=1` for reruns; seed loads `.env.local` with `override: true` and creates full plan/seat infra so matrix totals surface.
 
-1. Authenticated Playwright not green in this session (provider rate limit).
-2. Org with zero assignments still dominates empty states — product truth, not a layout bug.
-3. Multi-day exec summary uses **focus day = period.to** for headline populations; window totals are in the matrix/trend — document this to owners.
-4. SQL reconciliation of matrix vs `getOrganizationDailySummary` for a seeded day should be re-run in CI with disposable Postgres.
-5. After screenshots must be re-captured before release packaging.
+### SQL reconciliation evidence
+
+```
+today.completed 23 = truth
+last_3.completed 56 = truth
+last_7.completed 102 = truth
+window_30.completed 383 = truth
+plan.target 20 · effective_from 2026-11-04 · seats 5
+```
+
+UI Last 7 days: Credited work **102** of **140** assigned (matches truth). UI Today: **23** of **20**.
+
+### Remaining issues
+
+1. Safari/WebKit mobile certification outstanding (browser not installed here).
+2. Manager mutation denial journey not automated in this Playwright project.
+3. Live mutation asserts (reassign task → DB row) still thin — seed creates overdue tasks; persistence path exists but full admin reassign e2e not expanded.
+4. Admin Recent activity feed may stay empty depending on live feed source vs `action_events`.
+5. Working tree not pushed; no PR until owner approval.
 
 ---
 

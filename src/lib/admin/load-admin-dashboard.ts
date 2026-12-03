@@ -16,8 +16,8 @@ import type { DayMatrixRow, DayMatrixSummary } from '@/lib/reporting/day-matrix'
 
 /**
  * Admin Dashboard payload — one canonical read behind every tile.
- * Period-aware: every figure for the selected window comes from the same
- * accountability rules as getOrganizationDailySummary / lanePersonalTarget.
+ * Period-aware: multi-day presets aggregate every day in the window
+ * (not the final day alone). Personal targets use lanePersonalTarget.
  */
 
 export interface DashboardSnapshotItem {
@@ -47,10 +47,21 @@ export interface AdminDashboardPayload {
   isWorkingDay: boolean
   accountabilityError: boolean
   period: ReportingPeriod
+  /** True when period.from !== period.to. */
+  multiDay: boolean
   snapshot: DashboardSnapshotItem[]
   interventions: AdminV3AttentionRow[]
   team: AdminV3PersonRow[]
-  /** Per-rep personal assigned/completed for the focus day (period.to). */
+  /** Per-rep personal assigned/completed for the selected period. */
+  teamPeriod: Array<{
+    repId: string
+    repName: string
+    assigned: number
+    completed: number
+    remaining: number
+    href: string
+  }>
+  /** @deprecated alias of teamPeriod */
   teamFocus: Array<{
     repId: string
     repName: string
@@ -66,6 +77,31 @@ export interface AdminDashboardPayload {
     summary: DayMatrixSummary
   }
   activity: AdminV3ActivityItem[]
+  /** Selected-period aggregates (headline metrics). */
+  periodTotals: {
+    from: string
+    to: string
+    tracked: number
+    requirement: number
+    assigned: number
+    unallocated: number
+    completed: number
+    remaining: number
+    workingDays: number
+    missingDays: number
+    dayCount: number
+  }
+  /** End-of-window single day — only surface when multiDay. */
+  focusDay: {
+    businessDate: string
+    tracked: number
+    requirement: number
+    assigned: number
+    unallocated: number
+    completed: number
+    remaining: number
+  }
+  /** @deprecated Prefer periodTotals. */
   focus: {
     businessDate: string
     tracked: number
@@ -99,63 +135,87 @@ export async function loadAdminDashboard(
     new Date().toISOString().slice(0, 10),
   )
   const period = parseReportingPeriod(searchParams, today)
+  const multiDay = period.from !== period.to
 
   const matrixResult = policy
     ? await loadExecutionMatrix(client, { orgId, period, policy }).catch(() => null)
     : null
 
-  const focus = matrixResult?.focus ?? {
-    businessDate: period.to,
+  const periodTotals = matrixResult?.periodTotals ?? {
+    from: period.from,
+    to: period.to,
     tracked: 0,
     requirement: data.teamTarget,
     assigned: data.teamTarget,
     unallocated: data.orgUnallocated ?? 0,
     completed: data.teamCompleted,
     remaining: Math.max(0, (data.teamTarget ?? 0) - (data.teamCompleted ?? 0)),
+    workingDays: 0,
+    missingDays: 0,
+    dayCount: multiDay ? 0 : 1,
+  }
+
+  const focusDay = matrixResult?.focusDay ?? {
+    businessDate: period.to,
+    tracked: 0,
+    requirement: 0,
+    assigned: 0,
+    unallocated: 0,
+    completed: 0,
+    remaining: 0,
   }
 
   const health = data.health
   const needsAttention = data.attention.length
+  const coverageNote =
+    periodTotals.missingDays > 0
+      ? ` · ${periodTotals.missingDays} day${periodTotals.missingDays === 1 ? '' : 's'} without ledger coverage`
+      : ''
 
   const snapshot: DashboardSnapshotItem[] = [
     {
       key: 'completed',
       label: 'Credited work',
-      value: focus.completed,
-      detail: `of ${focus.assigned} assigned · ${period.label}`,
+      value: periodTotals.completed,
+      detail: `of ${periodTotals.assigned} assigned · ${period.label}${coverageNote}`,
       href: '/reports/activity',
       tone: 'neutral',
-      explanation:
-        'Credited completions from the accountability ledger for the selected period’s focus day (period end). Lane completions are counted once.',
+      explanation: multiDay
+        ? `Sum of lane completions across ${periodTotals.dayCount} days in ${period.label}. Each lane is counted once per day.`
+        : 'Credited completions from the accountability ledger for the selected business day. Lane completions are counted once.',
     },
     {
       key: 'progress',
       label: 'Progress to assigned',
       value:
-        focus.assigned > 0
-          ? `${Math.min(100, Math.round((focus.completed / focus.assigned) * 100))}%`
-          : focus.completed > 0
+        periodTotals.assigned > 0
+          ? `${Math.min(100, Math.round((periodTotals.completed / periodTotals.assigned) * 100))}%`
+          : periodTotals.completed > 0
             ? 'Credited'
             : '—',
       detail:
-        focus.assigned > 0
-          ? `${focus.completed} / ${focus.assigned} personal`
-          : focus.completed > 0
-            ? `${focus.completed} credited · no personal target`
+        periodTotals.assigned > 0
+          ? `${periodTotals.completed} / ${periodTotals.assigned} personal`
+          : periodTotals.completed > 0
+            ? `${periodTotals.completed} credited · no personal target`
             : 'No personal allocation',
       href: '/admin/targets',
-      tone: focus.assigned > 0 && focus.completed < focus.assigned ? 'warning' : 'neutral',
+      tone: periodTotals.assigned > 0 && periodTotals.completed < periodTotals.assigned ? 'warning' : 'neutral',
       explanation:
-        'Personal progress uses lanePersonalTarget (allocation or solo seat). Shared unallocated lanes are not personal failures.',
+        'Personal progress uses lanePersonalTarget (allocation or solo seat) summed over the selected period. Shared unallocated lanes are not personal failures.',
     },
     {
       key: 'remaining',
       label: 'Remaining assigned',
-      value: Math.max(0, focus.assigned - focus.completed),
-      detail: focus.unallocated > 0 ? `${focus.unallocated} unallocated org units` : 'All tracked work assigned',
+      value: periodTotals.remaining,
+      detail:
+        periodTotals.unallocated > 0
+          ? `${periodTotals.unallocated} unallocated org units in window`
+          : 'All tracked work assigned in window',
       href: '/admin/targets',
-      tone: Math.max(0, focus.assigned - focus.completed) > 0 ? 'warning' : 'success',
-      explanation: 'Outstanding personal obligation on the focus day. Unallocated org requirement is reported separately.',
+      tone: periodTotals.remaining > 0 ? 'warning' : 'success',
+      explanation:
+        'Outstanding personal obligation across the selected period (sum of daily personal targets minus credited). Unallocated org units are reported separately.',
     },
     {
       key: 'attention',
@@ -164,7 +224,7 @@ export async function loadAdminDashboard(
       detail: `${health.overdueTasks} overdue · ${health.followUpsOverdue} follow-ups`,
       href: '/dashboard?focus=interventions',
       tone: needsAttention > 0 ? 'danger' : 'success',
-      explanation: 'Live operational interventions from the attention policy — not heuristic health scores.',
+      explanation: 'Live operational interventions from the attention policy — current state, not historical.',
     },
     {
       key: 'overdue',
@@ -177,29 +237,17 @@ export async function loadAdminDashboard(
     },
   ]
 
-  const focusCells = new Map(
-    (matrixResult?.rows ?? []).map((row) => {
-      const cell = row.cells.find((c) => c.date === period.to) ?? row.cells[row.cells.length - 1]
-      return [
-        row.repId,
-        {
-          assigned: cell?.allocated ?? 0,
-          completed: cell?.credited ?? 0,
-          remaining: Math.max(0, (cell?.allocated ?? 0) - (cell?.credited ?? 0)),
-        },
-      ] as const
-    }),
-  )
-
   const presentedTeam = buildAdminV3TeamRows(data.rows)
-  const teamFocus = presentedTeam.map((row) => {
-    const focusRow = focusCells.get(row.id)
+  const teamPeriod = presentedTeam.map((row) => {
+    const matrixRow = matrixResult?.rows.find((r) => r.repId === row.id)
+    const assigned = matrixRow?.totalAllocated ?? 0
+    const completed = matrixRow?.totalCredited ?? 0
     return {
       repId: row.id,
       repName: row.name,
-      assigned: focusRow?.assigned ?? 0,
-      completed: focusRow?.completed ?? 0,
-      remaining: focusRow?.remaining ?? 0,
+      assigned,
+      completed,
+      remaining: Math.max(0, assigned - completed),
       href: row.href,
     }
   })
@@ -211,10 +259,12 @@ export async function loadAdminDashboard(
     isWorkingDay: data.teamDay.isWorkingDay ?? true,
     accountabilityError: data.accountabilityError || !matrixResult,
     period,
+    multiDay,
     snapshot,
     interventions: buildAdminV3Attention(data.attention),
     team: presentedTeam,
-    teamFocus,
+    teamPeriod,
+    teamFocus: teamPeriod,
     trend: matrixResult?.trend ?? [],
     matrix: {
       days: matrixResult?.days ?? [],
@@ -228,7 +278,17 @@ export async function loadAdminDashboard(
         },
     },
     activity: buildAdminV3Activity(data.activity),
-    focus,
+    periodTotals,
+    focusDay,
+    focus: {
+      businessDate: period.to,
+      tracked: periodTotals.tracked,
+      requirement: periodTotals.requirement,
+      assigned: periodTotals.assigned,
+      unallocated: periodTotals.unallocated,
+      completed: periodTotals.completed,
+      remaining: periodTotals.remaining,
+    },
     health: {
       overdueTasks: health.overdueTasks,
       followUpsOverdue: health.followUpsOverdue,

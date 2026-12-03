@@ -140,18 +140,20 @@ function PeriodNav({
 
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-      <Segmented
-        label="Reporting period"
-        value={period.preset}
-        options={compactPresets.map((p) => ({ value: p.value, label: p.label }))}
-        hrefFor={(value) =>
-          reportingHref(basePath, current, {
-            period: value === 'today' ? null : value,
-            from: null,
-            to: null,
-          })
-        }
-      />
+      <div className="-mx-1 overflow-x-auto px-1 pb-0.5">
+        <Segmented
+          label="Reporting period"
+          value={period.preset}
+          options={compactPresets.map((p) => ({ value: p.value, label: p.label }))}
+          hrefFor={(value) =>
+            reportingHref(basePath, current, {
+              period: value === 'today' ? null : value,
+              from: null,
+              to: null,
+            })
+          }
+        />
+      </div>
       <div className="flex items-center gap-2">
         <Link
           href={reportingHref(basePath, current, {
@@ -239,11 +241,15 @@ function Interventions({ rows }: { rows: AdminV3AttentionRow[] }) {
 function TeamExecution({
   rows,
   focus,
+  periodLabel,
+  periodFrom,
   periodTo,
   query,
 }: {
   rows: AdminV3PersonRow[]
-  focus: AdminDashboardPayload['teamFocus']
+  focus: AdminDashboardPayload['teamPeriod']
+  periodLabel: string
+  periodFrom: string
   periodTo: string
   query: string
 }) {
@@ -262,7 +268,7 @@ function TeamExecution({
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[720px] text-left">
-        <caption className="sr-only">Team execution for {periodTo}</caption>
+        <caption className="sr-only">Team execution for {periodLabel}</caption>
         <thead>
           <tr className="border-b border-line text-[12px] text-stone">
             <th scope="col" className="py-2 pr-3 font-medium">
@@ -304,7 +310,7 @@ function TeamExecution({
               <tr key={row.id} className="border-b border-line/60 last:border-0">
                 <th scope="row" className="py-2.5 pr-3 text-[13px] font-medium text-ink">
                   <Link
-                    href={`/team/${row.id}?tab=activity&from=${periodTo}&to=${periodTo}`}
+                    href={`/team/${row.id}?tab=activity&from=${periodFrom}&to=${periodTo}`}
                     className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
                   >
                     {row.name}
@@ -471,18 +477,32 @@ export function AdminDashboard({ data }: { data: AdminDashboardPayload }) {
         </p>
       ) : null}
 
-      <section aria-label="Executive summary" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {data.snapshot.map((item) => (
-          <StatTile
-            key={item.key}
-            label={item.label}
-            value={item.value}
-            tone={SNAPSHOT_TONE[item.tone]}
-            href={item.href}
-            sub={item.detail}
-            className="group"
-          />
-        ))}
+      {data.periodTotals.missingDays > 0 ? (
+        <p role="status" className="rounded-lg border border-line bg-bone px-3 py-2 text-[12px] text-graphite">
+          {data.periodTotals.missingDays} day{data.periodTotals.missingDays === 1 ? '' : 's'} in this window{' '}
+          {data.periodTotals.missingDays === 1 ? 'has' : 'have'} no ledger coverage — shown as gaps, not zero work.
+        </p>
+      ) : null}
+
+      <section aria-label="Executive summary" className="space-y-2">
+        <p className="text-[12px] text-stone">
+          {data.multiDay
+            ? `Totals for ${data.period.label} (${data.period.from} → ${data.period.to}, ${data.periodTotals.dayCount} days)`
+            : `Totals for ${data.period.label} (${data.period.to})`}
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {data.snapshot.map((item) => (
+            <StatTile
+              key={item.key}
+              label={item.label}
+              value={item.value}
+              tone={SNAPSHOT_TONE[item.tone]}
+              href={item.href}
+              sub={item.detail}
+              className="group"
+            />
+          ))}
+        </div>
       </section>
       <details className="text-[12px] text-stone">
         <summary className="cursor-pointer font-medium text-graphite hover:text-ink">Metric definitions</summary>
@@ -511,7 +531,7 @@ export function AdminDashboard({ data }: { data: AdminDashboardPayload }) {
 
       <Panel
         title="Team execution"
-        subtitle={`Personal assigned vs credited on ${data.period.to}. Unavailable reps are not auto-flagged as underperforming.`}
+        subtitle={`Personal assigned vs credited for ${data.period.label}. Unavailable reps are not auto-flagged as underperforming.`}
         action={
           <label className="relative block">
             <span className="sr-only">Search reps</span>
@@ -521,13 +541,20 @@ export function AdminDashboard({ data }: { data: AdminDashboardPayload }) {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search reps"
-              className="h-8 w-44 rounded-lg border border-line bg-bone pl-8 pr-2 text-[12px] text-ink placeholder:text-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+              className="h-9 w-48 rounded-lg border border-line bg-bone pl-8 pr-2 text-[13px] text-ink placeholder:text-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
             />
           </label>
         }
         flush
       >
-        <TeamExecution rows={data.team} focus={data.teamFocus} periodTo={data.period.to} query={query} />
+        <TeamExecution
+          rows={data.team}
+          focus={data.teamPeriod}
+          periodLabel={data.period.label}
+          periodFrom={data.period.from}
+          periodTo={data.period.to}
+          query={query}
+        />
       </Panel>
 
       <div className="grid gap-5 lg:grid-cols-5">

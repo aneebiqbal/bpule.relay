@@ -15,7 +15,7 @@ const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3002'
 export default defineConfig({
   testDir: './e2e',
   testMatch: /v7-dashboard-journeys\.spec\.ts/,
-  globalSetup: './e2e/v7-global-setup.ts',
+  globalSetup: process.env.SKIP_V7_GLOBAL_SETUP ? undefined : './e2e/v7-global-setup.ts',
   fullyParallel: false,
   forbidOnly: true,
   retries: 1,
@@ -49,7 +49,7 @@ export default defineConfig({
     },
     {
       name: 'admin-mobile',
-      grep: /V7 Admin Dashboard/,
+      grep: /V7 Admin Mobile/,
       use: {
         ...devices['Pixel 5'],
         storageState: './e2e/.auth/admin.json',

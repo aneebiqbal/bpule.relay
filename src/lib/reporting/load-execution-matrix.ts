@@ -16,6 +16,7 @@ import {
   summarizeMatrix,
 } from '@/lib/reporting/day-matrix'
 import { periodDays, type ReportingPeriod } from '@/lib/reporting/period'
+import { aggregatePeriodDays, type PeriodDayPopulation, type PeriodTotals } from '@/lib/reporting/period-totals'
 
 interface PlanRow {
   id: string
@@ -65,8 +66,13 @@ export interface ExecutionMatrixResult {
   summary: DayMatrixSummary
   /** Org-level credited vs personal-assigned per day (for trend). */
   trend: Array<{ date: string; allocated: number; credited: number; missing: boolean }>
-  /** Focus-day org populations (period.to). */
-  focus: {
+  /**
+   * Selected-period totals (sum of daily populations). Multi-day presets such as
+   * last_7 report seven-day aggregates — not the final day alone.
+   */
+  periodTotals: PeriodTotals & { from: string; to: string }
+  /** Single-day snapshot for period.to — labelled separately when the window is multi-day. */
+  focusDay: {
     businessDate: string
     tracked: number
     requirement: number
@@ -75,6 +81,8 @@ export interface ExecutionMatrixResult {
     completed: number
     remaining: number
   }
+  /** @deprecated Use periodTotals. Kept as an alias during V7.1 migration. */
+  focus: PeriodTotals & { businessDate: string; from: string; to: string }
 }
 
 export async function loadExecutionMatrix(
@@ -86,7 +94,7 @@ export async function loadExecutionMatrix(
   },
 ): Promise<ExecutionMatrixResult> {
   const days = periodDays(input.period)
-  const emptyFocus = {
+  const emptyDay = {
     businessDate: input.period.to,
     tracked: 0,
     requirement: 0,
@@ -95,8 +103,22 @@ export async function loadExecutionMatrix(
     completed: 0,
     remaining: 0,
   }
+  const emptyPeriod = {
+    ...aggregatePeriodDays([]),
+    from: input.period.from,
+    to: input.period.to,
+    businessDate: input.period.to,
+  }
   if (days.length === 0) {
-    return { days, rows: [], summary: summarizeMatrix([]), trend: [], focus: emptyFocus }
+    return {
+      days,
+      rows: [],
+      summary: summarizeMatrix([]),
+      trend: [],
+      periodTotals: emptyPeriod,
+      focusDay: emptyDay,
+      focus: emptyPeriod,
+    }
   }
 
   const [plansRes, seatsRes, allocationsRes, creditsRes, identitiesRes, repsRes] = await Promise.all([
@@ -180,7 +202,8 @@ export async function loadExecutionMatrix(
   const creditedByDayRep = new Map<string, number>()
   const repsSeen = new Set<string>()
   const trend: ExecutionMatrixResult['trend'] = []
-  let focus = { ...emptyFocus }
+  const dayPopulations: PeriodDayPopulation[] = []
+  let focusDay = { ...emptyDay }
 
   for (const date of days) {
     const effectivePlans = plans.filter((plan) =>
@@ -241,24 +264,40 @@ export async function loadExecutionMatrix(
     }
 
     const missing = effectivePlans.length === 0 && !datesWithCredit.has(date)
+    const dayUnallocated = Math.max(0, dayTracked - dayAssigned)
     trend.push({
       date,
       allocated: dayAssigned,
       credited: dayCompleted,
       missing,
     })
+    dayPopulations.push({
+      tracked: dayTracked,
+      requirement: dayRequirement,
+      assigned: dayAssigned,
+      unallocated: dayUnallocated,
+      completed: dayCompleted,
+      isWorkingDay: isOrgWorkingDay(input.policy, date),
+      missing,
+    })
 
     if (date === input.period.to) {
-      focus = {
+      focusDay = {
         businessDate: date,
         tracked: dayTracked,
         requirement: dayRequirement,
         assigned: dayAssigned,
-        unallocated: Math.max(0, dayTracked - dayAssigned),
+        unallocated: dayUnallocated,
         completed: dayCompleted,
-        remaining: Math.max(0, dayTracked - dayCompleted),
+        remaining: Math.max(0, dayAssigned - dayCompleted),
       }
     }
+  }
+
+  const periodTotals = {
+    ...aggregatePeriodDays(dayPopulations),
+    from: input.period.from,
+    to: input.period.to,
   }
 
   // Include every org rep so the matrix is stable even with zero work.
@@ -301,6 +340,8 @@ export async function loadExecutionMatrix(
     rows,
     summary: summarizeMatrix(rows),
     trend,
-    focus,
+    periodTotals,
+    focusDay,
+    focus: { ...periodTotals, businessDate: input.period.to },
   }
 }
