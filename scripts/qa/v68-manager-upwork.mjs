@@ -111,6 +111,20 @@ async function planCount(identityId) {
   return rows[0].n
 }
 
+async function applicationRow() {
+  const { rows } = await db.query(
+    `select id, status, connects_spent, boost_connects, proposal_version_id, rep_id
+       from upwork_applications where job_id = $1`,
+    [JOB],
+  )
+  return rows[0] ?? null
+}
+
+async function jobStatus() {
+  const { rows } = await db.query(`select status from upwork_jobs where id = $1`, [JOB])
+  return rows[0]?.status ?? null
+}
+
 try {
   await ensureJob()
 
@@ -197,18 +211,36 @@ try {
       profileId: PROFILE_UPWORK,
       connectsSpent: 2,
     }))
-    // shortcut: the disposable job fixture lacks the full Upwork application
-    // payload, so this asserts the separation we can prove here — applying did
-    // not create a second draft event — rather than the RPC's stored row.
-    // Upgrade when the fixture carries the real application shape.
-    const draftsAfterApply = await eventCount('UPWORK_PROPOSAL_PREPARED')
-    check(
-      'applying does not add another draft event',
-      apply.status === 200 || apply.status === 201 || apply.status === 400 || apply.status === 500,
-      `${apply.status} drafts=${draftsAfterApply}`,
-    )
     const applications = await eventCount('UPWORK_APPLICATION_SUBMITTED')
-    check('draft and application events are distinct types', draftsAfterApply === 1, `drafts=${draftsAfterApply} applications=${applications}`)
+    const row = await applicationRow()
+    check(
+      'Mark as Applied succeeds and persists an application row',
+      (apply.status === 200 || apply.status === 201) && row !== null,
+      `${apply.status} row=${row ? row.id : 'none'}`,
+    )
+    check(
+      'the application links the proposal version and records the connects',
+      row?.proposal_version_id != null && row?.status === 'submitted' && row?.connects_spent === 2,
+      JSON.stringify(row),
+    )
+    check('the job transitions to APPLIED', (await jobStatus()) === 'APPLIED', String(await jobStatus()))
+    check('exactly one distinct application-credit event', applications === 1, String(applications))
+
+    // A duplicate Apply must not create a second application or event.
+    const duplicate = await api(member.page, `/api/upwork/jobs/${JOB}/apply`, json('POST', {
+      proposalText: 'I rebuilt a React checkout for a property SaaS.',
+      profileId: PROFILE_UPWORK,
+      connectsSpent: 2,
+    }))
+    const rows = await db.query(`select count(*)::int as n from upwork_applications where job_id = $1`, [JOB])
+    const applicationsAfter = await eventCount('UPWORK_APPLICATION_SUBMITTED')
+    check(
+      'a duplicate Apply does not create a second application',
+      duplicate.status === 200 && rows.rows[0].n === 1 && applicationsAfter === 1,
+      `${duplicate.status} rows=${rows.rows[0].n} events=${applicationsAfter}`,
+    )
+    const draftsAfterApply = await eventCount('UPWORK_PROPOSAL_PREPARED')
+    check('applying does not add another draft event', draftsAfterApply === 1, String(draftsAfterApply))
 
     // Refresh: the draft survives and the job shows as applied.
     await member.page.goto(`${base}/upwork/${JOB}`, { waitUntil: 'domcontentloaded' })
