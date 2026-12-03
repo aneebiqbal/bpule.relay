@@ -185,7 +185,7 @@ export function WorkSetupManager() {
   }
 
   function openRow(row: WorkSetupRow) {
-    setDraft(draftFromRow(row, data?.presets ?? { linkedin: [], upwork: [], email: [], other: [] }, data?.catalog ?? EMPTY_CATALOG))
+    setDraft(draftFromRow(row, data?.presets ?? { linkedin: [], upwork: [], email: [], direct_apply: [], easy_apply: [], other: [] }, data?.catalog ?? EMPTY_CATALOG))
     setSaveError(null)
     setConflict(null)
     setSelectedId(row.identityId)

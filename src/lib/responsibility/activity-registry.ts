@@ -26,7 +26,7 @@ export type ActivityKey =
   | 'task_completed'
   | 'other'
 
-export type ActivityChannel = 'linkedin' | 'upwork' | 'email' | 'general'
+export type ActivityChannel = 'linkedin' | 'upwork' | 'email' | 'direct_apply' | 'easy_apply' | 'general'
 
 export interface ActivityDefinition {
   key: ActivityKey
@@ -211,6 +211,14 @@ export const ACTIVITY_REGISTRY: Record<ActivityKey, ActivityDefinition> = {
 export function targetableActivitiesForChannel(channel: ActivityChannel): ActivityDefinition[] {
   if (channel === 'linkedin') {
     return LINKEDIN.map((key) => ACTIVITY_REGISTRY[key]).filter((row) => row.targetable)
+  }
+  // LinkedIn application methods: the apply action is the work.
+  if (channel === 'direct_apply' || channel === 'easy_apply') {
+    return [
+      ACTIVITY_REGISTRY.application_submitted,
+      ACTIVITY_REGISTRY.followup_sent,
+      ACTIVITY_REGISTRY.prospect_extracted,
+    ]
   }
   return Object.values(ACTIVITY_REGISTRY).filter(
     (row) => row.channel === channel && row.targetable,

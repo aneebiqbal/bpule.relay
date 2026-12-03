@@ -277,7 +277,11 @@ export function resolveAvailability(input: {
 }
 
 function channelLabel(channel: RevenueIdentityChannel): string {
-  return channel === 'linkedin' ? 'LinkedIn' : channel === 'upwork' ? 'Upwork' : channel
+  if (channel === 'linkedin') return 'LinkedIn'
+  if (channel === 'upwork') return 'Upwork'
+  if (channel === 'direct_apply') return 'Direct Apply'
+  if (channel === 'easy_apply') return 'Easy Apply'
+  return channel
 }
 
 /**

@@ -18,10 +18,11 @@ import { labelForAvailability, type AvailabilityState } from '@/lib/coverage/eng
 import type { CommandCenterData, CommandMatrixRow } from '@/lib/team/command-center'
 import { COMMAND_ACTION_LIMIT } from '@/lib/team/command-center'
 import { AssignmentDrawer } from './assignment-drawer'
+import { channelLabel } from '@/lib/profiles/channel'
 import { SetupAssistant } from './setup-assistant'
 import { TeamWorkloadTable } from './team-workload-table'
 
-const CHANNEL_OPTIONS = ['linkedin', 'upwork', 'email', 'other']
+const CHANNEL_OPTIONS = ['linkedin', 'direct_apply', 'easy_apply', 'upwork', 'email', 'other']
 
 export function TeamCommandCenter({
   data,
@@ -247,7 +248,7 @@ export function TeamCommandCenter({
               className="h-9 rounded-lg border border-line bg-bone px-2 text-[13px] text-ink"
             >
               <option value="">All channels</option>
-              {CHANNEL_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+              {CHANNEL_OPTIONS.map((option) => <option key={option} value={option}>{channelLabel(option)}</option>)}
             </select>
             <select
               value={role}

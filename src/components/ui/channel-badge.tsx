@@ -13,18 +13,22 @@ const CHANNEL_TONE: Record<RevenueIdentityChannel, string> = {
   linkedin: 'bg-cobalt/10 text-cobalt-ink',
   upwork: 'bg-status-success/10 text-status-success',
   email: 'bg-orange/10 text-orange-ink',
+  direct_apply: 'bg-cobalt/10 text-cobalt-ink',
+  easy_apply: 'bg-cobalt/10 text-cobalt-ink',
   other: 'bg-bone text-graphite',
 }
 
-const GENERIC_ICON: Record<Exclude<RevenueIdentityChannel, 'linkedin' | 'upwork'>, LucideIcon> = {
+const GENERIC_ICON: Partial<Record<RevenueIdentityChannel, LucideIcon>> = {
   email: Mail,
   other: Globe,
+  direct_apply: Globe,
+  easy_apply: Globe,
 }
 
 function ChannelMark({ channel, className }: { channel: RevenueIdentityChannel; className?: string }) {
   if (channel === 'linkedin') return <LinkedInMark className={className} />
   if (channel === 'upwork') return <UpworkMark className={className} />
-  const Icon = GENERIC_ICON[channel]
+  const Icon = GENERIC_ICON[channel] ?? Globe
   return <Icon className={cn(className, 'text-graphite')} aria-hidden="true" />
 }
 

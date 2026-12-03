@@ -14,6 +14,7 @@ import { cn } from 'cn'
 import type { RepWorkspaceData } from '@/lib/rep-home/rep-workspace-data'
 import type { ManagerHomeTeamData } from '@/lib/team/manager-home-summary'
 import { RepCoveragePanel } from '@/components/coverage/rep-coverage-panel'
+import { RepProfilesToday } from '@/components/coverage/rep-profiles-today'
 import {
   actionDeepLink,
   humanWhyNow,
@@ -67,6 +68,11 @@ export function V4ManagerHome({
   const highPriority = useMemo(() => ranked.filter(isHighPriorityOpportunity), [ranked])
   const doNext = ranked.slice(0, 5)
   const completedToday = personal.targetSummary?.totalCompleted ?? 0
+  const myTargetTotal = personal.targetSummary?.totalTarget ?? 0
+  const myTargetDone = personal.targetSummary?.totalCompleted ?? 0
+  const myTargetRemaining = personal.targetSummary?.totalRemaining ?? 0
+  const myTargetPct =
+    personal.isWorkingDay && myTargetTotal > 0 ? Math.min(100, Math.round((myTargetDone / myTargetTotal) * 100)) : 0
 
   const filteredRows = useMemo(() => {
     if (filter === 'all') return team.rows
@@ -237,6 +243,62 @@ export function V4ManagerHome({
 
       <section aria-label="Your responsibilities today">
         <RepCoveragePanel coverage={personal.coverage} repDay={personal.repDay} />
+      </section>
+
+      <section aria-label="My profiles and targets" className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <RepProfilesToday coverage={personal.coverage} profilesToday={personal.profilesToday} role="manager" />
+        <V4Panel>
+          <V4PanelHeader
+            eyebrow="My commitments"
+            title={personal.isWorkingDay ? 'Targets assigned to me' : 'Day off'}
+            hint={
+              !personal.isWorkingDay
+                ? 'Numbers are not due today'
+                : myTargetTotal > 0
+                  ? `${myTargetRemaining} remaining`
+                  : 'No daily target set'
+            }
+            action={
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+              >
+                My day <ChevronRight className="size-3.5" aria-hidden />
+              </Link>
+            }
+          />
+          {!personal.isWorkingDay ? (
+            <p className="mt-4 text-[13px] text-graphite">
+              Numbers are not due today. Still answer anyone who replied.
+            </p>
+          ) : myTargetTotal > 0 ? (
+            <div className="mt-4 flex items-center gap-4">
+              <p className="shrink-0 text-[13px] text-graphite">
+                <span className="text-[22px] font-semibold leading-none tabular-nums text-ink">{myTargetDone}</span>
+                <span className="text-stone"> / {myTargetTotal} complete</span>
+                {myTargetDone > myTargetTotal ? (
+                  <span className="ml-1 text-status-success">· over target</span>
+                ) : null}
+              </p>
+              <div
+                className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-bone ring-1 ring-line/70"
+                role="progressbar"
+                aria-valuenow={myTargetPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="My target completion"
+              >
+                <div
+                  className="h-full rounded-full bg-orange transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  style={{ width: `${myTargetPct}%` }}
+                />
+              </div>
+              <span className="shrink-0 text-[13px] font-medium tabular-nums text-ink">{myTargetPct}%</span>
+            </div>
+          ) : (
+            <p className="mt-4 text-[13px] text-graphite">No daily target set for today.</p>
+          )}
+        </V4Panel>
       </section>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-12">

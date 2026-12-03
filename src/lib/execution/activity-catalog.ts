@@ -40,7 +40,7 @@ export const OPERATION_MODES = [
 ] as const
 export type OperationMode = (typeof OPERATION_MODES)[number]
 
-export const CHANNEL_TEMPLATES = ['linkedin', 'upwork', 'email', 'direct_replies', 'custom'] as const
+export const CHANNEL_TEMPLATES = ['linkedin', 'direct_apply', 'easy_apply', 'upwork', 'email', 'direct_replies', 'custom'] as const
 export type ChannelTemplate = (typeof CHANNEL_TEMPLATES)[number]
 
 export interface ExecutionChannel {
