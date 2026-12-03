@@ -169,7 +169,7 @@ describe('V3_NAV_CANONICAL_LABELS', () => {
     expect(byHref('/leads?view=pipeline')).toBe('Pipeline')
     expect(byHref('/reports/sales')).toBe('Sales')
     expect(byHref('/content')).toBe('Studio')
-    expect(byHref('/team')).toBe('Today')
+    expect(byHref('/team')).toBe('Reps')
     expect(byHref('/team/people')).toBe('People')
     expect(adminItem('/admin/control-center')).toBe('Control Center')
     expect(adminItem('/admin/people')).toBe('People & Roles')
@@ -210,14 +210,14 @@ describe('V3_NAV_ROLE_VISIBILITY', () => {
 
   it('owner sees the operating surfaces: Team Command and Activity History', () => {
     const hrefs = secondaryItems('admin', owner).map((i) => i.href)
-    expect(hrefs).toContain('/admin/command-center')
-    expect(hrefs).toContain('/admin/activity')
+    expect(hrefs).toContain('/dashboard')
+    expect(hrefs).toContain('/dashboard?period=last_7&focus=matrix')
     const labels = secondaryItems('admin', owner).map((i) => i.label)
     expect(labels).toContain('Team Command')
     expect(labels).toContain('Activity History')
   })
 
-  it('managers reach Today through Team; admins reach People & Roles through Admin', () => {
+  it('managers reach Reps through Team; admins reach People & Roles through Admin', () => {
     expect(secondaryItems('team', manager).map((i) => i.href)).toContain('/team')
     expect(secondaryItems('team', admin).map((i) => i.href)).not.toContain('/admin/people')
     expect(secondaryItems('admin', admin).map((i) => i.href)).toContain('/admin/people')
@@ -506,9 +506,12 @@ describe('ADMIN_ENTRY_IS_REACHABLE', () => {
     expect(resolvePrimaryActiveId('/admin', admin)).toBe('admin')
   })
 
-  it('admin secondary items are all admin-domain routes', () => {
+  it('admin secondary items are admin routes or V7 dashboard entry points', () => {
+    const dashboardEntries = new Set(['/dashboard'])
     for (const item of secondaryItems('admin', admin)) {
-      expect(domainForPathname(item.href.split('?')[0])).toBe('admin')
+      const path = item.href.split('?')[0]
+      const domain = domainForPathname(path)
+      expect(domain === 'admin' || dashboardEntries.has(path), item.href).toBe(true)
     }
   })
 })

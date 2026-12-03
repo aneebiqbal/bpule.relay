@@ -150,7 +150,7 @@ export function Segmented({ options, value, hrefFor, label }: {
   label: string
 }) {
   return (
-    <nav aria-label={label} className="inline-flex rounded-lg border border-line bg-bone p-0.5">
+    <nav aria-label={label} className="inline-flex max-w-full rounded-lg border border-line bg-bone p-0.5">
       {options.map((o) => (
         <Link
           key={o.value}
@@ -158,7 +158,7 @@ export function Segmented({ options, value, hrefFor, label }: {
           scroll={false}
           aria-current={o.value === value ? 'page' : undefined}
           className={cn(
-            'rounded-md px-3 py-1 text-[12px] font-medium transition-colors',
+            'shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors',
             o.value === value ? 'bg-bone-raised text-ink shadow-sm' : 'text-stone hover:text-ink',
           )}
         >

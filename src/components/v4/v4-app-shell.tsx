@@ -339,7 +339,7 @@ export function V4AppShell({
   }
 
   return (
-    <div className="min-h-dvh bg-bone pb-14 lg:pb-0">
+    <div className="min-h-dvh bg-bone pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
       <header className="sticky top-0 z-40 border-b border-line bg-bone/95 backdrop-blur-sm">
         <div className="flex h-12 items-center gap-2 px-4 sm:px-5">
           <button
@@ -452,7 +452,7 @@ export function V4AppShell({
 
         {/* min-w-0: a flex item defaults to min-width:auto, so a wide table would
             widen the page instead of scrolling in its own container. */}
-        <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-10">
+        <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-4 py-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pb-10">
           {renderSectionTabs()}
           {children}
         </main>

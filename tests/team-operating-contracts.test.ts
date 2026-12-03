@@ -30,7 +30,7 @@ describe('TEAM_NAV_MAX_FIVE_PRIMARY_SURFACES', () => {
       '/team/performance',
       '/team/groups',
     ])
-    expect(items.map((item) => item.label)).toEqual(['Today', 'People', 'Profiles', 'Performance', 'Structure'])
+    expect(items.map((item) => item.label)).toEqual(['Reps', 'People', 'Profiles', 'Performance', 'Structure'])
   })
 
   it('no retired surface is reachable from the Team rail', () => {
