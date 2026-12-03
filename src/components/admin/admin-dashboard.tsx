@@ -327,6 +327,32 @@ function TeamExecution({
   if (rows.length === 0) return <EmptyNote>No rep rows for this organization yet.</EmptyNote>
   if (filtered.length === 0) return <EmptyNote>No reps match “{query}”.</EmptyNote>
 
+  const totals = (() => {
+    let assigned = 0
+    let completed = 0
+    let remaining = 0
+    let replies = 0
+    let followUps = 0
+    for (const row of filtered) {
+      const day = focusById.get(row.id)
+      const a = day?.assigned ?? 0
+      const c = day?.completed ?? 0
+      assigned += a
+      completed += c
+      remaining += day?.remaining ?? Math.max(0, a - c)
+      replies += row.stats.find((stat) => stat.label === 'Replies')?.value ?? 0
+      followUps += row.stats.find((stat) => stat.label === 'Follow-ups')?.value ?? 0
+    }
+    return {
+      assigned,
+      completed,
+      remaining,
+      replies,
+      followUps,
+      pct: assigned > 0 ? Math.min(100, Math.round((completed / assigned) * 100)) : 0,
+    }
+  })()
+
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[720px] text-left">
@@ -403,6 +429,25 @@ function TeamExecution({
             )
           })}
         </tbody>
+        <tfoot>
+          <tr className="border-t border-line text-[12px] font-medium text-graphite">
+            <th scope="row" className="py-2 pr-3 text-ink">
+              Team total · {filtered.length} rep{filtered.length === 1 ? '' : 's'}
+            </th>
+            <td className="py-2 pr-3 tabular-nums text-ink">{totals.assigned}</td>
+            <td className="py-2 pr-3 tabular-nums text-ink">{totals.completed}</td>
+            <td className="py-2 pr-3 tabular-nums text-ink">{totals.remaining}</td>
+            <td className="py-2 pr-3">
+              <div className="flex items-center gap-2">
+                <Meter value={totals.pct} max={100} label="Team progress" className="w-20" />
+                <span className="text-[11px] tabular-nums text-graphite">{totals.pct}%</span>
+              </div>
+            </td>
+            <td className="py-2 pr-3 tabular-nums text-ink">{totals.replies}</td>
+            <td className="py-2 pr-3 tabular-nums text-ink">{totals.followUps}</td>
+            <td />
+          </tr>
+        </tfoot>
       </table>
     </div>
   )
