@@ -21,3 +21,7 @@ end $$;
 alter table if exists revenue_identities
   add constraint revenue_identities_channel_check
   check (channel in ('linkedin', 'email', 'upwork', 'direct_apply', 'easy_apply', 'other'));
+
+-- `manager` is a real rep role (the manager dashboard branch keys off it).
+alter table reps drop constraint if exists reps_role_check;
+alter table reps add constraint reps_role_check check (role in ('rep', 'sourcer', 'admin', 'manager'));
