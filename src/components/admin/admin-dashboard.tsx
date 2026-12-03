@@ -57,6 +57,68 @@ const CELL_CLASS: Record<DayMatrixCell['status'], string> = {
   over: 'bg-cobalt/15 text-cobalt-ink',
 }
 
+function OrgDayTruth({
+  totals,
+  periodLabel,
+  multiDay,
+}: {
+  totals: AdminDashboardPayload['periodTotals']
+  periodLabel: string
+  multiDay: boolean
+}) {
+  const assigned = totals.assigned
+  const completed = totals.completed
+  const pct = assigned > 0 ? Math.min(100, Math.round((completed / assigned) * 100)) : completed > 0 ? 100 : 0
+  const over = completed - assigned
+  return (
+    <div className="rounded-xl bg-bone px-4 py-3 ring-1 ring-line">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-graphite">
+        <span>
+          Tracked <span className="font-semibold tabular-nums text-ink">{totals.tracked}</span>
+        </span>
+        <span className="text-line" aria-hidden>→</span>
+        <span>
+          Requirement <span className="font-semibold tabular-nums text-ink">{totals.requirement}</span>
+        </span>
+        <span className="text-line" aria-hidden>→</span>
+        <span>
+          Assigned <span className="font-semibold tabular-nums text-ink">{assigned}</span>
+        </span>
+        <span className={totals.unallocated > 0 ? 'text-status-warning' : 'text-stone'}>
+          Unallocated <span className="font-semibold tabular-nums">{totals.unallocated}</span>
+        </span>
+        <span className="text-line" aria-hidden>→</span>
+        <span>
+          Credited <span className="font-semibold tabular-nums text-ink">{completed}</span>
+        </span>
+      </div>
+      <div className="mt-2.5 flex items-center gap-3">
+        <div
+          className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-bone-raised ring-1 ring-line/70"
+          role="progressbar"
+          aria-valuenow={pct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Credited versus assigned"
+        >
+          <div
+            className="h-full rounded-full bg-orange transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+        <p className="shrink-0 text-[12px] tabular-nums text-graphite">
+          <span className="font-semibold text-ink">{pct}%</span> of assigned
+          {over > 0 ? <span className="ml-1 text-status-success">· {over} over target</span> : null}
+        </p>
+      </div>
+      <p className="mt-1.5 text-[11px] text-stone">
+        {multiDay ? `Summed across the ${periodLabel} window.` : `Org day · ${periodLabel}.`} Invariant: assigned +
+        unallocated = tracked.
+      </p>
+    </div>
+  )
+}
+
 function TrendChart({ points }: { points: DashboardTrendPoint[] }) {
   if (points.length === 0) {
     return <EmptyNote>No accountability rows in this period yet.</EmptyNote>
@@ -265,6 +327,32 @@ function TeamExecution({
   if (rows.length === 0) return <EmptyNote>No rep rows for this organization yet.</EmptyNote>
   if (filtered.length === 0) return <EmptyNote>No reps match “{query}”.</EmptyNote>
 
+  const totals = (() => {
+    let assigned = 0
+    let completed = 0
+    let remaining = 0
+    let replies = 0
+    let followUps = 0
+    for (const row of filtered) {
+      const day = focusById.get(row.id)
+      const a = day?.assigned ?? 0
+      const c = day?.completed ?? 0
+      assigned += a
+      completed += c
+      remaining += day?.remaining ?? Math.max(0, a - c)
+      replies += Number(row.stats.find((stat) => stat.label === 'Replies')?.value ?? 0)
+      followUps += Number(row.stats.find((stat) => stat.label === 'Follow-ups')?.value ?? 0)
+    }
+    return {
+      assigned,
+      completed,
+      remaining,
+      replies,
+      followUps,
+      pct: assigned > 0 ? Math.min(100, Math.round((completed / assigned) * 100)) : 0,
+    }
+  })()
+
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[720px] text-left">
@@ -341,6 +429,25 @@ function TeamExecution({
             )
           })}
         </tbody>
+        <tfoot>
+          <tr className="border-t border-line text-[12px] font-medium text-graphite">
+            <th scope="row" className="py-2 pr-3 text-ink">
+              Team total · {filtered.length} rep{filtered.length === 1 ? '' : 's'}
+            </th>
+            <td className="py-2 pr-3 tabular-nums text-ink">{totals.assigned}</td>
+            <td className="py-2 pr-3 tabular-nums text-ink">{totals.completed}</td>
+            <td className="py-2 pr-3 tabular-nums text-ink">{totals.remaining}</td>
+            <td className="py-2 pr-3">
+              <div className="flex items-center gap-2">
+                <Meter value={totals.pct} max={100} label="Team progress" className="w-20" />
+                <span className="text-[11px] tabular-nums text-graphite">{totals.pct}%</span>
+              </div>
+            </td>
+            <td className="py-2 pr-3 tabular-nums text-ink">{totals.replies}</td>
+            <td className="py-2 pr-3 tabular-nums text-ink">{totals.followUps}</td>
+            <td />
+          </tr>
+        </tfoot>
       </table>
     </div>
   )
@@ -503,6 +610,7 @@ export function AdminDashboard({ data }: { data: AdminDashboardPayload }) {
             />
           ))}
         </div>
+        <OrgDayTruth totals={data.periodTotals} periodLabel={data.period.label} multiDay={data.multiDay} />
       </section>
       <details className="text-[12px] text-stone">
         <summary className="cursor-pointer font-medium text-graphite hover:text-ink">Metric definitions</summary>
@@ -573,7 +681,18 @@ export function AdminDashboard({ data }: { data: AdminDashboardPayload }) {
 
       <Panel title="Recent activity" subtitle="Latest operational events (live)." flush>
         {data.activity.length === 0 ? (
-          <EmptyNote>No operational activity recorded yet.</EmptyNote>
+          <div className="flex flex-col items-center gap-2 px-4 py-6 text-center">
+            <p className="text-[13px] font-medium text-ink">No operational activity recorded yet</p>
+            <p className="max-w-sm text-[12px] text-graphite">
+              Credited replies, follow-ups, meetings and task completions will appear here as the team works.
+            </p>
+            <Link
+              href="/reports/activity"
+              className="mt-1 inline-flex items-center gap-1 rounded-lg border border-line bg-bone-raised px-3 py-1.5 text-[12px] font-medium text-ink transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+            >
+              Open activity report <ChevronRight className="size-3.5" aria-hidden />
+            </Link>
+          </div>
         ) : (
           <ul className="divide-y divide-line/60">
             {data.activity.map((item) => (

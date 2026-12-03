@@ -167,6 +167,9 @@ export function V4RepHome({
                   <span className="text-stone"> · </span>
                   <span className="font-medium text-ink">{targetRemaining}</span>
                   <span className="text-stone"> remaining</span>
+                  {isWorkingDay && targetTotal > 0 && targetDone > targetTotal ? (
+                    <span className="text-status-success"> · over target</span>
+                  ) : null}
                 </>
               ) : (
                 <span className="text-stone">No target shortfall today</span>
