@@ -340,8 +340,8 @@ function TeamExecution({
       assigned += a
       completed += c
       remaining += day?.remaining ?? Math.max(0, a - c)
-      replies += row.stats.find((stat) => stat.label === 'Replies')?.value ?? 0
-      followUps += row.stats.find((stat) => stat.label === 'Follow-ups')?.value ?? 0
+      replies += Number(row.stats.find((stat) => stat.label === 'Replies')?.value ?? 0)
+      followUps += Number(row.stats.find((stat) => stat.label === 'Follow-ups')?.value ?? 0)
     }
     return {
       assigned,
