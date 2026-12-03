@@ -123,11 +123,11 @@ export function RepHomeTrend({
   const hasEvidence = evidence.some((item) => item.value > 0) || (tasksCompletedToday ?? 0) > 0
 
   return (
-    <section aria-label="Trend and activity evidence" className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+    <div aria-label="Recent activity and history" className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       <V4Panel>
         <V4PanelHeader
-          eyebrow="Trend"
-          title="This week"
+          eyebrow="History"
+          title="Progress over time"
           hint="Weekly and monthly goals are derived from your daily target"
           action={
             <Link
@@ -176,8 +176,8 @@ export function RepHomeTrend({
 
       <V4Panel>
         <V4PanelHeader
-          eyebrow="Evidence"
-          title="Activity today"
+          eyebrow="Today"
+          title="Credited work today"
           hint="Counted with the same rule as Team Performance and Reports"
           action={
             <Link
@@ -212,6 +212,6 @@ export function RepHomeTrend({
           </div>
         )}
       </V4Panel>
-    </section>
+    </div>
   )
 }

@@ -1,12 +1,11 @@
 'use client'
 
 /**
- * Relay V4 — Manager Home: the team-exception cockpit.
+ * Relay V7 — Manager Home: team exceptions first, then personal queue.
  *
- * Manager is not a smaller Admin. The page leads with the manager's own work,
- * then the team's exceptions, then workload and assigned-work status — the
- * questions a manager actually asks in order. All counts come from the canonical
- * Manager Home team contract; nothing is recomputed here.
+ * Leads with team signals and a path to /team, then the manager's own next
+ * actions, workload, and activity. Counts come from ManagerHomeTeamData and
+ * RepWorkspaceData only.
  */
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
@@ -131,7 +130,108 @@ export function V4ManagerHome({
         </div>
       )}
 
-      <section aria-label="Today">
+      <section aria-label="Team exceptions">
+        <V4Panel>
+          <V4PanelHeader
+            eyebrow="Team"
+            title="Exceptions needing attention"
+            hint={
+              team.needsAttentionCount > 0
+                ? `${team.needsAttentionCount} people · ${team.attention.length} signals`
+                : `${team.memberCount} people · on track`
+            }
+            action={
+              <Link
+                href="/team"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+              >
+                Team overview <ChevronRight className="size-3.5" aria-hidden />
+              </Link>
+            }
+          />
+          {team.attention.length === 0 ? (
+            <div className="mt-4">
+              <V4Empty title="Team is on track" body="No overdue replies, follow-ups or critical opportunities need attention." />
+            </div>
+          ) : (
+            <ul className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
+              {team.attention.slice(0, 8).map((signal) => (
+                <li key={`${signal.repId}-${signal.category}`}>
+                  <Link
+                    href={signal.href}
+                    className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                  >
+                    <V4Avatar name={signal.repName} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <p className="text-[13px] font-medium text-ink">{signal.repName}</p>
+                        <V4Chip tone={signal.severity === 'critical' ? 'danger' : signal.severity === 'attention' ? 'warning' : 'success'}>
+                          {signal.severity}
+                        </V4Chip>
+                      </div>
+                      <p className="mt-0.5 text-[12px] text-graphite">{signal.reason}</p>
+                    </div>
+                    <ChevronRight className="size-3.5 shrink-0 self-center text-stone" aria-hidden />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </V4Panel>
+      </section>
+
+      <section aria-label="My next actions">
+        <V4Panel>
+          <V4PanelHeader
+            eyebrow="My work"
+            title="Your personal next actions"
+            hint="Across your active profiles"
+            action={
+              <Link
+                href="/chats?scope=me"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+              >
+                My inbox <ChevronRight className="size-3.5" aria-hidden />
+              </Link>
+            }
+          />
+          {doNext.length > 0 ? (
+            <ol className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
+              {doNext.map((task, i) => (
+                <li key={`${task.id}-${i}`}>
+                  <Link
+                    href={actionDeepLink(task)}
+                    className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                  >
+                    <span className="w-6 shrink-0 pt-0.5 text-[11px] font-medium tabular-nums text-stone">
+                      {String(i + 1).padStart(2, '0')}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-medium text-ink">{task.title}</p>
+                      <p className="mt-0.5 truncate text-[12px] text-graphite">{humanWhyNow(task)}</p>
+                      {task.createdAt && (
+                        <p suppressHydrationWarning className="mt-0.5 text-[11px] text-stone">
+                          {relativeWait(task.createdAt)}
+                        </p>
+                      )}
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid">
+                      {primaryCtaLabel(task)}
+                      <ChevronRight className="size-3" aria-hidden />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <div className="mt-4">
+              <V4Empty title="You're clear personally" body="Team exceptions above are the priority." />
+            </div>
+          )}
+        </V4Panel>
+      </section>
+
+      <section aria-label="Manager today">
         <V4StatStrip items={stats} label="Manager today" />
       </section>
 
@@ -140,90 +240,6 @@ export function V4ManagerHome({
       </section>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-12">
-        {/* My work */}
-        <div className="lg:col-span-7">
-          <V4Panel className="h-full">
-            <V4PanelHeader
-              eyebrow="My work"
-              title="Your personal queue"
-              hint="Across your active profiles"
-              action={
-                <Link href="/dashboard" className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite hover:text-ink">
-                  My home <ChevronRight className="size-3.5" aria-hidden />
-                </Link>
-              }
-            />
-            {doNext.length > 0 ? (
-              <ol className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
-                {doNext.map((task, i) => (
-                  <li key={`${task.id}-${i}`}>
-                    <Link href={actionDeepLink(task)} className="flex items-start gap-3 px-3 py-3 transition-colors hover:bg-bone">
-                      <span className="w-6 shrink-0 pt-0.5 text-[11px] font-medium tabular-nums text-stone">
-                        {String(i + 1).padStart(2, '0')}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13px] font-medium text-ink">{task.title}</p>
-                        <p className="mt-0.5 truncate text-[12px] text-graphite">{humanWhyNow(task)}</p>
-                        {task.createdAt && <p suppressHydrationWarning className="mt-0.5 text-[11px] text-stone">{relativeWait(task.createdAt)}</p>}
-                      </div>
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid">
-                        {primaryCtaLabel(task)}
-                        <ChevronRight className="size-3" aria-hidden />
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <div className="mt-4">
-                <V4Empty title="You're clear personally" body="Focus on the team below." />
-              </div>
-            )}
-          </V4Panel>
-        </div>
-
-        {/* Needs attention */}
-        <div className="lg:col-span-5">
-          <V4Panel className="h-full">
-            <V4PanelHeader
-              eyebrow="Needs attention"
-              title="Team exceptions"
-              hint={`${team.attention.length} signals`}
-              action={
-                <Link href="/team" className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite hover:text-ink">
-                  All <ChevronRight className="size-3.5" aria-hidden />
-                </Link>
-              }
-            />
-            {team.attention.length === 0 ? (
-              <div className="mt-4">
-                <V4Empty title="Team is on track" body="No overdue replies, follow-ups or critical opportunities need attention." />
-              </div>
-            ) : (
-              <ul className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
-                {team.attention.slice(0, 6).map((signal) => (
-                  <li key={`${signal.repId}-${signal.category}`}>
-                    <Link href={signal.href} className="flex items-start gap-3 px-3 py-3 transition-colors hover:bg-bone">
-                      <V4Avatar name={signal.repName} size="sm" />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <p className="text-[13px] font-medium text-ink">{signal.repName}</p>
-                          <V4Chip tone={signal.severity === 'critical' ? 'danger' : signal.severity === 'attention' ? 'warning' : 'success'}>
-                            {signal.severity}
-                          </V4Chip>
-                        </div>
-                        <p className="mt-0.5 text-[12px] text-graphite">{signal.reason}</p>
-                      </div>
-                      <ChevronRight className="size-3.5 shrink-0 self-center text-stone" aria-hidden />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </V4Panel>
-        </div>
-
-        {/* Team workload + assigned work status */}
         <div className="lg:col-span-12">
           <V4Panel>
             <V4PanelHeader
