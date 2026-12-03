@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic'
  */
 
 interface ChannelInput {
-  channel: 'linkedin' | 'upwork' | 'email' | 'other'
+  channel: 'linkedin' | 'upwork' | 'email' | 'direct_apply' | 'easy_apply' | 'other'
   identityName: string
   title?: string
 }

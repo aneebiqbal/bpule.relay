@@ -18,6 +18,7 @@ import { RepStatusBadge, clockTime, relativeTime } from '@/components/operations
 import { AssignmentDrawer } from '@/components/team/assignment-drawer'
 import { RepCommandDrawer } from './rep-command-drawer'
 import type { AdminTeamCommandDashboard, AdminTeamCommandRow } from '@/lib/admin/team-command'
+import { channelLabel } from '@/lib/profiles/channel'
 
 type StatusFilter = 'all' | 'attention' | 'on_track'
 type CapacityFilter = 'all' | 'available' | 'near_capacity' | 'overloaded' | 'not_configured'
@@ -48,7 +49,7 @@ const COLUMNS: ColumnDef[] = [
 ]
 
 const DEFAULT_VISIBLE = new Set(COLUMNS.filter((column) => column.defaultVisible !== false).map((column) => column.key))
-const CHANNEL_OPTIONS = ['linkedin', 'upwork', 'email', 'other']
+const CHANNEL_OPTIONS = ['linkedin', 'direct_apply', 'easy_apply', 'upwork', 'email', 'other']
 
 function sortValue(row: AdminTeamCommandRow, key: string): number | string {
   switch (key) {
@@ -293,7 +294,7 @@ export function AdminTeamCommand({
           className="h-9 rounded-lg border border-line bg-bone px-2 text-[13px] text-ink"
         >
           <option value="">All channels</option>
-          {CHANNEL_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+          {CHANNEL_OPTIONS.map((option) => <option key={option} value={option}>{channelLabel(option)}</option>)}
         </select>
         <div className="relative">
           <button

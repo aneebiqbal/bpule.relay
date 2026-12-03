@@ -42,6 +42,15 @@ const EMAIL_PACK: DefaultDailyTarget[] = [
   { activityType: 'prospect_extracted', targetCount: 15 },
 ]
 
+// LinkedIn Direct Apply / Easy Apply: the apply action is the work. Both are
+// LinkedIn application methods with different connect costs, so they share a
+// pack centred on applications.
+const APPLY_PACK: DefaultDailyTarget[] = [
+  { activityType: 'application', targetCount: 12 },
+  { activityType: 'followup', targetCount: 3 },
+  { activityType: 'prospect_extracted', targetCount: 15 },
+]
+
 // Upwork tracks two distinct actions: submitting an application
 // (UPWORK_APPLIED) and preparing a proposal (UPWORK_PROPOSAL_PREPARED). Both
 // are real work a rep does, so both are targetable — the pack is the single
@@ -57,6 +66,7 @@ const UPWORK_PACK: DefaultDailyTarget[] = [
 export function defaultTargetsForChannel(channel: RevenueIdentityChannel): DefaultDailyTarget[] {
   if (channel === 'upwork') return UPWORK_PACK
   if (channel === 'email') return EMAIL_PACK
+  if (channel === 'direct_apply' || channel === 'easy_apply') return APPLY_PACK
   return LINKEDIN_PACK
 }
 

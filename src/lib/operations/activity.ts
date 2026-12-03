@@ -227,6 +227,10 @@ function channelLabel(channel: string): string {
       return 'DM'
     case 'upwork':
       return 'Upwork'
+    case 'direct_apply':
+      return 'Direct Apply'
+    case 'easy_apply':
+      return 'Easy Apply'
     default:
       return channel
   }
