@@ -10,6 +10,7 @@
  */
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react'
 import { cn } from 'cn'
 import { V4Chip } from '@/components/v4/primitives'
@@ -30,7 +31,7 @@ const GROUP_OPTIONS: Array<{ value: GroupBy; label: string }> = [
 
 const COLUMNS: Array<{ key: SortKey; label: string; align?: 'right' }> = [
   { key: 'rep', label: 'Rep' },
-  { key: 'credited', label: 'Credited / allocated', align: 'right' },
+  { key: 'credited', label: 'Today progress', align: 'right' },
   { key: 'remaining', label: 'Remaining', align: 'right' },
   { key: 'overdue', label: 'Overdue', align: 'right' },
   { key: 'replies', label: 'Replies', align: 'right' },
@@ -97,6 +98,7 @@ export function TeamWorkloadTable({
   /** Organization-wide requirement, kept distinct from personal allocations. */
   org: { required: number; completed: number }
 }) {
+  const router = useRouter()
   const [groupBy, setGroupBy] = useState<GroupBy>('rep')
   const [query, setQuery] = useState('')
   const [sortKey, setSortKey] = useState<SortKey>('credited')
@@ -201,8 +203,8 @@ export function TeamWorkloadTable({
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search rep, profile or channel…"
-          aria-label="Search team workload"
+          placeholder="Search rep or profile…"
+          aria-label="Search reps"
           className="h-9 min-w-52 flex-1 rounded-lg border border-line bg-bone px-3 text-[13px] text-ink placeholder:text-stone sm:flex-none"
         />
         <div className="flex rounded-lg border border-line bg-bone p-0.5" role="group" aria-label="Group by">
@@ -253,6 +255,11 @@ export function TeamWorkloadTable({
               <th scope="col" className="px-2 py-2 font-medium">
                 <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-stone">Availability</span>
               </th>
+              {groupBy === 'rep' ? (
+                <th scope="col" className="px-2 py-2 font-medium">
+                  <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-stone">Profiles</span>
+                </th>
+              ) : null}
               {groupBy !== 'rep' ? (
                 <th scope="col" className="px-2 py-2 font-medium">
                   <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-stone">
@@ -285,7 +292,7 @@ export function TeamWorkloadTable({
           <tbody>
             {grouped.length === 0 ? (
               <tr>
-                <td colSpan={12} className="px-4 py-10 text-center text-[13px] text-stone">
+                <td colSpan={13} className="px-4 py-10 text-center text-[13px] text-stone">
                   {rows.length === 0 ? 'No people in this team yet.' : 'Nobody matches that search.'}
                 </td>
               </tr>
@@ -293,9 +300,31 @@ export function TeamWorkloadTable({
               grouped.map(({ rep, children }) => {
                 const allocated = rep.totalTarget ?? 0
                 const remaining = Math.max(0, allocated - rep.completedToday)
+                const openRepWorkspace = () => router.push(`/team/${rep.repId}`)
+                const profileSummary =
+                  rep.profiles.length === 0
+                    ? '—'
+                    : rep.profiles.length <= 2
+                      ? rep.profiles.join(', ')
+                      : `${rep.profiles.slice(0, 2).join(', ')} +${rep.profiles.length - 2}`
                 return (
                   <Fragment key={rep.repId}>
-                    <tr key={rep.repId} className="border-b border-line/60 align-top">
+                    <tr
+                      key={rep.repId}
+                      className="cursor-pointer border-b border-line/60 align-top transition-colors hover:bg-bone/80"
+                      onClick={(event) => {
+                        const target = event.target as HTMLElement
+                        if (target.closest('input, button, a, label')) return
+                        openRepWorkspace()
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault()
+                          openRepWorkspace()
+                        }
+                      }}
+                      tabIndex={0}
+                    >
                       <th scope="row" className="px-2 py-2.5 text-[13px] font-medium text-ink">
                         <label className="flex items-start gap-2">
                           <input
@@ -314,6 +343,13 @@ export function TeamWorkloadTable({
                       <td className="px-2 py-2.5 text-[12px] text-graphite">
                         {rep.availability ? labelForAvailability(rep.availability as AvailabilityState) : 'Available'}
                       </td>
+                      {groupBy === 'rep' ? (
+                        <td className="max-w-[12rem] px-2 py-2.5 text-[12px] text-graphite">
+                          <span className="line-clamp-2" title={rep.profiles.join(', ')}>
+                            {profileSummary}
+                          </span>
+                        </td>
+                      ) : null}
                       {groupBy !== 'rep' ? (
                         <td className="px-2 py-2.5 text-[12px] text-graphite">
                           {children.length > 0 ? `${children.length} assigned` : 'No profile'}

@@ -135,7 +135,7 @@ export function buildRepAttention(input: {
   items.push({
     label: 'Untouched opportunities',
     detail: untouched > 0 ? `${untouched} high-priority lead${untouched === 1 ? '' : 's'} not yet worked` : 'None',
-    href: untouched > 0 ? `/team/${repId}?tab=leads&priority=high` : null,
+    href: untouched > 0 ? `/team/${repId}?tab=work&priority=high` : null,
     tone: untouched >= 3 ? 'attention' : 'default',
   })
 

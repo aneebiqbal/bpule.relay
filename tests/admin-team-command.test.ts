@@ -373,7 +373,7 @@ describe('Admin Team Command contracts', () => {
 
   it('the surface is reachable from admin navigation', () => {
     const nav = read('src/lib/navigation/relay-shell-nav.ts')
-    expect(nav).toContain('/admin/command-center')
+    expect(nav).toMatch(/admin-command-center[\s\S]*href: '\/dashboard'/)
   })
 })
 

@@ -1,12 +1,11 @@
 'use client'
 
 /**
- * Team Command Center — the default /team experience.
+ * Team Reps roster — the default /team experience for managers.
  *
- * One compact operating picture: what needs action, who works what, and which
- * channel plans are behind. Every figure is derived server-side by
- * `loadTeamCommandCenter`; this component filters and renders, it never
- * recomputes. Detail pages are drilldowns, not the primary navigation.
+ * Leads with one row per rep (workload table). Supporting command-center
+ * panels stay available but sit below the roster. Figures come from
+ * `loadTeamCommandCenter`; this component filters and renders only.
  */
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
@@ -81,41 +80,51 @@ export function TeamCommandCenter({
     () => new Map((data.directory.rows ?? []).map((row) => [row.repId, row.capacity ?? null])),
     [data.directory.rows],
   )
+  const coverageQuiet =
+    data.coverage.requiresApproval.length === 0 && uncoveredProfiles.length === 0
+
+  const headerDescription = data.isWorkingDay
+    ? `${data.businessDate} · ${data.timezone} · ${summary.people} reps · ${summary.coverage.COVERED} of ${data.coverage.totalProfiles} profiles covered`
+    : `${data.businessDate} · Not a working day · ${data.timezone}`
 
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow={`Team · ${data.businessDate}`}
-        title="Command Center"
-        description={
-          data.isWorkingDay
-            ? `${data.timezone} · ${summary.people} people · ${summary.coverage.COVERED} of ${data.coverage.totalProfiles} profiles covered`
-            : `Not a working day · ${data.timezone}`
-        }
+        eyebrow="Team"
+        title="Reps"
+        description={headerDescription}
         action={
           canManage ? (
-            <>
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setAssignOpen(true)}
-                className="rounded-lg border border-line bg-bone px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-bone-raised"
+                className="rounded-lg bg-solid px-3 py-2 text-[13px] font-medium text-on-solid transition-transform active:scale-[0.98]"
               >
                 Assign people
               </button>
+              {canManageTargets ? (
+                <Link
+                  href="/admin/targets"
+                  className="rounded-lg border border-line bg-bone px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-bone-raised"
+                >
+                  Work Setup
+                </Link>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setSetupOpen(true)}
-                className="rounded-lg bg-solid px-3 py-2 text-[13px] font-medium text-on-solid transition-transform active:scale-[0.98]"
+                className="rounded-lg border border-line bg-bone px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-bone-raised"
               >
                 Setup assistant
               </button>
-            </>
+            </div>
           ) : undefined
         }
       />
 
       <V4StatStrip
-        label="Team operating summary"
+        label="Team summary"
         items={[
           { key: 'working', label: 'Working', value: summary.working, hint: `${summary.behind} behind`, href: '/team' },
           { key: 'unassigned', label: 'Unassigned profiles', value: summary.unassignedProfiles, tone: summary.unassignedProfiles ? 'warning' : 'neutral', href: '/team/profiles?view=unassigned' },
@@ -127,42 +136,11 @@ export function TeamCommandCenter({
         ]}
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search people or profiles…"
-          aria-label="Search people or profiles"
-          className="h-9 min-w-52 flex-1 rounded-lg border border-line bg-bone px-3 text-[13px] text-ink placeholder:text-stone sm:flex-none"
-        />
-        <select
-          value={channel}
-          onChange={(event) => setChannel(event.target.value)}
-          aria-label="Channel filter"
-          className="h-9 rounded-lg border border-line bg-bone px-2 text-[13px] text-ink"
-        >
-          <option value="">All channels</option>
-          {CHANNEL_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
-        </select>
-        <select
-          value={role}
-          onChange={(event) => setRole(event.target.value)}
-          aria-label="Role filter"
-          className="h-9 rounded-lg border border-line bg-bone px-2 text-[13px] text-ink"
-        >
-          <option value="">All roles</option>
-          <option value="PRIMARY">Primary</option>
-          <option value="OPERATOR">Operator</option>
-          <option value="BACKUP">Backup</option>
-        </select>
-      </div>
-
       <V4Panel>
         <V4PanelHeader
-          eyebrow="Workload"
-          title="Team workload"
-          hint="One row per rep · group by rep, profile or channel — the totals never change."
+          eyebrow="Roster"
+          title="Rep roster"
+          hint="One row per rep — click a row to open their workspace. Sort and group without changing totals."
         />
         <div className="mt-3">
           <TeamWorkloadTable
@@ -174,17 +152,15 @@ export function TeamCommandCenter({
         </div>
       </V4Panel>
 
-      <V4Panel>
-        <V4PanelHeader
-          eyebrow="Next"
-          title="Action queue"
-          hint="Ranked by urgency — coverage first, then assignments, acknowledgements, targets and overdue work."
-          action={<span className="text-[12px] text-stone">{data.actions.length} open</span>}
-        />
-        <div className="mt-3">
-          {data.actions.length === 0 ? (
-            <V4Empty title="Nothing needs you" body="Coverage, assignments and targets are all current." />
-          ) : (
+      {data.actions.length > 0 ? (
+        <V4Panel>
+          <V4PanelHeader
+            eyebrow="Attention"
+            title="Action queue"
+            hint="Ranked by urgency — coverage first, then assignments, acknowledgements, targets and overdue work."
+            action={<span className="text-[12px] text-stone">{data.actions.length} open</span>}
+          />
+          <div className="mt-3">
             <ul className="divide-y divide-line/70">
               {visibleActions.map((action) => (
                 <li key={action.id}>
@@ -200,16 +176,90 @@ export function TeamCommandCenter({
                 </li>
               ))}
             </ul>
-          )}
-        </div>
-      </V4Panel>
+          </div>
+        </V4Panel>
+      ) : null}
 
-      <V4Panel>
-        <V4PanelHeader
-          eyebrow="Operating"
-          title="Responsibilities"
-          hint="Executing operators first; backups are eligibility, never workload."
-          action={
+      {!coverageQuiet ? (
+        <V4Panel>
+          <V4PanelHeader eyebrow="Coverage" title="Coverage exceptions" hint="Only profiles that need a decision." />
+          <div className="mt-3">
+            <ul className="divide-y divide-line/70">
+              {data.coverage.requiresApproval.map((item) => (
+                <li key={`approval:${item.profileId}:${item.kind}`}>
+                  <Link href={`/team/profiles/${item.profileId}`} className="flex items-center justify-between gap-3 py-2.5 text-[13px] transition-colors hover:bg-bone">
+                    <span className="min-w-0">
+                      <span className="font-medium text-ink">{item.profileName}</span>
+                      <span className="text-graphite">
+                        {' · '}
+                        {item.kind === 'RESTORE_PRIMARY'
+                          ? `Restore ${item.toRepName}`
+                          : `Cover ${item.fromRepName} → ${item.toRepName}`}
+                        {' · '}
+                        {item.reason}
+                      </span>
+                    </span>
+                    <V4Chip tone={item.kind === 'RESTORE_PRIMARY' ? 'info' : 'danger'}>
+                      {item.kind === 'RESTORE_PRIMARY' ? 'Restore' : 'Critical'}
+                    </V4Chip>
+                  </Link>
+                </li>
+              ))}
+              {uncoveredProfiles.map((profile) => (
+                <li key={profile.profileId}>
+                  <Link href={`/team/profiles/${profile.profileId}`} className="flex items-center justify-between gap-3 py-2.5 text-[13px] transition-colors hover:bg-bone">
+                    <span className="min-w-0">
+                      <span className="font-medium text-ink">{profile.name}</span>
+                      <span className="text-graphite"> · {profile.status === 'UNCOVERED' ? 'uncovered' : profile.status === 'AT_RISK' ? 'at risk' : 'backup active'}</span>
+                    </span>
+                    <V4Chip tone={profile.status === 'UNCOVERED' ? 'danger' : 'warning'}>
+                      {profile.status === 'UNCOVERED' ? 'Critical' : 'Attention'}
+                    </V4Chip>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </V4Panel>
+      ) : (
+        <p className="text-[12px] text-stone">Coverage healthy — every profile has an available operator.</p>
+      )}
+
+      <details className="group rounded-xl border border-line/70 bg-bone">
+        <summary className="cursor-pointer list-none px-4 py-3 text-[13px] font-medium text-ink marker:content-none [&::-webkit-details-marker]:hidden">
+          Responsibilities
+          <span className="ml-2 text-[12px] font-normal text-stone">profile and channel ownership by operator</span>
+        </summary>
+        <div className="border-t border-line/70 px-4 pb-4 pt-3">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search people or profiles…"
+              aria-label="Search responsibilities"
+              className="h-9 min-w-52 flex-1 rounded-lg border border-line bg-bone px-3 text-[13px] text-ink placeholder:text-stone sm:flex-none"
+            />
+            <select
+              value={channel}
+              onChange={(event) => setChannel(event.target.value)}
+              aria-label="Channel filter"
+              className="h-9 rounded-lg border border-line bg-bone px-2 text-[13px] text-ink"
+            >
+              <option value="">All channels</option>
+              {CHANNEL_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+            </select>
+            <select
+              value={role}
+              onChange={(event) => setRole(event.target.value)}
+              aria-label="Role filter"
+              className="h-9 rounded-lg border border-line bg-bone px-2 text-[13px] text-ink"
+            >
+              <option value="">All roles</option>
+              <option value="PRIMARY">Primary</option>
+              <option value="OPERATOR">Operator</option>
+              <option value="BACKUP">Backup</option>
+            </select>
             <div className="flex rounded-lg border border-line bg-bone-raised p-0.5">
               {(['operators', 'profiles'] as const).map((option) => (
                 <button
@@ -226,17 +276,17 @@ export function TeamCommandCenter({
                 </button>
               ))}
             </div>
-          }
-        />
-        <div className="mt-3">
+          </div>
           {matrix.length === 0 ? (
             <V4Empty title="No assignments in view" body="Adjust the filters or assign people to a profile." />
           ) : respView === 'operators' ? (
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {matrix.map((row) => (
-                <div key={row.repId} className="rounded-xl border border-line/70 bg-bone p-3">
+                <div key={row.repId} className="rounded-xl border border-line/70 bg-bone-raised p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-[13px] font-medium text-ink">{row.repName}</p>
+                    <Link href={`/team/${row.repId}`} className="truncate text-[13px] font-medium text-ink hover:underline">
+                      {row.repName}
+                    </Link>
                     <span className="text-[11px] text-stone">{row.roleLabel}</span>
                     {row.availability && row.availability !== 'AVAILABLE' && row.availability !== 'WORKING' ? (
                       <V4Chip tone={row.availability === 'CHECKED_OUT' ? 'neutral' : 'warning'}>
@@ -251,19 +301,19 @@ export function TeamCommandCenter({
                   </div>
                   <ul className="mt-2 space-y-1.5">
                     {row.assignments.map((assignment) => (
-                      <li key={`${assignment.profileId}:${assignment.role}`} className="flex items-center justify-between gap-2 rounded-lg bg-bone-raised px-2.5 py-1.5 ring-1 ring-line/70">
+                      <li key={`${assignment.profileId}:${assignment.role}`} className="flex items-center justify-between gap-2 rounded-lg bg-bone px-2.5 py-1.5 ring-1 ring-line/70">
                         <span className="min-w-0">
                           <Link href={`/team/profiles/${assignment.profileId}`} className="truncate text-[12px] font-medium text-ink hover:underline">
                             {assignment.profileName}
                           </Link>
                           <span className="mt-0.5 flex flex-wrap gap-1">
                             {assignment.channels.length > 0
-                              ? assignment.channels.map((channel) => <ChannelBadge key={channel} channel={channel} />)
+                              ? assignment.channels.map((ch) => <ChannelBadge key={ch} channel={ch} />)
                               : <span className="text-[10px] text-stone">—</span>}
                           </span>
                         </span>
                         <span className="flex shrink-0 items-center gap-2">
-                          <V4Chip tone={assignment.role === 'PRIMARY' ? 'info' : assignment.role === 'OPERATOR' ? 'neutral' : 'neutral'}>
+                          <V4Chip tone={assignment.role === 'PRIMARY' ? 'info' : 'neutral'}>
                             {assignment.role === 'PRIMARY' ? 'Primary' : assignment.role === 'OPERATOR' ? 'Operator' : 'Backup'}
                           </V4Chip>
                           <span className="text-[11px] tabular-nums text-graphite">
@@ -297,17 +347,16 @@ export function TeamCommandCenter({
             </div>
           )}
         </div>
-      </V4Panel>
+      </details>
 
-      <V4Panel>
-        <V4PanelHeader
-          eyebrow="Targets"
-          title="Target progress"
-          hint="One requirement per channel lane, counted once. Contributions are named per operator."
-        />
-        <div className="mt-3">
+      <details className="group rounded-xl border border-line/70 bg-bone">
+        <summary className="cursor-pointer list-none px-4 py-3 text-[13px] font-medium text-ink marker:content-none [&::-webkit-details-marker]:hidden">
+          Target progress
+          <span className="ml-2 text-[12px] font-normal text-stone">channel plans for {data.businessDate}</span>
+        </summary>
+        <div className="border-t border-line/70 px-4 pb-4 pt-3">
           {targets.length === 0 ? (
-            <V4Empty title="No channel plans in view" body="Set targets from a profile, or adjust the filters." />
+            <V4Empty title="No channel plans in view" body="Set targets from a profile, or adjust the filters above in Responsibilities." />
           ) : (
             <ul className="divide-y divide-line/70">
               {targets.map((row) => (
@@ -332,63 +381,21 @@ export function TeamCommandCenter({
             </ul>
           )}
         </div>
-      </V4Panel>
+      </details>
 
-      <V4Panel>
-        <V4PanelHeader eyebrow="Coverage" title="Coverage exceptions" hint="Only profiles that need a decision." />
-        <div className="mt-3">
-          {data.coverage.requiresApproval.length === 0 && uncoveredProfiles.length === 0 ? (
-            <V4Empty title="Coverage healthy" body="Every profile has an available operator." />
-          ) : (
-            <ul className="divide-y divide-line/70">
-              {data.coverage.requiresApproval.map((item) => (
-                <li key={`approval:${item.profileId}:${item.kind}`}>
-                  <Link href={`/team/profiles/${item.profileId}`} className="flex items-center justify-between gap-3 py-2.5 text-[13px] transition-colors hover:bg-bone">
-                    <span className="min-w-0">
-                      <span className="font-medium text-ink">{item.profileName}</span>
-                      <span className="text-graphite">
-                        {' · '}
-                        {item.kind === 'RESTORE_PRIMARY'
-                          ? `Restore ${item.toRepName}`
-                          : `Cover ${item.fromRepName} → ${item.toRepName}`}
-                        {' · '}
-                        {item.reason}
-                      </span>
-                    </span>
-                    <V4Chip tone={item.kind === 'RESTORE_PRIMARY' ? 'info' : 'danger'}>
-                      {item.kind === 'RESTORE_PRIMARY' ? 'Restore' : 'Critical'}
-                    </V4Chip>
-                  </Link>
-                </li>
-              ))}
-              {uncoveredProfiles.map((profile) => (
-                  <li key={profile.profileId}>
-                    <Link href={`/team/profiles/${profile.profileId}`} className="flex items-center justify-between gap-3 py-2.5 text-[13px] transition-colors hover:bg-bone">
-                      <span className="min-w-0">
-                        <span className="font-medium text-ink">{profile.name}</span>
-                        <span className="text-graphite"> · {profile.status === 'UNCOVERED' ? 'uncovered' : profile.status === 'AT_RISK' ? 'at risk' : 'backup active'}</span>
-                      </span>
-                      <V4Chip tone={profile.status === 'UNCOVERED' ? 'danger' : 'warning'}>
-                        {profile.status === 'UNCOVERED' ? 'Critical' : 'Attention'}
-                      </V4Chip>
-                    </Link>
-                  </li>
-                ))}
-            </ul>
-          )}
-        </div>
-      </V4Panel>
-
-      <V4Panel>
-        <V4PanelHeader eyebrow="Activity" title="Recent changes" hint="Operational events across the team today." />
-        <div className="mt-3">
+      <details className="group rounded-xl border border-line/70 bg-bone">
+        <summary className="cursor-pointer list-none px-4 py-3 text-[13px] font-medium text-ink marker:content-none [&::-webkit-details-marker]:hidden">
+          Recent changes
+          <span className="ml-2 text-[12px] font-normal text-stone">operational events across the team today</span>
+        </summary>
+        <div className="border-t border-line/70 px-4 pb-4 pt-3">
           {data.timeline === null ? (
             <InlineError>Activity could not be loaded. Refresh to try again.</InlineError>
           ) : (
             <TimelineTable rows={data.timeline} now={Date.parse(`${data.businessDate}T12:00:00Z`)} empty="No operational activity today." />
           )}
         </div>
-      </V4Panel>
+      </details>
 
       {canManage && (
         <>
@@ -420,7 +427,9 @@ function MatrixRow({ row }: { row: CommandMatrixRow }) {
           <td className="py-2.5 pr-3">
             {index === 0 ? (
               <>
-                <p className="text-[13px] font-medium text-ink">{row.repName}</p>
+                <Link href={`/team/${row.repId}`} className="text-[13px] font-medium text-ink hover:underline">
+                  {row.repName}
+                </Link>
                 <p className="mt-0.5 text-[11px] text-stone">{row.roleLabel}</p>
               </>
             ) : null}
@@ -433,12 +442,12 @@ function MatrixRow({ row }: { row: CommandMatrixRow }) {
           <td className="py-2.5 pr-3">
             <span className="flex flex-wrap gap-1">
               {assignment.channels.length > 0
-                ? assignment.channels.map((channel) => <ChannelBadge key={channel} channel={channel} />)
+                ? assignment.channels.map((ch) => <ChannelBadge key={ch} channel={ch} />)
                 : <span className="text-[12px] text-graphite">—</span>}
             </span>
           </td>
           <td className="py-2.5 pr-3">
-            <V4Chip tone={assignment.role === 'PRIMARY' ? 'info' : assignment.role === 'OPERATOR' ? 'neutral' : 'neutral'}>
+            <V4Chip tone={assignment.role === 'PRIMARY' ? 'info' : 'neutral'}>
               {assignment.role === 'PRIMARY' ? 'Primary' : assignment.role === 'OPERATOR' ? 'Operator' : 'Backup'}
             </V4Chip>
           </td>
