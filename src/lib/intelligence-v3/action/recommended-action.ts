@@ -75,7 +75,7 @@ export interface DeriveActionInput {
   conversation?: ActionConversationInput | null
   sender?: ActionSenderInput | null
   /** The channel the action will be executed on; connection notes only exist on LinkedIn. */
-  channel?: 'linkedin' | 'email' | 'upwork' | 'other'
+  channel?: 'linkedin' | 'email' | 'upwork' | 'direct_apply' | 'easy_apply' | 'other'
 }
 
 export interface DeriveActionOutput {

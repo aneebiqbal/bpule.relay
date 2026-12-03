@@ -20,7 +20,7 @@ interface RepOption {
 }
 
 interface ChannelState {
-  channel: 'linkedin' | 'upwork'
+  channel: 'linkedin' | 'upwork' | 'direct_apply' | 'easy_apply'
   enabled: boolean
   identityName: string
   title: string
@@ -85,6 +85,8 @@ export function AddProfileWizard({
   const [review, setReview] = useState<ReviewField[]>([])
   const [channels, setChannels] = useState<ChannelState[]>([
     { channel: 'linkedin', enabled: true, identityName: '', title: '' },
+    { channel: 'direct_apply', enabled: false, identityName: '', title: '' },
+    { channel: 'easy_apply', enabled: false, identityName: '', title: '' },
     { channel: 'upwork', enabled: false, identityName: '', title: '' },
   ])
   const [repId, setRepId] = useState('')

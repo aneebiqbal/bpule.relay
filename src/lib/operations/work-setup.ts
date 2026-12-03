@@ -315,6 +315,8 @@ export function assembleWorkSetup(input: {
       linkedin: defaultTargetsForChannel('linkedin'),
       upwork: defaultTargetsForChannel('upwork'),
       email: defaultTargetsForChannel('email'),
+      direct_apply: defaultTargetsForChannel('direct_apply'),
+      easy_apply: defaultTargetsForChannel('easy_apply'),
       other: defaultTargetsForChannel('other'),
     },
     catalog,

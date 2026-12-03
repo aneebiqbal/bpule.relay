@@ -1250,7 +1250,7 @@ export interface InboundLeadInput {
 }
 
 
-export type RevenueIdentityChannel = 'linkedin' | 'email' | 'upwork' | 'other'
+export type RevenueIdentityChannel = 'linkedin' | 'email' | 'upwork' | 'direct_apply' | 'easy_apply' | 'other'
 export type RevenueIdentityStatus = 'active' | 'archived'
 
 export interface RevenueIdentity {

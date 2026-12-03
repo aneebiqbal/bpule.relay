@@ -179,12 +179,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, ...result, targets })
     }
 
-    if (body.assignIfNeeded === true) {
+    // Assign-and-save: setting a target for a rep implies the operator seat.
+    // This used to be opt-in (`assignIfNeeded`), but no UI sent it, so the
+    // common path failed with REVENUE_IDENTITY_NOT_ASSIGNED_TO_REP. An admin
+    // writing a target is an explicit assignment intent.
+    {
       const assignments = await auth.store.listIdentityAssignmentsAdmin()
-      const already = assignments.some((assignment) => assignment.repId === repId && assignment.revenueIdentityId === revenueIdentityId)
+      const already = assignments.some(
+        (assignment) => assignment.repId === repId && assignment.revenueIdentityId === revenueIdentityId,
+      )
       if (!already) {
-        // Canonical write: a real OPERATOR seat plus eligibility. Writing
-        // eligibility alone left the rep unable to see the channel.
         await addOperatorResponsibility(auth.store.getSupabaseClient(), {
           orgId: auth.authCtx.orgId,
           identityId: revenueIdentityId,

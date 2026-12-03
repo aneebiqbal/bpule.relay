@@ -1021,7 +1021,7 @@ function AddChannelDialog({
   // A person has one channel per network. Existing channels are not offered, so
   // "Add channel" can never create a duplicate network.
   const existing = new Set(model.channels.map((row) => row.channel))
-  const available = (['linkedin', 'upwork', 'email'] as const).filter((row) => !existing.has(row))
+  const available = (['linkedin', 'direct_apply', 'easy_apply', 'upwork', 'email'] as const).filter((row) => !existing.has(row))
   const selected = existing.has(channel) ? (available[0] ?? 'linkedin') : channel
 
   async function save() {

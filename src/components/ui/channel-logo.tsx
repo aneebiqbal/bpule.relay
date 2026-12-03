@@ -33,9 +33,11 @@ export function UpworkMark({ className }: { className?: string }) {
   )
 }
 
-const GENERIC_ICON: Record<Exclude<RevenueIdentityChannel, 'linkedin' | 'upwork'>, LucideIcon> = {
+const GENERIC_ICON: Partial<Record<RevenueIdentityChannel, LucideIcon>> = {
   email: Mail,
   other: Globe,
+  direct_apply: Globe,
+  easy_apply: Globe,
 }
 
 export function ChannelLogo({
@@ -48,6 +50,6 @@ export function ChannelLogo({
   const key = normalizeChannel(channel)
   if (key === 'linkedin') return <LinkedInMark className={cn('size-4 shrink-0', className)} />
   if (key === 'upwork') return <UpworkMark className={cn('size-4 shrink-0', className)} />
-  const Icon = GENERIC_ICON[key]
+  const Icon = GENERIC_ICON[key] ?? Globe
   return <Icon className={cn('size-4 shrink-0 text-graphite', className)} aria-hidden="true" />
 }
