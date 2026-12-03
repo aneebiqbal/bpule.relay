@@ -1,11 +1,11 @@
 'use client'
 
 /**
- * Relay V4 — Rep Home: the daily cockpit.
+ * Relay V7 — Rep Home: personal daily work cockpit.
  *
- * A rep opens Relay and sees, in order: the day, the profiles they write as,
- * the next five actions, manager-assigned work, and today's remaining target.
- * Everything else lives one click away. No section is kept because it exists.
+ * Above the fold story: My Day → next actions → assigned profiles → manager
+ * tasks → personal commitments → recent work history. All figures come from
+ * RepWorkspaceData; nothing is invented here.
  */
 import { useMemo } from 'react'
 import Link from 'next/link'
@@ -130,23 +130,47 @@ export function V4RepHome({
   const targetRemaining = data.targetSummary?.totalRemaining ?? 0
   const started = repDayStartTime(data.repDay)
 
+  const targetProgressPct =
+    isWorkingDay && targetTotal > 0 ? Math.min(100, Math.round((targetDone / targetTotal) * 100)) : 0
+
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Home / Today"
+        eyebrow="My Day"
         title={`Good ${greeting}, ${data.rep.name.split(' ')[0]}`}
-        description="Your day, your profiles, your next move."
+        description={
+          isWorkingDay
+            ? 'Business progress, inbox pressure, and what to do next.'
+            : 'Day off — numbers are not due. Still answer anyone who replied.'
+        }
         meta={
           <>
             <RepDayControl repDay={data.repDay} />
             {started && <span className="text-[12px] text-graphite">Started {started}</span>}
             <span className="hidden h-3 w-px bg-line sm:block" aria-hidden />
-            <p suppressHydrationWarning className="text-[12px] text-graphite">
-              <span className="font-medium text-ink">{targetDone}</span>
-              <span className="text-stone"> / {targetTotal} complete</span>
-              <span className="text-stone"> · </span>
-              <span className="font-medium text-ink">{targetRemaining}</span>
-              <span className="text-stone"> remaining</span>
+            <p
+              suppressHydrationWarning
+              className="text-[12px] text-graphite"
+              aria-label={
+                isWorkingDay
+                  ? `${targetDone} completed of ${targetTotal} assigned, ${targetRemaining} remaining`
+                  : 'No target commitment today'
+              }
+            >
+              {isWorkingDay ? (
+                <>
+                  <span className="font-medium text-ink">{targetTotal}</span>
+                  <span className="text-stone"> assigned</span>
+                  <span className="text-stone"> · </span>
+                  <span className="font-medium text-ink">{targetDone}</span>
+                  <span className="text-stone"> completed</span>
+                  <span className="text-stone"> · </span>
+                  <span className="font-medium text-ink">{targetRemaining}</span>
+                  <span className="text-stone"> remaining</span>
+                </>
+              ) : (
+                <span className="text-stone">No target shortfall today</span>
+              )}
             </p>
             <span className="hidden h-3 w-px bg-line sm:block" aria-hidden />
             <Link
@@ -155,14 +179,6 @@ export function V4RepHome({
             >
               <span className="font-medium text-ink">{data.day.repliesWaiting}</span>
               <span className="text-stone"> replies waiting</span>
-            </Link>
-            <span className="hidden h-3 w-px bg-line sm:block" aria-hidden />
-            <Link
-              href="/chats?view=waiting_them"
-              className="text-[12px] text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-            >
-              <span className="font-medium text-ink">{data.day.waitingOnClient}</span>
-              <span className="text-stone"> waiting on clients</span>
             </Link>
             <span className="hidden h-3 w-px bg-line sm:block" aria-hidden />
             <Link
@@ -192,146 +208,140 @@ export function V4RepHome({
         }
       />
 
-      <AcknowledgementBanner acknowledgements={(coverage ?? data.coverage)?.acknowledgements ?? []} />
+      <section aria-label="Next actions">
+        <V4Panel>
+          <V4PanelHeader
+            eyebrow="Next actions"
+            title="Do this next"
+            hint={`${nextActions.length} ranked from your book`}
+            action={
+              <Link
+                href="/tasks?view=today"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+              >
+                All today <ChevronRight className="size-3.5" aria-hidden />
+              </Link>
+            }
+          />
+          {nextActions.length > 0 ? (
+            <ol className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
+              {nextActions.map((action: DailyAction, index) => (
+                <li key={action.id}>
+                  <Link
+                    href={action.destination}
+                    className="flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                  >
+                    <span className="w-6 shrink-0 pt-0.5 text-[11px] font-medium tabular-nums text-stone">
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-medium text-graphite">{action.profile}</p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <V4PriorityMark priority={toPriority(fromUrgency(action.urgency))} />
+                        <p className="text-[14px] font-medium text-ink">{action.subject}</p>
+                      </div>
+                      <p className="mt-0.5 text-[12px] text-graphite">{action.reason}</p>
+                      <p className="mt-1 text-[11px] text-stone">{action.age}</p>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-bone-raised px-2.5 py-1.5 text-[11px] font-medium text-ink">
+                      {actionLabel(action, inboxCtaById)}
+                      <ChevronRight className="size-3" aria-hidden />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <div className="mt-4 rounded-xl px-4 py-5 ring-1 ring-line">
+              <p className="text-[13px] font-medium text-ink">You&apos;re caught up on urgent work.</p>
+              <p className="mt-1 text-[12px] text-graphite">{upNextActionText(data)}</p>
+            </div>
+          )}
+        </V4Panel>
+      </section>
 
-      <section aria-label="Your profiles">
+      <section aria-label="My assigned profiles" className="space-y-4">
+        <AcknowledgementBanner acknowledgements={(coverage ?? data.coverage)?.acknowledgements ?? []} />
         <RepProfilesToday
           coverage={coverage ?? data.coverage}
           profilesToday={data.profilesToday}
           role={role}
         />
+        <UpworkRepHomeSummary jobs={data.upworkJobs ?? []} now={now ?? Date.now()} />
       </section>
 
-      <UpworkRepHomeSummary jobs={data.upworkJobs ?? []} now={now ?? Date.now()} />
-
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-12">
-        <div className="lg:col-span-7">
-          <V4Panel className="h-full">
-            <V4PanelHeader
-              eyebrow="Do this next"
-              title="Your next 5 actions"
-              hint="Ranked in canonical order"
-              action={
-                <Link
-                  href="/tasks?view=today"
-                  className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-                >
-                  My work <ChevronRight className="size-3.5" aria-hidden />
-                </Link>
-              }
-            />
-            {nextActions.length > 0 ? (
-              <ol className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
-                {nextActions.map((action: DailyAction, index) => (
-                  <li key={action.id}>
-                    <Link
-                      href={action.destination}
-                      className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-                    >
-                      <span className="w-6 shrink-0 pt-0.5 text-[11px] font-medium tabular-nums text-stone">
-                        {String(index + 1).padStart(2, '0')}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-medium text-graphite">{action.profile}</p>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <V4PriorityMark priority={toPriority(fromUrgency(action.urgency))} />
-                          <p className="text-[13px] font-medium text-ink">{action.subject}</p>
-                        </div>
-                        <p className="mt-0.5 text-[12px] text-graphite">{action.reason}</p>
-                        <p className="mt-1 text-[11px] text-stone">{action.age}</p>
-                      </div>
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-bone-raised px-2 py-1 text-[11px] font-medium text-ink">
-                        {actionLabel(action, inboxCtaById)}
-                        <ChevronRight className="size-3" aria-hidden />
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <div className="mt-4 rounded-xl px-4 py-5 ring-1 ring-line">
-                <p className="text-[13px] font-medium text-ink">You&apos;re caught up on urgent work.</p>
-                <p className="mt-1 text-[12px] text-graphite">
-                  {upNextActionText(data)}
-                </p>
-              </div>
-            )}
-          </V4Panel>
-        </div>
-
-        <div className="lg:col-span-5">
-          <V4Panel className="h-full">
-            <V4PanelHeader
-              eyebrow="Assigned to me"
-              title="Work your manager gave you"
-              hint={`${assignedOpen.length} open${assignedOverdue.length > 0 ? ` · ${assignedOverdue.length} overdue` : ''}${assignedUnread > 0 ? ` · ${assignedUnread} unread` : ''}`}
-              action={
-                <Link
-                  href="/tasks?source=ASSIGNED&view=all"
-                  className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-                >
-                  View all <ChevronRight className="size-3.5" aria-hidden />
-                </Link>
-              }
-            />
-            {assignedOpen.length === 0 ? (
-              <p className="mt-4 rounded-xl px-4 py-6 text-[13px] text-graphite ring-1 ring-line">
-                No manager-assigned tasks today.
-              </p>
-            ) : (
-              <ul className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
-                {assignedOpen.slice(0, 3).map((task) => (
-                  <li key={task.id}>
-                    <Link
-                      href={task.action.href}
-                      className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <V4PriorityMark priority={toPriority(task.priority)} />
-                          <p className="truncate text-[13px] font-medium text-ink">{task.title}</p>
-                        </div>
-                        <p className="mt-0.5 truncate text-[12px] text-graphite">
-                          {task.createdByName
-                            ? `Assigned by ${task.createdByName}`
-                            : [task.companyName, task.profileName].filter(Boolean).join(' · ') || 'Assigned to you'}
-                        </p>
-                        <p className="mt-1 truncate text-[11px] text-stone">
-                          {(task.unreadCount ?? 0) > 0 && task.latestComment ? (
-                            <>
-                              <span className="font-medium text-ink">New comment</span>
-                              {' · '}
-                              <span suppressHydrationWarning>{relativeWait(task.latestComment.createdAt)}</span>
-                            </>
-                          ) : task.status === 'WAITING' ? (
-                            `Waiting${task.waitingOn ? ` · ${task.waitingOn}` : ''}`
-                          ) : task.latestComment ? (
-                            `${task.latestComment.authorName ?? 'Update'}: ${task.latestComment.body}`
-                          ) : (
-                            'No discussion yet'
-                          )}
-                        </p>
-                        <p suppressHydrationWarning className="mt-0.5 text-[11px] text-stone">
-                          {task.dueAt ? `Due ${relativeWait(task.dueAt)}` : `Assigned ${relativeWait(task.createdAt)}`}
-                        </p>
-                      </div>
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid">
-                        {task.action.label}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </V4Panel>
-        </div>
-      </div>
-
-      <section aria-label="Today's progress">
+      <section aria-label="My tasks">
         <V4Panel>
           <V4PanelHeader
-            eyebrow="Today"
-            title={isWorkingDay ? 'Daily progress' : 'Day off'}
+            eyebrow="My tasks"
+            title="Manager-assigned work"
+            hint={`${assignedOpen.length} open${assignedOverdue.length > 0 ? ` · ${assignedOverdue.length} overdue` : ''}${assignedUnread > 0 ? ` · ${assignedUnread} unread` : ''}`}
+            action={
+              <Link
+                href="/tasks?source=ASSIGNED&view=all"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+              >
+                View all <ChevronRight className="size-3.5" aria-hidden />
+              </Link>
+            }
+          />
+          {assignedOpen.length === 0 ? (
+            <p className="mt-4 rounded-xl px-4 py-6 text-[13px] text-graphite ring-1 ring-line">
+              No manager-assigned tasks open.
+            </p>
+          ) : (
+            <ul className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
+              {assignedOpen.slice(0, 5).map((task) => (
+                <li key={task.id}>
+                  <Link
+                    href={task.action.href}
+                    className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <V4PriorityMark priority={toPriority(task.priority)} />
+                        <p className="truncate text-[13px] font-medium text-ink">{task.title}</p>
+                      </div>
+                      <p className="mt-0.5 truncate text-[12px] text-graphite">
+                        {task.createdByName
+                          ? `Assigned by ${task.createdByName}`
+                          : [task.companyName, task.profileName].filter(Boolean).join(' · ') || 'Assigned to you'}
+                      </p>
+                      <p className="mt-1 truncate text-[11px] text-stone">
+                        {(task.unreadCount ?? 0) > 0 && task.latestComment ? (
+                          <>
+                            <span className="font-medium text-ink">New comment</span>
+                            {' · '}
+                            <span suppressHydrationWarning>{relativeWait(task.latestComment.createdAt)}</span>
+                          </>
+                        ) : task.status === 'WAITING' ? (
+                          `Waiting${task.waitingOn ? ` · ${task.waitingOn}` : ''}`
+                        ) : task.latestComment ? (
+                          `${task.latestComment.authorName ?? 'Update'}: ${task.latestComment.body}`
+                        ) : (
+                          'No discussion yet'
+                        )}
+                      </p>
+                      <p suppressHydrationWarning className="mt-0.5 text-[11px] text-stone">
+                        {task.dueAt ? `Due ${relativeWait(task.dueAt)}` : `Assigned ${relativeWait(task.createdAt)}`}
+                      </p>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid">
+                      {task.action.label}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </V4Panel>
+      </section>
+
+      <section aria-label="My commitments">
+        <V4Panel>
+          <V4PanelHeader
+            eyebrow="My commitments"
+            title={isWorkingDay ? 'Personal target progress' : 'Day off'}
             hint={
               !isWorkingDay
                 ? 'Numbers are not due today'
@@ -353,21 +363,17 @@ export function V4RepHome({
               <div
                 className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-bone ring-1 ring-line/70"
                 role="progressbar"
-                aria-valuenow={targetTotal > 0 ? Math.min(100, Math.round((targetDone / targetTotal) * 100)) : 0}
+                aria-valuenow={targetProgressPct}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-label="Today's target completion"
               >
                 <div
                   className="h-full rounded-full bg-orange transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                  style={{
-                    width: `${targetTotal > 0 ? Math.min(100, Math.round((targetDone / targetTotal) * 100)) : 0}%`,
-                  }}
+                  style={{ width: `${targetProgressPct}%` }}
                 />
               </div>
-              <span className="shrink-0 text-[13px] font-medium tabular-nums text-ink">
-                {Math.min(100, Math.round((targetDone / targetTotal) * 100))}%
-              </span>
+              <span className="shrink-0 text-[13px] font-medium tabular-nums text-ink">{targetProgressPct}%</span>
             </div>
           ) : (
             <p className="mt-4 text-[13px] text-graphite">No daily target set for today.</p>
@@ -375,29 +381,37 @@ export function V4RepHome({
         </V4Panel>
       </section>
 
-      <RepHomeTrend
-        trendPoints={data.trendPoints}
-        targetWindows={data.targetWindows}
-        outcomeEvents={data.outcomeEvents}
-        tasksCompletedToday={data.tasksCompletedToday}
-        isWorkingDay={isWorkingDay}
-      />
-
-      <section aria-label="More">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link
-            href="/reports/activity"
-            className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-          >
-            Recent activity <ChevronRight className="size-3.5" aria-hidden />
-          </Link>
-          <Link
-            href="/reports/sales"
-            className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-          >
-            More insights <ChevronRight className="size-3.5" aria-hidden />
-          </Link>
+      <section aria-label="My recent work" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-0.5">
+          <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-stone">My recent work</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/tasks?view=today"
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+            >
+              Today <ChevronRight className="size-3.5" aria-hidden />
+            </Link>
+            <Link
+              href="/reports/activity"
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+            >
+              Activity report <ChevronRight className="size-3.5" aria-hidden />
+            </Link>
+            <Link
+              href="/reports/sales"
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+            >
+              Sales report <ChevronRight className="size-3.5" aria-hidden />
+            </Link>
+          </div>
         </div>
+        <RepHomeTrend
+          trendPoints={data.trendPoints}
+          targetWindows={data.targetWindows}
+          outcomeEvents={data.outcomeEvents}
+          tasksCompletedToday={data.tasksCompletedToday}
+          isWorkingDay={isWorkingDay}
+        />
       </section>
     </div>
   )

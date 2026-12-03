@@ -1,8 +1,6 @@
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { notFound } from 'next/navigation'
-import { cn } from 'cn'
-import { RepSectionScroll } from '@/components/team/rep-section-scroll'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   InlineError,
@@ -13,7 +11,6 @@ import {
   Section,
   TimelineTable,
 } from '@/components/operations/ops-primitives'
-import { StageStrip } from '@/components/ui/stage-strip'
 import { OpsFilters } from '@/components/operations/ops-filters'
 import { InterventionMenu } from '@/components/operations/intervention-menu'
 import { AssignTaskButton } from '@/components/operations/assign-task-button'
@@ -34,7 +31,7 @@ import { OPS_RANGES, opsHref, parseOpsFilters, rangeWindow, type OpsFilters as F
 import { loadRepBasics, buildRepAttention, type RepBasics } from '@/lib/operations/rep-360'
 import { getInboxCountsForRepIds } from '@/lib/operations/inbox-counts'
 import { loadConversationRows } from '@/lib/operations/conversations'
-import { currentInstant, orgDate } from '@/lib/org-clock'
+import { businessDateRange, currentInstant, orgDate } from '@/lib/org-clock'
 import { ACTIVITY_EVENT_FILTERS, loadTimeline } from '@/lib/operations/activity'
 import { EXECUTION_EVENT_TYPES } from '@/lib/analytics/aggregates'
 import { formatRelativeTime } from '@/lib/ui/time'
@@ -57,15 +54,33 @@ import type { AvailabilityState } from '@/lib/coverage/engine'
 
 export const dynamic = 'force-dynamic'
 
-const TABS = ['overview', 'profiles', 'work', 'leads', 'activity', 'performance'] as const
+const TABS = ['overview', 'work', 'activity', 'management'] as const
 type Tab = (typeof TABS)[number]
 const TAB_LABEL: Record<Tab, string> = {
   overview: 'Overview',
-  profiles: 'Profiles',
   work: 'Work',
-  leads: 'Leads',
   activity: 'Activity',
-  performance: 'Performance',
+  management: 'Management',
+}
+
+const LEGACY_TAB: Record<string, Tab> = {
+  profiles: 'management',
+  leads: 'work',
+  performance: 'management',
+}
+
+function resolveRepTab(raw: string | null | undefined): Tab {
+  if (!raw) return 'overview'
+  if (LEGACY_TAB[raw]) return LEGACY_TAB[raw]
+  if ((TABS as readonly string[]).includes(raw)) return raw as Tab
+  return 'overview'
+}
+
+function searchParamFirst(sp: SearchParams, key: string): string | null {
+  const raw = sp[key]
+  const v = Array.isArray(raw) ? raw[0] : raw
+  const trimmed = v?.trim()
+  return trimmed ? trimmed : null
 }
 
 type SearchParams = Record<string, string | string[] | undefined>
@@ -90,7 +105,7 @@ export default async function Rep360Page({
   if (!basics) notFound()
 
   const filters = parseOpsFilters(sp)
-  const tab: Tab = (TABS as readonly string[]).includes(filters.tab ?? '') ? (filters.tab as Tab) : 'overview'
+  const tab = resolveRepTab(filters.tab)
   const canAssign = canInterveneOnRep(ctx.scope, repId)
   const reps = canAssign ? await assignableReps(ctx) : []
   const base = `/team/${repId}`
@@ -153,7 +168,7 @@ export default async function Rep360Page({
           </Link>
           {canAssign && <AssignTaskButton reps={reps} defaultAssigneeId={repId} />}
           {canAssign && <RequestUpdateButton reps={reps} defaultAssigneeId={repId} />}
-          <InterventionMenu repId={repId} reps={reps} canAssign={canAssign} notesAnchor={tab === 'overview' ? '#notes' : `${base}#notes`} />
+          <InterventionMenu repId={repId} reps={reps} canAssign={canAssign} notesAnchor={tab === 'overview' ? '#notes' : `${base}?tab=overview#notes`} />
         </div>
       </header>
 
@@ -161,46 +176,28 @@ export default async function Rep360Page({
         <RepMetrics repId={repId} />
       </Suspense>
 
-      <RepSectionScroll />
+      <LinkTabs
+        label="Rep sections"
+        active={tab}
+        tabs={TABS.map((t) => ({ value: t, label: TAB_LABEL[t], href: t === 'overview' ? base : `${base}?tab=${t}` }))}
+      />
 
-      <nav
-        aria-label="Rep sections"
-        className="sticky top-2 z-10 flex flex-wrap gap-1 rounded-lg border border-line bg-bone p-1 shadow-sm"
-      >
-        {TABS.map((t) => (
-          <a
-            key={t}
-            href={t === 'overview' ? `${base}#top` : `${base}#${t}`}
-            aria-current={tab === t ? 'true' : undefined}
-            className={cn(
-              'rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors',
-              tab === t ? 'bg-bone-raised text-ink shadow-sm' : 'text-graphite hover:text-ink',
-            )}
-          >
-            {TAB_LABEL[t]}
-          </a>
-        ))}
-      </nav>
-
-      <div id="top" className="scroll-mt-24" />
-      <Suspense fallback={<TabSkeleton />}>
-        <OverviewTab ctx={ctx} basics={basics} canAssign={canAssign} />
+      <Suspense key={`${tab}:${JSON.stringify(sp)}`} fallback={<TabSkeleton />}>
+        {tab === 'overview' && <OverviewTab ctx={ctx} basics={basics} canAssign={canAssign} />}
+        {tab === 'work' && (
+          <WorkTab
+            ctx={ctx}
+            repId={repId}
+            reps={reps}
+            canAssign={canAssign}
+            view={typeof sp.view === 'string' ? sp.view : null}
+            sp={sp}
+            leadScope={ctx.leadScope}
+          />
+        )}
+        {tab === 'activity' && <ActivityTab ctx={ctx} repId={repId} filters={filters} sp={sp} />}
+        {tab === 'management' && <ManagementTab ctx={ctx} basics={basics} repId={repId} filters={filters} />}
       </Suspense>
-      <div id="profiles" className="mt-5 scroll-mt-24 border-t border-line/60 pt-5">
-        <ProfilesTab basics={basics} />
-      </div>
-      <div id="leads" className="mt-5 scroll-mt-24 border-t border-line/60 pt-5">
-        <LeadsTab repId={repId} sp={sp} leadScope={ctx.leadScope} />
-      </div>
-      <div id="work" className="mt-5 scroll-mt-24 border-t border-line/60 pt-5">
-        <WorkTab ctx={ctx} repId={repId} reps={reps} canAssign={canAssign} view={typeof sp.view === 'string' ? sp.view : null} />
-      </div>
-      <div id="activity" className="mt-5 scroll-mt-24 border-t border-line/60 pt-5">
-        <ActivityTab ctx={ctx} repId={repId} filters={filters} />
-      </div>
-      <div id="performance" className="mt-5 scroll-mt-24 border-t border-line/60 pt-5">
-        <PerformanceTab ctx={ctx} repId={repId} filters={filters} />
-      </div>
     </div>
   )
 }
@@ -332,19 +329,16 @@ async function OverviewTab({
   const policy = await loadOperatingPolicy(ctx.auth.orgId)
   const today = rangeWindow('today', new Date(now), policy)
   const week = rangeWindow('7d', new Date(now), policy)
-  const [directory, conversations, tasks, todayPerf, weekPerf, plan, assignable] = await Promise.all([
+  const [directory, conversations, tasks, todayPerf, weekPerf] = await Promise.all([
     getPeopleDirectory().catch(() => null),
     loadConversationRows(ctx.client, { orgId: ctx.auth.orgId, repIds: [basics.id] }, now).catch(() => []),
     loadUnifiedTasks({ auth: ctx.auth, derivedActions: [], forRepId: basics.id, includeCompleted: false }).catch(() => []),
     getPerformance(basics.id, today.start, today.end, null, null).catch(() => null),
     getPerformance(basics.id, week.start, week.end, null, null).catch(() => null),
-    loadRepOperatingPlan(ctx.client, { orgId: ctx.auth.orgId, repId: basics.id, repName: basics.name }).catch(() => null),
-    loadAssignableIdentities(ctx).catch(() => []),
   ])
   const row = directory?.rows.find((r) => r.repId === basics.id) ?? null
   const base = `/team/${basics.id}`
   const attention = buildRepAttention({ repId: basics.id, row, conversations, tasks, now })
-  const canManage = ctx.auth.isAdmin || ctx.auth.isOwner || can(ctx.auth, 'MANAGE_REVENUE_IDENTITIES')
   const t = todayPerf?.totals
   const w = weekPerf?.totals
 
@@ -357,7 +351,7 @@ async function OverviewTab({
               { label: 'Replies waiting', value: row?.repliesWaiting ?? 0, href: `/chats?rep=${basics.id}` },
               { label: 'Follow-ups', value: row?.followUpsOverdue ?? 0, href: `/chats?rep=${basics.id}` },
               { label: 'Assigned tasks', value: tasks.length, href: `${base}?tab=work` },
-              { label: 'High-priority leads', value: row?.highPriority ?? 0, href: `${base}?tab=leads&priority=high` },
+              { label: 'High-priority leads', value: row?.highPriority ?? 0, href: `${base}?tab=work&priority=high` },
             ]}
           />
         </Section>
@@ -372,15 +366,32 @@ async function OverviewTab({
           )}
         </Section>
 
-        <div id="responsibilities" className="scroll-mt-20">
-          <Section title="Responsibilities" description="Who this person works, and what is expected today.">
-            {plan ? (
-              <RepOperatingPlanView repId={basics.id} plan={plan} identities={assignable} canManage={canManage} />
-            ) : (
-              <p className="text-[13px] text-graphite">The operating plan could not be loaded.</p>
-            )}
-          </Section>
-        </div>
+        <Section
+          title="Profiles"
+          description="Channels this person operates."
+          action={
+            <Link href={`${base}?tab=management`} className="text-[12px] text-graphite hover:text-ink">
+              Manage →
+            </Link>
+          }
+        >
+          {basics.identities.length === 0 ? (
+            <p className="text-[13px] text-graphite">No profiles assigned — assign one before work can be credited.</p>
+          ) : (
+            <ul className="flex flex-wrap gap-2">
+              {basics.identities.map((identity) => (
+                <li key={identity.id} className="rounded-md border border-line px-2 py-1 text-[12px] text-ink">
+                  {identity.name}
+                  {identity.channel ? (
+                    <span className="ml-1.5 text-stone">
+                      <ChannelBadge channel={identity.channel} />
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
 
         <Section title="Attention" description="What is oldest or at risk right now.">
           <ul className="divide-y divide-line/70 rounded-lg border border-line">
@@ -424,7 +435,7 @@ async function OverviewTab({
         <Section
           title="Weekly progress"
           description="Last 7 days."
-          action={<Link href={`${base}?tab=performance`} className="text-[12px] text-graphite hover:text-ink">Performance →</Link>}
+          action={<Link href={`${base}?tab=management`} className="text-[12px] text-graphite hover:text-ink">Management →</Link>}
         >
           <dl className="grid grid-cols-3 gap-x-4 gap-y-2 rounded-lg border border-line px-3 py-2.5 text-[13px] sm:grid-cols-6">
             {[
@@ -530,7 +541,7 @@ async function LeadsTab({ repId, sp, leadScope }: { repId: string; sp: SearchPar
       query={query}
       now={Date.now()}
       basePath={`/team/${repId}`}
-      fixedParams={{ tab: 'leads' }}
+      fixedParams={{ tab: 'work' }}
     />
   )
 }
@@ -541,6 +552,8 @@ async function WorkTab({
   reps,
   canAssign,
   view,
+  sp,
+  leadScope,
 }: {
   ctx: OpsPageContext
   repId: string
@@ -548,6 +561,8 @@ async function WorkTab({
   canAssign: boolean
   /** ?view=overdue filters the board to overdue assigned work. */
   view: string | null
+  sp: SearchParams
+  leadScope: 'team' | 'org' | 'profile'
 }) {
   const now = Date.now()
   const [tasks, inbox] = await Promise.all([
@@ -586,12 +601,35 @@ async function WorkTab({
       >
         <TaskBoard tasks={visibleTasks} reps={reps} canManage={canAssign} currentRepId={ctx.auth.repId} now={now} showGroupBy={false} />
       </Section>
+      <LeadsTab repId={repId} sp={sp} leadScope={leadScope} />
     </div>
   )
 }
 
-async function ActivityTab({ ctx, repId, filters }: { ctx: OpsPageContext; repId: string; filters: Filters }) {
-  const window = rangeWindow(filters.range, new Date(), await loadOperatingPolicy(ctx.auth.orgId))
+async function ActivityTab({
+  ctx,
+  repId,
+  filters,
+  sp,
+}: {
+  ctx: OpsPageContext
+  repId: string
+  filters: Filters
+  sp: SearchParams
+}) {
+  const policy = await loadOperatingPolicy(ctx.auth.orgId)
+  const from = searchParamFirst(sp, 'from')
+  const to = searchParamFirst(sp, 'to')
+  const customRange = /^\d{4}-\d{2}-\d{2}$/.test(from ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(to ?? '')
+  const window = customRange
+    ? (() => {
+        const timezone = policy?.timezone ?? 'UTC'
+        const reset = policy?.dailyResetTime ?? '00:00'
+        const startDay = businessDateRange(from!, timezone, reset)
+        const endDay = businessDateRange(to!, timezone, reset)
+        return { start: startDay.start, end: endDay.end, days: 0 }
+      })()
+    : rangeWindow(filters.range, new Date(), policy)
   const rows = await loadTimeline(ctx.client, {
     orgId: ctx.auth.orgId,
     repIds: [repId],
@@ -600,8 +638,23 @@ async function ActivityTab({ ctx, repId, filters }: { ctx: OpsPageContext; repId
     event: filters.event,
     limit: 200,
   }).catch(() => null)
+  const timezone = policy?.timezone ?? 'UTC'
+  const heatmapEnd = new Date()
+  heatmapEnd.setHours(23, 59, 59, 999)
+  const heatmapStart = new Date()
+  heatmapStart.setDate(heatmapStart.getDate() - 84)
+  heatmapStart.setHours(0, 0, 0, 0)
+  const activity = await getRepDailyActivity({
+    repId,
+    orgId: ctx.auth.orgId,
+    startDate: heatmapStart,
+    endDate: heatmapEnd,
+    timezone,
+    supabase: await createServerSupabase(),
+    includeEventsForDate: null,
+  }).catch(() => null)
   return (
-    <div className="space-y-3">
+    <div className="space-y-5">
       <OpsFilters
         basePath={`/team/${repId}`}
         current={{ tab: 'activity', range: filters.range, event: filters.event }}
@@ -610,56 +663,81 @@ async function ActivityTab({ ctx, repId, filters }: { ctx: OpsPageContext; repId
           { key: 'event', label: 'Event type', allLabel: 'All events', options: ACTIVITY_EVENT_FILTERS },
         ]}
       />
+      {customRange && (
+        <p className="text-[12px] text-graphite">
+          Showing activity from <span className="text-ink">{from}</span> through <span className="text-ink">{to}</span> (org calendar).
+        </p>
+      )}
+      {activity && (
+        <Section title="Consistency" description="Daily executed activity, last 12 weeks. Drafts and failures never count.">
+          <ContributionHeatmap daily={activity.daily} timezone={timezone} />
+        </Section>
+      )}
       {rows === null ? (
         <InlineError>Activity could not be loaded.</InlineError>
       ) : (
-        <TimelineTable rows={rows} now={Date.now()} empty="No operational activity in this window." />
+        <Section title="Timeline" description="Operational events in the selected window.">
+          <TimelineTable rows={rows} now={Date.now()} empty="No operational activity in this window." />
+        </Section>
       )}
     </div>
   )
 }
 
-async function PerformanceTab({ ctx, repId, filters }: { ctx: OpsPageContext; repId: string; filters: Filters }) {
+async function ManagementTab({
+  ctx,
+  basics,
+  repId,
+  filters,
+}: {
+  ctx: OpsPageContext
+  basics: RepBasics
+  repId: string
+  filters: Filters
+}) {
+  const canManage = ctx.auth.isAdmin || ctx.auth.isOwner || can(ctx.auth, 'MANAGE_REVENUE_IDENTITIES')
+  const [plan, assignable] = await Promise.all([
+    loadRepOperatingPlan(ctx.client, { orgId: ctx.auth.orgId, repId: basics.id, repName: basics.name }).catch(() => null),
+    loadAssignableIdentities(ctx).catch(() => []),
+  ])
+  return (
+    <div className="space-y-5">
+      <ProfilesTab basics={basics} />
+      <Section title="Operating plan" description="Who this person works as, and what is expected.">
+        {plan ? (
+          <RepOperatingPlanView repId={basics.id} plan={plan} identities={assignable} canManage={canManage} />
+        ) : (
+          <p className="text-[13px] text-graphite">The operating plan could not be loaded.</p>
+        )}
+      </Section>
+      <PerformanceMetricsTab ctx={ctx} repId={repId} filters={filters} />
+    </div>
+  )
+}
+
+async function PerformanceMetricsTab({ ctx, repId, filters }: { ctx: OpsPageContext; repId: string; filters: Filters }) {
   const policy = await loadOperatingPolicy(ctx.auth.orgId)
   const window = rangeWindow(filters.range === 'today' ? 'today' : filters.range, new Date(), policy)
   const perf = await getPerformance(repId, window.start, window.end, filters.profile, filters.source).catch(() => null)
   const base = `/team/${repId}`
   if (!perf) return <InlineError>Performance could not be loaded.</InlineError>
   const activityHref = (event: string | null) => opsHref(base, { tab: 'activity', range: filters.range }, { event })
-  const timezone = await loadOperatingPolicy(ctx.auth.orgId).then((p) => p.timezone).catch(() => 'UTC')
-  const end = new Date()
-  end.setHours(23, 59, 59, 999)
-  const start = new Date()
-  start.setDate(start.getDate() - 84)
-  start.setHours(0, 0, 0, 0)
-  const activity = await getRepDailyActivity({
-    repId,
-    orgId: ctx.auth.orgId,
-    startDate: start,
-    endDate: end,
-    timezone,
-    supabase: await createServerSupabase(),
-    includeEventsForDate: null,
-  }).catch(() => null)
   return (
     <div className="space-y-5">
       <OpsFilters
         basePath={base}
-        current={{ tab: 'performance', range: filters.range }}
+        current={{ tab: 'management', range: filters.range }}
         filters={[{ key: 'range', label: 'Date range', options: OPS_RANGES.map((r) => ({ value: r.value, label: r.label })) }]}
       />
-      <MetricStrip metrics={metricsToStrip(perf.totals, activityHref)} />
+      <Section title="Performance" description="Credited outcomes for the selected range.">
+        <MetricStrip metrics={metricsToStrip(perf.totals, activityHref)} />
+      </Section>
       <Section title="Conversion" description="Leads created in this window, by furthest known stage.">
         <FunnelTable steps={perf.funnel} />
       </Section>
       <Section title="By sending profile">
-        <ProfileComparison rows={perf.byProfile} rangeQuery={`tab=performance&range=${filters.range}`} basePath={base} />
+        <ProfileComparison rows={perf.byProfile} rangeQuery={`tab=management&range=${filters.range}`} basePath={base} />
       </Section>
-      {activity && (
-        <Section title="Consistency" description="Daily executed activity, last 12 weeks. Drafts and failures never count.">
-          <ContributionHeatmap daily={activity.daily} timezone={timezone} />
-        </Section>
-      )}
       {perf.truncated && <p className="text-[12px] text-status-warning">This window hit the read limit; totals may be incomplete. Narrow the range.</p>}
     </div>
   )

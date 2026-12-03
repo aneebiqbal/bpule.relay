@@ -42,7 +42,11 @@ import { perfTrace } from '@/lib/perf-trace'
 
 export const dynamic = 'force-dynamic'
 
-export default async function TodayPage() {
+export default async function TodayPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   const user = await perfTrace('auth:getCurrentUser', () => getCurrentUser())
   if (!user) redirect('/login')
   const authCtx = await perfTrace('auth:getAuthContext', () => getAuthContext())
@@ -54,12 +58,13 @@ export default async function TodayPage() {
   // Epoch captured once per request: the action projection must not differ
   // between the server render and hydration.
   const renderedAt = Date.now()
+  const sp = await searchParams
 
   if (authCtx.isOwner || authCtx.isAdmin) {
-    // Org Command Center — no analytics fan-out on first paint (Reports owns charts).
+    // Org Command Center — period from URL (?period=&from=&to=).
     // Coverage is an independent operational read; a failure must not take the
     // command center down.
-    const dashboard = await loadAdminDashboard()
+    const dashboard = await loadAdminDashboard(sp)
     return <AdminDashboard data={dashboard} />
   }
 

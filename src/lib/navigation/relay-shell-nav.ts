@@ -145,7 +145,7 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
     icon: Users,
     visible: managerUp,
     secondary: [
-      { id: 'today', label: 'Today', href: '/team' },
+      { id: 'reps', label: 'Reps', href: '/team' },
       { id: 'people', label: 'People', href: '/team/people' },
       // Profiles is the single profile front door: channels, assignment,
       // readiness, coverage and targets are managed inside the operating center.
@@ -204,9 +204,9 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
     visible: adminUp,
     secondary: [
       // The unified per-rep workload table + command drawer.
-      { id: 'admin-command-center', label: 'Team Command', href: '/admin/command-center', group: 'Operations' },
-      // Day heatmap + past-days stats over the canonical action ledger.
-      { id: 'admin-activity', label: 'Activity History', href: '/admin/activity', group: 'Operations' },
+      { id: 'admin-command-center', label: 'Team Command', href: '/dashboard', group: 'Operations' },
+      // Day heatmap + past-days stats over the canonical action ledger (V7 dashboard matrix).
+      { id: 'admin-activity', label: 'Activity History', href: '/dashboard?period=last_7&focus=matrix', group: 'Operations' },
       // One control surface for people, channels, operators, targets and data.
       { id: 'control-center', label: 'Control Center', href: '/admin/control-center', group: 'Operations' },
       { id: 'people-roles', label: 'People & Roles', href: '/admin/people', group: 'Operations' },
