@@ -278,16 +278,18 @@ Default: **today** = org business date.
 
 ### Before screenshots (`artifacts/v7-before/`)
 
-Captured 2026-12-03 against local Relay (bpulse / Asia/Karachi). See `artifacts/v7-before/NOTES.md`.
+Captured 2026-12-03 against Scout on **http://localhost:3001** (port 3000 was Nomadic Care). Org: bpulse · Asia/Karachi · 6 people · zero-data / no sending profiles. See `artifacts/v7-before/NOTES.md`.
 
 - `admin-dashboard-desktop.png` / `admin-dashboard-mobile.png`
-- `admin-team-desktop.png` / `admin-team-rep-desktop.png`
+- `admin-team-desktop.png` / `admin-team-rep-desktop.png` (Ahmad)
 - `admin-command-center-desktop.png` / `admin-activity-desktop.png` / `admin-targets-desktop.png`
 - `rep-dashboard-desktop.png` / `rep-dashboard-mobile.png` / `rep-tasks-desktop.png`
 
+Observed BEFORE issues to watch in V7: dense empty admin pages; uniform “No sending profile assigned”; **rep mobile bottom-nav overlapping mid-scroll content**.
+
 ### After screenshots (`artifacts/v7-after/`)
 
-Attempted 2026-12-03; auth provider returned “Could not sign you in right now” (rate limit from repeated password grants). Re-capture required once the window clears. Script path: reuse `artifacts/v7-before/capture.mjs` with `CAPTURE_BASE_URL` → `artifacts/v7-after/`.
+Retried 2026-12-03 against `http://127.0.0.1:3002` — still blocked by auth rate limit (`Could not sign you in right now` after 50s retry). Playwright journeys also fail at login; mobile project additionally lacks WebKit in this environment. Re-capture and `pnpm exec playwright test e2e/v7-dashboard-journeys.spec.ts --project=desktop-chrome` once the auth window clears. Script: `artifacts/v7-before/capture.mjs` with `CAPTURE_BASE_URL` → write into `artifacts/v7-after/`.
 
 ---
 

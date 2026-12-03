@@ -2,10 +2,15 @@
  * Relay V7 — authenticated dashboard journeys (Admin / Rep).
  *
  * Run against a disposable/local app:
- *   E2E_BASE_URL=http://localhost:3000 npx playwright test e2e/v7-dashboard-journeys.spec.ts
+ *   E2E_BASE_URL=http://localhost:3000 npx playwright test e2e/v7-dashboard-journeys.spec.ts --project=desktop-chrome
+ *
+ * Desktop-only: mobile WebKit is not required for this certification lane and
+ * is often missing in agent environments.
  */
 import { test, expect } from '@playwright/test'
 import { loginAsAdmin, loginAsRep } from './helpers'
+
+test.skip(({ browserName }) => browserName !== 'chromium', 'V7 journeys certify on Chromium desktop')
 
 test.describe('V7 Admin Dashboard', () => {
   test('admin sees period controls, exec summary, matrix, and can open yesterday', async ({ page }) => {
