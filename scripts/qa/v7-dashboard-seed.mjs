@@ -196,7 +196,6 @@ async function main() {
   // Prefer leaving a non-e2e rep without a profile so the Playwright REP account
   // (Madiha) still sees assigned work on /dashboard.
   const preferredUnassigned =
-    seedReps.find((r) => /^anas$/i.test(r.name)) ??
     seedReps.find((r) => !/madiha/i.test(r.name) && !/hassan/i.test(r.name)) ??
     seedReps[seedReps.length - 1]
   const unassignedRep = preferredUnassigned ?? null
