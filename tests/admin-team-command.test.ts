@@ -352,10 +352,10 @@ describe('buildAdminTeamCommand', () => {
 describe('Admin Team Command contracts', () => {
   const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
 
-  it('the page is admin-gated and renders the unified table', () => {
+  it('the page is admin-gated and redirects into the V7 dashboard', () => {
     const page = read('src/app/(app)/admin/command-center/page.tsx')
     expect(page).toContain('requireAdminOpsContext')
-    expect(page).toContain('AdminTeamCommand')
+    expect(page).toContain("redirect('/dashboard')")
   })
 
   it('the drawer reads the aggregate endpoint, never a second ledger', () => {
@@ -421,9 +421,9 @@ describe('Assignment audit RLS contracts', () => {
     expect(read('src/lib/handoff/service.ts')).toContain('actor_id: input.actorRepId')
   })
 
-  it('the history page is admin-gated and reads the shared loader', () => {
+  it('the history page is admin-gated and redirects into the V7 matrix', () => {
     const page = read('src/app/(app)/admin/activity/page.tsx')
     expect(page).toContain('requireAdminOpsContext')
-    expect(page).toContain('loadTeamHistory')
+    expect(page).toContain("redirect('/dashboard?focus=matrix')")
   })
 })

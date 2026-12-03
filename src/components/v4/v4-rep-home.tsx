@@ -182,6 +182,14 @@ export function V4RepHome({
             </Link>
             <span className="hidden h-3 w-px bg-line sm:block" aria-hidden />
             <Link
+              href="/chats?view=waiting_them"
+              className="text-[12px] text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+            >
+              <span className="font-medium text-ink">{data.day.waitingOnClient}</span>
+              <span className="text-stone"> waiting on clients</span>
+            </Link>
+            <span className="hidden h-3 w-px bg-line sm:block" aria-hidden />
+            <Link
               href="/chats?view=followups"
               className="text-[12px] text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
             >
