@@ -1,13 +1,17 @@
 'use client'
 
 /**
- * Rep Home — trend and activity evidence.
+ * Relay V7 — Rep Home: progress and credited-work evidence.
  *
- * Consumes the canonical payloads the dashboard already computes
- * (`trendPoints`, `targetWindows`, `outcomeEvents`, `tasksCompletedToday`)
- * instead of recalculating anything. Weekly/monthly goals are derived from the
- * stored daily target × elapsed working days, exactly as loadRepTargetWindows
- * labels them.
+ * Two honest panels, no invented numbers:
+ *  - "Progress over time": weekly/monthly target bars (goals derived from the
+ *    stored daily target × elapsed working days) plus a stacked 14-day
+ *    activity chart (replies / meetings / tasks) with a legend.
+ *  - "Credited work today": the same canonical credit rule as Team Performance.
+ *
+ * The previous version rendered target bars and then said "Not enough activity
+ * yet to draw a trend", which read as a contradiction. The empty states now
+ * distinguish "no target set" from "target set, no activity yet".
  */
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
@@ -36,6 +40,12 @@ export interface RepHomeTrendProps {
   isWorkingDay: boolean
 }
 
+const SERIES = [
+  { key: 'replies', label: 'Replies', cls: 'bg-orange' },
+  { key: 'meetings', label: 'Meetings', cls: 'bg-cobalt' },
+  { key: 'tasks', label: 'Tasks', cls: 'bg-status-success' },
+] as const
+
 /** Weekly/monthly goal from the stored daily target × elapsed working days. */
 export function deriveWindows(targetWindows: RepHomeTrendProps['targetWindows']): {
   weeklyDone: number | null
@@ -60,20 +70,14 @@ function percent(done: number | null, target: number | null): number | null {
   return Math.min(100, Math.round((done / target) * 100))
 }
 
-function WindowRow({
-  label,
-  done,
-  target,
-}: {
-  label: string
-  done: number | null
-  target: number | null
-}) {
+function WindowRow({ label, done, target }: { label: string; done: number | null; target: number | null }) {
   const pct = percent(done, target)
   return (
     <div className="mt-3">
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[12px] text-graphite">{label}</p>
+        <p className="text-[12px] text-graphite">
+          {label} <span className="text-stone">· derived</span>
+        </p>
         <p className="shrink-0 text-[12px] tabular-nums text-ink">
           <span className="font-semibold">{done ?? '—'}</span>
           <span className="text-stone"> / {target ?? '—'}</span>
@@ -107,10 +111,11 @@ export function RepHomeTrend({
   const windows = deriveWindows(targetWindows)
   const days = (trendPoints ?? []).slice(-14)
   const totals = days.map((point) =>
-    Number(point.replies ?? 0) + Number(point.meetings ?? 0) + Number(point.tasks ?? 0),
+    SERIES.reduce((sum, series) => sum + Number(point[series.key] ?? 0), 0),
   )
   const max = Math.max(1, ...totals)
   const hasTrend = days.length > 0 && totals.some((total) => total > 0)
+  const hasTarget = windows.weeklyTarget != null || windows.monthlyTarget != null
   const evidence = outcomeEvents
     ? [
         { label: 'Replies sent', value: outcomeEvents.repliesSent ?? 0 },
@@ -138,40 +143,77 @@ export function RepHomeTrend({
             </Link>
           }
         />
-        {windows.weeklyTarget == null ? (
-          <p className="mt-4 text-[13px] text-graphite">
-            {isWorkingDay ? 'No daily target set, so no weekly goal yet.' : 'Numbers are not due today.'}
-          </p>
-        ) : (
+        {hasTarget ? (
           <>
             <WindowRow label="This week" done={windows.weeklyDone} target={windows.weeklyTarget} />
             <WindowRow label="This month" done={windows.monthlyDone} target={windows.monthlyTarget} />
           </>
+        ) : (
+          <p className="mt-4 text-[13px] text-graphite">
+            {isWorkingDay
+              ? 'No daily target set, so there is no weekly or monthly goal yet.'
+              : 'Numbers are not due today.'}
+          </p>
         )}
-        {hasTrend ? (
-          <div className="mt-4">
-            <p className="text-[11px] text-stone">Last {days.length} days · replies, meetings and tasks</p>
-            <div
-              className="mt-2 flex h-16 items-end gap-1"
-              role="img"
-              aria-label={`Activity for the last ${days.length} days`}
-            >
-              {days.map((point, index) => (
-                <div
-                  key={point.date}
-                  className={cn(
-                    'flex-1 rounded-sm transition-[height] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]',
-                    totals[index] > 0 ? 'bg-orange' : 'bg-line',
-                  )}
-                  style={{ height: `${Math.max(6, Math.round((totals[index] / max) * 100))}%` }}
-                  title={`${point.date}: ${totals[index]}`}
-                />
+
+        <div className="mt-5 border-t border-line/70 pt-4">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">
+              Last {days.length || 14} days
+            </p>
+            <div className="flex items-center gap-3">
+              {SERIES.map((series) => (
+                <span key={series.key} className="inline-flex items-center gap-1 text-[10px] text-stone">
+                  <span className={cn('size-2 rounded-[2px]', series.cls)} aria-hidden />
+                  {series.label}
+                </span>
               ))}
             </div>
           </div>
-        ) : (
-          <p className="mt-4 text-[13px] text-graphite">Not enough activity yet to draw a trend.</p>
-        )}
+          {hasTrend ? (
+            <>
+              <div
+                className="mt-2 flex h-24 items-end gap-1"
+                role="img"
+                aria-label={`Daily activity for the last ${days.length} days: replies, meetings and completed tasks`}
+              >
+                {days.map((point, index) => (
+                  <div
+                    key={point.date}
+                    className="flex h-full flex-1 flex-col-reverse"
+                    title={`${point.date}: ${totals[index]} credited (replies ${Number(point.replies ?? 0)}, meetings ${Number(point.meetings ?? 0)}, tasks ${Number(point.tasks ?? 0)})`}
+                  >
+                    {totals[index] === 0 ? (
+                      <div className="h-full w-full rounded-[2px] bg-line/50" aria-hidden />
+                    ) : (
+                      SERIES.map((series) => {
+                        const value = Number(point[series.key] ?? 0)
+                        if (value <= 0) return null
+                        return (
+                          <div
+                            key={series.key}
+                            className={cn('w-full rounded-[2px]', series.cls)}
+                            style={{ height: `${(value / max) * 100}%` }}
+                            aria-hidden
+                          />
+                        )
+                      })
+                    )}
+                  </div>
+                ))}
+              </div>
+              <p className="mt-2 text-[11px] text-stone">
+                Stacked daily credit · {totals.reduce((sum, total) => sum + total, 0)} across the window.
+              </p>
+            </>
+          ) : (
+            <p className="mt-3 rounded-xl px-4 py-4 text-[13px] text-graphite ring-1 ring-line">
+              {hasTarget
+                ? 'No activity recorded in this window yet — your credited replies, meetings and tasks will stack up here as you work.'
+                : 'No recorded activity yet. Once you send replies, book meetings or complete tasks, the last 14 days will draw here.'}
+            </p>
+          )}
+        </div>
       </V4Panel>
 
       <V4Panel>
@@ -208,7 +250,14 @@ export function RepHomeTrend({
             <V4Empty
               title="No credited activity yet today"
               body="Replies, connections, meetings, wins, proposals and completed tasks will appear here as they are credited."
-            />
+            >
+              <Link
+                href="/chats"
+                className="mt-3 inline-flex items-center gap-1 rounded-lg border border-line bg-bone-raised px-3 py-1.5 text-[12px] font-medium text-ink transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+              >
+                Open inbox <ChevronRight className="size-3.5" aria-hidden />
+              </Link>
+            </V4Empty>
           </div>
         )}
       </V4Panel>
