@@ -1,20 +1,24 @@
 /**
  * Relay V7 — authenticated dashboard journeys (Admin / Rep).
  *
- * Run against a disposable/local app:
- *   E2E_BASE_URL=http://localhost:3000 npx playwright test e2e/v7-dashboard-journeys.spec.ts --project=desktop-chrome
+ * Auth is provided by `e2e/v7-global-setup.ts` and `playwright.v7.config.ts`
+ * storageState — do not log in per test (Supabase rate limits).
  *
- * Desktop-only: mobile WebKit is not required for this certification lane and
- * is often missing in agent environments.
+ *   E2E_BASE_URL=http://127.0.0.1:3002 npx playwright test -c playwright.v7.config.ts
  */
 import { test, expect } from '@playwright/test'
-import { loginAsAdmin, loginAsRep } from './helpers'
-
-test.skip(({ browserName }) => browserName !== 'chromium', 'V7 journeys certify on Chromium desktop')
 
 test.describe('V7 Admin Dashboard', () => {
+  test('admin mobile dashboard shows period nav or heading', async ({ page }) => {
+    await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
+    await expect(
+      page
+        .getByRole('heading', { name: 'Dashboard', exact: true })
+        .or(page.getByRole('navigation', { name: 'Reporting period' })),
+    ).toBeVisible({ timeout: 60_000 })
+  })
+
   test('admin sees period controls, exec summary, matrix, and can open yesterday', async ({ page }) => {
-    await loginAsAdmin(page)
     await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
 
     await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible({ timeout: 60_000 })
@@ -33,7 +37,6 @@ test.describe('V7 Admin Dashboard', () => {
   })
 
   test('admin command-center and activity redirect into the dashboard', async ({ page }) => {
-    await loginAsAdmin(page)
     await page.goto('/admin/command-center', { waitUntil: 'domcontentloaded' })
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 60_000 })
 
@@ -42,7 +45,6 @@ test.describe('V7 Admin Dashboard', () => {
   })
 
   test('admin opens reps roster and a rep workspace', async ({ page }) => {
-    await loginAsAdmin(page)
     await page.goto('/team', { waitUntil: 'domcontentloaded' })
     await expect(page.getByRole('heading', { name: /Reps/i })).toBeVisible({ timeout: 60_000 })
 
@@ -60,7 +62,6 @@ test.describe('V7 Admin Dashboard', () => {
 
 test.describe('V7 Rep Dashboard', () => {
   test('rep sees My Day, next actions, profiles, tasks, commitments', async ({ page }) => {
-    await loginAsRep(page)
     await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
 
     await expect(page.getByText(/My Day|Good (morning|afternoon|evening)/i).first()).toBeVisible({

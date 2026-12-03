@@ -125,6 +125,15 @@ const JSONB_COLUMNS = new Set([
   'trend_sources.config', 'upwork_applications.risks', 'upwork_applications.screening_answers', 'upwork_jobs.extracted_fields',
   'upwork_jobs.job_facts', 'upwork_jobs.location_restrictions', 'upwork_jobs.profile_match', 'upwork_jobs.score_breakdown',
   'upwork_jobs.skills', 'upwork_proposal_versions.proof_refs', 'upwork_proposal_versions.screening_answers', 'voice_profiles.style_card',
+  // Kept in sync with information_schema (data_type in json/jsonb); see the
+  // audit that produced this list. Missing entries fail at runtime with
+  // "invalid input syntax for type json" on insert/update.
+  'execution_channels.identity_requirements', 'job_sync_requests.result', 'job_sync_requests.source_ids',
+  'jobs.quality_reasons', 'jobs.requirements', 'master_resumes.content', 'prepared_jobs.assessment',
+  'prepared_jobs.documents', 'relay_reconciliation_v51_applications_backup.question_answers',
+  'relay_reconciliation_v51_jobs_backup.screening_questions', 'responsibility_handoffs.plan',
+  'responsibility_handoffs.result', 'retention_runs.preview', 'retention_runs.result',
+  'upwork_jobs.screening_questions',
 ])
 
 /** Arrays/objects bound for a jsonb column must be sent as a JSON string. */
