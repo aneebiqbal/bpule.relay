@@ -180,4 +180,64 @@ describeLive('Manager target scope vs RLS (ACCT-SEC)', () => {
     })
     expect(error).toBeNull()
   })
+
+  it('the helpers are SECURITY DEFINER, search_path-pinned, and not PUBLIC-executable', async () => {
+    const rows = await service.raw(
+      `select p.proname,
+              pg_get_userbyid(p.proowner) as owner,
+              p.prosecdef,
+              p.proconfig,
+              has_function_privilege('authenticated', p.oid, 'EXECUTE') as auth_exec,
+              has_function_privilege('public', p.oid, 'EXECUTE') as public_exec
+         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public'
+          and p.proname in ('can_manage_rep_targets','can_manage_identity_targets')`,
+    )
+    expect(rows.error).toBeNull()
+    const helpers = rows.data as Array<{
+      proname: string
+      owner: string
+      prosecdef: boolean
+      proconfig: string[] | null
+      auth_exec: boolean
+      public_exec: boolean
+    }>
+    expect(helpers).toHaveLength(2)
+    for (const helper of helpers) {
+      expect(helper.prosecdef).toBe(true)
+      expect(helper.proconfig).toContain('search_path=public')
+      expect(helper.auth_exec).toBe(true)
+      expect(helper.public_exec).toBe(false)
+      // Never owned by an application role.
+      expect(helper.owner).not.toBe('authenticated')
+      expect(helper.owner).not.toBe('relay_app')
+    }
+  })
+
+  it('a member cannot administer another rep’s targets, and losing the seat revokes the manager', async () => {
+    // MEMBER holds no MANAGER membership, so the helper is false for them.
+    const memberClient = dbClientFor(MEMBER_AUTH)
+    const denied = await memberClient.from('daily_target_plans').insert({
+      organization_id: ORG,
+      revenue_identity_id: IDENTITY_IN,
+      activity_type: 'connection_request',
+      target_count: 1,
+      active: true,
+      effective_from: '2026-01-01',
+    })
+    expect(denied.error).not.toBeNull()
+
+    // Remove the manager's seat: the scope must shrink with it.
+    await service.raw(`delete from team_memberships where team_id = $1 and person_id = $2`, [TEAM, MANAGER])
+    const manager = dbClientFor(MANAGER_AUTH)
+    const after = await manager.from('daily_target_plans').insert({
+      organization_id: ORG,
+      revenue_identity_id: IDENTITY_IN,
+      activity_type: 'proposal',
+      target_count: 1,
+      active: true,
+      effective_from: '2026-01-01',
+    })
+    expect(after.error).not.toBeNull()
+  })
 })
