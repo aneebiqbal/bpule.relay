@@ -212,8 +212,8 @@ export function shiftPeriod(
   const span = diffDays(period.from, period.to) + 1
   const delta = direction * span
 
-  let from = addDays(period.from, delta)
-  let to = addDays(period.to, delta)
+  const from = addDays(period.from, delta)
+  const to = addDays(period.to, delta)
 
   const clamped = clampRange(from, to, today)
 
