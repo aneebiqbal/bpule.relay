@@ -437,9 +437,10 @@ function PersonRow({
           <td colSpan={7} className="px-4 py-2.5 bg-bone/60">
             <ManagePeopleDialog
               profileId={manageChannel.profileId ?? profile.profileId}
+              identityId={manageChannel.identityId}
               identityName={manageChannel.identityName}
               channel={manageChannel.channel}
-              primaryRepId={profile.primaryRepId}
+              primaryRepId={manageChannel.primaryRepId}
               operators={manageChannel.operatorRepIds.map((repId) => ({
                 repId,
                 repName: repNameById.get(repId) ?? 'Unknown',
@@ -563,9 +564,10 @@ function MobilePersonCard({
       {manageChannel && (
         <ManagePeopleDialog
           profileId={manageChannel.profileId ?? profile.profileId}
+          identityId={manageChannel.identityId}
           identityName={manageChannel.identityName}
           channel={channelLabel(manageChannel.channel)}
-          primaryRepId={profile.primaryRepId}
+          primaryRepId={manageChannel.primaryRepId}
           operators={manageChannel.operatorRepIds.map((repId) => ({
             repId,
             repName: repNameById.get(repId) ?? 'Unknown',

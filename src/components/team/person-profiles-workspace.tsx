@@ -278,6 +278,7 @@ function WorkspaceInner({
       {assign && (
         <ManagePeopleDialog
           profileId={assign.profileId}
+          identityId={assign.channel.identityId}
           identityName={assign.channel.identityName}
           channel={assign.channel.channel}
           primaryRepId={assign.channel.primaryRepId ?? null}

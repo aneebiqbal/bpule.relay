@@ -153,7 +153,13 @@ export function AssignmentDrawer({
         <div>
           <p className="text-[15px] font-medium text-ink">Assign people</p>
           <p className="mt-0.5 text-[12px] text-stone">
-            {selectedIds.length === 0 ? 'Select profiles to begin' : `${selectedIds.length} profile${selectedIds.length === 1 ? '' : 's'} selected`}
+            {selectedIds.length === 0
+              ? 'Select profiles to begin'
+              : `${selectedIds.length} profile${selectedIds.length === 1 ? '' : 's'} selected`}
+          </p>
+          <p className="mt-1 text-[11px] text-stone">
+            This staffs every channel on the selected profiles with the same chain. To staff one
+            channel differently, use Assign operators on that channel in Team → Profiles.
           </p>
         </div>
       }

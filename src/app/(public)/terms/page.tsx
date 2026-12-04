@@ -110,7 +110,7 @@ export default function TermsPage() {
           <h2 className="text-heading text-xl text-ink">Service availability</h2>
           <p className="text-[14px] leading-relaxed text-graphite">
             We strive to keep Relay available but do not guarantee uninterrupted or
-            error-free service. Relay depends on third-party infrastructure (Vercel,
+            error-free service. Relay depends on third-party infrastructure (our VPS,
             Supabase) and AI providers (Groq, LongCat, OpenAI) whose availability we do
             not control.
           </p>

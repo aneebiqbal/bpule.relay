@@ -10,6 +10,7 @@ import { followUpDueAt, isArchiveCandidate } from '@/lib/upwork/lifecycle'
 import { isNeedsAction, upworkJobView, type UpworkView } from '@/lib/upwork/views'
 import type { UpworkApplication, UpworkJob } from '@/lib/domain/types'
 import { listExecutableIdentitiesForRep } from '@/lib/coverage/access'
+import { loadIdentityChains } from '@/lib/profiles/chain'
 import { orgDate } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 
@@ -26,19 +27,14 @@ async function operatorScopeRepIds(
   const policy = await loadOperatingPolicy(authCtx.orgId, client)
   const businessDate = orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)
   const executable = await listExecutableIdentitiesForRep(client, authCtx.orgId, authCtx.repId, businessDate)
-  const profileIds = [
-    ...new Set(executable.map((row) => row.profileId).filter((id): id is string => Boolean(id))),
-  ]
   const repIds = new Set<string>([authCtx.repId])
-  if (profileIds.length > 0) {
-    const { data: coverageRows } = await client
-      .from('profile_coverage')
-      .select('rep_id')
-      .eq('organization_id', authCtx.orgId)
-      .eq('active', true)
-      .in('profile_id', profileIds)
-      .limit(500)
-    for (const row of (coverageRows ?? []) as Array<{ rep_id: string }>) repIds.add(row.rep_id)
+  const identityIds = [...new Set(executable.map((row) => row.id))]
+  if (identityIds.length > 0) {
+    const chains = await loadIdentityChains(client, authCtx.orgId, identityIds)
+    for (const chain of chains.values()) {
+      if (chain.primaryRepId) repIds.add(chain.primaryRepId)
+      for (const seat of chain.operators) repIds.add(seat.repId)
+    }
   }
   return [...repIds]
 }

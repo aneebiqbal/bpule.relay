@@ -60,9 +60,9 @@ const DRAFT_SCHEMA = {
  * is streamed to the client token-by-token; the weaker one is emitted as a
  * 'variant' event so the UI can show a one-click swap.
  */
-// Vercel Hobby plan caps serverless functions at 10s. Track elapsed time
-// and skip attempts that won't finish before the timeout.
-const VERCEL_HOBBY_TIMEOUT_MS = 9_500 // leave 500ms buffer
+// Keep a buffer under the client's own stream timeout so an attempt that
+// cannot finish in time is skipped instead of truncated mid-sentence.
+const STREAM_BUDGET_MS = 9_500
 
 export async function streamDraft(
   input: DraftInput,
@@ -72,7 +72,7 @@ export async function streamDraft(
   generationMode: 'standard' | 'premium' = 'standard',
 ): Promise<DraftResult> {
   const streamStart = Date.now()
-  const msRemaining = () => VERCEL_HOBBY_TIMEOUT_MS - (Date.now() - streamStart)
+  const msRemaining = () => STREAM_BUDGET_MS - (Date.now() - streamStart)
   const hasTimeForAttempt = (minMs: number) => msRemaining() > minMs
 
   emit({ type: 'profile', profile })

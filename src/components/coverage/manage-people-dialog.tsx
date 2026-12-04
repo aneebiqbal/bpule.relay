@@ -20,6 +20,8 @@ import { ChevronDown, ChevronUp, Search } from 'lucide-react'
 import { diffPeopleChain, type ChainSeat } from './people-chain-diff'
 import { ChannelBadge } from '@/components/ui/channel-badge'
 import { useModalA11y } from '@/components/ui/use-modal-a11y'
+import { activityLabel, defaultTargetsForChannel } from '@/lib/accountability/default-targets'
+import { normalizeChannel } from '@/lib/profiles/channel'
 
 interface Seat {
   repId: string
@@ -38,6 +40,7 @@ function initials(name: string) {
 
 export function ManagePeopleDialog({
   profileId,
+  identityId,
   identityName,
   channel,
   primaryRepId,
@@ -47,6 +50,7 @@ export function ManagePeopleDialog({
   onClose,
 }: {
   profileId: string
+  identityId: string
   identityName: string
   channel: string | null | undefined
   primaryRepId: string | null
@@ -66,6 +70,11 @@ export function ManagePeopleDialog({
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const channelPack = defaultTargetsForChannel(normalizeChannel(channel))
+  const [targets, setTargets] = useState<Record<string, number>>(() =>
+    Object.fromEntries(channelPack.map((row) => [row.activityType, row.targetCount])),
+  )
 
   const nameById = useMemo(() => new Map(reps.map((rep) => [rep.id, rep.name])), [reps])
   const nameOf = (id: string) => nameById.get(id) ?? 'Unknown'
@@ -127,6 +136,7 @@ export function ManagePeopleDialog({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          identityId,
           primaryRepId: primary,
           operators: operatorIds
             .filter((id) => id !== primary)
@@ -138,6 +148,24 @@ export function ManagePeopleDialog({
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(body.error ?? 'Could not save the team.')
+      // Channel targets are prompted with the channel's defaults. The plan is
+      // channel-owned; the primary rep is the assignee of record.
+      const targetFailures: string[] = []
+      for (const row of channelPack) {
+        const targetCount = targets[row.activityType] ?? row.targetCount
+        if (targetCount <= 0) continue
+        const targetRes = await fetch('/api/admin/targets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ repId: primary, revenueIdentityId: identityId, activityType: row.activityType, targetCount }),
+        })
+        const targetBody = await targetRes.json().catch(() => ({}))
+        if (!targetRes.ok) targetFailures.push(`${row.activityType}: ${targetBody.error ?? `HTTP ${targetRes.status}`}`)
+      }
+      if (targetFailures.length > 0) {
+        setError(`People saved, but targets were not: ${targetFailures.join('; ')}`)
+        return
+      }
       setSaved(true)
       router.refresh()
       window.setTimeout(() => onClose(), 900)
@@ -345,6 +373,33 @@ export function ManagePeopleDialog({
               <p className="mt-1 text-[11px] text-stone">
                 Eligibility only. A backup never executes unless temporary coverage activates them.
               </p>
+            </section>
+
+            <section>
+              <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Daily targets</p>
+              <p className="mt-1 text-[11px] text-stone">
+                This channel&apos;s plan, pre-filled from the channel defaults. The plan belongs to the channel.
+              </p>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {channelPack.map((row) => (
+                  <label key={row.activityType} className="block">
+                    <span className="text-[11px] text-stone">{activityLabel(row.activityType)}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={targets[row.activityType] ?? row.targetCount}
+                      onChange={(event) => {
+                        const parsed = Number(event.target.value)
+                        setTargets((current) => ({
+                          ...current,
+                          [row.activityType]: Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 0,
+                        }))
+                      }}
+                      className="mt-0.5 h-8 w-full rounded-md border border-line bg-bone-raised px-2 text-[13px] tabular-nums text-ink"
+                    />
+                  </label>
+                ))}
+              </div>
             </section>
           </div>
         ) : (

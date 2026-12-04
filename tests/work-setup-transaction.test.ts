@@ -65,7 +65,10 @@ describe('saveWorkSetup atomicity', () => {
     const fake = seed()
     const result = await run(fake)
     expect(result.ok).toBe(true)
-    const roles = fake.tables.profile_coverage.filter((row) => row.active).map((row) => row.role).sort()
+    const roles = fake.tables.identity_assignments
+      .filter((row) => row.role)
+      .map((row) => row.role)
+      .sort()
     expect(roles).toEqual(['BACKUP', 'OPERATOR', 'PRIMARY'])
     expect(
       fake.tables.daily_plan_allocations.some((row) => row.active && row.rep_id === OPERATOR && row.target_count === 8),

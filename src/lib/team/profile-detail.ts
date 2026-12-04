@@ -1,6 +1,7 @@
 import { createServerSupabase } from '@/lib/supabase/server'
 import { currentInstant, orgDate } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
+import { collapseProfileChain, loadIdentityChains } from '@/lib/profiles/chain'
 
 export interface TeamProfileDetail {
   profileId: string
@@ -55,7 +56,7 @@ export async function loadTeamProfileDetail(
     .limit(50)
   const identityIds = (identities ?? []).map((identity) => identity.id)
 
-  const [assignmentRes, targetRes, accountabilityRes, coverageRes, readinessRes] = await Promise.all([
+  const [assignmentRes, targetRes, accountabilityRes, readinessRes] = await Promise.all([
     identityIds.length > 0
       ? supabase.from('identity_assignments').select('rep_id').eq('organization_id', orgId).in('revenue_identity_id', identityIds).limit(200)
       : Promise.resolve({ data: [] as Array<{ rep_id: string }> }),
@@ -66,13 +67,6 @@ export async function loadTeamProfileDetail(
       ? supabase.from('daily_accountability').select('revenue_identity_id, activity_type, completed_count, status').eq('organization_id', orgId).in('revenue_identity_id', identityIds).eq('target_date', businessDate).limit(200)
       : Promise.resolve({ data: [] as Array<{ revenue_identity_id: string; activity_type: string; completed_count: number; status: string | null }> }),
     supabase
-      .from('profile_coverage')
-      .select('rep_id, role, priority, profile_id')
-      .eq('organization_id', orgId)
-      .in('profile_id', personProfileIds.length > 0 ? personProfileIds : [profileId])
-      .eq('active', true)
-      .limit(50),
-    supabase
       .from('profile_readiness')
       .select('rep_id, profile_id')
       .eq('organization_id', orgId)
@@ -80,10 +74,16 @@ export async function loadTeamProfileDetail(
       .limit(200),
   ])
 
+  const chains = await loadIdentityChains(supabase, orgId, identityIds)
+  const collapsed = collapseProfileChain(
+    profileId,
+    Array.from(chains.values()),
+  )
+
   const repIds = [...new Set((assignmentRes.data ?? []).map((assignment) => assignment.rep_id))]
   const chainRepIds = [
-    ...(coverageRes.data ?? []).filter((row) => row.role === 'PRIMARY').map((row) => row.rep_id),
-    ...(coverageRes.data ?? []).filter((row) => row.role === 'BACKUP').map((row) => row.rep_id),
+    ...(collapsed.primaryRepId ? [collapsed.primaryRepId] : []),
+    ...collapsed.backups.map((seat) => seat.repId),
   ]
   const nameLookupIds = [...new Set([...repIds, ...chainRepIds])]
   const { data: repRows } = nameLookupIds.length > 0
@@ -131,16 +131,9 @@ export async function loadTeamProfileDetail(
     assignedReps: repIds.map((id) => repNameById.get(id) ?? 'Unknown'),
     assignedRepIds: repIds,
     coverage: {
-      // The canonical profile's chain wins; grouped profiles fill any gap so a
-      // person never appears uncovered because their channels were split.
-      primaryRepId:
-        (coverageRes.data ?? []).find((row) => row.role === 'PRIMARY' && row.profile_id === profileId)?.rep_id
-        ?? (coverageRes.data ?? []).find((row) => row.role === 'PRIMARY')?.rep_id
-        ?? null,
-      backups: (coverageRes.data ?? [])
-        .filter((row) => row.role === 'BACKUP')
-        .sort((a, b) => a.priority - b.priority)
-        .map((row) => ({ repId: row.rep_id, priority: row.priority })),
+      // Person-level summary: the collapsed chain across every channel.
+      primaryRepId: collapsed.primaryRepId,
+      backups: collapsed.backups.map((seat) => ({ repId: seat.repId, priority: seat.priority })),
     },
     targetCount,
     completedCount,

@@ -37,14 +37,12 @@ describe('REP_OPERATING_PLAN_EXECUTABLE_ONLY', () => {
 })
 
 describe('PRIMARY_ASSIGNMENT_CREATES_EXECUTION', () => {
-  it('the canonical chain writer writes eligibility, PRIMARY coverage and the channel plan', () => {
+  it('the canonical chain writer writes eligibility, the channel seat and the channel plan', () => {
     const assignment = read('src/lib/profiles/assignment.ts')
-    const coverage = read('src/lib/coverage/actions.ts')
     expect(assignment).toContain('saveResponsibilityChain')
-    expect(coverage).toContain("from('identity_assignments')")
-    expect(coverage).toContain("from('profile_coverage')")
-    expect(coverage).toContain("from('daily_target_plans')")
-    expect(coverage).toContain("role: 'PRIMARY'")
+    expect(assignment).toContain("from('identity_assignments')")
+    expect(assignment).toContain("from('daily_target_plans')")
+    expect(assignment).toContain("role: 'PRIMARY'")
   })
 
   it('onboarding assigns through the canonical module', () => {
@@ -60,7 +58,7 @@ describe('BACKUP_HAS_NO_DAILY_TARGET', () => {
     const body = backup.slice(0, backup.indexOf('export async function removeResponsibility'))
     expect(body).toContain('saveResponsibilityChain')
     expect(body).not.toContain("from('daily_target_plans')")
-    expect(read('src/lib/coverage/actions.ts')).toContain("role: 'BACKUP'")
+    expect(read('src/lib/profiles/assignment.ts')).toContain("role: 'BACKUP'")
   })
 })
 
@@ -93,7 +91,7 @@ describe('REMOVE_ASSIGNMENT_PRESERVES_PLAN', () => {
     const body = remove.slice(0, remove.indexOf('export async function transferResponsibility'))
     expect(body).toContain('saveResponsibilityChain')
     expect(body).not.toContain("from('daily_target_plans')")
-    expect(read('src/lib/coverage/actions.ts')).toContain('active: false')
+    expect(read('src/lib/profiles/assignment.ts')).toContain('.delete()')
   })
 })
 

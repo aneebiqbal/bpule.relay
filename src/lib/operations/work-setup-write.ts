@@ -479,6 +479,14 @@ export async function saveWorkSetup(client: DbClient, input: WorkSetupInput): Pr
       auditDetail: { identity_id: input.identityId },
     })
     if (!chain.ok) throw new Error(chain.error ?? 'Could not save the assignment.')
+    await c.from('coverage_events').insert({
+      organization_id: input.orgId,
+      profile_id: profileId ?? input.identityId,
+      event_type: 'BACKUP_CONFIGURED',
+      primary_rep_id: input.primaryRepId,
+      reason: `${operatorIds.length} operator${operatorIds.length === 1 ? '' : 's'}, ${backupIds.length} backup${backupIds.length === 1 ? '' : 's'}`,
+      actor_rep_id: input.actorRepId,
+    })
 
     // 2. Target lanes. The requirement belongs to the channel: one active row per
     //    (identity, activity). Provided lanes are upserted; omitted lanes stay.

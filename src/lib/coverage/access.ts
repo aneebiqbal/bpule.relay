@@ -1,6 +1,7 @@
 import type { DbClient } from '@/lib/db/types'
 import type { Profile, RevenueIdentityChannel } from '@/lib/domain/types'
 import { normalizeChannel } from '@/lib/profiles/channel'
+import { loadIdentityChains } from '@/lib/profiles/chain'
 import { requestMemo } from '@/lib/request-scope'
 
 /**
@@ -226,7 +227,7 @@ async function computeExecutableIdentitiesForRep(
     await Promise.all([
       client
         .from('identity_assignments')
-        .select('id, revenue_identity_id, assigned_by, created_at')
+        .select('id, revenue_identity_id, role, assigned_by, created_at')
         .eq('organization_id', orgId)
         .eq('rep_id', repId)
         .limit(500),
@@ -243,26 +244,39 @@ async function computeExecutableIdentitiesForRep(
   if (error) throw error
   if (ownershipError) throw ownershipError
 
-  const primaryProfileIds = new Set<string>()
-  const operatorProfileIds = new Set<string>()
-  for (const row of (ownershipRows ?? []) as Array<{ profile_id: string; role: string }>) {
-    if (row.role === 'OPERATOR') operatorProfileIds.add(row.profile_id)
-    else primaryProfileIds.add(row.profile_id)
+  // Candidate channels: the rep's explicit channel seats, the channels of their
+  // legacy profile-level seats, and their active temporary coverage.
+  const seatedIdentityIds = [
+    ...new Set(
+      ((assignments ?? []) as Array<{ revenue_identity_id: string; role: string | null }>)
+        .filter((row) => row.role === 'PRIMARY' || row.role === 'OPERATOR')
+        .map((row) => row.revenue_identity_id),
+    ),
+  ]
+  const legacyProfileIds = [
+    ...new Set(
+      ((ownershipRows ?? []) as Array<{ profile_id: string }>).map((row) => row.profile_id),
+    ),
+  ]
+  const legacyIdentityIds: string[] = []
+  if (legacyProfileIds.length > 0) {
+    const { data: legacyIdentityRows, error: legacyError } = await client
+      .from('revenue_identities')
+      .select('id')
+      .eq('organization_id', orgId)
+      .in('profile_id', legacyProfileIds)
+      .limit(500)
+    if (legacyError) throw legacyError
+    legacyIdentityIds.push(...((legacyIdentityRows ?? []) as Array<{ id: string }>).map((row) => row.id))
   }
   const coveredProfileIds = [...new Set(covered.map((row) => row.profileId))]
 
-  // Load every active coverage row touching the rep's own profiles, so a
-  // REPLACE coverage taken by someone else can exclude the primary.
   const activeForProfiles = await listActiveCoverageForProfiles(
     client,
     orgId,
-    [...new Set([...primaryProfileIds, ...operatorProfileIds, ...coveredProfileIds])],
+    [...new Set([...legacyProfileIds, ...coveredProfileIds])],
     businessDate,
   )
-
-  // REPLACE wins defensively if a conflict ever reaches the read path. It
-  // excludes the PRIMARY only — an OPERATOR is an ongoing contributor, not the
-  // owner being replaced, so their seat survives.
   const replacedProfileIds = new Set<string>()
   for (const row of activeForProfiles) {
     if (row.coverage_mode === 'REPLACE') replacedProfileIds.add(row.profile_id)
@@ -273,37 +287,17 @@ async function computeExecutableIdentitiesForRep(
     (assignments ?? []).map((row) => [row.revenue_identity_id as string, row]),
   )
 
-  // A seated rep works every active channel of their profiles. Their seats are
-  // the authority, so those identities must be candidates even when the
-  // eligibility row is missing (a legacy/non-canonical write, or a sync that
-  // has not run yet) — otherwise the owner sees nothing at all.
-  const seatedProfileIds = [...new Set([...primaryProfileIds, ...operatorProfileIds])]
-  const seatedIdentityIds: string[] = []
-  if (seatedProfileIds.length > 0) {
-    const { data: seatedRows, error: seatedError } = await client
-      .from('revenue_identities')
-      .select('id')
-      .eq('organization_id', orgId)
-      .in('profile_id', seatedProfileIds)
-      .limit(500)
-    if (seatedError) throw seatedError
-    seatedIdentityIds.push(...((seatedRows ?? []) as Array<{ id: string }>).map((row) => row.id))
-  }
+  const candidateIds = [...new Set([...seatedIdentityIds, ...legacyIdentityIds, ...covered.map((row) => row.revenueIdentityId)])]
+  if (candidateIds.length === 0) return []
 
-  const ids = [
-    ...new Set([
-      ...(assignments ?? []).map((row) => row.revenue_identity_id as string).filter(Boolean),
-      ...covered.map((row) => row.revenueIdentityId),
-      ...seatedIdentityIds,
-    ]),
-  ]
-  if (ids.length === 0) return []
-
+  // Resolve each candidate channel's chain: an explicit seat wins, otherwise the
+  // legacy profile-level chain applies. This is the ONE chain authority.
+  const chains = await loadIdentityChains(client, orgId, candidateIds)
   const { data: identityRows, error: identityError } = await client
     .from('revenue_identities')
     .select('id, profile_id, status')
     .eq('organization_id', orgId)
-    .in('id', ids)
+    .in('id', candidateIds)
     .limit(500)
   if (identityError) throw identityError
 
@@ -311,13 +305,14 @@ async function computeExecutableIdentitiesForRep(
   const seen = new Set<string>()
   for (const row of (identityRows ?? []) as Array<{ id: string; profile_id: string | null; status: string }>) {
     if (row.status !== 'active') continue
+    if (seen.has(row.id)) continue
+    const chain = chains.get(row.id)
     const isCovered = coveredById.has(row.id)
     const isPrimary = Boolean(
-      row.profile_id && primaryProfileIds.has(row.profile_id) && !replacedProfileIds.has(row.profile_id),
+      chain?.primaryRepId === repId && !(row.profile_id && replacedProfileIds.has(row.profile_id)),
     )
-    const isOperator = Boolean(row.profile_id && operatorProfileIds.has(row.profile_id))
+    const isOperator = Boolean(chain?.operators.some((seat) => seat.repId === repId))
     if (!isCovered && !isPrimary && !isOperator) continue
-    if (seen.has(row.id)) continue
     seen.add(row.id)
     const assignment = assignmentByIdentity.get(row.id)
     const coverage = coveredById.get(row.id)
@@ -347,18 +342,14 @@ export async function listExecutableIdentitiesForOrg(
   orgId: string,
   businessDate: string,
 ): Promise<Array<{ repId: string; id: string; profileId: string | null; access: ExecutableIdentity['access'] }>> {
-  const [{ data: seatRows, error: seatError }, { data: eligibilityRows, error: eligibilityError }, { data: coverageRows, error: coverageError }] =
+  const [{ data: identityRows, error: identityError }, { data: coverageRows, error: coverageError }] =
     await Promise.all([
-      client.from('profile_coverage').select('profile_id, rep_id, role').eq('organization_id', orgId).eq('active', true).limit(5000),
-      client.from('identity_assignments').select('revenue_identity_id, rep_id').eq('organization_id', orgId).limit(5000),
+      client.from('revenue_identities').select('id, profile_id, status').eq('organization_id', orgId).limit(5000),
       client.from('coverage_assignments').select(COVERAGE_COLUMNS).eq('organization_id', orgId).eq('status', 'ACTIVE').limit(1000),
     ])
-  if (seatError) throw seatError
-  if (eligibilityError) throw eligibilityError
+  if (identityError) throw identityError
   if (coverageError) throw coverageError
 
-  const seats = (seatRows ?? []) as Array<{ profile_id: string; rep_id: string; role: string }>
-  const eligibility = (eligibilityRows ?? []) as Array<{ revenue_identity_id: string; rep_id: string }>
   const coverage = ((coverageRows ?? []) as CoverageAssignmentRow[]).filter((row) =>
     isCoverageActiveOn(
       { effectiveFrom: row.effective_from, effectiveUntil: row.effective_until, status: row.status, revokedAt: row.revoked_at },
@@ -376,35 +367,29 @@ export async function listExecutableIdentitiesForOrg(
   // REPLACE coverage excludes the primary of that profile.
   const replacedProfileIds = new Set(coverage.filter((row) => row.coverage_mode === 'REPLACE').map((row) => row.profile_id))
 
-  const { data: identityRows, error: identityError } = await client
-    .from('revenue_identities')
-    .select('id, profile_id, status')
-    .eq('organization_id', orgId)
-    .limit(5000)
-  if (identityError) throw identityError
   const identities = ((identityRows ?? []) as Array<{ id: string; profile_id: string | null; status: string }>)
     .filter((row) => row.status === 'active')
 
   const out: Array<{ repId: string; id: string; profileId: string | null; access: ExecutableIdentity['access'] }> = []
   const seen = new Set<string>()
 
-  // Seats.
-  const seatsByRep = new Map<string, Array<{ profile_id: string; role: string }>>()
-  for (const seat of seats) {
-    const list = seatsByRep.get(seat.rep_id) ?? []
-    list.push(seat)
-    seatsByRep.set(seat.rep_id, list)
-  }
-  for (const [repId, repSeats] of seatsByRep) {
-    for (const identity of identities) {
-      if (!identity.profile_id) continue
-      const seat = repSeats.find((row) => row.profile_id === identity.profile_id)
-      if (!seat) continue
+  // Resolve every channel's chain once: an explicit seat wins, otherwise the
+  // legacy profile-level chain applies.
+  const chains = await loadIdentityChains(client, orgId, identities.map((identity) => identity.id))
+  for (const identity of identities) {
+    if (!identity.profile_id) continue
+    const chain = chains.get(identity.id)
+    if (!chain) continue
+    const seats = [
+      ...(chain.primaryRepId ? [{ repId: chain.primaryRepId, role: 'PRIMARY' as const }] : []),
+      ...chain.operators.map((seat) => ({ repId: seat.repId, role: 'OPERATOR' as const })),
+    ]
+    for (const seat of seats) {
       if (seat.role === 'PRIMARY' && replacedProfileIds.has(identity.profile_id)) continue
-      const key = `${repId}:${identity.id}`
+      const key = `${seat.repId}:${identity.id}`
       if (seen.has(key)) continue
       seen.add(key)
-      out.push({ repId, id: identity.id, profileId: identity.profile_id, access: seat.role === 'PRIMARY' ? 'primary' : 'operator' })
+      out.push({ repId: seat.repId, id: identity.id, profileId: identity.profile_id, access: seat.role === 'PRIMARY' ? 'primary' : 'operator' })
     }
   }
 

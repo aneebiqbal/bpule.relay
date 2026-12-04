@@ -494,6 +494,7 @@ function ChannelBlock({
       {canManage && manageOpen && (
         <ManagePeopleDialog
           profileId={channel.profileId}
+          identityId={channel.identityId}
           identityName={channel.identityName}
           channel={channel.channel}
           primaryRepId={channel.primaryRepId}

@@ -5,6 +5,7 @@ import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { chunkedIn } from '@/lib/supabase/chunked-in'
 import { listExecutableIdentitiesForRep } from '@/lib/coverage/access'
 import { addOperatorResponsibility, removeOperatorResponsibility } from '@/lib/profiles/assignment'
+import { loadIdentityChains } from '@/lib/profiles/chain'
 import { opportunityKey } from '@/lib/scoring-v4/opportunity-key'
 import { determineFollowup } from '@/lib/relay/followup-engine'
 import { isTerminalStoredStage, isTerminalLeadStatus, checkOutreachAllowed } from '@/lib/conversation/terminal'
@@ -6817,20 +6818,9 @@ export class SupabaseStore implements ScoutStore {
   private async primaryRepByIdentity(identityIds: string[]): Promise<Map<string, string>> {
     const result = new Map<string, string>()
     if (identityIds.length === 0) return result
-    const { data: identityRows } = await this.client
-      .from('revenue_identities').select('id, profile_id').eq('organization_id', this.orgId).in('id', identityIds).limit(500)
-    const profileBydentity = new Map((identityRows ?? []).map((r) => [r.id as string, r.profile_id as string]))
-    const profileIds = [...new Set((identityRows ?? []).map((r) => r.profile_id as string).filter(Boolean))]
-    const { data: coverageRows } = profileIds.length > 0
-      ? await this.client
-          .from('profile_coverage').select('profile_id, rep_id')
-          .eq('organization_id', this.orgId).eq('active', true).eq('role', 'PRIMARY')
-          .in('profile_id', profileIds).limit(500)
-      : { data: [] as Array<Record<string, unknown>> }
-    const primaryByProfile = new Map((coverageRows ?? []).map((r) => [r.profile_id as string, r.rep_id as string]))
-    for (const [identityId, profileId] of profileBydentity) {
-      const repId = primaryByProfile.get(profileId)
-      if (repId) result.set(identityId, repId)
+    const chains = await loadIdentityChains(this.client, this.orgId, identityIds)
+    for (const [identityId, chain] of chains) {
+      if (chain.primaryRepId) result.set(identityId, chain.primaryRepId)
     }
     return result
   }
@@ -6866,12 +6856,12 @@ export class SupabaseStore implements ScoutStore {
         .maybeSingle()
       const profileId = identityRow?.profile_id as string | null
       if (!profileId) return
-      const { data: coverageRows } = await this.client
-        .from('profile_coverage').select('rep_id')
-        .eq('organization_id', this.orgId).eq('profile_id', profileId).eq('active', true)
-        .limit(50)
-      for (const row of coverageRows ?? []) {
-        const recipientId = row.rep_id as string
+      const chains = await loadIdentityChains(this.client, this.orgId, [identityId])
+      const chain = chains.get(identityId)
+      const recipientIds = chain
+        ? [chain.primaryRepId, ...chain.operators.map((seat) => seat.repId)].filter((id): id is string => Boolean(id))
+        : []
+      for (const recipientId of recipientIds) {
         await this.client.from('notifications').insert({
           organization_id: this.orgId,
           recipient_id: recipientId,
@@ -7222,25 +7212,26 @@ export class SupabaseStore implements ScoutStore {
       ]),
     )
     const identityIds = [...executable.keys()]
-    const [targetsRes, accountabilityRes, allocationsRes, seatsRes, identityRes] = await Promise.all([
+    const [targetsRes, accountabilityRes, allocationsRes, identityRes] = await Promise.all([
       this.client.from('daily_target_plans').select('*').in('revenue_identity_id', identityIds).eq('active', true),
       this.client.from('daily_accountability').select('*').eq('rep_id', repId).eq('target_date', today).eq('organization_id', this.orgId),
       this.client.from('daily_plan_allocations').select('plan_id, rep_id, target_count').eq('organization_id', this.orgId).eq('active', true).limit(2000),
-      this.client.from('profile_coverage').select('profile_id, rep_id, role').eq('organization_id', this.orgId).eq('active', true).in('role', ['PRIMARY', 'OPERATOR']).limit(2000),
       this.client.from('revenue_identities').select('*').in('id', identityIds).limit(500),
     ])
     const targetList = (targetsRes.data ?? []) as Record<string, unknown>[]
     const accMap = new Map(((accountabilityRes.data ?? []) as Record<string, unknown>[]).map((a) => [`${a.revenue_identity_id}:${a.activity_type}`, a]))
     const identityById = new Map(((identityRes.data ?? []) as Record<string, unknown>[]).map((row) => [row.id as string, row]))
 
-    // Seats per profile decide whether a lane is shared. A lane with more than
+    // Seats per channel decide whether a lane is shared. A lane with more than
     // one seat is one shared requirement; a rep's personal expectation is their
     // explicit allocation, never the whole lane.
-    const seatsByProfile = new Map<string, string[]>()
-    for (const row of (seatsRes.data ?? []) as Array<{ profile_id: string; rep_id: string }>) {
-      const list = seatsByProfile.get(row.profile_id) ?? []
-      if (!list.includes(row.rep_id)) list.push(row.rep_id)
-      seatsByProfile.set(row.profile_id, list)
+    const chains = await loadIdentityChains(this.client, this.orgId, identityIds)
+    const seatsByIdentity = new Map<string, string[]>()
+    for (const [identityId, chain] of chains) {
+      seatsByIdentity.set(identityId, [
+        ...(chain.primaryRepId ? [chain.primaryRepId] : []),
+        ...chain.operators.map((seat) => seat.repId),
+      ])
     }
     const allocationByPlan = new Map<string, number>()
     for (const row of (allocationsRes.data ?? []) as Array<{ plan_id: string; rep_id: string; target_count: number }>) {
@@ -7255,7 +7246,7 @@ export class SupabaseStore implements ScoutStore {
       // An archived identity is not a working profile; it must not count.
       if (!identity || identity.status === 'archived') return []
       const idTargets = targetList.filter((t) => t.revenue_identity_id === identityId)
-      const seats = identity.profileId ? (seatsByProfile.get(identity.profileId) ?? []) : []
+      const seats = seatsByIdentity.get(identityId) ?? []
       const shared = seats.length > 1
       const targetViews = idTargets.map((t) => {
         const key = `${t.revenue_identity_id}:${t.activity_type}`

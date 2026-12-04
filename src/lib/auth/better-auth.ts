@@ -29,8 +29,8 @@ function createAuth() {
 
   const pool = new Pool({
     connectionString: url,
-    // One shared pool per process: Vercel runs many concurrent instances and
-    // every one holds its own. Keep it small and fail fast at capacity.
+    // One shared pool per process: every instance holds its own. Keep it small
+    // and fail fast at capacity.
     max: Number(process.env.AUTH_DATABASE_POOL_MAX ?? 2),
     ssl: resolvePgSslConfig(),
     connectionTimeoutMillis: 10_000,
@@ -40,10 +40,10 @@ function createAuth() {
     dialect: new PostgresDialect({ pool }),
   }).withSchema(SCHEMA)
 
-  // The app is served from its own origin (e.g. a custom domain in front of
-  // Vercel), so the trusted set must include the origin the request actually
-  // arrived on — not just the Vercel deployment URL. The Origin header is still
-  // checked against this list, so a cross-site request is still rejected.
+  // The app is served from its own origin behind Cloudflare, so the trusted set
+  // must include the origin the request actually arrived on — not just a
+  // deployment URL. The Origin header is still checked against this list, so a
+  // cross-site request is still rejected.
   const extraOrigins = (process.env.BETTER_AUTH_TRUSTED_ORIGINS ?? '')
     .split(',')
     .map((value) => value.trim())
@@ -70,9 +70,7 @@ function createAuth() {
     // User administration (create / remove / revoke) for the admin console.
     plugins: [admin()],
     // Links in verification / reset emails point back at the app.
-    baseURL:
-      process.env.NEXT_PUBLIC_APP_URL
-      ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000'),
+    baseURL: process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000',
   })
 }
 

@@ -18,12 +18,12 @@ const COVERAGE: Array<{ tone: 'ok' | 'warn'; label: string; detail: string }> = 
   {
     tone: 'warn',
     label: 'Application exceptions and HTTP 500s',
-    detail: 'Not persisted — Vercel runtime logs only, and this account cannot read them',
+    detail: 'Not persisted — VPS runtime logs only, and this account cannot read them',
   },
   {
     tone: 'warn',
     label: 'Database connection and permission failures',
-    detail: 'Not persisted — Vercel runtime logs only',
+    detail: 'Not persisted — VPS runtime logs only',
   },
   { tone: 'warn', label: 'Unexpected 401 / 403 responses', detail: 'Not aggregated anywhere' },
 ]

@@ -202,6 +202,7 @@ describe('hasProvider', () => {
     delete process.env.GROQ_API_KEY
     delete process.env.LONGCAT_API_KEY
     delete process.env.OPENAI_API_KEY
+    delete process.env.OPENCODE_API_KEY
     delete process.env.SCOUT_DEEPSEEK_ENABLED
     delete process.env.DEEPSEEK_API_KEY
   })

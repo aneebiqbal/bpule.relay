@@ -9,7 +9,7 @@
  */
 export const SERVICE_CLIENT_ALLOWLIST: ReadonlyArray<{ prefix: string; reason: string }> = [
   // Scheduled jobs — no rep session, cron-secret gated.
-  { prefix: 'src/app/api/cron/', reason: 'Vercel Cron; requireCronSecret, no signed-in rep' },
+  { prefix: 'src/app/api/cron/', reason: 'Cron route; requireCronSecret, no signed-in rep' },
   { prefix: 'src/app/api/eval/cron-run/', reason: 'Scheduled evaluation run' },
   { prefix: 'src/app/api/few-shot/refresh/', reason: 'Scheduled few-shot refresh' },
   { prefix: 'src/app/api/trends/ingest/', reason: 'Scheduled trend ingest' },

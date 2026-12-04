@@ -1,5 +1,6 @@
 import { createServerSupabase } from '@/lib/supabase/server'
 import { listExecutableIdentitiesForRep, listExecutableIdentitiesForOrg } from '@/lib/coverage/access'
+import { loadIdentityChains } from '@/lib/profiles/chain'
 import { getInboxCountsForRepIds } from '@/lib/operations/inbox-counts'
 /**
  * Team day — the canonical server-side contract for the Command Centre.
@@ -457,7 +458,7 @@ export async function loadRepDayDetail(repId: string, options: { date?: string }
     .maybeSingle()
   if (!rep) throw new Error('Not found')
 
-  const [dayResult, assignmentsResult, targetsResult, accountabilityResult, repliesResult, pipelineResult, actionsResult, notificationsResult, allocationsResult, coverageResult] =
+  const [dayResult, assignmentsResult, targetsResult, accountabilityResult, repliesResult, pipelineResult, actionsResult, notificationsResult, allocationsResult] =
     await Promise.all([
       supabase
         .from('rep_day')
@@ -515,13 +516,6 @@ export async function loadRepDayDetail(repId: string, options: { date?: string }
         .eq('organization_id', ctx.orgId)
         .eq('active', true)
         .limit(2000),
-      supabase
-        .from('profile_coverage')
-        .select('profile_id, rep_id, role')
-        .eq('organization_id', ctx.orgId)
-        .eq('active', true)
-        .in('role', ['PRIMARY', 'OPERATOR'])
-        .limit(2000),
     ])
 
   const day = (dayResult.data ?? null) as Record<string, unknown> | null
@@ -561,9 +555,12 @@ export async function loadRepDayDetail(repId: string, options: { date?: string }
   // wins; a lane with more than one seat is shared and carries no personal
   // requirement until it is allocated. Reading every org plan here previously
   // showed the organization total against one rep's completion.
-  const seatsByProfile = new Map<string, number>()
-  for (const row of (coverageResult.data ?? []) as Array<{ profile_id: string }>) {
-    seatsByProfile.set(row.profile_id, (seatsByProfile.get(row.profile_id) ?? 0) + 1)
+  const chains = await loadIdentityChains(supabase, ctx.orgId, identityIds)
+  const seatsByIdentity = new Map<string, number>()
+  for (const identityId of identityIds) {
+    const chain = chains.get(identityId)
+    if (!chain) continue
+    seatsByIdentity.set(identityId, (chain.primaryRepId ? 1 : 0) + chain.operators.length)
   }
   const allocationByPlan = new Map<string, number>()
   for (const row of (allocationsResult.data ?? []) as Array<{ plan_id: string; rep_id: string; target_count: number }>) {
@@ -576,8 +573,7 @@ export async function loadRepDayDetail(repId: string, options: { date?: string }
     .filter((row) => executable.has(row.revenue_identity_id as string))
     .map((row) => {
       const target = (row.target_count as number) ?? 0
-      const profileId = identityById.get(row.revenue_identity_id as string)?.profile_id as string | null
-      const seats = profileId ? (seatsByProfile.get(profileId) ?? 0) : 0
+      const seats = seatsByIdentity.get(row.revenue_identity_id as string) ?? 0
       const allocation = allocationByPlan.get(row.id as string) ?? null
       const personal = allocation ?? (seats > 1 ? 0 : target)
       const completed = completedByType.get(`${row.revenue_identity_id as string}:${row.activity_type as string}`) ?? 0

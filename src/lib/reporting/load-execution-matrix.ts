@@ -9,6 +9,7 @@ import { isOrgWorkingDay } from '@/lib/org-clock'
 import type { OperatingPolicy } from '@/lib/org-clock/policy'
 import { isPlanEffectiveOn } from '@/lib/targets/load-plan-progress'
 import { lanePersonalTarget } from '@/lib/execution/accountability'
+import { loadIdentityChains } from '@/lib/profiles/chain'
 import {
   buildDayMatrixCell,
   type DayMatrixRow,
@@ -27,12 +28,6 @@ interface PlanRow {
   effective_from: string
   effective_until: string | null
   active: boolean
-}
-
-interface SeatRow {
-  profile_id: string
-  rep_id: string
-  role: string
 }
 
 interface AllocationRow {
@@ -121,19 +116,12 @@ export async function loadExecutionMatrix(
     }
   }
 
-  const [plansRes, seatsRes, allocationsRes, creditsRes, identitiesRes, repsRes] = await Promise.all([
+  const [plansRes, allocationsRes, creditsRes, identitiesRes, repsRes] = await Promise.all([
     client
       .from('daily_target_plans')
       .select('id, revenue_identity_id, activity_type, target_count, targetable, effective_from, effective_until, active')
       .eq('organization_id', input.orgId)
       .eq('active', true)
-      .limit(2000),
-    client
-      .from('profile_coverage')
-      .select('profile_id, rep_id, role')
-      .eq('organization_id', input.orgId)
-      .eq('active', true)
-      .in('role', ['PRIMARY', 'OPERATOR'])
       .limit(2000),
     client
       .from('daily_plan_allocations')
@@ -157,7 +145,6 @@ export async function loadExecutionMatrix(
   ])
 
   if (plansRes.error) throw plansRes.error
-  if (seatsRes.error) throw seatsRes.error
   if (allocationsRes.error && !isMissingRelation(allocationsRes.error)) throw allocationsRes.error
   if (creditsRes.error) throw creditsRes.error
   if (identitiesRes.error) throw identitiesRes.error
@@ -167,11 +154,17 @@ export async function loadExecutionMatrix(
   const identities = (identitiesRes.data ?? []) as IdentityRow[]
   const identityById = new Map(identities.map((row) => [row.id, row]))
 
-  const seatsByProfile = new Map<string, string[]>()
-  for (const seat of (seatsRes.data ?? []) as SeatRow[]) {
-    const list = seatsByProfile.get(seat.profile_id) ?? []
-    if (!list.includes(seat.rep_id)) list.push(seat.rep_id)
-    seatsByProfile.set(seat.profile_id, list)
+  const seatsByIdentity = new Map<string, string[]>()
+  const chains = await loadIdentityChains(
+    client,
+    input.orgId,
+    plans.map((plan) => plan.revenue_identity_id),
+  )
+  for (const [identityId, chain] of chains) {
+    seatsByIdentity.set(identityId, [
+      ...(chain.primaryRepId ? [chain.primaryRepId] : []),
+      ...chain.operators.map((seat) => seat.repId),
+    ])
   }
 
   const allocationsByPlan = new Map<string, Array<{ repId: string; targetCount: number }>>()
@@ -221,9 +214,7 @@ export async function loadExecutionMatrix(
     const creditedThisDay = new Set<string>()
 
     for (const plan of effectivePlans) {
-      const identity = identityById.get(plan.revenue_identity_id)
-      const profileId = identity?.profile_id ?? null
-      const seats = profileId ? (seatsByProfile.get(profileId) ?? []) : []
+      const seats = seatsByIdentity.get(plan.revenue_identity_id) ?? []
       const allocations = allocationsByPlan.get(plan.id) ?? []
       const lane = { targetCount: plan.target_count, seats, allocations }
       dayTracked += plan.target_count

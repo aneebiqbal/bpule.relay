@@ -88,9 +88,9 @@ describe('TASK_PROFILE_LINK', () => {
     expect(task.executionRepName).toBe('Madiha')
   })
 
-  it('the loader reads the coverage chain, never the raw assignment table', () => {
+  it('the loader reads the canonical chain, never the raw assignment table', () => {
     const source = read('src/lib/tasks/load-unified-tasks.ts')
-    expect(source).toMatch(/profile_coverage/)
+    expect(source).toMatch(/loadIdentityChains|loadProfileChains/)
     expect(source).toMatch(/coverage_assignments/)
     expect(source).not.toMatch(/identity_assignments/)
   })

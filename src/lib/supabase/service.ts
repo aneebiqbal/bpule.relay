@@ -75,8 +75,8 @@ export function createProfileClient(): ProfileStorageClient {
 }
 
 /**
- * Verifies the request actually came from Vercel Cron (or a manual trigger
- * that knows the secret), never from a browser. Vercel sends
+ * Verifies the request actually came from the scheduler (or a manual trigger
+ * that knows the secret), never from a browser. The cron timer sends
  * `Authorization: Bearer $CRON_SECRET` on every scheduled invocation when
  * CRON_SECRET is set; this is the only auth a cron-triggered route gets,
  * since there is no rep session to check.

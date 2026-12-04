@@ -26,10 +26,12 @@ export async function POST(
 
   const { profileId } = await params
   const body = (await req.json().catch(() => ({}))) as {
+    identityId?: unknown
     primaryRepId?: unknown
     operators?: unknown
     backups?: unknown
   }
+  const identityId = typeof body.identityId === 'string' ? body.identityId : ''
   const primaryRepId = typeof body.primaryRepId === 'string' ? body.primaryRepId : ''
   const rawOperators: unknown[] = Array.isArray(body.operators) ? body.operators : []
   const rawBackups: unknown[] = Array.isArray(body.backups) ? body.backups : []
@@ -90,6 +92,9 @@ export async function POST(
   const result = await configureCoverage({
     organizationId: ctx.orgId,
     profileId,
+    // A channel-scoped dialog names its identity; without it the whole profile
+    // is staffed with the same chain (explicit bulk).
+    identityIds: identityId ? [identityId] : undefined,
     primaryRepId,
     operators: dedupe(operators),
     backups: dedupe(backups),

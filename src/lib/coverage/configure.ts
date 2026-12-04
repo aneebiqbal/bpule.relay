@@ -32,7 +32,7 @@ export interface ConfigureCoverageStatementInput {
   now: Date
 }
 
-type Seat = { repId: string; role: 'PRIMARY' | 'OPERATOR' | 'BACKUP'; priority: number }
+export type Seat = { repId: string; role: 'PRIMARY' | 'OPERATOR' | 'BACKUP'; priority: number }
 
 /** One seat per rep — PRIMARY wins, then lowest priority. Mirrors the SQL `uniq`. */
 export function uniqueSeats(seats: Seat[]): Seat[] {
