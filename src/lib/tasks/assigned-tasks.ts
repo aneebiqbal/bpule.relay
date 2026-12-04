@@ -3,6 +3,7 @@ import type { AssignedTaskKind, AssignedTaskRow, UnifiedTaskPriority, UnifiedTas
 import { notifyForEvent, notifyOnce } from '@/lib/notifications/deliver'
 import type { DbClient } from '@/lib/db/types'
 import { listExecutableIdentitiesForRep } from '@/lib/coverage/access'
+import { loadIdentityChains } from '@/lib/profiles/chain'
 import { currentInstant, orgDate } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 
@@ -90,19 +91,14 @@ export async function resolveTaskAssigneeScope(
   const policy = await loadOperatingPolicy(auth.orgId, client)
   const businessDate = orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)
   const executable = await listExecutableIdentitiesForRep(client, auth.orgId, auth.repId, businessDate)
-  const profileIds = [
-    ...new Set(executable.map((row) => row.profileId).filter((id): id is string => Boolean(id))),
-  ]
   const ids = new Set<string>([auth.repId])
-  if (profileIds.length > 0) {
-    const { data: coverageRows } = await client
-      .from('profile_coverage')
-      .select('rep_id')
-      .eq('organization_id', auth.orgId)
-      .eq('active', true)
-      .in('profile_id', profileIds)
-      .limit(500)
-    for (const row of (coverageRows ?? []) as Array<{ rep_id: string }>) ids.add(row.rep_id)
+  const identityIds = [...new Set(executable.map((row) => row.id))]
+  if (identityIds.length > 0) {
+    const chains = await loadIdentityChains(client, auth.orgId, identityIds)
+    for (const chain of chains.values()) {
+      if (chain.primaryRepId) ids.add(chain.primaryRepId)
+      for (const seat of chain.operators) ids.add(seat.repId)
+    }
   }
   return { mode: 'own', assigneeIds: [...ids] }
 }

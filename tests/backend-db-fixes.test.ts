@@ -16,14 +16,13 @@ const read = (file: string) => readFileSync(path.join(MIGRATIONS, file), 'utf8')
 describe('profile coverage configuration writes', () => {
   it('uses 1-based priorities, matching the column check constraint', async () => {
     const source = readFileSync(
-      path.join(ROOT, 'src', 'lib', 'coverage', 'actions.ts'),
+      path.join(ROOT, 'src', 'lib', 'profiles', 'assignment.ts'),
       'utf8',
     )
     // `priority >= 1` is a hard DB constraint; a PRIMARY row written as 0 was
     // rejected by profile_coverage_priority_check.
     expect(source).not.toMatch(/role:\s*'PRIMARY'[^}]*priority:\s*0/)
     expect(source).toMatch(/priority:\s*1/)
-    expect(source).toMatch(/index \+ 1/)
   })
 })
 

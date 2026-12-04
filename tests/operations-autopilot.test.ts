@@ -652,16 +652,19 @@ describe('COVERAGE_PARTIAL_FAILURE_IS_REPORTED', () => {
 })
 
 describe('COVERAGE_CONFIGURATION_REPLACES_CHAIN', () => {
-  it('deactivates the previous chain and records the change without deleting history', async () => {
+  it('replaces the channel seat and records the change without deleting history', async () => {
     const { client, tables } = createFakeSupabase({
       reps: [
         { id: DAWOOD, organization_id: ORG },
         { id: AHMAD, organization_id: ORG },
         { id: MADIHA, organization_id: ORG },
       ],
-      profile_coverage: [
-        { id: 'pc-1', organization_id: ORG, profile_id: P_LINKEDIN, rep_id: DAWOOD, role: 'PRIMARY', priority: 0, active: true },
-        { id: 'pc-2', organization_id: ORG, profile_id: P_LINKEDIN, rep_id: MADIHA, role: 'BACKUP', priority: 1, active: true },
+      revenue_identities: [
+        { id: 'ri-1', organization_id: ORG, profile_id: P_LINKEDIN, identity_name: 'Hassan', channel: 'linkedin', status: 'active' },
+      ],
+      identity_assignments: [
+        { id: 'ia-1', organization_id: ORG, revenue_identity_id: 'ri-1', rep_id: DAWOOD, role: 'PRIMARY', priority: 1, updated_at: '2026-01-01T00:00:00Z' },
+        { id: 'ia-2', organization_id: ORG, revenue_identity_id: 'ri-1', rep_id: MADIHA, role: 'BACKUP', priority: 2, updated_at: '2026-01-01T00:00:00Z' },
       ],
       responsibility_acknowledgements: [],
     })
@@ -678,16 +681,15 @@ describe('COVERAGE_CONFIGURATION_REPLACES_CHAIN', () => {
     })
 
     expect(result.ok).toBe(true)
-    expect(tables.profile_coverage).toHaveLength(5) // 2 deactivated + 3 new
-    const active = tables.profile_coverage.filter((row) => row.active)
-    expect(active).toHaveLength(3)
-    // priority is 1-based: the DB carries `check (priority >= 1)`, so a
-    // PRIMARY row written with 0 is rejected. Primary = 1, backups follow.
-    expect(active.find((row) => row.role === 'PRIMARY')?.priority).toBe(1)
-    // OPERATOR and BACKUP each carry their own 1-based priority.
-    expect(active.find((row) => row.role === 'OPERATOR')?.priority).toBe(1)
-    expect(active.find((row) => row.role === 'OPERATOR')?.rep_id).toBe(AHMAD)
-    expect(active.find((row) => row.role === 'BACKUP')?.priority).toBe(1)
+    const roles = tables.identity_assignments
+      .filter((row) => row.role)
+      .map((row) => row.role)
+      .sort()
+    expect(roles).toEqual(['BACKUP', 'OPERATOR', 'PRIMARY'])
+    // priority is 1-based: the DB carries `check (priority >= 1)`.
+    expect(tables.identity_assignments.find((row) => row.role === 'PRIMARY')?.priority).toBe(1)
+    expect(tables.identity_assignments.find((row) => row.role === 'OPERATOR')?.rep_id).toBe(AHMAD)
+    expect(tables.identity_assignments.find((row) => row.role === 'BACKUP')?.rep_id).toBe(MADIHA)
     expect(tables.coverage_events).toHaveLength(1)
     expect(tables.coverage_events[0].event_type).toBe('BACKUP_CONFIGURED')
   })

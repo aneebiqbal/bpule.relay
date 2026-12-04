@@ -147,30 +147,79 @@ async function fetchIdentities(db: DbClient, orgId: string, profileIds: string[]
 
 /** Read-only gather of everything a departing rep currently owns. */
 export async function loadHandoffInput(db: DbClient, orgId: string, fromRepId: string, toRepId: string, actorRepId: string): Promise<HandoffInput> {
-  const coverageRes = await db
-    .from('profile_coverage')
-    .select('profile_id, role, priority, active')
-    .eq('organization_id', orgId)
-    .eq('rep_id', fromRepId)
-    .eq('active', true)
-    .limit(500)
+  const [coverageRes, seatRes] = await Promise.all([
+    db
+      .from('profile_coverage')
+      .select('profile_id, role, priority, active')
+      .eq('organization_id', orgId)
+      .eq('rep_id', fromRepId)
+      .eq('active', true)
+      .limit(500),
+    db
+      .from('identity_assignments')
+      .select('revenue_identity_id, role, priority')
+      .eq('organization_id', orgId)
+      .eq('rep_id', fromRepId)
+      .limit(500),
+  ])
   if (coverageRes.error) throw new Error(coverageRes.error.message)
+  if (seatRes.error) throw new Error(seatRes.error.message)
   const coverageProfiles = ((coverageRes.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
     profileId: String(row.profile_id),
     role: String(row.role),
     priority: (row.priority as number | null) ?? null,
   }))
+  const channelSeats = ((seatRes.data ?? []) as Array<{ revenue_identity_id: string; role: string | null; priority: number | null }>)
+    .filter((row) => row.role === 'PRIMARY' || row.role === 'OPERATOR' || row.role === 'BACKUP')
+    .map((row) => ({
+      identityId: row.revenue_identity_id,
+      role: row.role as string,
+      priority: row.priority ?? null,
+    }))
   const profileIdsForIdentities = [...new Set(coverageProfiles.map((row) => row.profileId))]
+  const identityIds = channelSeats.map((row) => row.identityId)
   const identities = await fetchIdentities(db, orgId, profileIdsForIdentities)
+  if (identityIds.length > 0) {
+    const { data: channelIdentities, error } = await db
+      .from('revenue_identities')
+      .select('id, identity_name, channel, channel_id, profile_id')
+      .eq('organization_id', orgId)
+      .in('id', identityIds)
+      .limit(500)
+    if (error) throw new Error(error.message)
+    const known = new Set(identities.map((row) => row.id))
+    for (const row of (channelIdentities ?? []) as Array<Record<string, unknown>>) {
+      if (known.has(String(row.id))) continue
+      identities.push({
+        id: String(row.id),
+        identityName: String(row.identity_name ?? 'Account'),
+        channel: (row.channel as string | null) ?? null,
+        channelId: (row.channel_id as string | null) ?? null,
+        profileId: (row.profile_id as string | null) ?? null,
+      })
+    }
+  }
   const identityByProfile = new Map<string, IdentityFact>()
   for (const identity of identities) {
     if (identity.profileId && !identityByProfile.has(identity.profileId)) identityByProfile.set(identity.profileId, identity)
   }
-  const coverage: CoverageFact[] = coverageProfiles.map((row) => ({
-    ...row,
-    identityId: identityByProfile.get(row.profileId)?.id ?? null,
-  }))
-  const identityIds = identities.map((row) => row.id)
+  const profileIdBydentity = new Map<string, string>()
+  for (const identity of identities) {
+    if (identity.profileId) profileIdBydentity.set(identity.id, identity.profileId)
+  }
+  const coverage: CoverageFact[] = [
+    ...coverageProfiles.map((row) => ({
+      ...row,
+      identityId: identityByProfile.get(row.profileId)?.id ?? null,
+    })),
+    ...channelSeats.map((row) => ({
+      profileId: profileIdBydentity.get(row.identityId) ?? '',
+      identityId: row.identityId,
+      role: row.role,
+      priority: row.priority,
+    })),
+  ].filter((row) => row.profileId)
+  const identityIdsAll = [...new Set([...identities.map((row) => row.id), ...identityIds])]
 
   const planRes = await db
     .from('daily_target_plans')
@@ -386,6 +435,26 @@ export async function executeHandoff(
   //    they do not already hold that role on the profile.
   for (const seat of input.coverage) {
     await record('responsibilities', seat.profileId, async () => {
+      // A channel seat lives on the identity: move the role, which also moves
+      // eligibility with it.
+      if (seat.identityId) {
+        await db.from('identity_assignments').delete()
+          .eq('organization_id', input.organizationId)
+          .eq('revenue_identity_id', seat.identityId)
+          .eq('rep_id', input.fromRepId)
+        const { error } = await db.from('identity_assignments').upsert({
+          organization_id: input.organizationId,
+          revenue_identity_id: seat.identityId,
+          rep_id: input.toRepId,
+          role: seat.role,
+          priority: seat.priority ?? 1,
+          assigned_by: input.actorRepId,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'revenue_identity_id,rep_id' })
+        if (error) throw new Error(error.message)
+        return
+      }
+      // Legacy profile-level seat.
       // One active seat per rep per profile: deactivate every seat the
       // departing rep holds here, not just the matching role.
       await db.from('profile_coverage').update({ active: false, updated_at: new Date().toISOString() }).eq('organization_id', input.organizationId).eq('profile_id', seat.profileId).eq('rep_id', input.fromRepId).eq('active', true)

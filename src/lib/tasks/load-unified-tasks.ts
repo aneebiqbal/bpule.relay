@@ -2,6 +2,7 @@ import type { RelayTodayAction } from '@/lib/tasks/relay-today-action'
 import type { AuthContext } from '@/lib/auth/organization'
 import { createScoutStore } from '@/lib/store'
 import { isCoverageActiveOn } from '@/lib/coverage/access'
+import { loadIdentityChains, loadProfileChains } from '@/lib/profiles/chain'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { orgToday } from '@/lib/org-clock'
 import {
@@ -44,7 +45,7 @@ export async function loadUnifiedTasks(input: {
   const profileIds = [...new Set(rows.map((r) => r.profile_id).filter(Boolean))] as string[]
   const identityIds = [...new Set(rows.map((r) => r.revenue_identity_id).filter(Boolean))] as string[]
 
-  const [leadsRes, profilesRes, coverageRes, activeCoverageRes] = await Promise.all([
+  const [leadsRes, profilesRes, activeCoverageRes] = await Promise.all([
     leadIds.length
       ? client.from('leads').select('id, company').eq('organization_id', auth.orgId).in('id', leadIds)
       : Promise.resolve({ data: [] as Array<{ id: string; company: string | null }> }),
@@ -57,15 +58,6 @@ export async function loadUnifiedTasks(input: {
       : Promise.resolve({ data: [] as Array<{ id: string; identity_name: string }> }),
     // Canonical ownership + today's temporary execution, so a task can show
     // "Primary: Dawood · Current execution: Madiha" without moving ownership.
-    profileIds.length
-      ? client
-          .from('profile_coverage')
-          .select('profile_id, rep_id, role')
-          .eq('organization_id', auth.orgId)
-          .eq('active', true)
-          .in('profile_id', profileIds)
-          .limit(500)
-      : Promise.resolve({ data: [] as Array<{ profile_id: string; rep_id: string; role: string }> }),
     profileIds.length
       ? client
           .from('coverage_assignments')
@@ -90,11 +82,19 @@ export async function loadUnifiedTasks(input: {
   const policy = await loadOperatingPolicy(auth.orgId, client)
   const businessDate = orgToday(policy)
 
+  const [profileChains, identityChains] = await Promise.all([
+    loadProfileChains(client, auth.orgId, profileIds),
+    loadIdentityChains(client, auth.orgId, identityIds),
+  ])
   const primaryRepByProfile = new Map<string, string>()
-  const executionRepByProfile = new Map<string, string>()
-  for (const row of (coverageRes.data ?? []) as Array<{ profile_id: string; rep_id: string; role: string }>) {
-    if (row.role === 'PRIMARY') primaryRepByProfile.set(row.profile_id, row.rep_id)
+  for (const [profileId, chain] of profileChains) {
+    if (chain.primaryRepId) primaryRepByProfile.set(profileId, chain.primaryRepId)
   }
+  const primaryRepByIdentity = new Map<string, string>()
+  for (const [identityId, chain] of identityChains) {
+    if (chain.primaryRepId) primaryRepByIdentity.set(identityId, chain.primaryRepId)
+  }
+  const executionRepByProfile = new Map<string, string>()
   for (const row of (activeCoverageRes.data ?? []) as Array<{
     profile_id: string
     covering_rep_id: string
@@ -151,7 +151,11 @@ export async function loadUnifiedTasks(input: {
       createdByName: nameByRep.get(row.created_by_rep_id) ?? null,
       assigneeName: nameByRep.get(row.assignee_rep_id) ?? null,
       transferToName: row.transfer_requested_to ? nameByRep.get(row.transfer_requested_to) ?? null : null,
-      primaryRepName: row.profile_id ? nameByRep.get(primaryRepByProfile.get(row.profile_id) ?? '') ?? null : null,
+      primaryRepName: row.revenue_identity_id
+        ? nameByRep.get(primaryRepByIdentity.get(row.revenue_identity_id) ?? primaryRepByProfile.get(row.profile_id ?? '') ?? '') ?? null
+        : row.profile_id
+          ? nameByRep.get(primaryRepByProfile.get(row.profile_id) ?? '') ?? null
+          : null,
       executionRepName: row.profile_id
         ? nameByRep.get(executionRepByProfile.get(row.profile_id) ?? '') ?? null
         : null,

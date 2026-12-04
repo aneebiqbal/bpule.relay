@@ -75,7 +75,7 @@ describe('PROFILE_CREATION_SINGLE_CANONICAL_FLOW', () => {
     // canonical responsibility module — the route holds no parallel write path.
     expect(source).toContain('assignPrimaryResponsibility')
     expect(read('src/lib/profiles/assignment.ts')).toContain("from('identity_assignments')")
-    expect(read('src/lib/profiles/assignment.ts')).toContain("from('profile_coverage')")
+    expect(read('src/lib/profiles/assignment.ts')).toContain("role: 'PRIMARY'")
   })
 
   it('the wizard uses that endpoint, not a parallel path', () => {

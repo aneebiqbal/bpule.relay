@@ -3,6 +3,7 @@ import type { DbClient } from '@/lib/db/types'
 import type { RevenueIdentityChannel } from '@/lib/domain/types'
 import { normalizeChannel } from '@/lib/profiles/assigned-profiles'
 import { normalizeExternalUrl, profileNeedsReview } from '@/lib/profiles/display'
+import { collapseProfileChain } from '@/lib/profiles/chain'
 import { currentInstant, orgDate } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 
@@ -64,6 +65,8 @@ export interface CanonicalProfileAssignment {
   profileName: string
   channels: RevenueIdentityChannel[]
   identityIds: string[]
+  /** Per-channel chain — the authority for "who works this channel". */
+  identityChains: CanonicalIdentityChain[]
   assignedReps: CanonicalAssignedRep[]
   primaryRepId: string | null
   primaryRepName: string | null
@@ -76,6 +79,15 @@ export interface CanonicalProfileAssignment {
   coverageState: CoverageState
   needsReview: boolean
   reviewReasons: string[]
+}
+
+export interface CanonicalIdentityChain {
+  identityId: string
+  channel: RevenueIdentityChannel
+  primaryRepId: string | null
+  primaryRepName: string | null
+  operators: CanonicalBackup[]
+  backups: CanonicalBackup[]
 }
 
 export interface CanonicalAssignmentSet {
@@ -153,16 +165,18 @@ interface Facts {
   }>
   identities: Array<{ id: string; profileId: string | null; channel: RevenueIdentityChannel }>
   assignments: Array<{ repId: string; identityId: string; createdAt: string | null }>
+  seats: Array<{ repId: string; identityId: string; role: string; priority: number }>
   coverage: Array<{ profileId: string; repId: string; role: ResponsibilitySeat; priority: number }>
   legacy: Array<{ profileId: string; repId: string; createdAt: string | null }>
   reps: Map<string, string>
 }
 
 async function loadFacts(client: DbClient, orgId: string): Promise<Facts> {
-  const [profilesRes, identitiesRes, assignmentsRes, coverageRes, legacyRes, repsRes] = await Promise.all([
+  const [profilesRes, identitiesRes, assignmentsRes, seatsRes, coverageRes, legacyRes, repsRes] = await Promise.all([
     client.from('profiles').select('id, display_name, full_name, label, platform, rep_id, profile_url').eq('organization_id', orgId).limit(5000),
     client.from('revenue_identities').select('id, profile_id, channel').eq('organization_id', orgId).eq('status', 'active').limit(5000),
     client.from('identity_assignments').select('rep_id, revenue_identity_id, created_at').eq('organization_id', orgId).limit(5000),
+    client.from('identity_assignments').select('rep_id, revenue_identity_id, role, priority').eq('organization_id', orgId).limit(5000),
     client.from('profile_coverage').select('profile_id, rep_id, role, priority').eq('organization_id', orgId).eq('active', true).limit(5000),
     client.from('profile_assignments').select('profile_id, rep_id, created_at').limit(5000),
     client.from('reps').select('id, name').eq('organization_id', orgId).limit(2000),
@@ -171,6 +185,7 @@ async function loadFacts(client: DbClient, orgId: string): Promise<Facts> {
   if (profilesRes.error) throw profilesRes.error
   if (identitiesRes.error) throw identitiesRes.error
   if (assignmentsRes.error) throw assignmentsRes.error
+  if (seatsRes.error) throw seatsRes.error
 
   const profiles = (profilesRes.data ?? []).map((row) => ({
     id: row.id as string,
@@ -192,6 +207,13 @@ async function loadFacts(client: DbClient, orgId: string): Promise<Facts> {
     createdAt: (row.created_at as string | null) ?? null,
   }))
 
+  const seats = (seatsRes.data ?? []).map((row) => ({
+    repId: row.rep_id as string,
+    identityId: row.revenue_identity_id as string,
+    role: row.role as string,
+    priority: (row.priority as number) ?? 1,
+  }))
+
   const coverage = (coverageRes.data ?? []).map((row) => ({
     profileId: row.profile_id as string,
     repId: row.rep_id as string,
@@ -211,7 +233,7 @@ async function loadFacts(client: DbClient, orgId: string): Promise<Facts> {
 
   const reps = new Map((repsRes.data ?? []).map((row) => [row.id as string, (row.name as string) ?? 'Unknown']))
 
-  return { profiles, identities, assignments, coverage, legacy, reps }
+  return { profiles, identities, assignments, seats, coverage, legacy, reps }
 }
 
 /**
@@ -270,47 +292,85 @@ export async function loadCanonicalProfileAssignments(
       .slice()
       .sort((a, b) => (a.assignedAt ?? '').localeCompare(b.assignedAt ?? '') || a.repName.localeCompare(b.repName))
 
-    const coveragePrimary = facts.coverage.find(
-      (row) => row.profileId === profile.id && row.role === 'PRIMARY',
-    ) ?? null
-    const coverageBackups = facts.coverage
-      .filter((row) => row.profileId === profile.id && row.role === 'BACKUP')
-      .sort((a, b) => a.priority - b.priority)
-    const coverageOperators = facts.coverage
-      .filter((row) => row.profileId === profile.id && row.role === 'OPERATOR')
-      .sort((a, b) => a.priority - b.priority)
-
     const legacyRows = facts.legacy
       .filter((row) => row.profileId === profile.id)
       .sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))
     const legacyOwnerRepId = legacyRows[0]?.repId ?? null
 
+    // Per-channel chains: an explicit seat on the identity wins; otherwise the
+    // legacy profile-level chain applies to that channel.
+    const legacySeats = facts.coverage.filter((row) => row.profileId === profile.id)
+    const seatsByIdentity = new Map<string, typeof facts.seats>()
+    for (const seat of facts.seats) {
+      if (!identities.some((identity) => identity.id === seat.identityId)) continue
+      const list = seatsByIdentity.get(seat.identityId) ?? []
+      list.push(seat)
+      seatsByIdentity.set(seat.identityId, list)
+    }
+    const identityChains: CanonicalIdentityChain[] = identities.map((identity) => {
+      const explicit = (seatsByIdentity.get(identity.id) ?? []).filter((seat) => seat.role !== null)
+      const primaryRow = explicit.find((seat) => seat.role === 'PRIMARY')
+        ?? legacySeats.find((seat) => seat.role === 'PRIMARY')
+        ?? null
+      const others = (explicit.length > 0 ? explicit : legacySeats)
+        .filter((seat) => seat.repId !== primaryRow?.repId)
+      const toBackups = (role: 'OPERATOR' | 'BACKUP'): CanonicalBackup[] => others
+        .filter((seat) => seat.role === role)
+        .sort((a, b) => a.priority - b.priority)
+        .map((seat) => ({
+          repId: seat.repId,
+          repName: facts.reps.get(seat.repId) ?? 'Unknown',
+          priority: seat.priority,
+          source: 'coverage' as const,
+        }))
+      const primaryRepId = primaryRow?.repId ?? null
+      return {
+        identityId: identity.id,
+        channel: identity.channel,
+        primaryRepId,
+        primaryRepName: primaryRepId ? facts.reps.get(primaryRepId) ?? 'Unknown' : null,
+        operators: toBackups('OPERATOR'),
+        backups: toBackups('BACKUP'),
+      }
+    })
+
+    const collapsed = collapseProfileChain(
+      profile.id,
+      identityChains.map((chain) => ({
+        identityId: chain.identityId,
+        profileId: profile.id,
+        channel: chain.channel,
+        primaryRepId: chain.primaryRepId,
+        operators: chain.operators,
+        backups: chain.backups,
+      })),
+    )
+
     const primary = derivePrimary({
       profileId: profile.id,
       profileName: profile.name,
       assignedReps,
-      coveragePrimaryRepId: coveragePrimary?.repId ?? null,
+      coveragePrimaryRepId: collapsed.primaryRepId,
       legacyOwnerRepId,
       legacyAssignmentTimes: legacyRows.map((row) => ({ repId: row.repId, createdAt: row.createdAt })),
       profileOwnerRepId: profile.ownerRepId,
     })
 
-    const explicitBackups: CanonicalBackup[] = coverageBackups.map((row) => ({
-      repId: row.repId,
-      repName: facts.reps.get(row.repId) ?? 'Unknown',
-      priority: row.priority,
+    const collapsedBackups: CanonicalBackup[] = collapsed.backups.map((seat) => ({
+      repId: seat.repId,
+      repName: facts.reps.get(seat.repId) ?? 'Unknown',
+      priority: seat.priority,
       source: 'coverage',
     }))
-
-    const operators: CanonicalBackup[] = coverageOperators.map((row) => ({
-      repId: row.repId,
-      repName: facts.reps.get(row.repId) ?? 'Unknown',
-      priority: row.priority,
+    const operators: CanonicalBackup[] = collapsed.operators.map((seat) => ({
+      repId: seat.repId,
+      repName: facts.reps.get(seat.repId) ?? 'Unknown',
+      priority: seat.priority,
       source: 'coverage',
     }))
 
     const primaryRepId = primary.repId
-    const operatorRepIds = new Set(coverageOperators.map((row) => row.repId))
+    const operatorRepIds = new Set(collapsed.operators.map((seat) => seat.repId))
     const derivedBackups: CanonicalBackup[] = primaryRepId
       ? assignedReps
           .filter((rep) => rep.repId !== primaryRepId && !operatorRepIds.has(rep.repId))
@@ -322,7 +382,7 @@ export async function loadCanonicalProfileAssignments(
           }))
       : []
 
-    const backups = explicitBackups.length > 0 ? explicitBackups : derivedBackups
+    const backups = collapsedBackups.length > 0 ? collapsedBackups : derivedBackups
 
     const reviewReasons: string[] = []
     if (profileNeedsReview(profile.name)) reviewReasons.push('Profile has no display name')
@@ -335,6 +395,7 @@ export async function loadCanonicalProfileAssignments(
       profileName: profile.name || 'Unnamed profile',
       channels: [...new Set(identities.map((identity) => identity.channel))].sort(),
       identityIds: identities.map((identity) => identity.id),
+      identityChains,
       assignedReps,
       primaryRepId,
       primaryRepName: primaryRepId ? facts.reps.get(primaryRepId) ?? 'Unknown' : null,

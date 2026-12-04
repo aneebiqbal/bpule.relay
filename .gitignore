@@ -61,9 +61,6 @@ e2e/audit-reports/
 e2e/screenshots/
 e2e/playwright-report/
 
-# vercel
-.vercel
-
 # typescript
 *.tsbuildinfo
 next-env.d.ts

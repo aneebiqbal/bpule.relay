@@ -21,6 +21,8 @@ interface ChannelInput {
   channel: 'linkedin' | 'upwork' | 'email' | 'direct_apply' | 'easy_apply' | 'other'
   identityName: string
   title?: string
+  /** Per-channel assignee. Falls back to the request-level repId. */
+  repId?: string
 }
 
 interface OnboardingBody {
@@ -74,11 +76,6 @@ export async function POST(request: Request) {
 
   const supabase = await createServerSupabase()
 
-  // Cross-org boundary: the rep must belong to the caller's organization.
-  const { data: repRow } = await supabase
-    .from('reps').select('id').eq('id', repId).eq('organization_id', ctx.orgId).maybeSingle()
-  if (!repRow) return NextResponse.json({ error: 'That rep is not in your organization.' }, { status: 404 })
-
   const channels = (body.channels ?? []).filter(
     (channel): channel is ChannelInput =>
       Boolean(channel && channel.channel && channel.identityName?.trim()),
@@ -86,6 +83,15 @@ export async function POST(request: Request) {
   if (channels.length === 0) {
     return NextResponse.json({ error: 'Select at least one channel.' }, { status: 400 })
   }
+
+  // Each channel may name its own assignee; every named rep must be in the org.
+  const namedRepIds = [...new Set(channels.map((channel) => channel.repId ?? repId).filter(Boolean))]
+  const { data: repRows, error: repError } = await supabase
+    .from('reps').select('id').eq('organization_id', ctx.orgId).in('id', namedRepIds).limit(200)
+  if (repError) return NextResponse.json({ error: repError.message }, { status: 500 })
+  const knownReps = new Set(((repRows ?? []) as Array<{ id: string }>).map((row) => row.id))
+  const foreign = namedRepIds.find((id) => !knownReps.has(id))
+  if (foreign) return NextResponse.json({ error: 'A named rep is not in your organization.' }, { status: 404 })
 
   const result: OnboardingResult = {
     status: 'ready',
@@ -183,19 +189,21 @@ export async function POST(request: Request) {
     return NextResponse.json(result)
   }
 
-  // 3. Assign every created identity to the rep as PRIMARY. The canonical
-  //    assignment also installs the execution row and the default target pack,
-  //    so a fresh profile is workable immediately — no manual coverage step.
+  // 3. Assign every created identity to its channel's rep as PRIMARY. The
+  //    canonical assignment also installs the execution row and the default
+  //    target pack, so a fresh profile is workable immediately.
+  const repIdByChannel = new Map<string, string>(channels.map((channel) => [channel.channel, channel.repId ?? repId]))
   for (const identity of result.identities) {
+    const identityRepId = repIdByChannel.get(identity.channel) ?? repId
     try {
       await assignPrimaryResponsibility(supabase, {
         orgId: ctx.orgId,
         identityId: identity.id,
-        repId,
+        repId: identityRepId,
         actorRepId: ctx.repId,
         ensureTargets: true,
       })
-      result.assignments.push({ repId, identityId: identity.id })
+      result.assignments.push({ repId: identityRepId, identityId: identity.id })
     } catch (error) {
       result.errors.push(
         error instanceof Error && error.message === 'IDENTITY_HAS_NO_PROFILE'

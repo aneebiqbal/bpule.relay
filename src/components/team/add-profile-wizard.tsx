@@ -90,6 +90,7 @@ export function AddProfileWizard({
     { channel: 'upwork', enabled: false, identityName: '', title: '' },
   ])
   const [repId, setRepId] = useState('')
+  const [repIds, setRepIds] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [processing, setProcessing] = useState(false)
   const [result, setResult] = useState<OnboardingResult | null>(null)
@@ -201,6 +202,7 @@ export function AddProfileWizard({
             channel: channel.channel,
             identityName: channel.identityName.trim() || fullName || channel.channel,
             title: channel.title || undefined,
+            repId: repIds[channel.channel] || repId,
           })),
           repId,
         }),
@@ -232,6 +234,7 @@ export function AddProfileWizard({
     try {
       const requests: Array<Promise<unknown>> = []
       for (const identity of result.identities) {
+        const identityRepId = repIds[identity.channel] || repId
         for (const item of channelTargets(identity.channel)) {
           const count = targets[identity.id]?.[item.activityType] ?? item.default
           if (count <= 0) continue
@@ -240,7 +243,7 @@ export function AddProfileWizard({
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                repId,
+                repId: identityRepId,
                 revenueIdentityId: identity.id,
                 activityType: item.activityType,
                 targetCount: count,
@@ -483,6 +486,30 @@ export function AddProfileWizard({
                   <option key={rep.id} value={rep.id}>{rep.name}</option>
                 ))}
               </select>
+              <p className="mt-1 text-[11px] text-stone">Default for every channel. Override per channel below.</p>
+            </div>
+            <div className="space-y-2">
+              {selectedChannels.map((channel) => (
+                <div key={channel.channel}>
+                  <label htmlFor={`onboarding-rep-${channel.channel}`} className="flex items-center gap-1.5 text-[12px] font-medium text-graphite">
+                    <ChannelBadge channel={channel.channel} />
+                    {channelLabel(channel.channel)} rep
+                  </label>
+                  <select
+                    id={`onboarding-rep-${channel.channel}`}
+                    value={repIds[channel.channel] || repId}
+                    onChange={(event) =>
+                      setRepIds((current) => ({ ...current, [channel.channel]: event.target.value }))
+                    }
+                    className="mt-1.5 h-10 w-full rounded-lg border border-line bg-bone-raised px-3 text-[13px] text-ink"
+                  >
+                    <option value="">Use default…</option>
+                    {reps.map((rep) => (
+                      <option key={rep.id} value={rep.id}>{rep.name}</option>
+                    ))}
+                  </select>
+                </div>
+              ))}
             </div>
             {selectedRep && (
               <div className="rounded-xl bg-bone px-4 py-3 ring-1 ring-line">
@@ -589,7 +616,16 @@ export function AddProfileWizard({
                   <p className="mt-0.5 flex flex-wrap gap-1 text-[12px] text-graphite">
                     {result.identities.map((identity) => <ChannelBadge key={identity.id} channel={identity.channel} />)}
                   </p>
-                  <p className="mt-3 text-[12px] text-graphite">Assigned to <span className="font-medium text-ink">{selectedRep?.name}</span></p>
+                  <p className="mt-3 text-[12px] text-graphite">
+                    {result.identities.map((identity) => {
+                      const rep = reps.find((row) => row.id === (repIds[identity.channel] || repId))
+                      return (
+                        <span key={identity.id} className="mr-3 inline-block">
+                          <ChannelBadge channel={identity.channel} /> → <span className="font-medium text-ink">{rep?.name ?? 'Unassigned'}</span>
+                        </span>
+                      )
+                    })}
+                  </p>
                 </div>
                 <ul className="space-y-1.5">
                   <ReadyItem ok={Boolean(result.profileId)} label="Visible on the rep's Home" />
@@ -625,6 +661,7 @@ export function AddProfileWizard({
                   setResult(null)
                   setProfileId(null)
                   setRepId('')
+                  setRepIds({})
                   setTargets({})
                   setChannels([
                     { channel: 'linkedin', enabled: true, identityName: '', title: '' },

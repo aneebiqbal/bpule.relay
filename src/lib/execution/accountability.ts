@@ -1,6 +1,7 @@
 import type { DbClient } from '@/lib/db/types'
 import { isPlanEffectiveOn } from '@/lib/targets/load-plan-progress'
 import { countOverdueAssignedByRep } from '@/lib/tasks/assigned-tasks'
+import { loadIdentityChains } from '@/lib/profiles/chain'
 
 /**
  * The ONE daily accountability projection.
@@ -101,12 +102,6 @@ interface PlanRow {
   active: boolean
 }
 
-interface SeatRow {
-  profile_id: string
-  rep_id: string
-  role: string
-}
-
 interface AllocationRow {
   plan_id: string
   rep_id: string
@@ -143,19 +138,12 @@ export async function loadAccountabilityLanes(
   client: DbClient,
   input: { orgId: string; businessDate: string },
 ): Promise<AccountabilityLane[]> {
-  const [plansRes, seatsRes, allocationsRes, accountabilityRes, identitiesRes] = await Promise.all([
+  const [plansRes, allocationsRes, accountabilityRes, identitiesRes] = await Promise.all([
     client
       .from('daily_target_plans')
       .select('id, revenue_identity_id, activity_type, target_count, targetable, effective_from, effective_until, active')
       .eq('organization_id', input.orgId)
       .eq('active', true)
-      .limit(2000),
-    client
-      .from('profile_coverage')
-      .select('profile_id, rep_id, role')
-      .eq('organization_id', input.orgId)
-      .eq('active', true)
-      .in('role', ['PRIMARY', 'OPERATOR'])
       .limit(2000),
     client
       .from('daily_plan_allocations')
@@ -176,7 +164,6 @@ export async function loadAccountabilityLanes(
       .limit(2000),
   ])
   if (plansRes.error) throw plansRes.error
-  if (seatsRes.error) throw seatsRes.error
   if (allocationsRes.error && !isMissingRelation(allocationsRes.error)) throw allocationsRes.error
   if (accountabilityRes.error) throw accountabilityRes.error
   if (identitiesRes.error) throw identitiesRes.error
@@ -192,11 +179,17 @@ export async function loadAccountabilityLanes(
   const identities = (identitiesRes.data ?? []) as IdentityRow[]
   const identityById = new Map(identities.map((row) => [row.id, row]))
 
-  const seatsByProfile = new Map<string, string[]>()
-  for (const seat of (seatsRes.data ?? []) as SeatRow[]) {
-    const list = seatsByProfile.get(seat.profile_id) ?? []
-    if (!list.includes(seat.rep_id)) list.push(seat.rep_id)
-    seatsByProfile.set(seat.profile_id, list)
+  const seatsByIdentity = new Map<string, string[]>()
+  const chains = await loadIdentityChains(
+    client,
+    input.orgId,
+    plans.map((plan) => plan.revenue_identity_id),
+  )
+  for (const [identityId, chain] of chains) {
+    seatsByIdentity.set(identityId, [
+      ...(chain.primaryRepId ? [chain.primaryRepId] : []),
+      ...chain.operators.map((seat) => seat.repId),
+    ])
   }
 
   const allocationsByPlan = new Map<string, AccountabilityAllocation[]>()
@@ -222,8 +215,7 @@ export async function loadAccountabilityLanes(
 
   return plans.map((plan) => {
     const identity = identityById.get(plan.revenue_identity_id)
-    const profileId = identity?.profile_id ?? null
-    const seats = profileId ? (seatsByProfile.get(profileId) ?? []) : []
+    const seats = seatsByIdentity.get(plan.revenue_identity_id) ?? []
     const allocations = allocationsByPlan.get(plan.id) ?? []
     const contributions = contributionsByLane.get(`${plan.revenue_identity_id}:${plan.activity_type}`) ?? []
     const completed = completedByLane.get(`${plan.revenue_identity_id}:${plan.activity_type}`) ?? 0
@@ -233,7 +225,7 @@ export async function loadAccountabilityLanes(
       identityName: identity?.identity_name ?? 'Unnamed channel',
       channel: identity?.channel ?? 'other',
       channelId: identity?.channel_id ?? null,
-      profileId,
+      profileId: identity?.profile_id ?? null,
       activityType: plan.activity_type,
       targetCount: plan.target_count,
       targetable: plan.targetable,

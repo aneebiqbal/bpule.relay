@@ -308,11 +308,12 @@ export function RepCommandDrawer({
       {manageProfile ? (
         <ManagePeopleDialog
           profileId={manageProfile.profileId}
-          identityName={manageProfile.profileName}
-          channel={manageProfile.channels[0]}
-          primaryRepId={manageProfile.primaryRepId}
-          operators={seatList(manageProfile.operators)}
-          backups={seatList(manageProfile.backups)}
+          identityId={manageProfile.identityChains[0]?.identityId ?? ''}
+          identityName={manageProfile.identityChains[0]?.channel ?? manageProfile.profileName}
+          channel={manageProfile.identityChains[0]?.channel ?? manageProfile.channels[0]}
+          primaryRepId={manageProfile.identityChains[0]?.primaryRepId ?? null}
+          operators={seatList(manageProfile.identityChains[0]?.operators ?? [])}
+          backups={seatList(manageProfile.identityChains[0]?.backups ?? [])}
           reps={reps}
           onClose={() => setManageProfile(null)}
         />

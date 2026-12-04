@@ -9,9 +9,9 @@ const read = (path: string) => readFileSync(path, 'utf8')
  * anyone reintroduces a per-seat loop in the write path.
  */
 describe('ASSIGNMENT_WRITE_ROUND_TRIPS', () => {
-  it('configureCoverage delegates to the single-statement writer', () => {
+  it('configureCoverage delegates to the canonical per-channel writer', () => {
     const actions = read('src/lib/coverage/actions.ts')
-    expect(actions).toContain('configureCoverageStatement')
+    expect(actions).toContain('saveResponsibilityChain')
   })
 
   it('the statement does the whole chain without a per-seat acknowledgement loop', () => {

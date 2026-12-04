@@ -184,8 +184,8 @@ export default function TrustCenterPage() {
               <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-orange" />
               <div>
                 <strong className="text-ink">Encryption in transit.</strong> All connections
-                to Relay and to Supabase use TLS encryption. This is enforced by Vercel and
-                Supabase infrastructure.
+                to Relay and to Supabase use TLS encryption. This is enforced by Cloudflare
+                and Supabase infrastructure.
               </div>
             </li>
             <li className="flex gap-2">
@@ -255,7 +255,7 @@ export default function TrustCenterPage() {
               </thead>
               <tbody className="text-graphite">
                 <tr className="border-b border-line">
-                  <td className="py-2 font-medium text-ink">Vercel</td>
+                  <td className="py-2 font-medium text-ink">Cloudflare / VPS</td>
                   <td className="py-2">Application hosting, CDN</td>
                   <td className="py-2">All app traffic (TLS-encrypted)</td>
                 </tr>
@@ -336,7 +336,7 @@ export default function TrustCenterPage() {
         <section className="space-y-3">
           <h2 className="text-heading text-xl text-ink">Logging</h2>
           <p className="text-[14px] leading-relaxed text-graphite">
-            Vercel automatically logs application errors and function invocations. Errors
+            The application logs errors and requests on the VPS. Errors
             can be routed to a webhook via the{" "}
             <code className="rounded bg-bone-raised px-1.5 py-0.5 text-[13px]">ERROR_WEBHOOK_URL</code>{" "}
             environment variable. Logs do not include message bodies or draft content.
@@ -357,7 +357,7 @@ export default function TrustCenterPage() {
             <p className="text-[13px] text-graphite">
               <strong className="text-ink">Requires founder/lawyer confirmation:</strong>{" "}
               Relay does not currently hold SOC 2, ISO 27001, or similar certifications. We
-              rely on Supabase and Vercel for infrastructure security. We do not claim
+              rely on Supabase and our VPS provider for infrastructure security. We do not claim
               &ldquo;zero knowledge&rdquo; architecture. The descriptions above reflect the
               actual, implemented controls as of this writing.
             </p>
@@ -371,8 +371,8 @@ export default function TrustCenterPage() {
             We do not claim SOC 2, GDPR, ISO 27001, or HIPAA compliance. We do not claim
             &ldquo;zero knowledge&rdquo; encryption. We do not claim third-party security
             audits or penetration tests unless they have actually been performed. Our
-            security posture is the sum of the controls described above, running on Vercel
-            and Supabase infrastructure.
+            security posture is the sum of the controls described above, running on our
+            VPS and Supabase infrastructure.
           </p>
         </section>
       </div>

@@ -126,6 +126,7 @@ function buildChannelDetails(
 ): TeamProfileChannelDetail[] {
   return (identitiesByPerson.get(personKey) ?? []).map((identity) => {
     const canonical = identity.profile_id ? canonicalByProfile.get(identity.profile_id) : undefined
+    const chain = canonical?.identityChains.find((row) => row.identityId === identity.id)
     const goal = goalsByIdentity.get(identity.id)
     return {
       identityId: identity.id,
@@ -134,12 +135,12 @@ function buildChannelDetails(
       identityName: identity.identity_name,
       status: identity.status ?? 'active',
       archived: (identity.profile_id ? archivedByProfile.get(identity.profile_id) : false) ?? false,
-      primaryRepId: canonical?.primaryRepId ?? null,
-      primaryRepName: canonical?.primaryRepName ?? null,
-      operatorRepIds: canonical?.operators.map((operator) => operator.repId) ?? [],
-      backupRepIds: canonical?.backups.map((backup) => backup.repId) ?? [],
-      operators: canonical?.operators.map((operator) => operator.repName) ?? [],
-      backups: canonical?.backups.map((backup) => backup.repName) ?? [],
+      primaryRepId: chain?.primaryRepId ?? null,
+      primaryRepName: chain?.primaryRepName ?? null,
+      operatorRepIds: chain?.operators.map((operator) => operator.repId) ?? [],
+      backupRepIds: chain?.backups.map((backup) => backup.repId) ?? [],
+      operators: chain?.operators.map((operator) => operator.repName) ?? [],
+      backups: chain?.backups.map((backup) => backup.repName) ?? [],
       // Who contributed what today — the profile's completion is their sum.
       contributors: (contributorsByIdentity.get(identity.id) ?? [])
         .map((row) => ({ repId: row.repId, repName: repNameById.get(row.repId) ?? 'Unknown', completedCount: row.completedCount }))

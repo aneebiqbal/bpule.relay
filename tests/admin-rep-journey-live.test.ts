@@ -256,8 +256,8 @@ describeLive('Admin → Rep journey (live Postgres)', () => {
 
     // 17. Historical assignment records remain intact.
     const { data: coverageRows } = await admin.raw(
-      'select rep_id, role, active from profile_coverage where organization_id = ? and profile_id = ? order by role',
-      [ORG, PROFILE],
+      'select rep_id, role from identity_assignments where organization_id = ? and revenue_identity_id = ? and role is not null order by role',
+      [ORG, IDENTITY],
     )
     const roles = (coverageRows ?? []).map((row) => `${row.rep_id}:${row.role}`)
     expect(roles).toContain(`${REP}:PRIMARY`)

@@ -172,9 +172,9 @@ export default function PrivacyPage() {
         <section className="space-y-3">
           <h2 className="text-heading text-xl text-ink">Subprocessors</h2>
           <p className="text-[14px] leading-relaxed text-graphite">
-            Relay uses the following subprocessors: Vercel (hosting), Supabase (database,
-            auth, storage), Groq, LongCat, and OpenAI (AI providers), and PostHog
-            (analytics). For details on what data each receives, see the{" "}
+            Relay uses the following subprocessors: our VPS provider (hosting, behind
+            Cloudflare), Supabase (database, auth, storage), Groq, LongCat, and OpenAI (AI
+            providers), and PostHog (analytics). For details on what data each receives, see the{" "}
             <Link href="/trust" className="font-medium text-orange-ink hover:underline">
               Trust Center
             </Link>.

@@ -5,6 +5,7 @@ import { countOverdueAssignedByRep } from '@/lib/tasks/assigned-tasks'
 import { isMissingRelation } from '@/lib/operations/db-errors'
 import { lanePersonalTarget } from '@/lib/execution/accountability'
 import { personNameFromProfile } from '@/lib/profiles/person-name'
+import { loadIdentityChains } from '@/lib/profiles/chain'
 import { normalizeChannel } from '@/lib/profiles/channel'
 import { businessDateRange, currentInstant, orgDate } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
@@ -197,7 +198,7 @@ export async function loadRepOperatingPlan(
   const profileIds = [
     ...new Set(executable.map((row) => row.profileId).filter((id): id is string => Boolean(id))),
   ]
-  const [allocationRows, seatRows] = await Promise.all([
+  const [allocationRows] = await Promise.all([
     planIds.length
       ? client
           .from('daily_plan_allocations')
@@ -207,30 +208,25 @@ export async function loadRepOperatingPlan(
           .in('plan_id', planIds)
           .limit(500)
       : Promise.resolve({ data: [] as Array<Record<string, unknown>>, error: null }),
-    profileIds.length
-      ? client
-          .from('profile_coverage')
-          .select('profile_id, rep_id, role')
-          .eq('organization_id', input.orgId)
-          .eq('active', true)
-          .in('role', ['PRIMARY', 'OPERATOR'])
-          .in('profile_id', profileIds)
-          .limit(500)
-      : Promise.resolve({ data: [] as Array<Record<string, unknown>>, error: null }),
   ])
   if (allocationRows.error && !isMissingRelation(allocationRows.error)) throw allocationRows.error
-  if (seatRows.error && !isMissingRelation(seatRows.error)) throw seatRows.error
   const allocationByPlan = new Map<string, Map<string, number>>()
   for (const row of allocationRows.data ?? []) {
     const byRep = allocationByPlan.get(row.plan_id as string) ?? new Map<string, number>()
     byRep.set(row.rep_id as string, (row.target_count as number) ?? 0)
     allocationByPlan.set(row.plan_id as string, byRep)
   }
-  const seatsByProfile = new Map<string, string[]>()
-  for (const row of seatRows.data ?? []) {
-    const list = seatsByProfile.get(row.profile_id as string) ?? []
-    list.push(row.rep_id as string)
-    seatsByProfile.set(row.profile_id as string, list)
+  const chains = await loadIdentityChains(
+    client,
+    input.orgId,
+    (identityRows.data ?? []).map((row) => row.id as string),
+  )
+  const seatsByIdentity = new Map<string, string[]>()
+  for (const [identityId, chain] of chains) {
+    seatsByIdentity.set(identityId, [
+      ...(chain.primaryRepId ? [chain.primaryRepId] : []),
+      ...chain.operators.map((seat) => seat.repId),
+    ])
   }
 
   const responsibilities: OperatingResponsibility[] = []
@@ -248,7 +244,7 @@ export async function loadRepOperatingPlan(
         const personalTarget = lanePersonalTarget(
           {
             targetCount: laneTarget,
-            seats: profileId ? (seatsByProfile.get(profileId) ?? []) : [],
+            seats: seatsByIdentity.get(row.id as string) ?? [],
             allocations: [...(allocationByPlan.get(target.id as string) ?? new Map<string, number>())].map(
               ([repId, targetCount]) => ({ repId, targetCount }),
             ),

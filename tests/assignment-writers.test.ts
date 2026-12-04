@@ -25,8 +25,8 @@ describe('CANONICAL_ASSIGNMENT_WRITERS', () => {
 describe('EXECUTION_SCOPE_CANDIDATES', () => {
   const access = read('src/lib/coverage/access.ts')
 
-  it('includes the active channels of every profile the rep holds a seat on', () => {
-    expect(access).toContain('seatedProfileIds')
-    expect(access).toContain('seatedIdentityIds')
+  it('resolves every candidate channel through the canonical chain', () => {
+    expect(access).toContain('loadIdentityChains')
+    expect(access).toContain('candidateIds')
   })
 })

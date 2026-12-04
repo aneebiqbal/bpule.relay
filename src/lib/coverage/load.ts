@@ -5,6 +5,7 @@ import { isMissingRelation } from '@/lib/operations/db-errors'
 import { currentInstant, isOrgWorkingDay, orgDate } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { normalizeChannel } from '@/lib/profiles/assigned-profiles'
+import { collapseProfileChain, resolveIdentityChain, type IdentityChain } from '@/lib/profiles/chain'
 import { isCoverageActiveOn } from '@/lib/coverage/access'
 import { listAcknowledgementsForRep, type ResponsibilityAcknowledgementView } from '@/lib/responsibility/load'
 import { emitDueAcknowledgementNotifications, listAdminRepIds } from '@/lib/responsibility/notify'
@@ -88,12 +89,13 @@ export async function loadCoverageFacts(
   const businessDate = options.date && /^\d{4}-\d{2}-\d{2}$/.test(options.date) ? options.date : today
   const isWorkingDay = isOrgWorkingDay(policy, businessDate)
 
-  const [repsRes, profilesRes, identitiesRes, assignmentsRes, coverageRes, availabilityRes, dayRes, activeCoverageRes, readinessRes, leadsRes, tasksRes, policyRes, schedulesRes] =
+  const [repsRes, profilesRes, identitiesRes, assignmentsRes, seatsRes, coverageRes, availabilityRes, dayRes, activeCoverageRes, readinessRes, leadsRes, tasksRes, policyRes, schedulesRes] =
     await Promise.all([
       supabase.from('reps').select('id, name').eq('organization_id', orgId).limit(2000),
       supabase.from('profiles').select('id, display_name, full_name, label, person_id').eq('organization_id', orgId).limit(2000),
       supabase.from('revenue_identities').select('id, profile_id, channel, status').eq('organization_id', orgId).eq('status', 'active').limit(4000),
       supabase.from('identity_assignments').select('rep_id, revenue_identity_id').eq('organization_id', orgId).limit(4000),
+      supabase.from('identity_assignments').select('rep_id, revenue_identity_id, role, priority').eq('organization_id', orgId).limit(4000),
       supabase.from('profile_coverage').select('profile_id, rep_id, role, priority, active').eq('organization_id', orgId).eq('active', true).limit(4000),
       supabase.from('rep_availability').select('rep_id, state').eq('organization_id', orgId).eq('business_date', businessDate).limit(2000),
       supabase.from('rep_day').select('rep_id, check_in_at, closed_at').eq('organization_id', orgId).eq('business_date', businessDate).limit(2000),
@@ -177,17 +179,49 @@ export async function loadCoverageFacts(
     assignmentsByProfile.set(profileId, list)
   }
 
-  const coverage: CoverageConfigInput[] = ((coverageRes.data ?? []) as Array<{
-    profile_id: string
-    rep_id: string
-    role: 'PRIMARY' | 'BACKUP'
-    priority: number
-  }>).map((row) => ({
-    profileId: row.profile_id,
-    repId: row.rep_id,
-    role: row.role,
-    priority: row.priority,
-  }))
+  // Per-channel seats collapsed to the profile-level chain the coverage engine
+  // consumes. A channel with an explicit seat wins; otherwise the legacy
+  // profile-level chain applies.
+  const seatsByIdentity = new Map<string, Array<{ rep_id: string; role: string; priority: number }>>()
+  for (const row of (seatsRes.data ?? []) as Array<{ revenue_identity_id: string; rep_id: string; role: string | null; priority: number }>) {
+    if (row.role !== 'PRIMARY' && row.role !== 'OPERATOR' && row.role !== 'BACKUP') continue
+    const list = seatsByIdentity.get(row.revenue_identity_id) ?? []
+    list.push({ rep_id: row.rep_id, role: row.role, priority: row.priority })
+    seatsByIdentity.set(row.revenue_identity_id, list)
+  }
+  const legacyByProfile = new Map<string, Array<{ profile_id: string; rep_id: string; role: string; priority: number }>>()
+  for (const row of (coverageRes.data ?? []) as Array<{ profile_id: string; rep_id: string; role: string; priority: number }>) {
+    const list = legacyByProfile.get(row.profile_id) ?? []
+    list.push(row)
+    legacyByProfile.set(row.profile_id, list)
+  }
+  const identitiesByProfileForChain = new Map<string, IdentityChain[]>()
+  for (const identity of identities) {
+    const profileId = identity.profile_id
+    if (!profileId) continue
+    const chain = resolveIdentityChain({
+      identity: { id: identity.id, profile_id: profileId, channel: identity.channel },
+      seats: (seatsByIdentity.get(identity.id) ?? []).map((row) => ({
+        revenue_identity_id: identity.id,
+        rep_id: row.rep_id,
+        role: row.role,
+        priority: row.priority,
+      })),
+      legacy: legacyByProfile.get(profileId) ?? [],
+    })
+    const list = identitiesByProfileForChain.get(profileId) ?? []
+    list.push(chain)
+    identitiesByProfileForChain.set(profileId, list)
+  }
+  const coverage: CoverageConfigInput[] = []
+  for (const [profileId, chains] of identitiesByProfileForChain) {
+    const collapsed = collapseProfileChain(profileId, chains)
+    if (collapsed.primaryRepId) {
+      coverage.push({ profileId, repId: collapsed.primaryRepId, role: 'PRIMARY', priority: 1 })
+    }
+    for (const seat of collapsed.operators) coverage.push({ profileId, repId: seat.repId, role: 'OPERATOR', priority: seat.priority })
+    for (const seat of collapsed.backups) coverage.push({ profileId, repId: seat.repId, role: 'BACKUP', priority: seat.priority })
+  }
 
   const activeCoverage: ActiveCoverageInput[] = ((activeCoverageRes.data ?? []) as Array<{
     id: string

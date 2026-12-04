@@ -26,9 +26,10 @@ export default function SecurityPage() {
         <section className="space-y-3">
           <h2 className="text-heading text-xl text-ink">Infrastructure</h2>
           <p className="text-[14px] leading-relaxed text-graphite">
-            Relay runs on Vercel (application hosting) and Supabase (PostgreSQL database,
-            authentication, and storage). We rely on their infrastructure security programs
-            rather than implementing our own data center controls.
+            Relay runs on a managed VPS (application hosting, behind Cloudflare) and
+            Supabase (PostgreSQL database, authentication, and storage). We rely on their
+            infrastructure security programs rather than implementing our own data center
+            controls.
           </p>
         </section>
 
@@ -39,7 +40,7 @@ export default function SecurityPage() {
               <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-orange" />
               <span>
                 <strong className="text-ink">In transit:</strong> All connections use TLS.
-                Enforced by Vercel and Supabase.
+                Enforced by Cloudflare and Supabase.
               </span>
             </li>
             <li className="flex gap-2">
@@ -121,7 +122,7 @@ export default function SecurityPage() {
             not claim &ldquo;zero knowledge&rdquo; architecture. We have not undergone independent
             third-party security audits or penetration testing unless explicitly stated. Our
             security posture is the sum of the controls described on this page, running on
-            Vercel and Supabase infrastructure.
+            our VPS and Supabase infrastructure.
           </p>
         </section>
 

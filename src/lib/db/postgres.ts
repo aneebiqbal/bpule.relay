@@ -34,7 +34,7 @@ function pgTypeParser(id: number, format?: string): (value: string | null) => un
 let pool: Pool | null = null
 let servicePool: Pool | null = null
 
-/** Runtime pool. Keep this small: every PM2/Vercel instance holds its own. */
+/** Runtime pool. Keep this small: every PM2 instance holds its own. */
 export function getPostgresPool(): Pool {
   if (pool) return pool
   const url = process.env.DATABASE_URL

@@ -15,6 +15,7 @@ import type { DbClient } from '@/lib/db/types'
  * The thread itself loads only when a conversation is opened.
  */
 import { chunkedIn } from '@/lib/supabase/chunked-in'
+import { loadProfileChains } from '@/lib/profiles/chain'
 import { leadBelongsToAnyWorkspace } from '@/lib/workspace/active-identity'
 import { deriveConversationRow, type ConversationRow } from '@/lib/operations/conversations'
 import { sourceBucket, type OpsSource } from '@/lib/operations/filters'
@@ -359,7 +360,7 @@ export async function loadChatQueue(
     (policyRow?.timezone as string | null) ?? 'UTC',
     (policyRow?.daily_reset_time as string | null)?.slice(0, 5) ?? '00:00',
   )
-  const [coverageRes, primaryRes] = profileIds.length
+  const [coverageRes] = profileIds.length
     ? await Promise.all([
         client
           .from('coverage_assignments')
@@ -368,18 +369,9 @@ export async function loadChatQueue(
           .eq('status', 'ACTIVE')
           .in('profile_id', profileIds)
           .limit(500),
-        client
-          .from('profile_coverage')
-          .select('profile_id, rep_id')
-          .eq('organization_id', query.orgId)
-          .eq('active', true)
-          .eq('role', 'PRIMARY')
-          .in('profile_id', profileIds)
-          .limit(500),
       ])
     : [
         { data: [] as Array<{ profile_id: string; primary_rep_id: string; covering_rep_id: string; effective_from: string; effective_until: string | null }> },
-        { data: [] as Array<{ profile_id: string; rep_id: string }> },
       ]
 
   const coveringByProfile = new Map<string, { coveringRepId: string; primaryRepId: string }>()
@@ -396,8 +388,8 @@ export async function loadChatQueue(
     }
   }
   const primaryByProfile = new Map<string, string>()
-  for (const row of (primaryRes.data ?? []) as Array<{ profile_id: string; rep_id: string }>) {
-    if (!primaryByProfile.has(row.profile_id)) primaryByProfile.set(row.profile_id, row.rep_id)
+  for (const [profileId, chain] of await loadProfileChains(client, query.orgId, profileIds)) {
+    if (chain.primaryRepId) primaryByProfile.set(profileId, chain.primaryRepId)
   }
   const coverageRepIds = [...new Set([...coveringByProfile.values()].flatMap((row) => [row.coveringRepId, row.primaryRepId]))]
   const coverageReps = coverageRepIds.length

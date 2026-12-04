@@ -123,6 +123,13 @@ async function restore() {
      where organization_id = $1 and profile_id = $2 and active`,
     [ORG, PROFILE],
   )
+  // The per-channel seat rows this acceptance wrote must not shadow the
+  // restored legacy chain for the read-only contract suites that share the fixture.
+  await client.raw(
+    `delete from identity_assignments
+     where organization_id = $1 and revenue_identity_id = $2 and role is not null`,
+    [ORG, IDENTITY],
+  )
   for (const row of originalCoverage) {
     await client.raw(
       `insert into profile_coverage (id, organization_id, profile_id, rep_id, role, priority, active, created_by, created_at, updated_at)

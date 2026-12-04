@@ -15,26 +15,18 @@ const BUILT_AT = new Date().toISOString()
 
 /**
  * Read-only build identity, so a deployed runtime can be compared with the
- * intended source. Values come from Vercel's build metadata when present;
- * otherwise `sha` is null and the deploy is reported as unidentified.
- * Nothing here is a secret.
+ * intended source. The VPS deploy sets RELAY_GIT_SHA; `sha` is null when the
+ * build carried no identity. Nothing here is a secret.
  */
 export function GET() {
-  const sha =
-    process.env.RELAY_GIT_SHA ??
-    process.env.VERCEL_GIT_COMMIT_SHA
-    ?? process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA
-    ?? process.env.GIT_COMMIT_SHA
-    ?? null
-  const ref = process.env.VERCEL_GIT_COMMIT_REF ?? null
-  const deploymentId = process.env.VERCEL_DEPLOYMENT_ID ?? null
+  const sha = process.env.RELAY_GIT_SHA ?? process.env.GIT_COMMIT_SHA ?? null
   return NextResponse.json(
     {
       sha,
       shortSha: sha ? sha.slice(0, 7) : null,
-      ref,
-      deploymentId,
-      env: process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? null,
+      ref: null,
+      deploymentId: null,
+      env: process.env.NODE_ENV ?? null,
       buildTime: process.env.BUILD_TIME ?? BUILT_AT,
       appVersion: APP_VERSION,
       scoringVersion: SCORING_VERSION,

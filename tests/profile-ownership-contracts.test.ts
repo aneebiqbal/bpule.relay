@@ -62,7 +62,7 @@ describe('AUTOPILOT_NEVER_CHANGES_PRIMARY_OWNERSHIP', () => {
   it('the coverage mutation module never writes identity_assignments', () => {
     const source = read('src/lib/coverage/actions.ts')
     expect(source).toMatch(/coverage_assignments/)
-    expect(source).toMatch(/profile_coverage/)
+    expect(source).toMatch(/saveResponsibilityChain/)
     expect(source).not.toMatch(/identity_assignments\s*\)?\s*\.(insert|upsert|delete|update)/)
   })
 

@@ -14,6 +14,7 @@ import type { DbClient } from '@/lib/db/types'
  */
 import { chunkedIn } from '@/lib/supabase/chunked-in'
 import { isMissingRelation } from '@/lib/operations/db-errors'
+import { loadIdentityChains } from '@/lib/profiles/chain'
 import { lanePersonalTarget } from '@/lib/execution/accountability'
 import { MEETING_EVENT } from '@/lib/sales/meetings'
 import { CONNECTION_EVENTS, SENT_MESSAGE_EVENTS } from '@/lib/sales/send-truth'
@@ -219,14 +220,7 @@ export async function loadTargets(
   if (planRows.length === 0) {
     return { ...assembleTargets({ ...input, dailyTargets: [], events: [] }), available: true, truncated: false }
   }
-  const [seats, allocations] = await Promise.all([
-    client
-      .from('profile_coverage')
-      .select('profile_id, rep_id, role')
-      .eq('organization_id', input.orgId)
-      .eq('active', true)
-      .in('role', ['PRIMARY', 'OPERATOR'])
-      .limit(2000),
+  const [allocations] = await Promise.all([
     client
       .from('daily_plan_allocations')
       .select('plan_id, rep_id, target_count')
@@ -234,25 +228,9 @@ export async function loadTargets(
       .eq('active', true)
       .limit(2000),
   ])
-  if (seats.error) throw seats.error
   if (allocations.error && !isMissingRelation(allocations.error)) throw allocations.error
 
-  const profileByIdentity = new Map(
-    (
-      await client
-        .from('revenue_identities')
-        .select('id, profile_id')
-        .eq('organization_id', input.orgId)
-        .in('id', planRows.map((row) => row.revenue_identity_id))
-        .limit(2000)
-    ).data?.map((row) => [row.id as string, (row as { profile_id: string | null }).profile_id ?? null]) ?? [],
-  )
-  const seatsByProfile = new Map<string, Array<{ rep_id: string; role: string }>>()
-  for (const row of (seats.data ?? []) as Array<{ profile_id: string; rep_id: string; role: string }>) {
-    const list = seatsByProfile.get(row.profile_id) ?? []
-    list.push(row)
-    seatsByProfile.set(row.profile_id, list)
-  }
+  const chains = await loadIdentityChains(client, input.orgId, planRows.map((row) => row.revenue_identity_id))
   const allocationByPlan = new Map<string, Map<string, number>>()
   for (const row of (allocations.data ?? []) as Array<{ plan_id: string; rep_id: string; target_count: number }>) {
     const byRep = allocationByPlan.get(row.plan_id) ?? new Map<string, number>()
@@ -261,8 +239,13 @@ export async function loadTargets(
   }
 
   const targetRows = planRows.flatMap((row) => {
-    const profileId = profileByIdentity.get(row.revenue_identity_id) ?? null
-    const seatList = profileId ? (seatsByProfile.get(profileId) ?? []) : []
+    const chain = chains.get(row.revenue_identity_id)
+    const seatList = chain
+      ? [
+          ...(chain.primaryRepId ? [{ rep_id: chain.primaryRepId, role: 'PRIMARY' }] : []),
+          ...chain.operators.map((seat) => ({ rep_id: seat.repId, role: 'OPERATOR' })),
+        ]
+      : []
     // Canonical personal rule (lanePersonalTarget): explicit shares win; a lane
     // target only becomes personal when the rep is the sole seat. Unallocated
     // shared lanes therefore produce no personal row, matching Team Live,

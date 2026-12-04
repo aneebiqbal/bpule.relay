@@ -3,6 +3,7 @@ import type { DbClient } from '@/lib/db/types'
 import { currentInstant, orgDate } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { personNameFromProfile } from '@/lib/profiles/person-name'
+import { loadIdentityChains } from '@/lib/profiles/chain'
 
 /**
  * The canonical profile operating model — ONE person, MANY channels.
@@ -182,7 +183,6 @@ export async function loadProfileOperatingModel(
 
   const [
     identitiesRes,
-    coverageRes,
     activeCoverageRes,
     readinessRes,
     accountabilityRes,
@@ -202,13 +202,6 @@ export async function loadProfileOperatingModel(
       .select('id, profile_id, channel, identity_name, title, profile_url')
       .eq('organization_id', orgId)
       .in('profile_id', profileIds)
-      .limit(50),
-    supabase
-      .from('profile_coverage')
-      .select('profile_id, rep_id, role, priority, active')
-      .eq('organization_id', orgId)
-      .in('profile_id', profileIds)
-      .eq('active', true)
       .limit(50),
     supabase
       .from('coverage_assignments')
@@ -319,6 +312,7 @@ export async function loadProfileOperatingModel(
     profile_url: string | null
   }>
   const identityIds = identities.map((identity) => identity.id)
+  const chains = await loadIdentityChains(supabase, orgId, identityIds)
 
   // Assignments and targets are keyed by identity, so they read after the
   // identity list is known.
@@ -363,13 +357,6 @@ export async function loadProfileOperatingModel(
     completed_count: number
     status: string | null
   }>
-  const coverage = (coverageRes.data ?? []) as Array<{
-    profile_id: string
-    rep_id: string
-    role: string
-    priority: number
-    active: boolean
-  }>
   const activeCoverage = (activeCoverageRes.data ?? []) as Array<{
     profile_id: string
     covering_rep_id: string
@@ -381,7 +368,9 @@ export async function loadProfileOperatingModel(
   const repIds = [
     ...new Set([
       ...assignments.map((row) => row.rep_id),
-      ...coverage.map((row) => row.rep_id),
+      ...Array.from(chains.values()).flatMap((chain) =>
+        [chain.primaryRepId, ...chain.operators.map((seat) => seat.repId), ...chain.backups.map((seat) => seat.repId)].filter((id): id is string => Boolean(id)),
+      ),
       ...activeCoverage.map((row) => row.covering_rep_id),
       ...readiness.map((row) => row.rep_id),
     ]),
@@ -406,24 +395,10 @@ export async function loadProfileOperatingModel(
   const channels: ProfileChannelModel[] = identities.map((identity) => {
     const identityId = identity.id
     const channelProfileId = identity.profile_id ?? personKey
-    const chain = coverage.filter((row) => row.profile_id === channelProfileId)
-    const primary = chain.find((row) => row.role === 'PRIMARY')
-    const backups = chain
-      .filter((row) => row.role === 'BACKUP')
-      .sort((a, b) => a.priority - b.priority)
-      .map((row) => ({
-        repId: row.rep_id,
-        repName: repNameById.get(row.rep_id) ?? 'Unknown',
-        priority: row.priority,
-      }))
-    const operators = chain
-      .filter((row) => row.role === 'OPERATOR')
-      .sort((a, b) => a.priority - b.priority)
-      .map((row) => ({
-        repId: row.rep_id,
-        repName: repNameById.get(row.rep_id) ?? 'Unknown',
-        priority: row.priority,
-      }))
+    const chain = chains.get(identityId)
+    const primary = chain?.primaryRepId ?? null
+    const backups = chain?.backups ?? []
+    const operators = chain?.operators ?? []
     const channelTargets = targets
       .filter((row) => row.revenue_identity_id === identityId && row.targetable)
       .map((row) => {
@@ -438,7 +413,6 @@ export async function loadProfileOperatingModel(
           status: statusByLane.get(`${identityId}:${row.activity_type}`) ?? null,
         }
       })
-    const chainRepIds = chain.map((row) => row.rep_id)
     return {
       profileId: channelProfileId,
       channel: identity.channel,
@@ -446,10 +420,10 @@ export async function loadProfileOperatingModel(
       identityName: identity.identity_name,
       title: identity.title,
       url: identity.profile_url,
-      primaryRepId: primary?.rep_id ?? null,
-      primaryRepName: primary ? repNameById.get(primary.rep_id) ?? 'Unknown' : null,
-      backups,
-      operators,
+      primaryRepId: primary,
+      primaryRepName: primary ? repNameById.get(primary) ?? 'Unknown' : null,
+      backups: backups.map((seat) => ({ repId: seat.repId, repName: repNameById.get(seat.repId) ?? 'Unknown', priority: seat.priority })),
+      operators: operators.map((seat) => ({ repId: seat.repId, repName: repNameById.get(seat.repId) ?? 'Unknown', priority: seat.priority })),
       activeCoverage: activeCoverage
         .filter((row) => row.profile_id === channelProfileId)
         .map((row) => ({
@@ -457,11 +431,13 @@ export async function loadProfileOperatingModel(
           coveringRepName: repNameById.get(row.covering_rep_id) ?? 'Unknown',
           reason: row.reason,
         })),
-      readiness: chainRepIds.map((repId) => ({
-        repId,
-        repName: repNameById.get(repId) ?? 'Unknown',
-        ready: readiness.some((row) => row.profile_id === channelProfileId && row.rep_id === repId),
-      })),
+      readiness: [primary, ...operators.map((seat) => seat.repId)]
+        .filter((repId): repId is string => Boolean(repId))
+        .map((repId) => ({
+          repId,
+          repName: repNameById.get(repId) ?? 'Unknown',
+          ready: readiness.some((row) => row.profile_id === channelProfileId && row.rep_id === repId),
+        })),
       targets: channelTargets,
       today: {
         completed: channelTargets.reduce((sum, target) => sum + target.completedCount, 0),

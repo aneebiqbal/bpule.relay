@@ -28,7 +28,7 @@ export async function loadTeamLive(orgId: string, now = currentInstant()): Promi
   ] = await Promise.all([
     supabase.from('reps').select('id, name, role').eq('organization_id', orgId),
     supabase.from('revenue_identities').select('id, identity_name, channel, title, profile_id').eq('organization_id', orgId).eq('status', 'active'),
-    supabase.from('identity_assignments').select('revenue_identity_id, rep_id').eq('organization_id', orgId),
+    supabase.from('identity_assignments').select('revenue_identity_id, rep_id, role').eq('organization_id', orgId),
     supabase.from('daily_target_plans').select('id, revenue_identity_id, activity_type, target_count, targetable, effective_from, effective_until, active').eq('organization_id', orgId).eq('active', true),
     supabase.from('daily_accountability').select('rep_id, revenue_identity_id, activity_type, completed_count, status').eq('organization_id', orgId).eq('target_date', businessDate),
     supabase.from('messages').select('rep_id, type, direction, sent_at').eq('organization_id', orgId).not('sent_at', 'is', null).gte('sent_at', startOfDay).lt('sent_at', endOfDay),
@@ -43,18 +43,13 @@ export async function loadTeamLive(orgId: string, now = currentInstant()): Promi
   // The plan belongs to the CHANNEL. Every active seat — the PRIMARY and each
   // OPERATOR — sees the lane they execute; the lane is never duplicated into a
   // per-operator requirement. Allocations are the optional per-operator share.
-  const profileByIdentity = new Map(
-    (identities.data ?? []).map((row) => [row.id as string, (row as { profile_id: string | null }).profile_id]),
-  )
-  const seatsByProfile = new Map<string, string[]>()
-  for (const row of (coverageRows.data ?? []) as Array<{ profile_id: string; rep_id: string; role: string; priority: number }>) {
-    const list = seatsByProfile.get(row.profile_id) ?? []
-    list.push(row.rep_id)
-    seatsByProfile.set(row.profile_id, list)
+  const seatsByIdentity = new Map<string, string[]>()
+  for (const row of (assignments.data ?? []) as Array<{ revenue_identity_id: string; rep_id: string; role: string | null }>) {
+    if (row.role !== 'PRIMARY' && row.role !== 'OPERATOR') continue
+    const list = seatsByIdentity.get(row.revenue_identity_id) ?? []
+    if (!list.includes(row.rep_id)) list.push(row.rep_id)
+    seatsByIdentity.set(row.revenue_identity_id, list)
   }
-  // A seated lane is executable even when its legacy eligibility row is missing.
-  // The seat is the authority, so it is unioned into the assignment set the
-  // summary filters on — otherwise a seated operator's lane would be dropped.
   const identitiesByProfile = new Map<string, string[]>()
   for (const row of (identities.data ?? []) as Array<{ id: string; profile_id: string | null }>) {
     if (!row.profile_id) continue
@@ -62,11 +57,17 @@ export async function loadTeamLive(orgId: string, now = currentInstant()): Promi
     list.push(row.id)
     identitiesByProfile.set(row.profile_id, list)
   }
-  const seatAssignments: Array<{ revenue_identity_id: string; rep_id: string }> = []
-  for (const row of (coverageRows.data ?? []) as Array<{ profile_id: string; rep_id: string }>) {
+  // Legacy profile-level seats apply to every channel that has no explicit seat.
+  for (const row of (coverageRows.data ?? []) as Array<{ profile_id: string; rep_id: string; role: string }>) {
     for (const identityId of identitiesByProfile.get(row.profile_id) ?? []) {
-      seatAssignments.push({ revenue_identity_id: identityId, rep_id: row.rep_id })
+      const list = seatsByIdentity.get(identityId) ?? []
+      if (!list.includes(row.rep_id)) list.push(row.rep_id)
+      seatsByIdentity.set(identityId, list)
     }
+  }
+  const seatAssignments: Array<{ revenue_identity_id: string; rep_id: string }> = []
+  for (const [identityId, repIds] of seatsByIdentity) {
+    for (const rep_id of repIds) seatAssignments.push({ revenue_identity_id: identityId, rep_id })
   }
   const allocationByPlan = new Map<string, Map<string, number>>()
   for (const row of (allocationRows.data ?? []) as Array<{ plan_id: string; rep_id: string; target_count: number }>) {
@@ -90,8 +91,7 @@ export async function loadTeamLive(orgId: string, now = currentInstant()): Promi
   }>).filter((row) => isPlanEffectiveOn({ effectiveFrom: row.effective_from, effectiveUntil: row.effective_until, active: row.active }, businessDate))
 
   const targets = effectivePlans.flatMap((row) => {
-    const profileId = profileByIdentity.get(row.revenue_identity_id as string) ?? ''
-    const seats = (seatsByProfile.get(profileId) ?? []).filter(Boolean)
+    const seats = (seatsByIdentity.get(row.revenue_identity_id as string) ?? []).filter(Boolean)
     const repsForLane = seats.length > 0 ? [...new Set(seats)] : ['unassigned']
     const allocations = allocationByPlan.get(row.id as string)
     return repsForLane.map((repId) => ({
