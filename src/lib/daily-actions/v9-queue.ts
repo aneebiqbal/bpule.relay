@@ -5,6 +5,7 @@
  * (`projectDailyActions`) can call it without pulling `next/headers` or `pg`
  * into the browser bundle. The DB loader lives in `v9-load.ts`.
  */
+import { TRAINING_CURRICULUM } from '@/lib/training/curriculum'
 import { URGENCY_RANK, compareDailyActions, type DailyAction } from './types'
 
 export interface V9TodayDossier {
@@ -22,6 +23,15 @@ export interface V9TodayQueue {
 }
 
 export const EMPTY_V9_QUEUE: V9TodayQueue = { dossiers: [], trainingDay: null }
+
+/** First day with no progress at all; a partially-started day is not rep work. */
+export function firstUntouchedTrainingDay(
+  startedExerciseIds: ReadonlySet<string>,
+): number | null {
+  return TRAINING_CURRICULUM.find((day) =>
+    day.exercises.every((exercise) => !startedExerciseIds.has(exercise.id)),
+  )?.day ?? null
+}
 
 /** Pure projection: dossiers by urgency, then the rep's first untouched day. */
 export function v9DailyActions(queue: V9TodayQueue): DailyAction[] {

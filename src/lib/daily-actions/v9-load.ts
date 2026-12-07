@@ -6,10 +6,9 @@
  * never goes down because an intelligence table is unavailable.
  */
 import type { DbClient } from '@/lib/db/types'
-import { TRAINING_CURRICULUM } from '@/lib/training/curriculum'
 import { listTrainingProgress } from '@/lib/training/service'
 import { listDossiers } from '@/lib/opportunities/service'
-import { EMPTY_V9_QUEUE, type V9TodayQueue } from './v9-queue'
+import { EMPTY_V9_QUEUE, firstUntouchedTrainingDay, type V9TodayQueue } from './v9-queue'
 
 export async function loadV9TodayQueue(
   client: DbClient,
@@ -36,9 +35,7 @@ export async function loadV9TodayQueue(
   const started = new Set(
     progress.filter((row) => row.status !== 'not_started').map((row) => row.exerciseId),
   )
-  const trainingDay =
-    TRAINING_CURRICULUM.find((day) => day.exercises.some((exercise) => !started.has(exercise.id)))
-      ?.day ?? null
+  const trainingDay = firstUntouchedTrainingDay(started)
 
   return { dossiers: open, trainingDay }
 }

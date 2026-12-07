@@ -5,7 +5,7 @@
  * deterministic urgency — never a second, competing list.
  */
 import { describe, expect, it } from 'vitest'
-import { EMPTY_V9_QUEUE, v9DailyActions, type V9TodayQueue } from '@/lib/daily-actions/v9-queue'
+import { EMPTY_V9_QUEUE, firstUntouchedTrainingDay, v9DailyActions, type V9TodayQueue } from '@/lib/daily-actions/v9-queue'
 import { projectDailyActions } from '@/lib/daily-actions/project'
 import type { RepWorkspaceData } from '@/lib/rep-home/rep-workspace-data'
 
@@ -31,6 +31,13 @@ describe('v9DailyActions', () => {
     expect(withDay[0]).toMatchObject({ type: 'TASK', urgency: 'P5', destination: '/training', subject: 'Start training day 2' })
     expect(v9DailyActions({ dossiers: [], trainingDay: null })).toEqual([])
     expect(v9DailyActions(EMPTY_V9_QUEUE)).toEqual([])
+  })
+
+  it('treats only wholly untouched days as rep work', () => {
+    // Madiha has d1-e1 submitted: day 1 is underway, day 2 is the next action.
+    expect(firstUntouchedTrainingDay(new Set(['d1-e1']))).toBe(2)
+    expect(firstUntouchedTrainingDay(new Set())).toBe(1)
+    expect(firstUntouchedTrainingDay(new Set(['d1-e1', 'd1-e2', 'd1-e3']))).toBe(2)
   })
 
   it('flows into the canonical projection instead of a parallel queue', () => {
