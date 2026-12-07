@@ -1320,12 +1320,12 @@ export class SupabaseStore implements ScoutStore {
         }),
       this.client
         .from('conversation_states')
-        .select('followup_count, won_at, lost_at')
+        .select('followup_count, won_at, lost_at, commercial_state')
         .eq('lead_id', id)
         .maybeSingle()
         .then((r) => {
           if (r.error) throw r.error
-          return r.data as { followup_count?: number; won_at?: string | null; lost_at?: string | null } | null
+          return r.data as { followup_count?: number; won_at?: string | null; lost_at?: string | null; commercial_state?: Record<string, unknown> | null } | null
         }),
     ])
 
@@ -1336,6 +1336,7 @@ export class SupabaseStore implements ScoutStore {
       followupCount: convState?.followup_count ?? 0,
       wonAt: convState?.won_at ?? null,
       lostAt: convState?.lost_at ?? null,
+      commercialState: (convState?.commercial_state as Record<string, unknown> | null) ?? null,
     }
   }
 
@@ -6021,6 +6022,8 @@ export class SupabaseStore implements ScoutStore {
     lostAt?: string | null
     lostReason?: string | null
     commercialState?: Record<string, unknown> | null
+    /** Reopen: explicitly clear won/lost markers instead of inheriting them. */
+    clearLostMarkers?: boolean
     lastSentAt?: string | null
     lastSentMessageId?: string | null
     memory?: import('@/lib/conversation/types').ConversationMemory | null
@@ -6029,7 +6032,9 @@ export class SupabaseStore implements ScoutStore {
     const existing = await this.getConversationState(input.leadId)
     const previousStage = existing?.stage ?? 'new'
     const row = {
-      id: existing?.id,
+      // Only carry an id when updating. On insert, omit it so the column's
+      // gen_random_uuid() default applies; a literal null violates NOT NULL.
+      ...(existing?.id ? { id: existing.id } : {}),
       organization_id: this.orgId,
       lead_id: input.leadId,
       stage: input.stage ?? existing?.stage ?? 'new',
@@ -6040,9 +6045,9 @@ export class SupabaseStore implements ScoutStore {
       last_cta: input.lastCta ?? existing?.lastCta ?? null,
       followup_count: input.followupCount ?? existing?.followupCount ?? 0,
       next_followup_at: input.nextFollowupAt ?? existing?.nextFollowupAt ?? null,
-      won_at: input.wonAt ?? existing?.wonAt ?? null,
-      lost_at: input.lostAt ?? existing?.lostAt ?? null,
-      lost_reason: input.lostReason ?? existing?.lostReason ?? null,
+      won_at: input.clearLostMarkers ? null : (input.wonAt ?? existing?.wonAt ?? null),
+      lost_at: input.clearLostMarkers ? null : (input.lostAt ?? existing?.lostAt ?? null),
+      lost_reason: input.clearLostMarkers ? null : (input.lostReason ?? existing?.lostReason ?? null),
       // Merge: several writers (draft strategy, memory) share this object.
       commercial_state: input.commercialState
         ? { ...(existing?.commercialState ?? {}), ...input.commercialState }
@@ -6434,7 +6439,16 @@ export class SupabaseStore implements ScoutStore {
     if (error) throw error
   }
 
-  async reopenLead(leadId: string, asRepId: string = this.rep.id): Promise<{ reopened: boolean; fromStatus: string | null }> {
+  async reopenLead(
+    leadId: string,
+    input: {
+      asRepId?: string
+      objective?: import('@/lib/sales/relationship-intelligence').CommercialObjective
+      evidence?: string[]
+      nextAction?: string
+    } = {},
+  ): Promise<{ reopened: boolean; fromStatus: string | null }> {
+    const asRepId = input.asRepId ?? this.rep.id
     const { data: leadRow, error: leadError } = await this.client
       .from('leads')
       .select('id, status, owner_rep_id')
@@ -6459,12 +6473,28 @@ export class SupabaseStore implements ScoutStore {
     if (updateError) throw updateError
 
     // Clear the conversation-level lost markers so the thread is live again,
-    // without deleting the message history that explains why it closed.
-    const { error: stateError } = await this.client
-      .from('conversation_states')
-      .update({ stage: 'replied', lost_at: null, lost_reason: null })
-      .eq('lead_id', leadId)
-    if (stateError) throw stateError
+    // without deleting the message history that explains why it closed. The
+    // new objective is stored in the existing commercial_state JSONB; the
+    // original decline text and messages are never removed.
+    const existingState = await this.getConversationState(leadId).catch(() => null)
+    const reopen = {
+      objective: input.objective ?? 'service_opportunity',
+      evidence: input.evidence ?? [],
+      ownerRepId: this.rep.id,
+      nextAction: input.nextAction ?? '',
+      reopenedAt: new Date().toISOString(),
+      fromStatus,
+    }
+    // Upsert, not update: a lead can be closed without ever having a
+    // conversation_states row (no client reply yet).
+    await this.upsertConversationState({
+      leadId,
+      stage: 'replied',
+      lostAt: null,
+      lostReason: null,
+      clearLostMarkers: true,
+      commercialState: { reopen },
+    })
 
     return { reopened: true, fromStatus }
   }

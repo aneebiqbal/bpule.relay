@@ -3111,12 +3111,22 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
       const lead = leads.find((l) => l.id === leadId)
       if (lead && (asRepId === undefined || lead.ownerRepId === asRepId)) lead.status = status
     },
-    async reopenLead(leadId: string, asRepId?: string) {
+    async reopenLead(leadId: string, input: { asRepId?: string; objective?: import('@/lib/sales/relationship-intelligence').CommercialObjective; evidence?: string[]; nextAction?: string } = {}) {
       const lead = leads.find((l) => l.id === leadId)
       if (!lead) throw new Error('Lead not found')
-      if (asRepId !== undefined && lead.ownerRepId !== asRepId) throw new Error('Not the lead owner')
+      if (input.asRepId !== undefined && lead.ownerRepId !== input.asRepId) throw new Error('Not the lead owner')
       if (lead.status !== 'lost') return { reopened: false, fromStatus: lead.status }
       lead.status = 'replied'
+      ;(lead as unknown as { commercialState?: Record<string, unknown> }).commercialState = {
+        reopen: {
+          objective: input.objective ?? 'service_opportunity',
+          evidence: input.evidence ?? [],
+          ownerRepId: 'rep-demo',
+          nextAction: input.nextAction ?? '',
+          reopenedAt: new Date().toISOString(),
+          fromStatus: 'lost',
+        },
+      }
       return { reopened: true, fromStatus: 'lost' }
     },
     async updateLeadRevenueIdentity(leadId: string, revenueIdentityId: string) {

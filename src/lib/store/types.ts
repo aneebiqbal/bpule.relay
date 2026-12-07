@@ -234,6 +234,8 @@ export interface LeadDetail extends Lead {
   /** When the lead was marked won/lost (from conversation_states); null otherwise. */
   wonAt?: string | null
   lostAt?: string | null
+  /** Shared conversation JSONB, including a reopen objective when one exists. */
+  commercialState?: Record<string, unknown> | null
   /**
    * ConversationState.followupCount for this lead (0 if no conversation
    * state row exists yet). Callers computing follow-up eligibility (e.g.
@@ -1046,6 +1048,8 @@ export interface ScoutStore {
     lostReason?: string | null
     /** Merged into the existing commercial state, never replaces it. */
     commercialState?: Record<string, unknown> | null
+    /** Reopen: explicitly clear won/lost markers instead of inheriting them. */
+    clearLostMarkers?: boolean
     lastSentAt?: string | null
     lastSentMessageId?: string | null
     memory?: import('@/lib/conversation/types').ConversationMemory | null
@@ -1094,7 +1098,15 @@ export interface ScoutStore {
    * not lost is a no-op, and opt-out/locked statuses ('dead'/'no') are never
    * reopened through this path.
    */
-  reopenLead(leadId: string, asRepId?: string): Promise<{ reopened: boolean; fromStatus: string | null }>
+  reopenLead(
+    leadId: string,
+    input?: {
+      asRepId?: string
+      objective?: import('@/lib/sales/relationship-intelligence').CommercialObjective
+      evidence?: string[]
+      nextAction?: string
+    },
+  ): Promise<{ reopened: boolean; fromStatus: string | null }>
   updateLeadRevenueIdentity(leadId: string, revenueIdentityId: string): Promise<void>
   getCurrentRepId(): string
   captureProspect(input: {
