@@ -15,6 +15,7 @@ import {
   type ExecutiveBrief,
   type ExecutiveBriefInput,
   type ExecutiveConversationRow,
+  type ExecutiveDossierRow,
   type ExecutiveLeadRow,
   type ExecutiveMetric,
   type ExecutiveResearchRunRow,
@@ -38,6 +39,7 @@ const LIMITS = {
   reps: 200,
   training: 5000,
   researchRuns: 500,
+  dossiers: 500,
 } as const
 
 const OPEN_TASK_STATUSES: readonly UnifiedTaskStatus[] = ['OPEN', 'IN_PROGRESS', 'WAITING']
@@ -116,7 +118,7 @@ export async function loadExecutiveBriefData(
   const health: Partial<Record<ExecutiveMetric, MetricHealth>> = {}
   const { start, days } = executiveWindow(windowDays, now)
 
-  const [leadRows, conversationRows, upworkJobRows, upworkApplicationRows, taskRows, repRows, trainingRows, scoringFeedbackCount, researchRunRows] =
+  const [leadRows, conversationRows, upworkJobRows, upworkApplicationRows, taskRows, repRows, trainingRows, scoringFeedbackCount, researchRunRows, dossierRows, brainFeedbackCount] =
     await Promise.all([
       readRows<Record<string, unknown>>(
         'leads',
@@ -203,6 +205,25 @@ export async function loadExecutiveBriefData(
           .gte('created_at', start)
           .limit(LIMITS.researchRuns),
       ),
+      readRows<Record<string, unknown>>(
+        'dossiers',
+        health,
+        client
+          .from('opportunity_dossiers')
+          .select('id, company_name, title, urgency, status, potential_value_basis, converted_lead_id')
+          .eq('organization_id', orgId)
+          .order('created_at', { ascending: false })
+          .limit(LIMITS.dossiers),
+      ),
+      readCount(
+        'brainFeedback',
+        health,
+        client
+          .from('recommendation_feedback')
+          .select('id', { head: true, count: 'exact' })
+          .eq('organization_id', orgId)
+          .gte('created_at', start),
+      ),
     ])
 
   const leads: ExecutiveLeadRow[] = leadRows.map((row) => ({
@@ -276,6 +297,16 @@ export async function loadExecutiveBriefData(
     createdAt: (row.created_at as string | null) ?? null,
   }))
 
+  const dossiers = (health.dossiers === 'unavailable' ? [] : dossierRows).map((row) => ({
+    id: row.id as string,
+    company: (row.company_name as string | null) ?? null,
+    title: (row.title as string | null) ?? null,
+    urgency: row.urgency as ExecutiveDossierRow['urgency'],
+    status: row.status as ExecutiveDossierRow['status'],
+    valueBasis: (row.potential_value_basis as ExecutiveDossierRow['valueBasis']) ?? 'UNKNOWN',
+    convertedLeadId: (row.converted_lead_id as string | null) ?? null,
+  }))
+
   return {
     windowDays: days,
     leads,
@@ -287,6 +318,8 @@ export async function loadExecutiveBriefData(
     trainingRows: training,
     researchRuns,
     scoringFeedbackCount: scoringFeedbackCount,
+    dossiers,
+    brainFeedbackCount,
     health,
   }
 }

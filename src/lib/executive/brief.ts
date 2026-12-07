@@ -15,6 +15,7 @@ import { projectRepReadiness, type RepReadiness, type TrainingProgressRow } from
 import { isOverdue } from '@/lib/tasks/rank-unified-tasks'
 import type { UnifiedTask, UnifiedTaskKind, UnifiedTaskStatus } from '@/lib/tasks/types'
 import { mapLegacyStatus } from '@/lib/upwork/lifecycle'
+import type { DossierStatus, DossierUrgency, ValueBasis } from '@/lib/opportunities/dossier'
 
 export type Urgency = 'critical' | 'high' | 'normal' | 'low'
 
@@ -30,6 +31,8 @@ export type ExecutiveMetric =
   | 'training'
   | 'scoringFeedback'
   | 'researchRuns'
+  | 'dossiers'
+  | 'brainFeedback'
 
 export const EXECUTIVE_METRICS: readonly ExecutiveMetric[] = [
   'leads',
@@ -41,6 +44,8 @@ export const EXECUTIVE_METRICS: readonly ExecutiveMetric[] = [
   'training',
   'scoringFeedback',
   'researchRuns',
+  'dossiers',
+  'brainFeedback',
 ]
 
 export interface ExecutiveLeadRow {
@@ -119,6 +124,17 @@ export interface ExecutiveResearchRunRow {
   createdAt?: string | null
 }
 
+/** Open, unconverted opportunity dossier (B's canonical table). */
+export interface ExecutiveDossierRow {
+  id: string
+  company: string | null
+  title: string | null
+  urgency: DossierUrgency
+  status: DossierStatus
+  valueBasis: ValueBasis
+  convertedLeadId: string | null
+}
+
 export interface ExecutiveBriefInput {
   windowDays: number
   leads: ExecutiveLeadRow[]
@@ -130,6 +146,8 @@ export interface ExecutiveBriefInput {
   trainingRows: ExecutiveTrainingRow[]
   researchRuns: ExecutiveResearchRunRow[] | null
   scoringFeedbackCount: number | null
+  dossiers?: ExecutiveDossierRow[]
+  brainFeedbackCount?: number | null
   health?: Partial<Record<ExecutiveMetric, MetricHealth>>
 }
 
@@ -228,6 +246,13 @@ export function isOpenUpworkJob(job: ExecutiveUpworkJobRow): boolean {
   return status !== 'WON' && status !== 'LOST' && status !== 'ARCHIVED'
 }
 
+/** Dossier urgency mapped onto the same presentation scale as Upwork jobs. */
+export function dossierUrgency(dossier: ExecutiveDossierRow): Urgency {
+  if (dossier.urgency === 'URGENT') return 'critical'
+  if (dossier.urgency === 'CURRENT') return 'high'
+  return 'normal'
+}
+
 /** A job that can still be applied to — already-applied jobs are not "missing an application". */
 export function isUnappliedUpworkJob(job: ExecutiveUpworkJobRow): boolean {
   const status = mapLegacyStatus(job.status ?? 'SAVED')
@@ -297,7 +322,9 @@ const DECISION_RANK: Record<string, number> = {
   TRAINING_COACHING: 4,
   QUALIFIED_UPWORK: 5,
   QUALIFIED_LEAD: 6,
-  SCORING_FEEDBACK: 7,
+  QUALIFIED_DOSSIER: 7,
+  SCORING_FEEDBACK: 8,
+  BRAIN_FEEDBACK: 9,
   RESEARCH_RUN: 8,
 }
 
@@ -349,9 +376,13 @@ export function buildExecutiveBrief(input: ExecutiveBriefInput, nowMs: number = 
     unknownReasons.push(`LinkedIn/email deal value is not stored (${plural(nonUpworkQualified, 'qualified lead')}).`)
   }
 
-  // ── Qualified opportunities ───────────────────────────────────────────────
+  // ── Qualified opportunities (Upwork jobs + open dossiers) ────────────────
   const byUrgency: Record<Urgency, number> = { critical: 0, high: 0, normal: 0, low: 0 }
   for (const job of openQualifiedJobs) byUrgency[upworkJobUrgency(job)] += 1
+  const actionableDossiers = (input.dossiers ?? []).filter(
+    (dossier) => !dossier.convertedLeadId && (dossier.status === 'OPEN' || dossier.status === 'QUALIFIED'),
+  )
+  for (const dossier of actionableDossiers) byUrgency[dossierUrgency(dossier)] += 1
   const topJobs = [...openQualifiedJobs]
     .sort(
       (a, b) =>
@@ -367,6 +398,26 @@ export function buildExecutiveBrief(input: ExecutiveBriefInput, nowMs: number = 
       urgency: upworkJobUrgency(job),
       href: `/upwork/${job.id}`,
     }))
+  const URGENCY_ORDER: Record<Urgency, number> = { critical: 0, high: 1, normal: 2, low: 3 }
+  const dossierTop = [...actionableDossiers]
+    .sort(
+      (a, b) =>
+        URGENCY_ORDER[dossierUrgency(a)] - URGENCY_ORDER[dossierUrgency(b)] || a.id.localeCompare(b.id),
+    )
+    .slice(0, 5)
+    .map((dossier) => ({
+      id: dossier.id,
+      company: dossier.company?.trim() || 'Company not recorded',
+      title: dossier.title ?? 'Open opportunity',
+      urgency: dossierUrgency(dossier),
+      href: `/opportunities/${dossier.id}`,
+    }))
+  const topOpportunities = [...topJobs, ...dossierTop]
+    .sort(
+      (a, b) =>
+        URGENCY_ORDER[a.urgency] - URGENCY_ORDER[b.urgency] || a.company.localeCompare(b.company),
+    )
+    .slice(0, 5)
 
   // ── Funnel: cohort created in the window, furthest stored state ───────────
   const funnel = {
@@ -558,12 +609,28 @@ export function buildExecutiveBrief(input: ExecutiveBriefInput, nowMs: number = 
       href: `/leads/${lead.id}`,
     })
   }
+  for (const dossier of actionableDossiers.slice(0, 3)) {
+    decisionsNeeded.push({
+      kind: 'QUALIFIED_DOSSIER',
+      subject: dossier.company?.trim() || 'Opportunity',
+      reason: `${dossierUrgency(dossier)} dossier is open and not converted`,
+      href: `/opportunities/${dossier.id}`,
+    })
+  }
   if (input.scoringFeedbackCount && input.scoringFeedbackCount > 0 && health.scoringFeedback === 'ok') {
     decisionsNeeded.push({
       kind: 'SCORING_FEEDBACK',
       subject: 'Scoring feedback',
       reason: `${plural(input.scoringFeedbackCount, 'item')} recorded in this window`,
       href: '/admin/scoring-qa',
+    })
+  }
+  if (input.brainFeedbackCount && input.brainFeedbackCount > 0) {
+    decisionsNeeded.push({
+      kind: 'BRAIN_FEEDBACK',
+      subject: 'Recommendation feedback',
+      reason: `${plural(input.brainFeedbackCount, 'feedback item')} recorded in this window`,
+      href: '/admin/intelligence',
     })
   }
   if (health.researchRuns === 'ok' && input.researchRuns) {
@@ -599,9 +666,9 @@ export function buildExecutiveBrief(input: ExecutiveBriefInput, nowMs: number = 
       pipelineHref: '/upwork',
     },
     qualifiedOpportunities: {
-      count: openQualifiedJobs.length,
+      count: openQualifiedJobs.length + actionableDossiers.length,
       byUrgency,
-      top: topJobs,
+      top: topOpportunities,
       href: '/upwork',
     },
     funnel: {
