@@ -8,6 +8,8 @@ import { awaitingOurReply, buildThread } from './thread'
 import { refreshMemory } from './memory'
 import { composeMessage, loadComposeContext, claimableText, assessMessageQuality, type ComposeInput, type ComposeResult } from './composer'
 import { DEAL_STAGE_LABEL } from './stage'
+import { isExplicitOptOut } from '@/lib/sales/relationship-intelligence'
+import { resolveConversationIntent } from '@/lib/conversation/intent'
 import type { Profile, ProofItem } from '@/lib/domain/types'
 import type { MessageClassification } from './composer'
 import { notifyForEvent } from '@/lib/notifications/deliver'
@@ -52,6 +54,8 @@ export interface ConversationView {
   nextAction: LeadActionResult
   suggestedIntent: ComposeIntent
   awaitingReply: boolean
+  /** Organization timezone (IANA). All wall-clock rendering uses this, never the browser's. */
+  timezone: string
 }
 
 export function suggestedIntentFor(action: LeadActionResult['action']): ComposeIntent {
@@ -111,7 +115,27 @@ export async function loadConversation(store: ScoutStore, leadId: string, scope?
   const lead = await store.getLead(leadId, scope)
   if (!lead) return null
   const state = await store.getConversationState(leadId).catch(() => null)
-  const thread = buildThread(lead)
+  // Sender names/verification travel with the thread so every bubble can show
+  // who actually sent it. Fault-tolerant: a failed lookup must never take down
+  // the conversation, it only leaves the identity unresolved.
+  const [profiles, reps, operating, assignments, coverage] = await Promise.all([
+    // Org-wide read: a message's sending profile may belong to a colleague
+    // (admin working a shared lead, historical assignment). A rep-scoped read
+    // would leave those identities unresolved and mislabel them unverified.
+    store.listAllProfiles().catch(() => [] as Profile[]),
+    store.listAllReps().catch(() => [] as Array<{ id: string; name: string }>),
+    (store as Partial<ScoutStore>).getOperatingPolicy?.().catch(() => null),
+    // Delegation seats: without them a legitimate delegated send is flagged as a
+    // conflict. Reads are RLS-scoped, so a caller only ever sees seats it may.
+    store.listIdentityAssignments?.().catch(() => [] as Array<{ revenueIdentityId: string; repId: string }>),
+    store.listActiveCoverage?.().catch(() => [] as Array<{ profileId: string; repId: string }>),
+  ])
+  const thread = buildThread(lead, {
+    profiles,
+    reps,
+    assignments,
+    coverage: coverage.map((c) => ({ ...c, active: true })),
+  })
   const stored = state?.memory ?? memoryCache.get(leadId) ?? null
   const { memory, changed } = await refreshMemory(lead, thread, stored, state?.stage ?? null)
   cacheMemory(leadId, memory)
@@ -140,6 +164,7 @@ export async function loadConversation(store: ScoutStore, leadId: string, scope?
       nextAction,
       suggestedIntent: suggestedIntentFor(nextAction.action),
       awaitingReply: awaitingOurReply(thread),
+      timezone: operating?.timezone ?? 'UTC',
     },
   }
 }
@@ -222,6 +247,28 @@ export async function logSentMessage(
   const sentText = text.trim()
   const type = messageTypeFor(intent, buildThread(lead))
   if (!sentText && type !== 'connection') return { ok: false, error: 'Write the message you sent.', status: 400 }
+
+  // Permission gate: an explicit opt-out blocks every outbound message,
+  // including a "reply" (a reply is still outreach once they asked us to stop).
+  // A plain decline does not: one human reply is allowed, but no follow-up
+  // sequence is created automatically.
+  const clientTexts = (lead.messages ?? [])
+    .filter((m) => m.direction === 'inbound' && (m.sentText ?? '').trim())
+    .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))
+    .map((m) => m.sentText ?? '')
+  const conversationIntent = resolveConversationIntent(clientTexts)
+  if (isExplicitOptOut(conversationIntent.decidingText)) {
+    return { ok: false, error: 'This contact asked not to be contacted. No message was sent.', status: 409 }
+  }
+  try {
+    const suppressed = await store.getSuppressedLeadIds()
+    if (suppressed.has(leadId)) {
+      return { ok: false, error: 'Outreach is suppressed for this lead. No message was sent.', status: 409 }
+    }
+  } catch {
+    // A failed suppression read must not silently allow outreach.
+    return { ok: false, error: 'Could not verify contact permission. No message was sent.', status: 500 }
+  }
 
   const state = await store.getConversationState(leadId).catch(() => null)
   const originalDraft = state?.composerDraft?.originalText?.trim() || sentText

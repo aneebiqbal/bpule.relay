@@ -18,6 +18,11 @@ export interface ConversationTurn {
   kind: TurnKind
   text: string
   at: string | null
+  /**
+   * Who actually sent this turn, through which identity, and how well that is
+   * evidenced. Null only when no provenance was resolved (legacy callers).
+   */
+  sender?: import('@/lib/sales/sender-provenance').MessageProvenance | null
 }
 
 /** Where the deal is. Each stage has one job for the next message. */
@@ -71,6 +76,35 @@ export interface ConversationMemory {
 }
 
 export type ComposeIntent = 'connection' | 'dm' | 'followup' | 'reply' | 'custom'
+
+/**
+ * How to handle a client who declined. These change the shape of the reply,
+ * never the facts: every strategy is still bounded by "What I can claim".
+ */
+export type ReplyStrategy =
+  | 'respectful_ack'
+  | 'technical_connection'
+  | 'collaboration'
+  | 'future_relationship'
+
+export const REPLY_STRATEGY_META: Record<ReplyStrategy, { label: string; instruction: string }> = {
+  respectful_ack: {
+    label: 'Respectful acknowledgement',
+    instruction: 'Accept their decision gracefully in one short message. No ask, no pitch, no follow-up sequence. Close politely.',
+  },
+  technical_connection: {
+    label: 'Genuine technical connection',
+    instruction: 'Acknowledge their decision first, then mention ONE mutually relevant technical topic grounded in their actual role or company. Do not sell another service. End without pressure.',
+  },
+  collaboration: {
+    label: 'Collaboration idea',
+    instruction: 'Acknowledge their decision first, then propose one concrete, low-commitment exchange of insight that both sides have an evidence-backed reason to want. If no such reason exists, fall back to a polite close.',
+  },
+  future_relationship: {
+    label: 'Future relationship',
+    instruction: 'Leave the door open without creating any follow-up obligation. One short message, no call to action beyond staying in touch.',
+  },
+}
 
 export interface ComposeRationale {
   goal: string

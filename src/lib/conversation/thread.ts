@@ -2,6 +2,7 @@ import type { LeadDetail } from '@/lib/store/types'
 import { compareTimestamps } from '@/lib/domain/timestamps'
 import type { ConversationTurn, TurnKind } from './types'
 import { hasCanonicalOpeningMessage } from './canonical-message'
+import { resolveMessageProvenance, type ProvenanceContext } from '@/lib/sales/sender-provenance'
 
 /**
  * The single ordered thread for a lead, oldest first, every turn labeled by
@@ -12,7 +13,10 @@ import { hasCanonicalOpeningMessage } from './canonical-message'
  * fallback, rendered only when no canonical row represents it (QA BUG-004):
  * otherwise the same message appears twice.
  */
-export function buildThread(lead: Pick<LeadDetail, 'messages' | 'direction' | 'inboundMessage' | 'createdAt' | 'id'>): ConversationTurn[] {
+export function buildThread(
+  lead: Pick<LeadDetail, 'messages' | 'direction' | 'inboundMessage' | 'createdAt' | 'id'>,
+  provenance?: ProvenanceContext,
+): ConversationTurn[] {
   const turns: ConversationTurn[] = []
 
   // Inbound-first leads: the client's opening message lives on the lead. It is
@@ -28,6 +32,11 @@ export function buildThread(lead: Pick<LeadDetail, 'messages' | 'direction' | 'i
       kind: 'inbound_first',
       text: lead.inboundMessage.trim(),
       at: lead.createdAt ?? null,
+      // No message row exists for this turn, so there is no sender evidence.
+      sender: resolveMessageProvenance(
+        { id: `inbound_first:${lead.id}`, direction: 'inbound', leadId: lead.id, sentAt: lead.createdAt ?? null, threadStatus: 'UNVERIFIED' },
+        provenance,
+      ),
     })
   }
 
@@ -42,6 +51,7 @@ export function buildThread(lead: Pick<LeadDetail, 'messages' | 'direction' | 'i
       // A connection request without a note still happened.
       text: text || 'Connection request sent (no note).',
       at: m.sentAt,
+      sender: provenance ? resolveMessageProvenance(m, provenance) : null,
     })
   }
 

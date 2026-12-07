@@ -116,7 +116,9 @@ export function outcomeFromStoredStage(stage: string | null | undefined): SalesO
 }
 
 const DO_NOT_CONTACT = /\b(?:stop\s+messaging|stop\s+contacting|unsubscribe|remove\s+me|don'?t\s+(?:contact|message|email)|do\s+not\s+(?:contact|message|email)|no\s+(?:more|further|additional)\s+(?:messages?|emails?|dms?|follow[- ]?ups?)|do\s+not\s+(?:send|message|contact|email|dm)\b[^.!?]{0,40}(?:messages?|emails?|dms?|follow[- ]?ups?)|not\s+interested\s+in\s+(?:being\s+)?contacted)\b/i
-const NEGATIVE = /\b(?:not\s+interested|no\s+thanks|thanks\s+but\s+no|not\s+a\s+fit|wrong\s+person|not\s+looking|we'?re\s+not\s+hiring|please\s+remove)\b/i
+// Kept aligned with REFUSAL in conversation/intent.ts: the two classifiers must
+// agree, or the stored outcome contradicts the next action shown on the lead.
+const NEGATIVE = /\b(?:not\s+interested|no\s*,?\s*thanks|no\s+thank\s+you|thanks\s+but\s+no|not\s+(?:a\s+(?:good\s+)?fit|looking|in\s+the\s+market|something\s+we\s+need)|wrong\s+person|we'?re\s+not\s+hiring|not\s+hiring|don'?t\s+need|do\s+not\s+need|already\s+(?:have|working\s+with)|went\s+with\s+(?:someone|another|different|other)|we\s+have\s+(?:a|our\s+own)\s+(?:team|vendor|agency)|please\s+remove)\b/i
 const COMMERCIAL = /\b(?:budget|pricing|price|cost|rate|proposal|scope|timeline|start\s+date|meeting|call|demo|contract|team|developers?|engineers?|engagement)\b/i
 
 /**

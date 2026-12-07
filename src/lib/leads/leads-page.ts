@@ -151,6 +151,9 @@ export async function loadScopedFilteredLeads(query: LeadsQuery): Promise<Scoped
     enriched.filter((lead) => {
       if (stage && derivePipelineStage(lead) !== stage) return false
       if (priority && leadPriority(lead) !== priority) return false
+      // Declined is a client response, not a lead status: it reads the same
+      // canonical intent the conversation uses.
+      if (query.intent === 'negative' && lead.lastResponseIntent !== 'NEGATIVE') return false
       return true
     }),
     query.sort,
@@ -182,7 +185,9 @@ export async function loadLeadsPage(query: LeadsQuery): Promise<LeadsPageData> {
   const priority = query.priority ?? null
   // Stage/priority are derived and 'activity'/'score' are derived sorts — those
   // cannot be expressed as a column filter, so they read the scoped set.
-  const derived = Boolean(stage || priority) || isDerivedSort(query.sort)
+  // Response-intent is derived from client messages, not a column, so it must
+  // take the same enriched in-memory path as stage/priority.
+  const derived = Boolean(stage || priority || query.intent) || isDerivedSort(query.sort)
 
   const resolved = resolveLeadListScope({
     auth: authCtx,
@@ -324,6 +329,7 @@ export function hasActiveLeadFilters(query: LeadsQuery): boolean {
     (query.source && query.source !== 'all') ||
     (query.status && query.status !== 'all') ||
     (query.priority && query.priority !== 'all') ||
+    (query.intent && query.intent !== 'all') ||
     (query.stage && query.stage !== 'all'),
   )
 }

@@ -234,6 +234,8 @@ export interface LeadDetail extends Lead {
   /** When the lead was marked won/lost (from conversation_states); null otherwise. */
   wonAt?: string | null
   lostAt?: string | null
+  /** Shared conversation JSONB, including a reopen objective when one exists. */
+  commercialState?: Record<string, unknown> | null
   /**
    * ConversationState.followupCount for this lead (0 if no conversation
    * state row exists yet). Callers computing follow-up eligibility (e.g.
@@ -426,6 +428,8 @@ export interface ScoutStore {
   getSuppressedLeadIds(): Promise<ReadonlySet<string>>
   /** The organization's `settings` JSONB. Send limits are read from it. */
   getOrgSettings(): Promise<Record<string, unknown>>
+  /** Operating policy (timezone, workday window). Used for wall-clock rendering. */
+  getOperatingPolicy(): Promise<import('@/lib/org-clock/policy').OperatingPolicy>
   /**
    * Reuse fetched lead rows for the rest of this request. Only for read-only
    * page composition — write paths must keep reading live rows.
@@ -509,6 +513,10 @@ export interface ScoutStore {
   deleteProfile(id: string): Promise<void>
   /** Every rep's profiles, for the Manage Profiles screen. Read is open to any authenticated rep, matching RLS; writes are still admin-only. */
   listAllProfiles(): Promise<Profile[]>
+  /** Identity seats visible to the caller. Used to recognise delegated sends. */
+  listIdentityAssignments(): Promise<Array<{ revenueIdentityId: string; repId: string }>>
+  /** Active profile-coverage seats in the organization. */
+  listActiveCoverage(): Promise<Array<{ profileId: string; repId: string }>>
   /** Profiles by id, bounded to the caller's organization. Used to resolve assigned profiles without loading the whole org. */
   listProfilesByIds(ids: string[]): Promise<Profile[]>
   /** Admin only: create/update a profile on behalf of any rep. */
@@ -1044,6 +1052,8 @@ export interface ScoutStore {
     lostReason?: string | null
     /** Merged into the existing commercial state, never replaces it. */
     commercialState?: Record<string, unknown> | null
+    /** Reopen: explicitly clear won/lost markers instead of inheriting them. */
+    clearLostMarkers?: boolean
     lastSentAt?: string | null
     lastSentMessageId?: string | null
     memory?: import('@/lib/conversation/types').ConversationMemory | null
@@ -1086,6 +1096,21 @@ export interface ScoutStore {
   listRecentEdits(limit: number): Promise<Array<{ originalText: string; editedText: string; createdAt: string }>>
   updateLeadSenderProfile(leadId: string, senderProfileId: string | null): Promise<void>
   updateLeadStatus(leadId: string, status: 'won' | 'lost', asRepId?: string): Promise<void>
+  /**
+   * Reopen a lost opportunity. Preserves the conversation and every activity
+   * record; only the opportunity state moves back to `replied`. A lead that is
+   * not lost is a no-op, and opt-out/locked statuses ('dead'/'no') are never
+   * reopened through this path.
+   */
+  reopenLead(
+    leadId: string,
+    input?: {
+      asRepId?: string
+      objective?: import('@/lib/sales/relationship-intelligence').CommercialObjective
+      evidence?: string[]
+      nextAction?: string
+    },
+  ): Promise<{ reopened: boolean; fromStatus: string | null }>
   updateLeadRevenueIdentity(leadId: string, revenueIdentityId: string): Promise<void>
   getCurrentRepId(): string
   captureProspect(input: {

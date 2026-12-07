@@ -99,6 +99,7 @@ import { DraftConflictError } from '@/lib/content/draft-workspace'
 import { dailyConnectionSendLimit, dailySendLimit, messageTypeLimit } from '@/lib/ai/config'
 import { resolveSendPolicy, type EffectiveSendPolicy } from '@/lib/email/effective-policy'
 import { currentInstant, normalizePolicy } from '@/lib/org-clock'
+import { DEFAULT_POLICY } from '@/lib/org-clock/policy'
 import { determineFollowup } from '@/lib/relay/followup-engine'
 import { calendarDaysBetween, evaluateFollowUpPolicy } from '@/lib/conversation/follow-up-policy'
 import { defaultTargetsForChannel } from '@/lib/accountability/default-targets'
@@ -842,6 +843,9 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
     async getOrgSettings() {
       return {}
     },
+    async getOperatingPolicy() {
+      return { ...DEFAULT_POLICY }
+    },
     beginReadOnlySnapshot() {},
     getSupabaseClient() {
       throw new Error('Demo store does not support direct Supabase access')
@@ -1422,6 +1426,12 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
     },
     async listAllProfiles() {
       return [...profiles].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    },
+    async listIdentityAssignments() {
+      return demoIdentityAssignments.map((a) => ({ revenueIdentityId: a.revenueIdentityId, repId: a.repId }))
+    },
+    async listActiveCoverage() {
+      return []
     },
     async listProfilesByIds(ids: string[]) {
       return profiles.filter((p) => ids.includes(p.id))
@@ -3106,6 +3116,24 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
     async updateLeadStatus(leadId: string, status: 'won' | 'lost', asRepId?: string) {
       const lead = leads.find((l) => l.id === leadId)
       if (lead && (asRepId === undefined || lead.ownerRepId === asRepId)) lead.status = status
+    },
+    async reopenLead(leadId: string, input: { asRepId?: string; objective?: import('@/lib/sales/relationship-intelligence').CommercialObjective; evidence?: string[]; nextAction?: string } = {}) {
+      const lead = leads.find((l) => l.id === leadId)
+      if (!lead) throw new Error('Lead not found')
+      if (input.asRepId !== undefined && lead.ownerRepId !== input.asRepId) throw new Error('Not the lead owner')
+      if (lead.status !== 'lost') return { reopened: false, fromStatus: lead.status }
+      lead.status = 'replied'
+      ;(lead as unknown as { commercialState?: Record<string, unknown> }).commercialState = {
+        reopen: {
+          objective: input.objective ?? 'service_opportunity',
+          evidence: input.evidence ?? [],
+          ownerRepId: 'rep-demo',
+          nextAction: input.nextAction ?? '',
+          reopenedAt: new Date().toISOString(),
+          fromStatus: 'lost',
+        },
+      }
+      return { reopened: true, fromStatus: 'lost' }
     },
     async updateLeadRevenueIdentity(leadId: string, revenueIdentityId: string) {
       const lead = leads.find((l) => l.id === leadId)

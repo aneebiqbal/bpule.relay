@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { createScoutStore } from '@/lib/store'
 import { safeErrorResponse } from '@/lib/errors'
 import { composeForLead } from '@/lib/conversation/service'
-import type { ComposeIntent } from '@/lib/conversation/types'
+import type { ComposeIntent, ReplyStrategy } from '@/lib/conversation/types'
+import { REPLY_STRATEGY_META } from '@/lib/conversation/types'
 import { captureMessageGeneration, findLatestSampleForLead } from '@/lib/dataset/service'
 import { createServiceSupabase } from '@/lib/supabase/service'
 import { getAuthContext } from '@/lib/auth/organization'
@@ -15,13 +16,16 @@ const INTENTS: ComposeIntent[] = ['connection', 'dm', 'followup', 'reply', 'cust
 /** Write (or refine) the next message for this lead. The result is saved as the lead's draft. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  let body: { intent?: string; instruction?: string; previousText?: string; profileId?: string }
+  let body: { intent?: string; instruction?: string; previousText?: string; profileId?: string; strategy?: string }
   try {
     body = await request.json()
   } catch {
     body = {}
   }
   const intent = INTENTS.includes(body.intent as ComposeIntent) ? (body.intent as ComposeIntent) : 'custom'
+  const strategy = body.strategy && body.strategy in REPLY_STRATEGY_META
+    ? (body.strategy as ReplyStrategy)
+    : null
 
   let store
   try {
@@ -37,6 +41,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       instruction: typeof body.instruction === 'string' ? body.instruction.slice(0, 600) : null,
       previousText: typeof body.previousText === 'string' ? body.previousText.slice(0, 3000) : null,
       profileId: typeof body.profileId === 'string' ? body.profileId : null,
+      strategy,
     }, authz)
     if (!composed) return NextResponse.json({ error: 'Lead not found.' }, { status: 404 })
 
