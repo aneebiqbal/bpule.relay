@@ -185,7 +185,9 @@ export async function loadLeadsPage(query: LeadsQuery): Promise<LeadsPageData> {
   const priority = query.priority ?? null
   // Stage/priority are derived and 'activity'/'score' are derived sorts — those
   // cannot be expressed as a column filter, so they read the scoped set.
-  const derived = Boolean(stage || priority) || isDerivedSort(query.sort)
+  // Response-intent is derived from client messages, not a column, so it must
+  // take the same enriched in-memory path as stage/priority.
+  const derived = Boolean(stage || priority || query.intent) || isDerivedSort(query.sort)
 
   const resolved = resolveLeadListScope({
     auth: authCtx,
