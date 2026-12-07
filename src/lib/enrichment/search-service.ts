@@ -10,7 +10,8 @@
 import type { DbClient } from '@/lib/db/types'
 import { getProviderAdapter, providerConfigured } from './provider-registry'
 import { providerBudgetRemaining, selectivelyEnrichCandidate, spendProviderCredits } from './enrichment-service'
-import { isQualified, loadCandidateSenders, rankCandidateProfiles, scoreProviderPerson } from './candidate-match'
+import { isQualified, loadCandidateSenders, rankCandidateProfiles } from './candidate-match'
+import { scoreProviderPersonWithIntent } from './buyer-intent-match'
 import type { ProviderSearchPage, ProviderSearchQuery } from './providers/types'
 import type { ProviderOperation, TelemetrySink } from './providers/provider-http'
 import { emitAction } from '@/lib/action-ledger'
@@ -190,6 +191,7 @@ export async function runSavedSearch(input: RunSavedSearchInput): Promise<string
     let hasMore = true
 
     const existing = await existingProviderPersonIds(client, organizationId, config.provider)
+    const crossSource = await existingCrossSourceKeys(client, organizationId)
 
     const maxPages = Math.min(Math.max(config.pages_per_run, 1), 10)
     for (let index = 0; index < maxPages && hasMore; index += 1) {
@@ -205,14 +207,16 @@ export async function runSavedSearch(input: RunSavedSearchInput): Promise<string
       for (const person of result.people) {
         discovered += 1
         const key = person.providerPersonId
-        if (existing.has(key) || seenInBatch.has(key)) {
+        const crossKey = crossSourceKey(person.company, person.displayName)
+        if (existing.has(key) || seenInBatch.has(key) || (crossKey && crossSource.has(crossKey))) {
           duplicates += 1
           continue
         }
         seenInBatch.add(key)
         existing.add(key)
+        if (crossKey) crossSource.add(crossKey)
 
-        const score = scoreProviderPerson(person, config)
+        const score = scoreProviderPersonWithIntent(person, config)
         const isCandidate = isQualified(score)
         const match = rankCandidateProfiles(person, config, senders)
 
@@ -385,6 +389,32 @@ async function existingProviderPersonIds(client: DbClient, organizationId: strin
     .eq('provider', provider)
     .limit(5000)
   return new Set((data ?? []).map((row) => row.provider_person_id as string).filter(Boolean))
+}
+
+/**
+ * Cross-source dedupe key: the same person discovered by Prospeo and Snov has
+ * two `provider_person_id`s, so the provider-scoped key alone lets a duplicate
+ * into staging. Company + name is the evidence we have before enrichment; it is
+ * only used to skip a repeat capture, never to merge or delete.
+ */
+function crossSourceKey(company: string | null | undefined, name: string | null | undefined): string | null {
+  const c = (company ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const n = (name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  return c && n ? `${c}|${n}` : null
+}
+
+async function existingCrossSourceKeys(client: DbClient, organizationId: string): Promise<Set<string>> {
+  const { data } = await client
+    .from('captured_prospects')
+    .select('extracted_company, extracted_name')
+    .eq('organization_id', organizationId)
+    .limit(5000)
+  const keys = new Set<string>()
+  for (const row of (data ?? []) as Array<{ extracted_company: string | null; extracted_name: string | null }>) {
+    const key = crossSourceKey(row.extracted_company, row.extracted_name)
+    if (key) keys.add(key)
+  }
+  return keys
 }
 
 function snovAdapter(
