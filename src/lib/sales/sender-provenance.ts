@@ -42,6 +42,10 @@ export interface ProvenanceContext {
   reps?: ReadonlyArray<{ id: string; name: string }>
   /** Connected accounts, used to resolve the sending account id to a label. */
   identities?: ReadonlyArray<{ id: string; identityName: string; channel: string }>
+  /** Per-channel seats. A seat proves the actor was delegated to the identity. */
+  assignments?: ReadonlyArray<{ revenueIdentityId: string; repId: string }>
+  /** Legacy profile seats. Only an active seat counts as delegation evidence. */
+  coverage?: ReadonlyArray<{ profileId: string; repId: string; active?: boolean | null }>
 }
 
 export interface MessageProvenance {
@@ -170,7 +174,16 @@ export function resolveMessageProvenance(
   // there is no provider receipt column, so VERIFIED is never claimed here.
   const attribution = message.senderAttributionStatus ?? null
   if (message.senderProfileId && profile.name) {
-    if (profile.repId && message.repId && profile.repId !== message.repId) {
+    // A recorded seat (identity assignment or active profile coverage) proves
+    // the actor was delegated to this profile. That is legitimate, not a
+    // conflict; only an unexplained actor/profile mismatch is.
+    const delegated = Boolean(
+      message.repId && (
+        ctx.assignments?.some((a) => a.revenueIdentityId === message.revenueIdentityId && a.repId === message.repId)
+        || ctx.coverage?.some((c) => c.profileId === message.senderProfileId && c.repId === message.repId && c.active === true)
+      ),
+    )
+    if (profile.repId && message.repId && profile.repId !== message.repId && !delegated) {
       conflicts.push(`Recorded actor ${repName(ctx.reps, message.repId) ?? message.repId} does not own sending profile ${profile.name}.`)
     }
     if (attribution === 'UNKNOWN') {
@@ -194,7 +207,9 @@ export function resolveMessageProvenance(
       deliveryState: deliveryStateFor(message),
       explanation: conflicts.length > 0
         ? conflicts.join(' ')
-        : `Authenticated local send record matches sending profile ${profile.name}. No provider delivery receipt is stored.`,
+        : delegated
+          ? `Authenticated local send record matches sending profile ${profile.name}; the actor is a recorded delegate for it. No provider delivery receipt is stored.`
+          : `Authenticated local send record matches sending profile ${profile.name}. No provider delivery receipt is stored.`,
       evidenceSource: 'local_send_event',
       profileId: message.senderProfileId,
       profileName: profile.name,

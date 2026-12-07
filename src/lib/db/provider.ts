@@ -6,7 +6,8 @@
  * adapter existed — the Supabase client is still the rollback path.
  *
  *   RELAY_DB_PROVIDER=supabase   (default, rollback)
- *   RELAY_DB_PROVIDER=neon
+ *   RELAY_DB_PROVIDER=neon       (Neon, retired after the Aiven cutover)
+ *   RELAY_DB_PROVIDER=postgres   (Aiven — current production)
  */
 import { createServerSupabase } from '@/lib/supabase/server'
 import { neonDbClient } from './neon'

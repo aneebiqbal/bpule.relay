@@ -27,6 +27,8 @@ interface LeadData {
   todaySends: number
   ownerName: string | null
   timezone: string
+  assignments?: Array<{ revenueIdentityId: string; repId: string }>
+  coverage?: Array<{ profileId: string; repId: string }>
 }
 
 /** The chat view can be switched off per deployment without touching Overview. */
@@ -58,7 +60,7 @@ export function LeadWorkspaceAsync({
   backHref?: string | null
   backLabel?: string | null
 }) {
-  const { lead, profiles, dailyLimit, todaySends, ownerName, timezone } = use(dataPromise)
+  const { lead, profiles, dailyLimit, todaySends, ownerName, timezone, assignments, coverage } = use(dataPromise)
   const router = useRouter()
   const [tab, setTab] = useState<Tab>(initialTab)
   const [tasks, setTasks] = useState<UnifiedTask[] | null>(null)
@@ -136,7 +138,14 @@ export function LeadWorkspaceAsync({
   return (
     <div className="space-y-4">
       <LeadStageStrip lead={lead} />
-      <SenderIdentityStrip lead={lead} profiles={profiles} reps={reps} timezone={timezone} />
+      <SenderIdentityStrip
+        lead={lead}
+        profiles={profiles}
+        reps={reps}
+        timezone={timezone}
+        assignments={assignments}
+        coverage={coverage?.map((c) => ({ ...c, active: true }))}
+      />
 
       {/* One back link, owned by the shell, on every tab. It used to live inside
           the Overview-only composer and disappear as soon as the work was done. */}

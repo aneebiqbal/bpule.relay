@@ -118,15 +118,24 @@ export async function loadConversation(store: ScoutStore, leadId: string, scope?
   // Sender names/verification travel with the thread so every bubble can show
   // who actually sent it. Fault-tolerant: a failed lookup must never take down
   // the conversation, it only leaves the identity unresolved.
-  const [profiles, reps, operating] = await Promise.all([
+  const [profiles, reps, operating, assignments, coverage] = await Promise.all([
     // Org-wide read: a message's sending profile may belong to a colleague
     // (admin working a shared lead, historical assignment). A rep-scoped read
     // would leave those identities unresolved and mislabel them unverified.
     store.listAllProfiles().catch(() => [] as Profile[]),
     store.listAllReps().catch(() => [] as Array<{ id: string; name: string }>),
     (store as Partial<ScoutStore>).getOperatingPolicy?.().catch(() => null),
+    // Delegation seats: without them a legitimate delegated send is flagged as a
+    // conflict. Reads are RLS-scoped, so a caller only ever sees seats it may.
+    store.listIdentityAssignments?.().catch(() => [] as Array<{ revenueIdentityId: string; repId: string }>),
+    store.listActiveCoverage?.().catch(() => [] as Array<{ profileId: string; repId: string }>),
   ])
-  const thread = buildThread(lead, { profiles, reps })
+  const thread = buildThread(lead, {
+    profiles,
+    reps,
+    assignments,
+    coverage: coverage.map((c) => ({ ...c, active: true })),
+  })
   const stored = state?.memory ?? memoryCache.get(leadId) ?? null
   const { memory, changed } = await refreshMemory(lead, thread, stored, state?.stage ?? null)
   cacheMemory(leadId, memory)

@@ -34,11 +34,15 @@ export function SenderIdentityStrip({
   profiles = [],
   reps = [],
   timezone,
+  assignments,
+  coverage,
 }: {
   lead: LeadDetail
   profiles?: readonly Profile[]
   reps?: ReadonlyArray<{ id: string; name: string }>
   timezone: string
+  assignments?: ReadonlyArray<{ revenueIdentityId: string; repId: string }>
+  coverage?: ReadonlyArray<{ profileId: string; repId: string; active?: boolean | null }>
 }) {
   const lastOutbound = (lead.messages ?? [])
     .filter((m) => m.direction !== 'inbound' && m.sentAt)
@@ -46,7 +50,7 @@ export function SenderIdentityStrip({
 
   if (!lastOutbound) return null
 
-  const p = resolveMessageProvenance(lastOutbound, { profiles, reps })
+  const p = resolveMessageProvenance(lastOutbound, { profiles, reps, assignments, coverage })
   const meta = VERIFICATION_META[p.verification]
   const Icon = TONE_ICON[meta.tone]
   const at = formatFullTimestamp(p.sentAt, timezone)
