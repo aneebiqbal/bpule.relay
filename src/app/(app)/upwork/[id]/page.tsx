@@ -2,11 +2,11 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createScoutStore } from '@/lib/store'
 import { computeUpworkScore } from '@/lib/score/upwork-rubric'
-import { matchProfilesToJob } from '@/lib/upwork/score'
+import { matchUpworkJob, type UpworkJobMatch } from '@/lib/upwork/match'
 import { loadSenderProfiles } from '@/lib/relay/routing-context'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { getAuthContext } from '@/lib/auth/organization'
-import type { RoutingResult } from '@/lib/relay/sender-routing-engine'
+
 import { ArrowLeft } from 'lucide-react'
 import { cn } from 'cn'
 import { upworkStageLabel } from '@/lib/upwork/pipeline'
@@ -122,15 +122,18 @@ export default async function UpworkJobPage({
     title: job.title,
   })
 
-  // Profile match is a separate ranking: it never changes the job score.
-  let profileMatch: RoutingResult | null = null
+  // Profile match is a separate ranking: it never changes the job score. The
+  // page and /api/upwork/jobs/[id]/match share this one function.
+  let profileMatch: UpworkJobMatch | null = null
   try {
     if (auth && actingRepId) {
       // The ranked set is exactly the selectable set: the acting rep's assigned
       // Upwork profiles, not every profile whose platform column says upwork.
       const eligibleProfileIds = new Set(upworkAssigned.map((assigned) => assigned.profile.id))
       const senders = await loadSenderProfiles(await createServerSupabase(), auth.orgId, actingRepId, eligibleProfileIds)
-      if (senders.length) profileMatch = matchProfilesToJob(score.canonical.facts, senders, null, eligibleProfileIds)
+      if (senders.length) {
+        profileMatch = matchUpworkJob(job, senders, eligibleProfileIds, job.revenueIdentityId ?? null)
+      }
     }
   } catch { profileMatch = null }
 
@@ -239,17 +242,20 @@ export default async function UpworkJobPage({
             </div>
           )}
 
-          {profileMatch && profileMatch.rankings.length > 0 && (
+          {profileMatch && profileMatch.matches.length > 0 && (
             <div className="rounded-xl bg-bone px-4 py-3 ring-1 ring-line">
-              <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Profile match (separate from the job score)</p>
+              <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">
+                Profile match (separate from the job score)
+                {profileMatch.comparisonReady ? '' : ' · incomplete — add more developer knowledge'}
+              </p>
               <ul className="mt-2 space-y-1">
-                {profileMatch.rankings.slice(0, 4).map((r, i) => (
-                  <li key={r.senderId} className="flex items-center justify-between gap-3 text-[12px]">
+                {profileMatch.matches.slice(0, 4).map((r, i) => (
+                  <li key={r.profileId} className="flex items-center justify-between gap-3 text-[12px]">
                     <span className="truncate text-ink">
                       {i + 1}. {r.name ?? 'Unnamed'}{r.reasons[0] ? <span className="text-graphite"> · {r.reasons[0]}</span> : null}
                     </span>
-                    <span className={cn('shrink-0 font-mono font-medium', r.profileMatch >= 70 ? 'text-status-success' : r.profileMatch >= 40 ? 'text-orange-ink' : 'text-stone')}>
-                      {r.profileMatch}%
+                    <span className={cn('shrink-0 font-mono font-medium', r.matchScore >= 70 ? 'text-status-success' : r.matchScore >= 40 ? 'text-orange-ink' : 'text-stone')}>
+                      {r.matchScore}%
                     </span>
                   </li>
                 ))}

@@ -1,0 +1,77 @@
+import { NextResponse } from 'next/server'
+import { getCurrentUser } from '@/lib/auth/current'
+import { getAuthContext } from '@/lib/auth/organization'
+import { createScoutStore } from '@/lib/store'
+import { isDemoMode } from '@/lib/ai/config'
+import {
+  filterAssignedProfilesByChannel,
+  listAssignedProfiles,
+  listAssignedProfilesForRep,
+} from '@/lib/profiles/assigned-profiles'
+import { loadSenderProfiles } from '@/lib/relay/routing-context'
+import { matchUpworkJob } from '@/lib/upwork/match'
+
+export const dynamic = 'force-dynamic'
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+/**
+ * GET /api/upwork/jobs/[id]/match
+ *
+ * The opportunity workspace's "who should send?" read: the canonical job score
+ * plus the canonical sender routing for the acting rep's assigned Upwork
+ * profiles. Read-only; the proposal route remains the only write.
+ */
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id } = await params
+  if (!UUID_PATTERN.test(id) && !isDemoMode()) {
+    return NextResponse.json({ error: 'Job id must be a UUID.' }, { status: 400 })
+  }
+
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: 'Not authenticated.' }, { status: 401 })
+  const authCtx = await getAuthContext()
+  if (!authCtx) return NextResponse.json({ error: 'Not authenticated.' }, { status: 401 })
+
+  const store = await createScoutStore()
+  const job = await store.getUpworkJob(id)
+  if (!job) return NextResponse.json({ error: 'Job not found.' }, { status: 404 })
+  if (job.organizationId !== authCtx.orgId) {
+    return NextResponse.json({ error: 'Not authorized.' }, { status: 403 })
+  }
+
+  // Admin/owner on-behalf: the target rep must belong to the caller's org.
+  const requestedRepId = new URL(request.url).searchParams.get('repId')
+  const isAdmin = Boolean(authCtx.isAdmin || authCtx.isOwner)
+  let actingRepId = user.rep.id
+  if (requestedRepId && requestedRepId !== user.rep.id) {
+    if (!isAdmin) return NextResponse.json({ error: 'Not authorized.' }, { status: 403 })
+    const { data: repRow } = await store
+      .getSupabaseClient()
+      .from('reps')
+      .select('id')
+      .eq('id', requestedRepId)
+      .eq('organization_id', authCtx.orgId)
+      .maybeSingle()
+    if (!repRow) return NextResponse.json({ error: 'Rep not found.' }, { status: 404 })
+    actingRepId = repRow.id as string
+  }
+
+  const assigned = actingRepId === user.rep.id
+    ? await listAssignedProfiles()
+    : await listAssignedProfilesForRep(authCtx.orgId, actingRepId)
+  const upworkProfiles = filterAssignedProfilesByChannel(assigned, 'upwork')
+  const eligibleProfileIds = new Set(upworkProfiles.map((row) => row.profile.id).filter(Boolean))
+
+  const senders = await loadSenderProfiles(
+    store.getSupabaseClient(),
+    authCtx.orgId,
+    actingRepId,
+    eligibleProfileIds,
+  )
+
+  const match = matchUpworkJob(job, senders, eligibleProfileIds, job.revenueIdentityId ?? null)
+  return NextResponse.json(match)
+}
