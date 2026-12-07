@@ -21,16 +21,17 @@ const manager = { isOwner: false, isAdmin: false, isManager: true }
 const admin = { isOwner: false, isAdmin: true, isManager: true }
 
 describe('TEAM_NAV_MAX_FIVE_PRIMARY_SURFACES', () => {
-  it('Team exposes exactly four operating surfaces plus Structure', () => {
+  it('Team exposes its operating surfaces plus Structure', () => {
     const items = secondaryItems('team', manager)
     expect(items.map((item) => item.href)).toEqual([
       '/team',
       '/team/people',
       '/team/profiles',
       '/team/performance',
+      '/team/training',
       '/team/groups',
     ])
-    expect(items.map((item) => item.label)).toEqual(['Reps', 'People', 'Profiles', 'Performance', 'Structure'])
+    expect(items.map((item) => item.label)).toEqual(['Reps', 'People', 'Profiles', 'Performance', 'Training', 'Structure'])
   })
 
   it('no retired surface is reachable from the Team rail', () => {

@@ -140,14 +140,14 @@ export function WorkflowActions({
             type="button"
             disabled={busy !== null}
             onClick={() => run(action.key, action.path, action.body)}
-            className={cn(BUTTON_CLASS, 'bg-black/5 text-neutral-800 hover:bg-black/10')}
+            className={cn(BUTTON_CLASS, 'bg-black/5 text-ink hover:bg-black/10')}
           >
             {busy === action.key ? 'Working…' : action.label}
           </button>
         ))}
       </div>
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      {notice ? <p className="text-sm text-emerald-700">{notice}</p> : null}
+      {error ? <p className="text-sm text-status-danger">{error}</p> : null}
+      {notice ? <p className="text-sm text-status-success">{notice}</p> : null}
     </div>
   )
 }
