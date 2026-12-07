@@ -13,9 +13,33 @@ import {
 export const dynamic = 'force-dynamic'
 
 /** Any signed-in org member can read the knowledge workspace. */
-export async function GET() {
+export async function GET(request: Request) {
   const auth = await getAuthContext()
   if (!auth) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
+
+  // Approved-knowledge export: one self-contained JSON snapshot that the same
+  // workspace's import can restore without losing revisions or draft state.
+  if (new URL(request.url).searchParams.get('format') === 'export') {
+    try {
+      const client = await createServerSupabase()
+      const [entries, revisions] = await Promise.all([
+        listKnowledge(client, auth.orgId),
+        listRevisions(client, auth.orgId),
+      ])
+      return new NextResponse(
+        JSON.stringify({ exportedAt: new Date().toISOString(), organizationId: auth.orgId, entries, revisions }, null, 2),
+        {
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Content-Disposition': 'attachment; filename="relay-knowledge.json"',
+          },
+        },
+      )
+    } catch (error) {
+      console.error('knowledge export failed:', error)
+      return NextResponse.json({ error: 'Failed to export company knowledge.' }, { status: 500 })
+    }
+  }
 
   try {
     const client = await createServerSupabase()

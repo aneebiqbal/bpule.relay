@@ -2,18 +2,41 @@
  * V9 intelligence core — authenticated acceptance journeys.
  *
  * Runs against the seeded local environment (Better Auth users in
- * relay_local_mac). No production writes, no external messaging.
+ * relay_local_mac). No production writes, no external messaging. Order matters:
+ * the rep journey submits onboarding work that the manager journey then reviews.
  */
 import { test, expect } from '@playwright/test'
 import { loginAsAdmin, loginAsRep } from './helpers'
 
-const DOSSIER_ID = '7a163f1c-bd79-44eb-955a-95176b83a4b7'
 const MADIHA_REP_ID = 'aaaaaaaa-0000-0000-0000-000000000003'
+const AHMAD_REP_ID = 'aaaaaaaa-0000-0000-0000-000000000004'
 const KNOWLEDGE_MARKER = 'Verified in V9 browser acceptance'
+
+test.describe('V9 rep Today journey', () => {
+  test.setTimeout(180_000)
+  test('rep submits onboarding work and Today surfaces the next untouched day', async ({ page }) => {
+    await loginAsRep(page)
+
+    // Day 2 exercise submitted by the trainee (a manager still has to score it).
+    const submit = await page.request.post('/api/training/progress', {
+      data: { exerciseId: 'd2-e1', status: 'submitted', answer: 'Explicit buyer states a need; hiring signal is separate.' },
+    })
+    expect(submit.ok(), 'trainee submission').toBeTruthy()
+
+    await page.goto('/dashboard')
+    await expect(page.getByText('Start training day 3').first()).toBeVisible({ timeout: 40_000 })
+    await page.goto('/training')
+    await expect(page.getByText('BD onboarding').first()).toBeVisible({ timeout: 20_000 })
+
+    // Tenant/role isolation: a rep cannot read the manager review queue.
+    const forbidden = await page.request.get('/api/team/training/review-queue')
+    expect(forbidden.status()).toBe(403)
+  })
+})
 
 test.describe('V9 admin intelligence journeys', () => {
   test.setTimeout(240_000)
-  test('knowledge → dossiers → brief → training → brain → conversion', async ({ page }) => {
+  test('knowledge → dossiers → brief → training review → brain → conversion', async ({ page }) => {
     await loginAsAdmin(page)
 
     // 1. Admin edits and publishes approved company knowledge.
@@ -43,11 +66,32 @@ test.describe('V9 admin intelligence journeys', () => {
     }
     expect(after.entries.some((entry) => entry.status === 'published' && entry.body.includes(KNOWLEDGE_MARKER))).toBe(true)
     expect(after.revisions.length).toBeGreaterThan(before.revisions.length)
+    const exportRes = await page.request.get('/api/knowledge?format=export')
+    expect(exportRes.ok(), 'knowledge export').toBeTruthy()
+    const snapshot = await exportRes.json() as { entries: unknown[]; revisions: unknown[] }
+    expect(snapshot.entries.length).toBeGreaterThan(0)
+    expect(snapshot.revisions.length).toBe(after.revisions.length)
+
+    // A fresh dossier keeps this journey repeatable: conversion mutates state,
+    // so the test never depends on a previously seeded row.
+    const suffix = Date.now().toString(36)
+    const created = await (await page.request.post('/api/opportunities', {
+      data: {
+        company: `Acme Checkout ${suffix}`,
+        title: 'Rebuild checkout and payments',
+        signalKey: `acme-checkout-${suffix}`,
+        urgency: 'CURRENT',
+        evidence: [{ text: 'scaling checkout for peak season', source: 'company-blog', polarity: 'positive', topic: 'checkout' }],
+        serviceFit: { level: 'STRONG', score: 82 },
+        value: { basis: 'ESTIMATE', amount: 45000 },
+      },
+    })).json() as { dossier: { id: string } }
+    const dossierId = created.dossier.id
 
     // 2. Discovery dossier is inspectable with its evidence and workflows.
     await page.goto('/opportunities')
     await expect(page.getByText('Acme Checkout').first()).toBeVisible({ timeout: 20_000 })
-    await page.goto(`/opportunities/${DOSSIER_ID}`)
+    await page.goto(`/opportunities/${dossierId}`)
     await expect(page.getByText('Rebuild checkout and payments').first()).toBeVisible()
     await expect(page.getByText('scaling checkout for peak season').first()).toBeVisible()
     await expect(page.getByText('Connected workflows').first()).toBeVisible()
@@ -62,20 +106,20 @@ test.describe('V9 admin intelligence journeys', () => {
     expect(brief.revenue.actualRevenue).toBe('NOT_TRACKED')
     expect(['UNKNOWN', 'ESTIMATE']).toContain(brief.revenue.pipelineBasis)
     expect(brief.qualifiedOpportunities.count).toBeGreaterThanOrEqual(1)
-    expect(brief.qualifiedOpportunities.top.some((row) => row.href === `/opportunities/${DOSSIER_ID}`)).toBe(true)
-    expect(brief.decisionsNeeded.some((row) => row.href === `/opportunities/${DOSSIER_ID}`)).toBe(true)
+    expect(brief.qualifiedOpportunities.top.some((row) => row.href === `/opportunities/${dossierId}`)).toBe(true)
+    expect(brief.decisionsNeeded.some((row) => row.href === `/opportunities/${dossierId}`)).toBe(true)
     await page.goto('/admin/intelligence')
     await expect(page.getByText(/Executive|Brief/i).first()).toBeVisible({ timeout: 30_000 })
 
-    // 4. Manager review queue sees submitted work; scoring persists.
+    // 4. Manager review queue sees the rep's submitted work; scoring persists.
     await page.goto('/team/training')
     await expect(page.getByText('Awaiting your score').first()).toBeVisible({ timeout: 30_000 })
     const queue = await (await page.request.get('/api/team/training/review-queue')).json() as {
       items: Array<{ repId: string; exerciseId: string }>
     }
-    expect(queue.items.some((item) => item.repId === MADIHA_REP_ID && item.exerciseId === 'd1-e1')).toBe(true)
+    expect(queue.items.some((item) => item.repId === MADIHA_REP_ID && item.exerciseId === 'd2-e1')).toBe(true)
     const review = await page.request.post('/api/training/review', {
-      data: { repId: MADIHA_REP_ID, exerciseId: 'd1-e1', status: 'passed', score: 92, feedback: 'Evidence mapping is specific.' },
+      data: { repId: MADIHA_REP_ID, exerciseId: 'd2-e1', status: 'passed', score: 92, feedback: 'Evidence mapping is specific.' },
     })
     expect(review.ok(), 'manager review').toBeTruthy()
     const team = await (await page.request.get('/api/team/training')).json() as {
@@ -86,9 +130,9 @@ test.describe('V9 admin intelligence journeys', () => {
     // 5. Recommendation feedback is recorded and counted in the digest.
     const feedback = await page.request.post('/api/brain/feedback', {
       data: {
-        recommendationKey: `dossier:${DOSSIER_ID}`,
+        recommendationKey: `dossier:${dossierId}`,
         subjectType: 'opportunity',
-        subjectId: DOSSIER_ID,
+        subjectId: dossierId,
         state: 'accepted',
         note: 'Accepted the recommended research step.',
       },
@@ -99,32 +143,17 @@ test.describe('V9 admin intelligence journeys', () => {
     expect(JSON.stringify(await digest.json())).toMatch(/accepted/)
 
     // 6. Qualified opportunity converts once into an assigned lead.
-    const conversion = await page.request.post(`/api/opportunities/${DOSSIER_ID}/convert`, {
-      data: { assigneeRepId: MADIHA_REP_ID },
+    const conversion = await page.request.post(`/api/opportunities/${dossierId}/convert`, {
+      data: { assigneeRepId: AHMAD_REP_ID },
     })
     expect(conversion.ok(), 'dossier conversion').toBeTruthy()
     const converted = (await conversion.json()) as { lead: { id: string } | null; converted: boolean; alreadyConverted?: boolean }
     expect(converted.alreadyConverted || converted.converted).toBe(true)
     expect(converted.lead?.id).toBeTruthy()
-    const dossierAfter = await (await page.request.get(`/api/opportunities/${DOSSIER_ID}`)).json() as {
+    const dossierAfter = await (await page.request.get(`/api/opportunities/${dossierId}`)).json() as {
       dossier: { status: string; converted_lead_id: string | null }
     }
     expect(dossierAfter.dossier.status).toBe('CONVERTED')
     expect(dossierAfter.dossier.converted_lead_id).toBe(converted.lead?.id)
-  })
-})
-
-test.describe('V9 rep Today journey', () => {
-  test.setTimeout(180_000)
-  test('Today surfaces the next onboarding day and training remains accessible', async ({ page }) => {
-    await loginAsRep(page)
-    await page.goto('/dashboard')
-    await expect(page.getByText('Start training day 2').first()).toBeVisible({ timeout: 40_000 })
-    await page.goto('/training')
-    await expect(page.getByText('BD onboarding').first()).toBeVisible({ timeout: 20_000 })
-
-    // Tenant/role isolation: a rep cannot read the manager review queue.
-    const forbidden = await page.request.get('/api/team/training/review-queue')
-    expect(forbidden.status()).toBe(403)
   })
 })
