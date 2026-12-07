@@ -133,6 +133,7 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       { id: 'overdue', label: 'Overdue', href: '/tasks?view=overdue', group: 'Views' },
       { id: 'upcoming', label: 'Upcoming', href: '/tasks?view=upcoming', group: 'Views' },
       { id: 'completed', label: 'Completed', href: '/tasks?view=completed', group: 'Views' },
+      { id: 'training', label: 'Training', href: '/training', group: 'Views' },
       // Managers see team-assigned work on the same /tasks surface; a second
       // "Team Tasks" item pointing at the identical href could never highlight
       // and read as a separate view that does not exist.
@@ -151,6 +152,8 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       // readiness, coverage and targets are managed inside the operating center.
       { id: 'team-profiles', label: 'Profiles', href: '/team/profiles' },
       { id: 'performance', label: 'Performance', href: '/team/performance' },
+      // Onboarding readiness across the eight-day program.
+      { id: 'team-training', label: 'Training', href: '/team/training' },
       // Teams are real structure (scoping, memberships, roll-ups) — the one
       // configuration surface kept beside the four operating surfaces.
       { id: 'groups', label: 'Structure', href: '/team/groups' },
@@ -239,6 +242,7 @@ export function domainForPathname(pathname: string): RelayNavDomain | null {
   if (pathname === '/chats' || pathname.startsWith('/chats/')) return 'inbox'
   if (pathname === '/jobs' || pathname.startsWith('/jobs/')) return 'jobs'
   if (pathname === '/tasks' || pathname.startsWith('/tasks/')) return 'work'
+  if (pathname === '/training') return 'work'
   // Profiles and identities are Team capabilities; /profile-intelligence is the
   // implementation route behind Team → Identities, and the legacy /profiles and
   // /manage-profiles URLs resolve there too.
