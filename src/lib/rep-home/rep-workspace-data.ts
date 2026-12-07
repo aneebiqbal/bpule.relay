@@ -118,4 +118,6 @@ export interface RepWorkspaceData {
   onDismissSignal?: (id: string) => void
   /** Today's operational coverage: own profiles, temporary coverage, readiness. */
   coverage?: import('@/lib/coverage/load').RepCoverageView | null
+  /** V9 intelligence slice: open dossiers and the first untouched training day. */
+  v9?: import('@/lib/daily-actions/v9').V9TodayQueue
 }

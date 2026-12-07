@@ -24,6 +24,8 @@ interface WorkflowActionsProps {
   problemIds?: string[]
   /** Free-text fallback for the Studio brief. */
   studioQuery?: string
+  /** Restrict which action buttons render (e.g. a surface that already converts). */
+  only?: ActionKey[]
   onResult?: (result: { action: string; ok: boolean; data?: unknown; error?: string }) => void
 }
 
@@ -41,6 +43,7 @@ export function WorkflowActions({
   repId,
   problemIds,
   studioQuery,
+  only,
   onResult,
 }: WorkflowActionsProps) {
   const [busy, setBusy] = useState<ActionKey | null>(null)
@@ -125,7 +128,7 @@ export function WorkflowActions({
     },
   ]
 
-  const visible = actions.filter((action) => action.enabled)
+  const visible = actions.filter((action) => action.enabled && (!only || only.includes(action.key)))
   if (visible.length === 0) return null
 
   return (

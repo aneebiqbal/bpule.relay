@@ -11,6 +11,7 @@ import type { RepCoverageView } from '@/lib/coverage/load'
 import { channelLabel } from '@/lib/profiles/channel'
 import { followUpDueAt, isArchiveCandidate } from '@/lib/upwork/lifecycle'
 import { compareDailyActions, URGENCY_RANK, type DailyAction, type DailyActionType } from './types'
+import { v9DailyActions } from './v9'
 
 function actionChannel(channel: string | null | undefined): string {
   return channel ? channelLabel(channel) : 'Any channel'
@@ -271,6 +272,9 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
       owner: 'You',
     })
   }
+
+  // ── V9: qualified opportunities + onboarding, same ordered queue ───────────
+  if (input.data.v9) actions.push(...v9DailyActions(input.data.v9))
 
   return actions.sort(compareDailyActions).slice(0, input.limit ?? 5)
 }

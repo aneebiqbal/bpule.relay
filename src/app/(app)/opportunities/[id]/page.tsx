@@ -4,6 +4,8 @@ import { getAuthContext } from '@/lib/auth/organization'
 import { createScoutStore } from '@/lib/store'
 import { getDossier } from '@/lib/opportunities/service'
 import { DossierDetail } from '@/components/opportunities/dossier-detail'
+import { WorkflowActions } from '@/components/execution/workflow-actions'
+import { ActionFeedback } from '@/components/brain/action-feedback'
 import { PageHeader } from '@/components/ui/page-header'
 import { V4Error } from '@/components/v4/primitives'
 
@@ -46,6 +48,18 @@ export default async function OpportunityDetailPage({
       <div className="mt-6">
         {error ? <V4Error message={error} /> : null}
         {dossier ? <DossierDetail dossier={dossier} /> : null}
+        {dossier && !dossier.converted_lead_id ? (
+          <div className="mt-4 space-y-3 rounded-2xl bg-bone p-4 ring-1 ring-line">
+            <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-stone">Connected workflows</p>
+            <WorkflowActions dossierId={dossier.id} dossierKind="opportunity_dossier" only={['proposal-context']} />
+            <ActionFeedback
+              recommendationKey={`dossier:${dossier.id}`}
+              subjectType="opportunity"
+              subjectId={dossier.id}
+              before={dossier.recommended_action}
+            />
+          </div>
+        ) : null}
       </div>
     </div>
   )

@@ -64,6 +64,8 @@ function actionLabel(action: DailyAction, inboxCtaById?: Map<string, string>): s
       return 'Confirm access'
     case 'UPWORK':
       return 'Open job'
+    case 'OPPORTUNITY':
+      return 'Open opportunity'
   }
 }
 

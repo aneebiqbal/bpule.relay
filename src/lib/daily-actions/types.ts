@@ -14,6 +14,7 @@ export type DailyActionType =
   | 'COVERAGE'
   | 'READINESS'
   | 'UPWORK'
+  | 'OPPORTUNITY'
 
 /** Deterministic urgency classes. Lower number = more urgent. */
 export type DailyActionUrgency =
@@ -33,6 +34,7 @@ export type DailyActionSource =
   | 'Coverage'
   | 'Readiness'
   | 'Upwork'
+  | 'Opportunities'
 
 export interface DailyAction {
   /** Stable, deterministic id — the last sort key. */
