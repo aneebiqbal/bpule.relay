@@ -924,7 +924,7 @@ export function LeadsTable({
     [from],
   )
 
-  const hasFilters = Boolean(query.q || query.stage || query.priority || query.owner || query.source || query.status)
+  const hasFilters = Boolean(query.q || query.stage || query.priority || query.intent || query.owner || query.source || query.status)
 
   /** Active filters as removable chips — the URL stays the only filter state. */
   const chips = useMemo<FilterChip[]>(() => {
@@ -937,6 +937,9 @@ export function LeadsTable({
     if (query.priority) {
       const label = LEAD_PRIORITY_LABELS[query.priority as LeadPriority] ?? query.priority
       out.push({ key: 'priority', label: `Priority: ${label}`, onRemove: () => navigate({ priority: undefined }) })
+    }
+    if (query.intent === 'negative') {
+      out.push({ key: 'intent', label: 'Client declined', onRemove: () => navigate({ intent: undefined }) })
     }
     if (query.owner) {
       const label = query.owner === 'unassigned'
@@ -952,7 +955,7 @@ export function LeadsTable({
   }, [query, reps, navigate])
 
   const clearAll = useCallback(() => {
-    navigate({ q: undefined, stage: undefined, priority: undefined, owner: undefined, profile: undefined, source: undefined, status: undefined })
+    navigate({ q: undefined, stage: undefined, priority: undefined, intent: undefined, owner: undefined, profile: undefined, source: undefined, status: undefined })
   }, [navigate])
 
   const empty = hasFilters ? (

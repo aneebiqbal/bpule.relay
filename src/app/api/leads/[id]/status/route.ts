@@ -3,6 +3,7 @@ import { createScoutStore } from '@/lib/store'
 import { safeErrorResponse } from '@/lib/errors'
 import { emitAction } from '@/lib/action-ledger'
 import { captureOutcome, findLatestSampleForLead } from '@/lib/dataset/service'
+import { recommendedActionForObjective } from '@/lib/sales/relationship-intelligence'
 
 const STATUS_TYPES = [
   'meeting_booked',
@@ -12,6 +13,7 @@ const STATUS_TYPES = [
   'no_response',
   'closed',
   'reviewed',
+  'reopened',
 ] as const
 
 type StatusType = typeof STATUS_TYPES[number]
@@ -22,7 +24,13 @@ export async function POST(
 ) {
   const { id } = await params
 
-  let body: { status_type?: string; metadata?: Record<string, unknown> }
+  let body: {
+    status_type?: string
+    metadata?: Record<string, unknown>
+    objective?: string
+    evidence?: string[]
+    nextAction?: string
+  }
   try {
     body = await request.json()
   } catch {
@@ -53,6 +61,43 @@ export async function POST(
   }
 
   try {
+    // Reopening is its own transition: it only applies to a lost opportunity,
+    // preserves the thread, and emits an auditable event. 'no'/'dead' are
+    // rejected above because they represent an opt-out or a locked record.
+    if (statusType === 'reopened') {
+      const objective = (body.objective ?? 'service_opportunity') as import('@/lib/sales/relationship-intelligence').CommercialObjective
+      const evidence = Array.isArray(body.evidence) ? body.evidence.map(String).filter(Boolean).slice(0, 10) : []
+      const nextAction = typeof body.nextAction === 'string' && body.nextAction.trim()
+        ? body.nextAction.trim().slice(0, 300)
+        : recommendedActionForObjective(objective)
+      const result = await store.reopenLead(id, { objective, evidence, nextAction })
+      if (!result.reopened) {
+        return NextResponse.json({ error: 'Only a lost lead can be reopened.' }, { status: 409 })
+      }
+      try {
+        await emitAction({
+          orgId: lead.organizationId,
+          actionType: 'LEAD_REOPENED',
+          actorType: 'rep',
+          actorId: lead.ownerRepId,
+          leadId: id,
+          senderProfileId: lead.senderProfileId,
+          metadata: {
+            source: 'status_update',
+            status_type: statusType,
+            from_status: result.fromStatus,
+            objective,
+            evidence,
+            next_action: nextAction,
+          },
+          // One audit row per actual reopen transition; a later loss + reopen
+          // is a distinct event and must remain visible in the trail.
+          idempotencyKey: `lead_reopened:${id}:${Date.now()}`,
+        })
+      } catch { /* audit must never block the reopen */ }
+      return NextResponse.json({ ok: true, status_type: statusType, lead_status: 'replied', objective, next_action: nextAction })
+    }
+
     let newStatus: 'won' | 'lost' | null = null
     let conversationStage: 'interested' | 'meeting' | 'proposal' | 'contacted' | 'replied' | null = null
 

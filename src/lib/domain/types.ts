@@ -179,6 +179,16 @@ export interface Message {
   direction?: 'inbound' | 'outbound'
   /** Identity verification of an inbound message; null for outbound/legacy rows. */
   threadStatus?: 'UNVERIFIED' | 'VERIFIED' | 'DISMISSED' | null
+  /**
+   * Sending profile recorded on the message row. The lead's `senderProfileId`
+   * is only the current assignment; this is what was actually used for this
+   * send. Null means no identity was captured (legacy/manual rows).
+   */
+  senderProfileId?: string | null
+  /** Connected platform account the send was attributed to, when recorded. */
+  revenueIdentityId?: string | null
+  /** Whether the recorded sender identity is KNOWN or UNKNOWN. Never inferred up. */
+  senderAttributionStatus?: 'KNOWN' | 'UNKNOWN' | null
   createdAt: string
 }
 

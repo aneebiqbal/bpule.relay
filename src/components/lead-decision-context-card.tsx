@@ -76,7 +76,7 @@ interface Props {
   context: DecisionContext
 }
 
-export function LeadDecisionContextCard({ context }: Props) {
+export function LeadDecisionContextCard({ context, reopenActive = false }: Props & { reopenActive?: boolean }) {
   const [whyOpen, setWhyOpen] = useState(false)
   const facts: Array<[string, string | null | undefined]> = [
     ['Buyer intent', context.buyerIntent],
@@ -154,8 +154,10 @@ export function LeadDecisionContextCard({ context }: Props) {
         )}
       </div>
 
-      {/* Conversation Override Indicator */}
-      {context.conversationOverride && (
+      {/* Conversation Override Indicator. Once a human reopened the lead under
+          a new objective, the old "close" override is superseded by that
+          decision and must not contradict it. */}
+      {context.conversationOverride && !reopenActive && (
         <div className="rounded-xl border border-cobalt/20 bg-cobalt/5 p-3">
           <div className="flex items-center gap-2">
             <MessageSquare className="size-3.5 text-cobalt-ink" />

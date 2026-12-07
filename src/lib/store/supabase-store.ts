@@ -424,6 +424,11 @@ function mapMessage(r: Row): Message {
     idempotencyKey: (r.idempotency_key as string) ?? null,
     direction: (r.direction as Message['direction']) ?? 'outbound',
     threadStatus: (r.thread_status as Message['threadStatus']) ?? null,
+    // Provenance columns exist on the row but were previously dropped on read,
+    // so the UI could not show who actually sent a message. Carry them through.
+    senderProfileId: (r.sender_profile_id as string) ?? null,
+    revenueIdentityId: (r.revenue_identity_id as string) ?? null,
+    senderAttributionStatus: (r.sender_attribution_status as Message['senderAttributionStatus']) ?? null,
     createdAt: r.created_at as string,
   }
 }
@@ -1315,12 +1320,12 @@ export class SupabaseStore implements ScoutStore {
         }),
       this.client
         .from('conversation_states')
-        .select('followup_count, won_at, lost_at')
+        .select('followup_count, won_at, lost_at, commercial_state')
         .eq('lead_id', id)
         .maybeSingle()
         .then((r) => {
           if (r.error) throw r.error
-          return r.data as { followup_count?: number; won_at?: string | null; lost_at?: string | null } | null
+          return r.data as { followup_count?: number; won_at?: string | null; lost_at?: string | null; commercial_state?: Record<string, unknown> | null } | null
         }),
     ])
 
@@ -1331,6 +1336,7 @@ export class SupabaseStore implements ScoutStore {
       followupCount: convState?.followup_count ?? 0,
       wonAt: convState?.won_at ?? null,
       lostAt: convState?.lost_at ?? null,
+      commercialState: (convState?.commercial_state as Record<string, unknown> | null) ?? null,
     }
   }
 
@@ -1738,10 +1744,18 @@ export class SupabaseStore implements ScoutStore {
     }
 
     // A terminal opportunity may never be re-contacted. The rep's own reply to
-    // an active conversation is not cold outreach, so it stays allowed.
+    // an active conversation is not cold outreach, so it stays allowed. A
+    // recorded negative outcome makes a decline terminal for cold outreach
+    // without forcing the opportunity into "lost" on its own.
+    const { data: outcomeRows } = await this.client
+      .from('outcomes')
+      .select('stage')
+      .eq('lead_id', leadId)
+      .order('occurred_at', { ascending: false })
+      .limit(8)
     const terminalCheck = checkOutreachAllowed({
       leadStatus: (leadRow.status as string | null) ?? null,
-      storedStages: [],
+      storedStages: ((outcomeRows ?? []) as Array<{ stage: string | null }>).map((r) => r.stage),
       allowReply: type === 'reply',
     })
     if (terminalCheck.terminal) {
@@ -2171,15 +2185,23 @@ export class SupabaseStore implements ScoutStore {
     const outcome = classifyInboundReply(replyText)
     const storedStage = storedStageForOutcome(outcome)
     const closed = outcome === 'DO_NOT_CONTACT' || outcome === 'NEGATIVE' || outcome === 'LOST'
-    const leadStatus = outcome === 'DO_NOT_CONTACT' ? 'dead' : closed ? 'lost' : 'replied'
-    const replySenderProfileId = (leadRow as unknown as { sender_profile_id?: string | null }).sender_profile_id ?? null
+    // A plain refusal is recorded as a decline (negative outcome + lost
+    // conversation stage) but it does NOT silently turn the opportunity into
+    // "lost": that disposition is the owner's call. Only an explicit opt-out
+    // locks the record outright.
+    const leadStatus = outcome === 'DO_NOT_CONTACT' ? 'dead' : 'replied'
+    // An inbound row is written by the CLIENT, not by a Relay sending profile.
+    // Copying the lead's outbound profile here made the thread look like the
+    // seller sent their own reply, which is exactly the confusion the owner
+    // reported. The recipient side is the lead; the sender side stays unknown
+    // unless a verified thread identity record says otherwise.
     const replyPayload: Record<string, unknown> = {
       organization_id: this.orgId,
       lead_id: leadId,
       rep_id: this.rep.id,
-      sender_profile_id: replySenderProfileId,
-      revenue_identity_id: (leadRow as unknown as { revenue_identity_id?: string | null }).revenue_identity_id ?? null,
-      sender_attribution_status: replySenderProfileId ? 'KNOWN' : 'UNKNOWN',
+      sender_profile_id: null,
+      revenue_identity_id: null,
+      sender_attribution_status: 'UNKNOWN',
       thread_status: options?.threadStatus ?? 'UNVERIFIED',
       type: 'reply',
       sent_text: replyText,
@@ -2566,6 +2588,28 @@ export class SupabaseStore implements ScoutStore {
       .eq('organization_id', this.orgId)
     if (error) throw error
     return (data ?? []).map(mapProfile)
+  }
+
+  async listIdentityAssignments(): Promise<Array<{ revenueIdentityId: string; repId: string }>> {
+    const { data, error } = await this.client
+      .from('identity_assignments')
+      .select('revenue_identity_id, rep_id')
+      .eq('organization_id', this.orgId)
+    if (error) throw error
+    return (data ?? []).map((r) => ({
+      revenueIdentityId: r.revenue_identity_id as string,
+      repId: r.rep_id as string,
+    }))
+  }
+
+  async listActiveCoverage(): Promise<Array<{ profileId: string; repId: string }>> {
+    const { data, error } = await this.client
+      .from('profile_coverage')
+      .select('profile_id, rep_id')
+      .eq('organization_id', this.orgId)
+      .eq('active', true)
+    if (error) throw error
+    return (data ?? []).map((r) => ({ profileId: r.profile_id as string, repId: r.rep_id as string }))
   }
 
   async upsertProfileAdmin(input: {
@@ -6000,6 +6044,8 @@ export class SupabaseStore implements ScoutStore {
     lostAt?: string | null
     lostReason?: string | null
     commercialState?: Record<string, unknown> | null
+    /** Reopen: explicitly clear won/lost markers instead of inheriting them. */
+    clearLostMarkers?: boolean
     lastSentAt?: string | null
     lastSentMessageId?: string | null
     memory?: import('@/lib/conversation/types').ConversationMemory | null
@@ -6008,7 +6054,9 @@ export class SupabaseStore implements ScoutStore {
     const existing = await this.getConversationState(input.leadId)
     const previousStage = existing?.stage ?? 'new'
     const row = {
-      id: existing?.id,
+      // Only carry an id when updating. On insert, omit it so the column's
+      // gen_random_uuid() default applies; a literal null violates NOT NULL.
+      ...(existing?.id ? { id: existing.id } : {}),
       organization_id: this.orgId,
       lead_id: input.leadId,
       stage: input.stage ?? existing?.stage ?? 'new',
@@ -6019,9 +6067,9 @@ export class SupabaseStore implements ScoutStore {
       last_cta: input.lastCta ?? existing?.lastCta ?? null,
       followup_count: input.followupCount ?? existing?.followupCount ?? 0,
       next_followup_at: input.nextFollowupAt ?? existing?.nextFollowupAt ?? null,
-      won_at: input.wonAt ?? existing?.wonAt ?? null,
-      lost_at: input.lostAt ?? existing?.lostAt ?? null,
-      lost_reason: input.lostReason ?? existing?.lostReason ?? null,
+      won_at: input.clearLostMarkers ? null : (input.wonAt ?? existing?.wonAt ?? null),
+      lost_at: input.clearLostMarkers ? null : (input.lostAt ?? existing?.lostAt ?? null),
+      lost_reason: input.clearLostMarkers ? null : (input.lostReason ?? existing?.lostReason ?? null),
       // Merge: several writers (draft strategy, memory) share this object.
       commercial_state: input.commercialState
         ? { ...(existing?.commercialState ?? {}), ...input.commercialState }
@@ -6411,6 +6459,66 @@ export class SupabaseStore implements ScoutStore {
       .eq('id', leadId)
       .eq('owner_rep_id', asRepId)
     if (error) throw error
+  }
+
+  async reopenLead(
+    leadId: string,
+    input: {
+      asRepId?: string
+      objective?: import('@/lib/sales/relationship-intelligence').CommercialObjective
+      evidence?: string[]
+      nextAction?: string
+    } = {},
+  ): Promise<{ reopened: boolean; fromStatus: string | null }> {
+    const asRepId = input.asRepId ?? this.rep.id
+    const { data: leadRow, error: leadError } = await this.client
+      .from('leads')
+      .select('id, status, owner_rep_id')
+      .eq('id', leadId)
+      .maybeSingle()
+    if (leadError) throw leadError
+    if (!leadRow) throw new LeadAccessDeniedError()
+    // Attribution is the LEAD OWNER, matching updateLeadStatus; an admin acting
+    // on a rep's lead reopens that rep's lead rather than silently matching 0.
+    const ownerId = (leadRow as unknown as { owner_rep_id?: string | null }).owner_rep_id ?? null
+    if (this.rep.role !== 'admin' && ownerId !== this.rep.id) {
+      throw new LeadAccessDeniedError()
+    }
+    const fromStatus = (leadRow as unknown as { status?: string | null }).status ?? null
+    if (fromStatus !== 'lost') return { reopened: false, fromStatus }
+
+    const { error: updateError } = await this.client
+      .from('leads')
+      .update({ status: 'replied' })
+      .eq('id', leadId)
+      .eq('owner_rep_id', asRepId)
+    if (updateError) throw updateError
+
+    // Clear the conversation-level lost markers so the thread is live again,
+    // without deleting the message history that explains why it closed. The
+    // new objective is stored in the existing commercial_state JSONB; the
+    // original decline text and messages are never removed.
+    const existingState = await this.getConversationState(leadId).catch(() => null)
+    const reopen = {
+      objective: input.objective ?? 'service_opportunity',
+      evidence: input.evidence ?? [],
+      ownerRepId: this.rep.id,
+      nextAction: input.nextAction ?? '',
+      reopenedAt: new Date().toISOString(),
+      fromStatus,
+    }
+    // Upsert, not update: a lead can be closed without ever having a
+    // conversation_states row (no client reply yet).
+    await this.upsertConversationState({
+      leadId,
+      stage: 'replied',
+      lostAt: null,
+      lostReason: null,
+      clearLostMarkers: true,
+      commercialState: { reopen },
+    })
+
+    return { reopened: true, fromStatus }
   }
 
   async updateLeadRevenueIdentity(leadId: string, revenueIdentityId: string): Promise<void> {

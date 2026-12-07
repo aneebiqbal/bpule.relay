@@ -22,6 +22,9 @@ import { notifyError, notifySuccess } from '@/lib/ui/notify'
 import type { ConversationView } from '@/lib/conversation/service'
 import type { ComposeIntent, ComposerDraft, ConversationTurn } from '@/lib/conversation/types'
 import { CONNECTION_NOTE_LIMIT } from '@/lib/conversation/limits'
+import { VERIFICATION_META } from '@/lib/sales/sender-provenance'
+import { formatFullTimestamp } from '@/lib/ui/time'
+import { REPLY_STRATEGY_META, type ReplyStrategy } from '@/lib/conversation/types'
 
 const INTENT_LABEL: Record<ComposeIntent, string> = {
   connection: 'Connection note',
@@ -66,6 +69,7 @@ function formatDay(iso: string | null): string {
   if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
   return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' })
 }
+
 
 /** Canonical next action → one short CTA label. No state change, just focus. */
 function ctaLabel(action: string): string {
@@ -121,6 +125,8 @@ export function LeadConversation({
   const [composing, setComposing] = useState(false)
   const [sending, setSending] = useState(false)
   const [instruction, setInstruction] = useState('')
+  // How to handle a decline. Null = Relay chooses from the conversation state.
+  const [strategy, setStrategy] = useState<ReplyStrategy | null>(null)
   const [clientText, setClientText] = useState('')
   // Blank = "now". A default captured at page load went stale and could
   // date the client's message before our own latest message.
@@ -198,6 +204,7 @@ export function LeadConversation({
           intent,
           instruction: opts.instruction ?? null,
           previousText: opts.refine && text.trim() ? text : null,
+          strategy,
         }),
       })
       setDraft(res.draft)
@@ -210,7 +217,7 @@ export function LeadConversation({
     } finally {
       setComposing(false)
     }
-  }, [leadId, intent, text])
+  }, [leadId, intent, text, strategy])
 
   const copy = useCallback(async () => {
     if (!text.trim()) return false
@@ -301,6 +308,13 @@ export function LeadConversation({
     memory.stage === 'lost' ? { label: 'Client declined', at: lastTurn?.at ?? null }
     : memory.stage === 'won' ? { label: 'Deal won', at: lastTurn?.at ?? null }
     : null
+  // Strategy choices only appear when there is a refusal to handle; otherwise
+  // they are noise and an opt-out must never see a "collaboration" pitch.
+  const declined =
+    view.nextAction.closedReason === 'client_declined' ||
+    memory.lastClientAnalysis?.intent === 'not_interested' ||
+    memory.lastClientAnalysis?.intent === 'not_now'
+  const optedOut = view.nextAction.relationship?.communicationPermission === 'opted_out'
 
   return (
     // Thread variant sits under the page's ThreadHeader: flex-1 fills only the
@@ -339,7 +353,7 @@ export function LeadConversation({
             <div key={g.day} className="space-y-2.5">
               <p className="text-center text-[10px] uppercase tracking-[0.12em] text-stone">{g.day}</p>
               {g.turns.map((turn) => (
-                <Bubble key={turn.id} turn={turn} name={turn.role === 'me' ? 'You' : view.contactName ?? 'Client'} />
+                <Bubble key={turn.id} turn={turn} name={turn.role === 'me' ? 'You' : view.contactName ?? 'Client'} timezone={view.timezone} />
               ))}
             </div>
           ))}
@@ -619,6 +633,33 @@ export function LeadConversation({
               </div>
             ) : (
               <div className="space-y-2">
+                {declined && !optedOut && (
+                  <div className="flex flex-wrap items-center gap-1.5" aria-label="Response strategy">
+                    <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Strategy</span>
+                    {(Object.keys(REPLY_STRATEGY_META) as ReplyStrategy[]).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setStrategy(strategy === s ? null : s)}
+                        aria-pressed={strategy === s}
+                        title={REPLY_STRATEGY_META[s].instruction}
+                        className={cn(
+                          'rounded-full border px-2 py-0.5 text-[11px] transition-colors',
+                          strategy === s
+                            ? 'border-cobalt bg-cobalt-faint text-cobalt-ink'
+                            : 'border-line text-graphite hover:text-ink',
+                        )}
+                      >
+                        {REPLY_STRATEGY_META[s].label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {declined && optedOut && (
+                  <p className="rounded-md border border-status-danger/30 bg-status-danger/5 px-2.5 py-1.5 text-[11px] text-status-danger">
+                    They asked not to be contacted. Relay will not draft outreach for this lead.
+                  </p>
+                )}
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(['connection', 'dm', 'followup', 'reply', 'custom'] as ComposeIntent[]).map((i) => (
                     <button
@@ -800,9 +841,19 @@ function Fact({ label, value }: { label: string; value: string | null }) {
   )
 }
 
-function Bubble({ turn, name }: { turn: ConversationTurn; name: string }) {
+const VERIFICATION_DOT: Record<string, string> = {
+  VERIFIED: 'bg-status-success',
+  PARTIALLY_VERIFIED: 'bg-status-warning',
+  UNVERIFIED: 'bg-stone',
+  CONFLICTING: 'bg-status-danger',
+}
+
+function Bubble({ turn, name, timezone }: { turn: ConversationTurn; name: string; timezone: string }) {
   const mine = turn.role === 'me'
   const kind = turn.kind === 'connection' ? 'Connection note' : turn.kind === 'followup' ? 'Follow-up' : turn.kind === 'inbound_first' ? 'First message' : null
+  const sender = turn.sender ?? null
+  const fullAt = formatFullTimestamp(turn.at, timezone)
+  const verificationLabel = sender ? VERIFICATION_META[sender.verification].label : null
   return (
     <div className={cn('message-entrance flex', mine ? 'justify-end' : 'justify-start')}>
       <div className="max-w-[85%] min-w-0">
@@ -814,11 +865,32 @@ function Bubble({ turn, name }: { turn: ConversationTurn; name: string }) {
         )}>
           <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink">{turn.text}</p>
         </div>
-        <p className={cn('mt-1 flex gap-1.5 px-1 text-[10px] text-graphite', mine ? 'justify-end' : 'justify-start')}>
-          <span className="font-medium">{name}</span>
-          {kind && <span>· {kind}</span>}
-          {turn.at && <span>· {formatTime(turn.at)}</span>}
-        </p>
+        {/* Sender identity first: profile, actor, platform, verification, then
+            the exact time. An unresolved identity says so, never "Unknown". */}
+        <div className={cn('mt-1 space-y-0.5 px-1 text-[10px] text-graphite', mine ? 'text-right' : 'text-left')}>
+          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className="font-medium text-graphite">{name}</span>
+            {sender?.profileName && <span>· as {sender.profileName}</span>}
+            {sender?.actorName && <span>· sent by {sender.actorName}</span>}
+            {sender?.platform && <span>· {sender.platform}</span>}
+            {verificationLabel && (
+              <span className="inline-flex items-center gap-1">
+                <span className={cn('size-1.5 rounded-full', VERIFICATION_DOT[sender!.verification])} aria-hidden="true" />
+                {verificationLabel}
+              </span>
+            )}
+            {kind && <span>· {kind}</span>}
+          </p>
+          {fullAt && (
+            <p className="text-stone">
+              <span className="sr-only">{mine ? 'Sent' : 'Received'} at </span>
+              {fullAt}
+            </p>
+          )}
+          {sender && sender.explanation && (sender.verification === 'UNVERIFIED' || sender.verification === 'CONFLICTING') && (
+            <p className="text-stone">{sender.explanation}</p>
+          )}
+        </div>
       </div>
     </div>
   )

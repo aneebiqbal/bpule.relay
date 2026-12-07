@@ -21,6 +21,13 @@ export type LeadRow = Lead & {
   openAssignedTaskCount?: number
   lifecycle?: LifecycleResult
   hasDmSent?: boolean
+  /**
+   * Latest canonical reading of the client's own words (NEGATIVE, DEFERRED,
+   * ...). Used by the Declined view; null when there is no inbound text.
+   */
+  lastResponseIntent?: 'POSITIVE' | 'QUESTION' | 'NEUTRAL' | 'DEFERRED' | 'NEGATIVE' | 'CLOSED' | null
+  /** Conversation stage from conversation_states, when one exists. */
+  conversationStage?: string | null
 }
 
 export type PipelineStage =
@@ -57,6 +64,9 @@ export const TERMINAL_COLUMNS: PipelineColumnDef[] = [
 
 export function derivePipelineStage(lead: LeadRow, now: Date = new Date()): PipelineStage {
   if (lead.status === 'won' || lead.status === 'lost' || lead.status === 'dead' || lead.status === 'no') return 'done'
+  // A recorded decline closes the sales thread even while the opportunity
+  // itself stays open for review/reopen; it must not read as "needs reply".
+  if (lead.conversationStage === 'lost' || lead.conversationStage === 'won') return 'done'
   if (lead.status === 'replied') return 'needs_reply'
 
   // OBSERVE / SKIP: not a fit yet. They never belong in "To Contact".
@@ -449,6 +459,8 @@ export const LEADS_MAX_PAGE_SIZE = 200
 export interface LeadsQuery extends LeadsPageInput {
   stage?: string
   priority?: string
+  /** Derived response-intent filter ('negative' = client declined). */
+  intent?: string
   view?: string
   /** Rep: ignored. Manager: `team` expands to managed owners. Admin: `org` is default. */
   scope?: 'profile' | 'team' | 'org'
@@ -463,6 +475,7 @@ export const LEADS_VIEWS = [
   { id: 'watch', label: 'Watch', hint: 'Not a fit yet — observe, do not contact.' },
   { id: 'won', label: 'Won', hint: 'Closed as won.' },
   { id: 'lost', label: 'Lost', hint: 'Closed as lost.' },
+  { id: 'declined', label: 'Declined', hint: 'The client declined the current offer. Not necessarily lost.' },
 ] as const
 
 export type LeadsViewId = (typeof LEADS_VIEWS)[number]['id']
@@ -484,6 +497,8 @@ export function viewToQuery(view: string): LeadsQuery {
       return { status: 'won' }
     case 'lost':
       return { status: 'lost' }
+    case 'declined':
+      return { intent: 'negative' }
     default:
       return {}
   }
@@ -543,6 +558,7 @@ export function parseLeadsQuery(
     q: firstParam(params.q)?.trim() || undefined,
     stage: firstParam(params.stage) ?? preset.stage,
     priority: firstParam(params.priority) ?? preset.priority,
+    intent: firstParam(params.intent) ?? preset.intent,
     owner: firstParam(params.owner) ?? preset.owner,
     profile: firstParam(params.profile) ?? preset.profile,
     source: firstParam(params.source) ?? preset.source,
