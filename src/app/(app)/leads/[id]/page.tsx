@@ -62,7 +62,7 @@ async function loadLeadData(id: string) {
   // generic "Try again" error screen whenever that heavy read failed
   // (BUG-51). `getSendSummary` reads two small aggregates instead, and every
   // decorative read is fault-tolerant so it can never take the record down.
-  const [profiles, sendSummary, owner, senderProfiles, operating] = await Promise.all([
+  const [profiles, sendSummary, owner, senderProfiles, operating, assignments, coverage] = await Promise.all([
     store.listProfiles().catch(() => []),
     store.getSendSummary().catch(() => ({ todaySends: 0, dailyLimit: 0 })),
     lead.ownerRepId ? store.getRepInfo(lead.ownerRepId).catch(() => null) : Promise.resolve(null),
@@ -70,6 +70,9 @@ async function loadLeadData(id: string) {
       ? store.listProfilesByIds([lead.senderProfileId]).catch(() => [])
       : Promise.resolve([]),
     (store as Partial<ScoutStore>).getOperatingPolicy?.().catch(() => null),
+    // Delegation seats so a colleague's authorised send is not shown as a conflict.
+    store.listIdentityAssignments?.().catch(() => [] as Array<{ revenueIdentityId: string; repId: string }>),
+    store.listActiveCoverage?.().catch(() => [] as Array<{ profileId: string; repId: string }>),
   ])
   const senderProfile = senderProfiles[0] ?? null
   const mergedProfiles =
@@ -86,6 +89,8 @@ async function loadLeadData(id: string) {
     todaySends: sendSummary.todaySends,
     ownerName: owner?.name ?? null,
     timezone: operating?.timezone ?? 'UTC',
+    assignments,
+    coverage,
   }
 }
 

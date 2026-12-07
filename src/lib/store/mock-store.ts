@@ -1427,6 +1427,12 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
     async listAllProfiles() {
       return [...profiles].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     },
+    async listIdentityAssignments() {
+      return demoIdentityAssignments.map((a) => ({ revenueIdentityId: a.revenueIdentityId, repId: a.repId }))
+    },
+    async listActiveCoverage() {
+      return []
+    },
     async listProfilesByIds(ids: string[]) {
       return profiles.filter((p) => ids.includes(p.id))
     },

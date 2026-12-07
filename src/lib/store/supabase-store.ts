@@ -2590,6 +2590,28 @@ export class SupabaseStore implements ScoutStore {
     return (data ?? []).map(mapProfile)
   }
 
+  async listIdentityAssignments(): Promise<Array<{ revenueIdentityId: string; repId: string }>> {
+    const { data, error } = await this.client
+      .from('identity_assignments')
+      .select('revenue_identity_id, rep_id')
+      .eq('organization_id', this.orgId)
+    if (error) throw error
+    return (data ?? []).map((r) => ({
+      revenueIdentityId: r.revenue_identity_id as string,
+      repId: r.rep_id as string,
+    }))
+  }
+
+  async listActiveCoverage(): Promise<Array<{ profileId: string; repId: string }>> {
+    const { data, error } = await this.client
+      .from('profile_coverage')
+      .select('profile_id, rep_id')
+      .eq('organization_id', this.orgId)
+      .eq('active', true)
+    if (error) throw error
+    return (data ?? []).map((r) => ({ profileId: r.profile_id as string, repId: r.rep_id as string }))
+  }
+
   async upsertProfileAdmin(input: {
     id?: string
     repId: string
