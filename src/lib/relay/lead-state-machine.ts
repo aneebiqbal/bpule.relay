@@ -4,7 +4,13 @@ import type { Message } from '@/lib/domain/types'
 import { followupDueInDays } from '@/lib/leads/followup'
 import { evaluateFollowUpPolicy } from '@/lib/conversation/follow-up-policy'
 import { resolveConversationIntent } from '@/lib/conversation/intent'
-import { assessRelationship, type RelationshipAssessment } from '@/lib/sales/relationship-intelligence'
+import {
+  assessRelationship,
+  COMMERCIAL_OBJECTIVE_LABEL,
+  recommendedActionForObjective,
+  reopenObjectiveFrom,
+  type RelationshipAssessment,
+} from '@/lib/sales/relationship-intelligence'
 
 export type LeadAction =
   | 'SEND_CONNECTION'
@@ -49,6 +55,8 @@ export interface LeadActionResult {
   closedReason?: 'client_declined'
   /** Evidence-grounded interpretation of a decline. Absent unless declined. */
   relationship?: RelationshipAssessment
+  /** True when the client declined, even if a reopen objective is now active. */
+  threadDeclined?: boolean
 }
 
 const MAX_FOLLOWUPS = 3
@@ -183,6 +191,25 @@ export function deriveNextLeadAction(lead: LeadDetail, now: number = Date.now())
       .map((m) => m.sentText ?? ''),
   ]
   const conversationIntent = resolveConversationIntent(clientTexts)
+
+  // A human may reopen a declined relationship under a new commercial objective.
+  // That decision outranks the old refusal for the NEXT action only; the original
+  // decline, the history and any opt-out are preserved untouched.
+  const reopen = reopenObjectiveFrom(lead.commercialState)
+  if (reopen) {
+    const fallback = recommendedActionForObjective(reopen.objective)
+    return {
+      action: 'REVIEW',
+      primaryLabel: COMMERCIAL_OBJECTIVE_LABEL[reopen.objective],
+      reason: reopen.nextAction?.trim() || fallback,
+      requiresAction: true,
+      followupDue: false,
+      followupsRemaining,
+      inConversation: true,
+      threadDeclined: conversationIntent.declined,
+    }
+  }
+
   if (conversationIntent.declined) {
     // A refusal closes the current sales opportunity; it does not decide the
     // relationship's future and must never auto-mark the lead lost. The
@@ -195,6 +222,7 @@ export function deriveNextLeadAction(lead: LeadDetail, now: number = Date.now())
       contactTitle: lead.contactTitle,
       company: lead.company,
       canonicalIntelligence: lead.canonicalIntelligence ?? null,
+      signalEvidence: lead.signalEvidence ?? null,
     })
     return {
       action: 'CLOSED',
@@ -205,6 +233,7 @@ export function deriveNextLeadAction(lead: LeadDetail, now: number = Date.now())
       followupsRemaining: 0,
       inConversation: true,
       closedReason: 'client_declined',
+      threadDeclined: true,
       relationship,
     }
   }

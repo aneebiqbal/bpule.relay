@@ -36,6 +36,11 @@ import { DecisionTraceView } from '@/components/leads/decision-trace-view'
 import { buildDecisionTrace } from '@/lib/relay/decision-trace'
 import { LeadDecisionContextCard, type DecisionContext } from '@/components/lead-decision-context-card'
 import { LeadTrustAndThesis } from '@/components/leads/lead-trust-and-thesis'
+import {
+  COMMERCIAL_OBJECTIVE_LABEL,
+  recommendedActionForObjective,
+  type CommercialObjective,
+} from '@/lib/sales/relationship-intelligence'
 
 type Mode = 'connection' | 'dm' | 'reply' | 'followup' | null
 
@@ -66,6 +71,10 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
   const [markingAccepted, setMarkingAccepted] = useState(false)
   const [archiving, setArchiving] = useState(false)
   const [reopening, setReopening] = useState(false)
+  const [reopenOpen, setReopenOpen] = useState(false)
+  const [reopenObjective, setReopenObjective] = useState<CommercialObjective>('technical_collaboration')
+  const [reopenEvidence, setReopenEvidence] = useState('')
+  const [reopenNextAction, setReopenNextAction] = useState('')
 
   const relationshipState = computeRelationshipState(lead)
   const nextAction = deriveNextLeadAction(lead)
@@ -293,8 +302,18 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
   // One authority for "what is this lead and what happens next" (§13/§14) —
   // the header shows the three states separately so a lead can be Contacted,
   // Waiting on client and Needs profile at the same time.
+  // The header must reflect the real thread, not just `status`. Without these
+  // timestamps it fell through to "No active conversation" on a lead that has
+  // both an outbound and a later inbound message.
+  const lastOutboundAt = messages
+    .filter((m) => m.direction !== 'inbound' && m.sentAt)
+    .reduce<string | null>((best, m) => (best && best > (m.sentAt ?? '') ? best : (m.sentAt ?? null)), null)
+  const lastInboundAt = messages
+    .filter((m) => m.direction === 'inbound' && m.sentAt)
+    .reduce<string | null>((best, m) => (best && best > (m.sentAt ?? '') ? best : (m.sentAt ?? null)), null)
   const operatingState = deriveLeadOperatingState({
-    lead,
+    lead: { ...lead, lastOutboundAt, lastInboundAt },
+    clientDeclined: nextAction.threadDeclined === true,
     attribution: { profileName: senderProfileName },
   })
   const displayScore = leadScore.max === 10 ? leadScore.value : null
@@ -412,37 +431,109 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
               <Archive className="size-3" /> {archiving ? 'Working…' : lead.archived ? 'Restore' : 'Archive'}
             </button>
             {/* Reopening keeps the conversation and history; it only moves the
-                opportunity state back to live. Never offered on opt-outs. */}
+                opportunity state back to live under an explicit objective.
+                Never offered on opt-outs ('no'/'dead'). */}
             {lead.status === 'lost' && (
               <button
-                disabled={reopening}
-                onClick={async () => {
-                  setReopening(true)
-                  try {
-                    await fetch(`/api/leads/${lead.id}/status`, {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ status_type: 'reopened' }),
-                    })
-                    await refreshLead()
-                    router.refresh()
-                  } finally {
-                    setReopening(false)
+                onClick={() => {
+                  setReopenOpen((v) => !v)
+                  if (!reopenOpen) {
+                    setReopenObjective('technical_collaboration')
+                    setReopenEvidence(nextAction.relationship?.evidence.join(' ') ?? '')
+                    setReopenNextAction(recommendedActionForObjective('technical_collaboration'))
                   }
                 }}
-                className="mt-1 inline-flex items-center gap-1 text-[10px] text-cobalt-ink hover:underline disabled:opacity-50"
-                title="Reopen this opportunity (history is preserved)"
+                className="mt-1 inline-flex items-center gap-1 text-[10px] text-cobalt-ink hover:underline"
+                title="Reopen under a new commercial objective (history is preserved)"
               >
-                <Flame className="size-3" /> {reopening ? 'Reopening…' : 'Reopen'}
+                <Flame className="size-3" /> Reopen
               </button>
             )}
           </div>
         </div>
       </div>
 
+      {reopenOpen && lead.status === 'lost' && (
+        <div className="rounded-2xl border border-cobalt/30 bg-bone-raised/40 p-5" aria-label="Reopen under a new objective">
+          <p className="text-[13px] font-medium text-ink">Reopen under a new commercial objective</p>
+          <p className="mt-0.5 text-[12px] text-graphite">
+            The original decline, messages, suppression and history are preserved. Only the opportunity state changes.
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="block text-[11px] text-stone">
+              Objective
+              <select
+                value={reopenObjective}
+                onChange={(e) => {
+                  const next = e.target.value as CommercialObjective
+                  setReopenObjective(next)
+                  setReopenNextAction(recommendedActionForObjective(next))
+                }}
+                className="mt-1 w-full rounded-md border border-line bg-bone px-2 py-1.5 text-[12px] text-ink"
+              >
+                {(Object.keys(COMMERCIAL_OBJECTIVE_LABEL) as CommercialObjective[]).map((key) => (
+                  <option key={key} value={key}>{COMMERCIAL_OBJECTIVE_LABEL[key]}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-[11px] text-stone">
+              Next action
+              <input
+                value={reopenNextAction}
+                onChange={(e) => setReopenNextAction(e.target.value)}
+                className="mt-1 w-full rounded-md border border-line bg-bone px-2 py-1.5 text-[12px] text-ink"
+              />
+            </label>
+          </div>
+          <label className="mt-3 block text-[11px] text-stone">
+            Supporting evidence
+            <textarea
+              value={reopenEvidence}
+              onChange={(e) => setReopenEvidence(e.target.value)}
+              rows={3}
+              placeholder="What supports this objective? Use stored facts only."
+              className="mt-1 w-full rounded-md border border-line bg-bone px-2 py-1.5 text-[12px] text-ink"
+            />
+          </label>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              variant="orange"
+              size="sm"
+              loading={reopening}
+              onClick={async () => {
+                setReopening(true)
+                try {
+                  const res = await fetch(`/api/leads/${lead.id}/status`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      status_type: 'reopened',
+                      objective: reopenObjective,
+                      evidence: reopenEvidence.split('\n').map((s) => s.trim()).filter(Boolean),
+                      nextAction: reopenNextAction,
+                    }),
+                  })
+                  if (!res.ok) throw new Error('reopen failed')
+                  setReopenOpen(false)
+                  await refreshLead()
+                  router.refresh()
+                } finally {
+                  setReopening(false)
+                }
+              }}
+            >
+              Reopen opportunity
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setReopenOpen(false)} disabled={reopening}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Decision Context: Sender Routing + Conversation Override */}
       {!isTerminal && decisionCtx && (
-        <LeadDecisionContextCard context={decisionCtx} />
+        <LeadDecisionContextCard context={decisionCtx} reopenActive={Boolean(lead.commercialState?.reopen)} />
       )}
 
       {/* Thread trust, score staleness and the sales thesis */}

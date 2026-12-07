@@ -119,7 +119,10 @@ export async function loadConversation(store: ScoutStore, leadId: string, scope?
   // who actually sent it. Fault-tolerant: a failed lookup must never take down
   // the conversation, it only leaves the identity unresolved.
   const [profiles, reps, operating] = await Promise.all([
-    store.listProfiles().catch(() => [] as Profile[]),
+    // Org-wide read: a message's sending profile may belong to a colleague
+    // (admin working a shared lead, historical assignment). A rep-scoped read
+    // would leave those identities unresolved and mislabel them unverified.
+    store.listAllProfiles().catch(() => [] as Profile[]),
     store.listAllReps().catch(() => [] as Array<{ id: string; name: string }>),
     (store as Partial<ScoutStore>).getOperatingPolicy?.().catch(() => null),
   ])

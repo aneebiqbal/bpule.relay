@@ -109,7 +109,9 @@ const CONVERSATION_LABEL: Record<ConversationState, string> = {
 
 const EXECUTION_LABEL: Record<ExecutionState, string> = {
   active: 'Active',
-  needs_profile: 'Needs profile',
+  // A sending profile can be assigned while the connected platform account is
+  // still missing; "profile" alone hid that distinction.
+  needs_profile: 'Needs account',
   archived: 'Archived',
 }
 
@@ -136,6 +138,11 @@ export interface DeriveLeadOperatingStateInput {
   queueState?: string | null
   /** Canonical pipeline stage, when known (to_contact, needs_reply, …). */
   pipelineStage?: string | null
+  /**
+   * The client declined. The sales opportunity may stay open for review, but
+   * there is no live conversation to continue and no outreach action due.
+   */
+  clientDeclined?: boolean
   attribution?: Partial<LeadAttribution> | null
   responsibility?: Partial<LeadResponsibility> | null
 }
@@ -163,6 +170,7 @@ function deriveConversationState(input: DeriveLeadOperatingStateInput): Conversa
   if (lead.status === 'won' || lead.status === 'lost' || lead.status === 'no' || lead.status === 'dead') {
     return 'no_active_conversation'
   }
+  if (input.clientDeclined) return 'no_active_conversation'
   // The queue and pipeline stages are the same fact in two vocabularies; prefer
   // whichever the caller resolved.
   const state = queueState ?? pipelineStage
@@ -198,6 +206,7 @@ function deriveNextAction(
   if (lead.status === 'won' || lead.status === 'lost' || lead.status === 'no' || lead.status === 'dead') {
     return 'none'
   }
+  if (input.clientDeclined) return 'none'
   if (conversation === 'needs_reply') return 'reply'
   if (conversation === 'follow_up_due') return 'follow_up'
   if (conversation === 'waiting_on_client') {

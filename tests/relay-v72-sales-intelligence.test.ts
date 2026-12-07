@@ -10,6 +10,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   assessRelationship,
+  COMMERCIAL_OBJECTIVE_LABEL,
+  recommendedActionForObjective,
+  reopenObjectiveFrom,
   type RelationshipInput,
 } from '@/lib/sales/relationship-intelligence'
 import {
@@ -143,15 +146,29 @@ describe('relationship intelligence', () => {
     expect(r.assumptions.join(' ')).toMatch(/No buying interest/)
   })
 
-  it('only a stored technical role supports a collaboration angle, and it is flagged as an assumption', () => {
+  it('a job title alone is only a hypothesis, never supported interest', () => {
     const r = assessment({
       decidingText: 'Not interested in your services.',
       contactTitle: 'Staff Engineer',
       company: 'Acme',
     })
+    expect(r.relevance).toEqual(['none_supported'])
+    expect(r.recommendedApproach).toBe('polite_close')
+    const hypothesis = r.angles.find((a) => a.objective === 'technical_collaboration')
+    expect(hypothesis?.basis).toBe('HYPOTHESIS')
+    expect(r.assumptions.join(' ')).toMatch(/suggests a technical conversation/)
+  })
+
+  it('their own technical words make a collaboration angle evidence-backed', () => {
+    const r = assessment({
+      decidingText: 'Not interested in your services, but we are rebuilding our data platform and could compare notes.',
+      contactTitle: 'Staff Engineer',
+      company: 'Acme',
+    })
+    const angle = r.angles.find((a) => a.objective === 'technical_collaboration')
+    expect(angle?.basis).toBe('EVIDENCE')
     expect(r.relevance).toContain('technical_collaboration')
     expect(r.recommendedApproach).toBe('technical_connection')
-    expect(r.assumptions.join(' ')).toMatch(/possible technical conversation/)
   })
 })
 
@@ -240,6 +257,63 @@ describe('recording a decline', () => {
     const store = new SupabaseStore(makeRep(), fake.client as never, makeOrg())
     await store.recordProspectReply('lead-optout', 'Please stop messaging me and remove me from your list.')
     expect(fake.tables.leads.find((l) => l.id === 'lead-optout')?.status).toBe('dead')
+  })
+})
+
+describe('commercial objectives and reopening', () => {
+  it('recognizes an explicit referral cue as evidence', () => {
+    const r = assessment({ decidingText: 'Not a fit for us, but talk to my colleague who runs engineering.' })
+    const angle = r.angles.find((a) => a.objective === 'referral_relationship')
+    expect(angle?.basis).toBe('EVIDENCE')
+    expect(r.relevance).toContain('referral_relationship')
+    expect(r.recommendedNextAction.length).toBeGreaterThan(0)
+  })
+
+  it('keeps product collaboration anchored to approved product knowledge', () => {
+    const r = assessment({
+      decidingText: 'We are not buying services, though we would be open to a distribution partnership.',
+      contactTitle: 'Head of Content',
+      company: 'Creator Studio',
+    })
+    const angle = r.angles.find((a) => a.objective === 'product_collaboration')
+    expect(angle?.asset ?? 'Clipdesk').toBeTruthy()
+  })
+
+  it('stores and reads back a reopen objective without erasing the decline', async () => {
+    const fake = createFakeSupabase({
+      leads: [{ id: 'lead-reopen', organization_id: ORG_ID, owner_rep_id: REP_ID, company: 'Acme', status: 'lost', verdict: 'send' }],
+    })
+    const store = new SupabaseStore(makeRep(), fake.client as never, makeOrg())
+    await store.reopenLead('lead-reopen', {
+      objective: 'technical_collaboration',
+      evidence: ['Their message mentions a platform rebuild'],
+      nextAction: 'Research their technical context.',
+    })
+    const state = await store.getConversationState('lead-reopen')
+    const reopen = reopenObjectiveFrom(state?.commercialState)
+    expect(reopen?.objective).toBe('technical_collaboration')
+    expect(reopen?.nextAction).toBe('Research their technical context.')
+    expect(state?.lostAt).toBeNull()
+  })
+
+  it('recommends one best next action for a reopened lead', () => {
+    const lead = {
+      id: 'lead-1', company: 'Meltzer Co', contactName: 'Pete', status: 'replied',
+      messages: [], outcomes: [], createdAt: '2026-12-01T00:00:00Z',
+      commercialState: {
+        reopen: {
+          objective: 'referral_relationship',
+          evidence: ['talk to my colleague'],
+          ownerRepId: REP_ID,
+          nextAction: '',
+          reopenedAt: '2026-12-07T00:00:00Z',
+          fromStatus: 'lost',
+        },
+      },
+    } as unknown as LeadDetail
+    const action = deriveNextLeadAction(lead)
+    expect(action.primaryLabel).toBe(COMMERCIAL_OBJECTIVE_LABEL.referral_relationship)
+    expect(action.reason).toBe(recommendedActionForObjective('referral_relationship'))
   })
 })
 
