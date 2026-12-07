@@ -10,6 +10,7 @@
  * real entity ids so every metric drills into source records.
  */
 import { QUALIFIED_MIN_SCORE, winRate } from '@/lib/operations/reports'
+import { qualifyCanonicalScore } from '@/lib/scoring/qualification'
 import { sourceBucket, sourceLabel, type OpsSource } from '@/lib/operations/filters'
 import { projectRepReadiness, type RepReadiness, type TrainingProgressRow } from '@/lib/training/service'
 import { isOverdue } from '@/lib/tasks/rank-unified-tasks'
@@ -275,7 +276,8 @@ export function budgetValue(job: ExecutiveUpworkJobRow): number | null {
  * already clears the WORTH_PURSUING band.
  */
 export function upworkJobUrgency(job: ExecutiveUpworkJobRow): Urgency {
-  const strong = job.canonicalScore != null && job.canonicalScore >= 75
+  const strong = job.canonicalScore != null
+    && qualifyCanonicalScore(job.canonicalScore).qualification === 'STRONG'
   const signal = Boolean(job.urgencySignal?.trim())
   if (strong && signal) return 'critical'
   if (strong || signal || job.verdict === 'apply') return 'high'

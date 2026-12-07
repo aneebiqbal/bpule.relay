@@ -163,7 +163,7 @@ function ReviewRow({
   const [status, setStatus] = useState<TrainingStatus>(exercise.status === 'passed' || exercise.status === 'needs_coaching' ? exercise.status : 'submitted')
 
   return (
-    <div className="rounded-lg bg-white px-3 py-2.5 ring-1 ring-line">
+    <div className="rounded-lg bg-surface px-3 py-2.5 ring-1 ring-line">
       <div className="flex items-start justify-between gap-3">
         <p className="text-[12px] font-medium text-ink">
           <span className="mr-1 font-mono text-[10px] text-stone">{exercise.id}</span>
