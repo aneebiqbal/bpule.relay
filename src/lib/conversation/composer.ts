@@ -4,7 +4,8 @@ import { ANTI_AI_RULES, FACTUALITY_RULES, VOICE_RULES } from '@/lib/ai/prompts'
 import { accumulateEditSignals, computeEditDelta } from '@/lib/relay/edit-learning'
 import type { LeadDetail, ScoutStore } from '@/lib/store/types'
 import type { Profile, ProofItem } from '@/lib/domain/types'
-import type { ComposeIntent, ComposeRationale, ConversationMemory, ConversationTurn } from './types'
+import type { ComposeIntent, ComposeRationale, ConversationMemory, ConversationTurn, ReplyStrategy } from './types'
+import { REPLY_STRATEGY_META } from './types'
 import { awaitingOurReply, clip, renderTurnsSecure } from './thread'
 import { DEAL_STAGE_LABEL, goalFor, type StageGoal } from './stage'
 import { VERBATIM_WINDOW } from './memory'
@@ -62,6 +63,8 @@ export interface ComposeInput {
   thesis?: SalesThesis | null
   /** Which archetype the message shape must follow. */
   archetype?: LeadArchetype | null
+  /** How to handle a decline, when the client has declined. */
+  strategy?: ReplyStrategy | null
 }
 
 export interface ComposeContext {
@@ -208,6 +211,7 @@ export function buildComposeUserPrompt(ctx: ComposeContext, input: ComposeInput,
     thesisPromptText(input.thesis ?? null),
     input.archetype ? `ARCHETYPE: ${input.archetype}. Follow this shape: ${strategyForArchetype(input.archetype).structure.join(' -> ')}.` : null,
     !hasOutreachStrategy(input.archetype ?? 'unknown_intent') ? 'This lead is not a sales target. Do not pitch.' : null,
+    input.strategy ? `RESPONSE STRATEGY: ${REPLY_STRATEGY_META[input.strategy].label}. ${REPLY_STRATEGY_META[input.strategy].instruction}` : null,
     '',
     editPreferences(ctx.edits) ? `HOW THIS SELLER LIKES MESSAGES:\n${editPreferences(ctx.edits)}` : null,
     injectStyleCard(ctx.styleCard) || null,

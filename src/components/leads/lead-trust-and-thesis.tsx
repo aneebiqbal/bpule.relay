@@ -105,7 +105,7 @@ export function LeadTrustAndThesis({ lead }: { lead: LeadDetail }) {
               {/* The canonical identity action is reassignment; there is no
                   rep-facing verify-thread mutation, so no inert buttons here. */}
               <div className="mt-2 flex flex-wrap gap-1.5">
-                <Link href={`/leads/${lead.id}?tab=sender`} className="rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid hover:opacity-90">Review sender</Link>
+                <Link href={`/leads/${lead.id}?tab=conversation`} className="rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid hover:opacity-90">Review thread identity</Link>
               </div>
             </div>
           </>

@@ -10,6 +10,35 @@ export function timeAgo(iso: string | null, now: number): string {
   return `${days}d ago`
 }
 
+/**
+ * Full wall-clock rendering in an explicit IANA timezone. Sales records need
+ * the exact date, time and zone, not a relative "2h ago". The stored instant is
+ * UTC; this never invents an offset.
+ */
+export function formatFullTimestamp(iso: string | null | undefined, timezone: string): string | null {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  try {
+    const date = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(d)
+    const time = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      hour: 'numeric',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: true,
+    }).format(d)
+    return `${date}, ${time} ${timezone}`
+  } catch {
+    return d.toISOString()
+  }
+}
+
 export function formatRelativeTime(iso: string | null | undefined, now: number): string {
   if (!iso) return ''
   const diff = now - new Date(iso).getTime()
