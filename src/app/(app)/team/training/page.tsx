@@ -6,6 +6,7 @@ import { TRAINING_CURRICULUM_VERSION } from '@/lib/training/curriculum'
 import { PageHeader } from '@/components/ui/page-header'
 import { V4Panel, V4PanelHeader, V4Chip } from '@/components/v4/primitives'
 import { TeamTrainingReview } from '@/components/training/team-training-review'
+import { ManagerReviewQueue } from '@/components/training/manager-review-queue'
 
 export const dynamic = 'force-dynamic'
 
@@ -85,6 +86,15 @@ export default async function TeamTrainingPage() {
             </tbody>
           </table>
         </div>
+      </V4Panel>
+
+      <V4Panel>
+        <V4PanelHeader
+          eyebrow="Review queue"
+          title="Awaiting your score"
+          hint="Submitted exercises oldest first — a score stays null until you review it"
+        />
+        <ManagerReviewQueue />
       </V4Panel>
 
       <V4Panel>
