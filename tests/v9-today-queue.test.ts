@@ -10,19 +10,17 @@ import { projectDailyActions } from '@/lib/daily-actions/project'
 import type { RepWorkspaceData } from '@/lib/rep-home/rep-workspace-data'
 
 describe('v9DailyActions', () => {
-  it('ranks urgent/current dossiers ahead of weaker ones', () => {
+  it('surfaces at most one opportunity so the queue stays a priority list', () => {
     const actions = v9DailyActions({
       dossiers: [
         { id: 'a', companyName: 'A', title: 'Weak', urgency: 'WEAK', recommendedAction: null },
         { id: 'b', companyName: 'B', title: 'Urgent', urgency: 'URGENT', recommendedAction: 'Call' },
+        { id: 'c', companyName: 'C', title: 'Current', urgency: 'CURRENT', recommendedAction: 'Research' },
       ],
       trainingDay: null,
     })
-    expect(actions.map((a) => a.id)).toEqual(['dossier:b', 'dossier:a'])
-    expect(actions[0]).toMatchObject({ type: 'OPPORTUNITY', urgency: 'P2', source: 'Opportunities' })
-    expect(actions[1]).toMatchObject({ urgency: 'P3' })
-    expect(actions[0].destination).toBe('/opportunities/b')
-    expect(actions[0].reason).toBe('Call')
+    expect(actions.map((a) => a.id)).toEqual(['dossier:b'])
+    expect(actions[0]).toMatchObject({ type: 'OPPORTUNITY', urgency: 'P2', source: 'Opportunities', destination: '/opportunities/b', reason: 'Call' })
   })
 
   it('adds exactly one training action for the first untouched day', () => {

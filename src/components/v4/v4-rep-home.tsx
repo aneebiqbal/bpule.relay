@@ -122,7 +122,7 @@ export function V4RepHome({
   }, [unified])
   // The single ordered action list: a pure projection over canonical facts.
   const nextActions = useMemo(() => {
-    const actions = projectDailyActions({ data, coverage: coverage ?? data.coverage, now: now ?? 0 })
+    const actions = projectDailyActions({ data, coverage: coverage ?? data.coverage, now: now ?? 0, limit: 8 })
     // A day off carries no target commitment: never present target shortfall as work.
     return isWorkingDay ? actions : actions.filter((action) => action.type !== 'TARGET')
   }, [data, coverage, now, isWorkingDay])

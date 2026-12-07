@@ -37,9 +37,16 @@ export function firstUntouchedTrainingDay(
 export function v9DailyActions(queue: V9TodayQueue): DailyAction[] {
   const actions: DailyAction[] = []
 
-  for (const dossier of queue.dossiers) {
-    const hot = dossier.urgency === 'URGENT' || dossier.urgency === 'CURRENT'
-    const urgency = hot ? 'P2' : 'P3'
+  // One opportunity per rep: the queue stays a priority list, not an org-wide
+  // pipeline dump that drowns replies, coverage and onboarding.
+  const [dossier] = [...queue.dossiers].sort(
+    (a, b) =>
+      (a.urgency === 'URGENT' || a.urgency === 'CURRENT' ? 0 : 1)
+      - (b.urgency === 'URGENT' || b.urgency === 'CURRENT' ? 0 : 1)
+      || a.id.localeCompare(b.id),
+  )
+  if (dossier) {
+    const urgency = dossier.urgency === 'URGENT' || dossier.urgency === 'CURRENT' ? 'P2' : 'P3'
     actions.push({
       id: `dossier:${dossier.id}`,
       type: 'OPPORTUNITY',

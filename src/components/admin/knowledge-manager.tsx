@@ -231,6 +231,14 @@ export function KnowledgeManager({
             <Download className="size-3.5" aria-hidden />
             Import
           </Button>
+          <a
+            href="/api/knowledge?format=export"
+            download="relay-knowledge.json"
+            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border-line bg-bone px-3 text-[0.8rem] font-medium text-ink transition-colors hover:bg-bone-raised"
+          >
+            <Download className="size-3.5" aria-hidden />
+            Export
+          </a>
           {isAdmin ? (
             <Button variant="orange" size="sm" onClick={() => setShowNew((show) => !show)} disabled={busy}>
               {showNew ? <X className="size-3.5" aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
