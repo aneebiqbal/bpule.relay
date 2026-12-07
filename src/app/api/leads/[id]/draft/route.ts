@@ -28,6 +28,7 @@ import {
 } from '@/lib/relay/revenue-strategy'
 import { factsFromCanonical } from '@/lib/relay/routing-context'
 import { buildSalesGenerationContext } from '@/lib/generation/sales-context'
+import { getKnowledgeVersionBlock } from '@/lib/knowledge/service'
 
 export const maxDuration = 120
 
@@ -167,9 +168,11 @@ export async function POST(
       // reads. Previously this built profile intelligence with no proof items
       // and then discarded it, so the draft never saw a single proof card.
       const evidence = await store.getProfileEvidence(profile.id)
+      const knowledge = await getKnowledgeVersionBlock(store.getSupabaseClient(), store.organizationId).catch(() => null)
       generationContext = buildSalesGenerationContext({
         profile,
         evidence,
+        knowledge,
         voice: voiceProfile?.styleCard ?? null,
         channel: type === 'upwork' ? 'upwork' : 'linkedin',
         target: {
