@@ -1,13 +1,16 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { clearAiProviderEnv, restoreAiProviderEnv, snapshotAiProviderEnv } from './helpers/ai-env'
+
+// Isolate provider assertions from the developer's real .env.local (which has
+// production keys, including GROQ_API_KEY_2 and OPENCODE_API_KEY).
+const realAiEnv = snapshotAiProviderEnv()
+afterEach(() => restoreAiProviderEnv(realAiEnv))
 
 // ── Provider Chain Order ─────────────────────────────────────────────────────
 
 describe('provider chain ordering', () => {
   beforeEach(() => {
-    delete process.env.SCOUT_AI_PREFERRED_PROVIDER
-    delete process.env.OPENAI_API_KEY
-    delete process.env.OPENCODE_API_KEY
-    delete process.env.GROQ_API_KEY
+    clearAiProviderEnv()
   })
 
   it('prefers openai as primary when OPENAI_API_KEY is set', async () => {
@@ -249,8 +252,7 @@ describe('prompt versioning in model router', () => {
 
 describe('AI key security', () => {
   beforeEach(() => {
-    delete process.env.OPENAI_API_KEY
-    delete process.env.GROQ_API_KEY
+    clearAiProviderEnv()
   })
 
   it('hasProvider returns false with no keys', () => {
