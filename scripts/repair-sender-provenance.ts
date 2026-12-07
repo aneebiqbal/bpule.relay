@@ -126,7 +126,7 @@ async function load(executor: Queryable): Promise<Loaded> {
       `select id, organization_id, direction, rep_id, sender_profile_id, revenue_identity_id,
               sender_attribution_status, thread_status
          from messages ${clause}
-        where direction in ('inbound', 'outbound')
+        where direction in ('inbound', 'outbound') or direction is null
         limit 200000`,
       params,
     ),
@@ -134,7 +134,8 @@ async function load(executor: Queryable): Promise<Loaded> {
   const rows: ProvenanceRepairRow[] = (messages.rows as Array<Record<string, unknown>>).map((r) => ({
     id: r.id as string,
     organizationId: (r.organization_id as string) ?? null,
-    direction: r.direction as 'inbound' | 'outbound',
+    // Legacy rows with no direction default to outbound, matching the domain type.
+    direction: r.direction === 'inbound' ? 'inbound' : 'outbound',
     repId: (r.rep_id as string) ?? null,
     senderProfileId: (r.sender_profile_id as string) ?? null,
     revenueIdentityId: (r.revenue_identity_id as string) ?? null,
