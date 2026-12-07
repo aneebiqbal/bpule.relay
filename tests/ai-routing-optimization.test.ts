@@ -1,4 +1,11 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { clearAiProviderEnv, restoreAiProviderEnv, snapshotAiProviderEnv } from './helpers/ai-env'
+
+// The real .env.local holds production provider keys (including a second Groq
+// key and OpenCode). Every provider assertion runs against an explicitly empty
+// or explicitly set environment, then restores the developer's real values.
+const realAiEnv = snapshotAiProviderEnv()
+afterEach(() => restoreAiProviderEnv(realAiEnv))
 import {
   pickModelChain,
   pickDraftChain,
@@ -70,11 +77,7 @@ describe('DeepSeek removal', () => {
 
 describe('Groq-first extraction routing', () => {
   beforeEach(() => {
-    delete process.env.SCOUT_DEEPSEEK_ENABLED
-    delete process.env.DEEPSEEK_API_KEY
-    delete process.env.GROQ_API_KEY
-    delete process.env.OPENAI_API_KEY
-    delete process.env.LONGCAT_API_KEY
+    clearAiProviderEnv()
   })
 
   it('pickModelChain starts with Groq when GROQ_API_KEY is set', () => {
@@ -199,12 +202,7 @@ describe('shouldEscalateToPremium', () => {
 
 describe('hasProvider', () => {
   beforeEach(() => {
-    delete process.env.GROQ_API_KEY
-    delete process.env.LONGCAT_API_KEY
-    delete process.env.OPENAI_API_KEY
-    delete process.env.OPENCODE_API_KEY
-    delete process.env.SCOUT_DEEPSEEK_ENABLED
-    delete process.env.DEEPSEEK_API_KEY
+    clearAiProviderEnv()
   })
 
   it('returns false with no providers', () => {
