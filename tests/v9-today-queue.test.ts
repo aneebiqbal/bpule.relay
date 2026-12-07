@@ -5,7 +5,7 @@
  * deterministic urgency — never a second, competing list.
  */
 import { describe, expect, it } from 'vitest'
-import { EMPTY_V9_QUEUE, v9DailyActions, type V9TodayQueue } from '@/lib/daily-actions/v9'
+import { EMPTY_V9_QUEUE, v9DailyActions, type V9TodayQueue } from '@/lib/daily-actions/v9-queue'
 import { projectDailyActions } from '@/lib/daily-actions/project'
 import type { RepWorkspaceData } from '@/lib/rep-home/rep-workspace-data'
 

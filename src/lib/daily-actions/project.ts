@@ -11,7 +11,7 @@ import type { RepCoverageView } from '@/lib/coverage/load'
 import { channelLabel } from '@/lib/profiles/channel'
 import { followUpDueAt, isArchiveCandidate } from '@/lib/upwork/lifecycle'
 import { compareDailyActions, URGENCY_RANK, type DailyAction, type DailyActionType } from './types'
-import { v9DailyActions } from './v9'
+import { v9DailyActions } from './v9-queue'
 
 function actionChannel(channel: string | null | undefined): string {
   return channel ? channelLabel(channel) : 'Any channel'
