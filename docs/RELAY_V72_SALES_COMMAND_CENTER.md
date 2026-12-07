@@ -318,3 +318,7 @@ Follow-ups before production:
    migration) or keep decline as outcome + conversation stage.
 3. Add provider message ids / delivery receipts so outbound can reach VERIFIED.
 4. Populate company/product knowledge from the live system for research grounding.
+5. Decide the intended behaviour of a reopened declined lead: history (including the
+   negative outcome) is deliberately preserved, so cold outreach remains blocked
+   until the client writes again. Only a reply is offered. If the owner wants a
+   reopened lead to be pitchable, clear the terminal outcome explicitly on reopen.
