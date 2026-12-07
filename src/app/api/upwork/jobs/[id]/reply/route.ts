@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getCurrentUser } from '@/lib/auth/current'
 import { getAuthContext } from '@/lib/auth/organization'
+import { getKnowledgeVersionBlock } from '@/lib/knowledge/service'
 import { createScoutStore } from '@/lib/store'
 import { generate } from '@/lib/ai/runtime'
 import { injectStyleCard } from '@/lib/style/inject'
@@ -108,9 +109,11 @@ export async function POST(
       ? `$${job.budgetMin}–$${job.budgetMax} fixed`
       : `$${job.hourlyRateMin}–$${job.hourlyRateMax}/hr`
     : null
+  const knowledge = await getKnowledgeVersionBlock(store.getSupabaseClient(), authCtx.orgId).catch(() => null)
   const generationContext = buildSalesGenerationContext({
     profile: senderProfile.profile,
     evidence,
+    knowledge,
     voice: voiceProfile?.styleCard ?? null,
     channel: 'upwork',
     target: {
