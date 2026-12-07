@@ -4,6 +4,7 @@ import type { Message } from '@/lib/domain/types'
 import { followupDueInDays } from '@/lib/leads/followup'
 import { evaluateFollowUpPolicy } from '@/lib/conversation/follow-up-policy'
 import { resolveConversationIntent } from '@/lib/conversation/intent'
+import { assessRelationship, type RelationshipAssessment } from '@/lib/sales/relationship-intelligence'
 
 export type LeadAction =
   | 'SEND_CONNECTION'
@@ -46,6 +47,8 @@ export interface LeadActionResult {
   inConversation?: boolean
   /** Why the lead is closed when it was the client, not the lead status. */
   closedReason?: 'client_declined'
+  /** Evidence-grounded interpretation of a decline. Absent unless declined. */
+  relationship?: RelationshipAssessment
 }
 
 const MAX_FOLLOWUPS = 3
@@ -181,16 +184,28 @@ export function deriveNextLeadAction(lead: LeadDetail, now: number = Date.now())
   ]
   const conversationIntent = resolveConversationIntent(clientTexts)
   if (conversationIntent.declined) {
-    const said = (conversationIntent.decidingText ?? '').replace(/\s+/g, ' ').trim()
+    // A refusal closes the current sales opportunity; it does not decide the
+    // relationship's future and must never auto-mark the lead lost. The
+    // disposition is the owner's call, informed by evidence.
+    const relationship = assessRelationship({
+      leadStatus: lead.status,
+      intent: conversationIntent,
+      decidingText: conversationIntent.decidingText,
+      suppressed: (lead as { suppressed?: boolean }).suppressed === true,
+      contactTitle: lead.contactTitle,
+      company: lead.company,
+      canonicalIntelligence: lead.canonicalIntelligence ?? null,
+    })
     return {
       action: 'CLOSED',
-      primaryLabel: 'Client declined',
-      reason: `They said "${said.length > 80 ? `${said.slice(0, 79)}…` : said}". Relay will not follow up. Mark the lead lost, or keep it for later.`,
+      primaryLabel: 'Client declined this offer',
+      reason: relationship.summary,
       requiresAction: false,
       followupDue: false,
       followupsRemaining: 0,
       inConversation: true,
       closedReason: 'client_declined',
+      relationship,
     }
   }
 

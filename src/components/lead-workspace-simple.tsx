@@ -65,6 +65,7 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
   const [draftFailed, setDraftFailed] = useState(false)
   const [markingAccepted, setMarkingAccepted] = useState(false)
   const [archiving, setArchiving] = useState(false)
+  const [reopening, setReopening] = useState(false)
 
   const relationshipState = computeRelationshipState(lead)
   const nextAction = deriveNextLeadAction(lead)
@@ -410,6 +411,31 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
             >
               <Archive className="size-3" /> {archiving ? 'Working…' : lead.archived ? 'Restore' : 'Archive'}
             </button>
+            {/* Reopening keeps the conversation and history; it only moves the
+                opportunity state back to live. Never offered on opt-outs. */}
+            {lead.status === 'lost' && (
+              <button
+                disabled={reopening}
+                onClick={async () => {
+                  setReopening(true)
+                  try {
+                    await fetch(`/api/leads/${lead.id}/status`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ status_type: 'reopened' }),
+                    })
+                    await refreshLead()
+                    router.refresh()
+                  } finally {
+                    setReopening(false)
+                  }
+                }}
+                className="mt-1 inline-flex items-center gap-1 text-[10px] text-cobalt-ink hover:underline disabled:opacity-50"
+                title="Reopen this opportunity (history is preserved)"
+              >
+                <Flame className="size-3" /> {reopening ? 'Reopening…' : 'Reopen'}
+              </button>
+            )}
           </div>
         </div>
       </div>

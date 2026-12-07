@@ -4,28 +4,46 @@
  * Sticky right-context panel for Lead 360.
  *
  * Makes the record actionable: the canonical next action, who owns it, which
- * profile is sending, and open work. Unknown values are never zero and never
- * fabricated — they read "Not stated".
+ * profile is sending, the relationship assessment when the client declined,
+ * and open work. Unknown values are never zero and never fabricated — they
+ * read "Not stated".
  */
 import Link from 'next/link'
-import { ArrowRight, User } from 'lucide-react'
+import { ArrowRight, ShieldCheck, ShieldOff, User } from 'lucide-react'
 import { V4Avatar } from '@/components/v4/primitives'
-import { formatRelativeTime } from '@/lib/ui/time'
+import { formatFullTimestamp, formatRelativeTime } from '@/lib/ui/time'
 import { deriveNextLeadAction } from '@/lib/relay/lead-state-machine'
+import {
+  PERMISSION_LABEL,
+  RELEVANCE_LABEL,
+  RESPONSE_INTENT_LABEL,
+} from '@/lib/sales/relationship-intelligence'
 import type { LeadDetail } from '@/lib/store/types'
+
+const PERMISSION_TONE: Record<string, string> = {
+  permitted: 'bg-status-success/10 text-status-success',
+  requires_review: 'bg-status-warning/10 text-status-warning',
+  opted_out: 'bg-status-danger/10 text-status-danger',
+  blocked: 'bg-status-danger/10 text-status-danger',
+  unknown: 'bg-bone text-stone',
+}
 
 export function LeadContextPanel({
   lead,
   senderProfileName,
   ownerName,
   now,
+  timezone,
 }: {
   lead: LeadDetail
   senderProfileName: string | null
   ownerName: string | null
   now: number
+  /** IANA zone used for every wall-clock value on this surface. */
+  timezone: string
 }) {
   const nextAction = deriveNextLeadAction(lead)
+  const relationship = nextAction.relationship ?? null
   const lastActivity = lead.messages?.find((m) => m.sentAt)?.sentAt ?? null
 
   return (
@@ -42,6 +60,66 @@ export function LeadContextPanel({
           <ArrowRight className="size-3.5" aria-hidden />
         </Link>
       </section>
+
+      {/* Relationship intelligence: only rendered when there is a decline to
+          interpret. It separates intent, permission and relevance instead of
+          collapsing them into "lost". */}
+      {relationship && (
+        <section className="rounded-lg border border-line bg-bone-raised p-4" aria-label="Relationship intelligence">
+          <h2 className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Relationship</h2>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="rounded-full bg-bone px-2 py-0.5 text-[11px] font-medium text-graphite ring-1 ring-line">
+              {RESPONSE_INTENT_LABEL[relationship.responseIntent]}
+            </span>
+            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${PERMISSION_TONE[relationship.communicationPermission]}`}>
+              {relationship.communicationPermission === 'opted_out' || relationship.communicationPermission === 'blocked'
+                ? <ShieldOff className="size-3" aria-hidden />
+                : <ShieldCheck className="size-3" aria-hidden />}
+              {PERMISSION_LABEL[relationship.communicationPermission]}
+            </span>
+          </div>
+          <p className="mt-2 text-[12px] leading-relaxed text-graphite">{relationship.summary}</p>
+
+          <dl className="mt-3 space-y-1.5 text-[12px]">
+            <div className="flex gap-2">
+              <dt className="w-24 shrink-0 text-stone">Possible angles</dt>
+              <dd className="min-w-0 text-ink">
+                {relationship.relevance.map((r) => RELEVANCE_LABEL[r]).join('; ')}
+              </dd>
+            </div>
+            {relationship.evidence.length > 0 && (
+              <div className="flex gap-2">
+                <dt className="w-24 shrink-0 text-stone">Evidence</dt>
+                <dd className="min-w-0 text-graphite">{relationship.evidence.join(' ')}</dd>
+              </div>
+            )}
+            {relationship.assumptions.length > 0 && (
+              <div className="flex gap-2">
+                <dt className="w-24 shrink-0 text-stone">Not established</dt>
+                <dd className="min-w-0 text-stone">{relationship.assumptions.join(' ')}</dd>
+              </div>
+            )}
+          </dl>
+
+          <ul className="mt-3 space-y-1.5 border-t border-line/60 pt-3">
+            {relationship.actions.map((action) => (
+              <li key={action.id} className="flex items-start gap-2 text-[12px]">
+                <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${action.permitted ? 'bg-status-success' : 'bg-stone/50'}`} aria-hidden />
+                <div className="min-w-0">
+                  <p className={action.permitted ? 'font-medium text-ink' : 'text-stone'}>{action.label}</p>
+                  <p className="text-[11px] text-stone">
+                    {action.description}
+                    {action.reason ? ` ${action.reason}` : ''}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[10px] text-stone">
+            Relay recommends; you decide. No follow-up is scheduled automatically after a decline.
+          </p>
+        </section>
+      )}
 
       <section className="rounded-lg border border-line bg-bone-raised p-4">
         <h2 className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Ownership</h2>
@@ -66,7 +144,11 @@ export function LeadContextPanel({
           </ContextRow>
           <ContextRow label="Last activity">
             {lastActivity ? (
-              <span suppressHydrationWarning>{formatRelativeTime(lastActivity, now)}</span>
+              <span suppressHydrationWarning>
+                <span className="sr-only">at </span>
+                {formatFullTimestamp(lastActivity, timezone)}
+                <span className="text-stone"> · {formatRelativeTime(lastActivity, now)}</span>
+              </span>
             ) : (
               <Unknown />
             )}

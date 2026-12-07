@@ -424,6 +424,11 @@ function mapMessage(r: Row): Message {
     idempotencyKey: (r.idempotency_key as string) ?? null,
     direction: (r.direction as Message['direction']) ?? 'outbound',
     threadStatus: (r.thread_status as Message['threadStatus']) ?? null,
+    // Provenance columns exist on the row but were previously dropped on read,
+    // so the UI could not show who actually sent a message. Carry them through.
+    senderProfileId: (r.sender_profile_id as string) ?? null,
+    revenueIdentityId: (r.revenue_identity_id as string) ?? null,
+    senderAttributionStatus: (r.sender_attribution_status as Message['senderAttributionStatus']) ?? null,
     createdAt: r.created_at as string,
   }
 }
@@ -1738,10 +1743,18 @@ export class SupabaseStore implements ScoutStore {
     }
 
     // A terminal opportunity may never be re-contacted. The rep's own reply to
-    // an active conversation is not cold outreach, so it stays allowed.
+    // an active conversation is not cold outreach, so it stays allowed. A
+    // recorded negative outcome makes a decline terminal for cold outreach
+    // without forcing the opportunity into "lost" on its own.
+    const { data: outcomeRows } = await this.client
+      .from('outcomes')
+      .select('stage')
+      .eq('lead_id', leadId)
+      .order('occurred_at', { ascending: false })
+      .limit(8)
     const terminalCheck = checkOutreachAllowed({
       leadStatus: (leadRow.status as string | null) ?? null,
-      storedStages: [],
+      storedStages: ((outcomeRows ?? []) as Array<{ stage: string | null }>).map((r) => r.stage),
       allowReply: type === 'reply',
     })
     if (terminalCheck.terminal) {
@@ -2171,15 +2184,23 @@ export class SupabaseStore implements ScoutStore {
     const outcome = classifyInboundReply(replyText)
     const storedStage = storedStageForOutcome(outcome)
     const closed = outcome === 'DO_NOT_CONTACT' || outcome === 'NEGATIVE' || outcome === 'LOST'
-    const leadStatus = outcome === 'DO_NOT_CONTACT' ? 'dead' : closed ? 'lost' : 'replied'
-    const replySenderProfileId = (leadRow as unknown as { sender_profile_id?: string | null }).sender_profile_id ?? null
+    // A plain refusal is recorded as a decline (negative outcome + lost
+    // conversation stage) but it does NOT silently turn the opportunity into
+    // "lost": that disposition is the owner's call. Only an explicit opt-out
+    // locks the record outright.
+    const leadStatus = outcome === 'DO_NOT_CONTACT' ? 'dead' : 'replied'
+    // An inbound row is written by the CLIENT, not by a Relay sending profile.
+    // Copying the lead's outbound profile here made the thread look like the
+    // seller sent their own reply, which is exactly the confusion the owner
+    // reported. The recipient side is the lead; the sender side stays unknown
+    // unless a verified thread identity record says otherwise.
     const replyPayload: Record<string, unknown> = {
       organization_id: this.orgId,
       lead_id: leadId,
       rep_id: this.rep.id,
-      sender_profile_id: replySenderProfileId,
-      revenue_identity_id: (leadRow as unknown as { revenue_identity_id?: string | null }).revenue_identity_id ?? null,
-      sender_attribution_status: replySenderProfileId ? 'KNOWN' : 'UNKNOWN',
+      sender_profile_id: null,
+      revenue_identity_id: null,
+      sender_attribution_status: 'UNKNOWN',
       thread_status: options?.threadStatus ?? 'UNVERIFIED',
       type: 'reply',
       sent_text: replyText,
@@ -6411,6 +6432,41 @@ export class SupabaseStore implements ScoutStore {
       .eq('id', leadId)
       .eq('owner_rep_id', asRepId)
     if (error) throw error
+  }
+
+  async reopenLead(leadId: string, asRepId: string = this.rep.id): Promise<{ reopened: boolean; fromStatus: string | null }> {
+    const { data: leadRow, error: leadError } = await this.client
+      .from('leads')
+      .select('id, status, owner_rep_id')
+      .eq('id', leadId)
+      .maybeSingle()
+    if (leadError) throw leadError
+    if (!leadRow) throw new LeadAccessDeniedError()
+    // Attribution is the LEAD OWNER, matching updateLeadStatus; an admin acting
+    // on a rep's lead reopens that rep's lead rather than silently matching 0.
+    const ownerId = (leadRow as unknown as { owner_rep_id?: string | null }).owner_rep_id ?? null
+    if (this.rep.role !== 'admin' && ownerId !== this.rep.id) {
+      throw new LeadAccessDeniedError()
+    }
+    const fromStatus = (leadRow as unknown as { status?: string | null }).status ?? null
+    if (fromStatus !== 'lost') return { reopened: false, fromStatus }
+
+    const { error: updateError } = await this.client
+      .from('leads')
+      .update({ status: 'replied' })
+      .eq('id', leadId)
+      .eq('owner_rep_id', asRepId)
+    if (updateError) throw updateError
+
+    // Clear the conversation-level lost markers so the thread is live again,
+    // without deleting the message history that explains why it closed.
+    const { error: stateError } = await this.client
+      .from('conversation_states')
+      .update({ stage: 'replied', lost_at: null, lost_reason: null })
+      .eq('lead_id', leadId)
+    if (stateError) throw stateError
+
+    return { reopened: true, fromStatus }
   }
 
   async updateLeadRevenueIdentity(leadId: string, revenueIdentityId: string): Promise<void> {

@@ -17,6 +17,7 @@ import { normalizeChannel } from '@/lib/profiles/channel'
 import { leadBelongsToWorkspace, leadBelongsToAnyWorkspace, type WorkspaceIdentity } from '@/lib/workspace/active-identity'
 import { resolveActiveWorkspace } from '@/lib/workspace/resolve-active-identity'
 import { chunkedIn } from '@/lib/supabase/chunked-in'
+import { resolveConversationIntent } from '@/lib/conversation/intent'
 
 /** Cards sent to the client on first paint. Counts cover the full set. */
 export const BOARD_CARD_LIMIT = 150
@@ -194,9 +195,9 @@ export async function enrichLeads(
       if (!authCtx || leadIds.length === 0) return []
       try {
         const client = await createServerSupabase()
-        return await chunkedIn<{ lead_id: string; followup_count: number | null }>(leadIds, (chunk) => client
+        return await chunkedIn<{ lead_id: string; followup_count: number | null; stage: string | null }>(leadIds, (chunk) => client
           .from('conversation_states')
-          .select('lead_id, followup_count')
+          .select('lead_id, followup_count, stage')
           .eq('organization_id', authCtx.orgId)
           .in('lead_id', chunk))
       } catch (err) {
@@ -228,6 +229,9 @@ export async function enrichLeads(
   const lastOutboundByLead = new Map<string, string>()
   const lastInboundByLead = new Map<string, string>()
   const hasDmSentByLead = new Set<string>()
+  // Oldest-first inbound bodies, so the canonical intent reader sees the same
+  // order the conversation does. Only used to derive the Declined view.
+  const inboundTextByLead = new Map<string, string[]>()
 
   for (const m of messages) {
     const leadId = m.lead_id as string
@@ -247,6 +251,11 @@ export async function enrichLeads(
     if (direction === 'inbound' && text && !lastInboundByLead.has(leadId)) {
       lastInboundByLead.set(leadId, (m.sent_at ?? m.created_at) as string)
     }
+    if (direction === 'inbound' && text) {
+      const arr = inboundTextByLead.get(leadId) ?? []
+      arr.push(text)
+      inboundTextByLead.set(leadId, arr)
+    }
     // Pipeline/detail parity: track whether a DM was sent so connection-
     // accepted leads land in to_contact (action required), not waiting.
     if (type === 'dm' && direction !== 'inbound' && text) {
@@ -255,9 +264,11 @@ export async function enrichLeads(
   }
 
   const followupCountByLead = new Map<string, number>()
+  const stageByLead = new Map<string, string | null>()
   const followupCounts = Array.isArray(followupCountsRes) ? followupCountsRes : []
   for (const fc of followupCounts) {
     followupCountByLead.set(fc.lead_id as string, (fc.followup_count as number) ?? 0)
+    if (fc.stage) stageByLead.set(fc.lead_id as string, fc.stage as string)
   }
 
   const openTaskCountByLead = new Map<string, number>()
@@ -310,6 +321,13 @@ export async function enrichLeads(
       followupCount: followupCountByLead.get(lead.id) ?? 0,
       openAssignedTaskCount: openTaskCountByLead.get(lead.id) ?? 0,
       hasDmSent: hasDmSentByLead.has(lead.id),
+      conversationStage: stageByLead.get(lead.id) ?? null,
+      lastResponseIntent: (() => {
+        const texts = inboundTextByLead.get(lead.id)
+        if (!texts || texts.length === 0) return null
+        // Stored newest-first; the canonical reader is oldest-first.
+        return resolveConversationIntent([...texts].reverse()).class
+      })(),
       lifecycle,
     }
   })

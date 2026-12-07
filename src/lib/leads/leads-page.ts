@@ -151,6 +151,9 @@ export async function loadScopedFilteredLeads(query: LeadsQuery): Promise<Scoped
     enriched.filter((lead) => {
       if (stage && derivePipelineStage(lead) !== stage) return false
       if (priority && leadPriority(lead) !== priority) return false
+      // Declined is a client response, not a lead status: it reads the same
+      // canonical intent the conversation uses.
+      if (query.intent === 'negative' && lead.lastResponseIntent !== 'NEGATIVE') return false
       return true
     }),
     query.sort,
@@ -324,6 +327,7 @@ export function hasActiveLeadFilters(query: LeadsQuery): boolean {
     (query.source && query.source !== 'all') ||
     (query.status && query.status !== 'all') ||
     (query.priority && query.priority !== 'all') ||
+    (query.intent && query.intent !== 'all') ||
     (query.stage && query.stage !== 'all'),
   )
 }

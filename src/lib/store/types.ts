@@ -426,6 +426,8 @@ export interface ScoutStore {
   getSuppressedLeadIds(): Promise<ReadonlySet<string>>
   /** The organization's `settings` JSONB. Send limits are read from it. */
   getOrgSettings(): Promise<Record<string, unknown>>
+  /** Operating policy (timezone, workday window). Used for wall-clock rendering. */
+  getOperatingPolicy(): Promise<import('@/lib/org-clock/policy').OperatingPolicy>
   /**
    * Reuse fetched lead rows for the rest of this request. Only for read-only
    * page composition — write paths must keep reading live rows.
@@ -1086,6 +1088,13 @@ export interface ScoutStore {
   listRecentEdits(limit: number): Promise<Array<{ originalText: string; editedText: string; createdAt: string }>>
   updateLeadSenderProfile(leadId: string, senderProfileId: string | null): Promise<void>
   updateLeadStatus(leadId: string, status: 'won' | 'lost', asRepId?: string): Promise<void>
+  /**
+   * Reopen a lost opportunity. Preserves the conversation and every activity
+   * record; only the opportunity state moves back to `replied`. A lead that is
+   * not lost is a no-op, and opt-out/locked statuses ('dead'/'no') are never
+   * reopened through this path.
+   */
+  reopenLead(leadId: string, asRepId?: string): Promise<{ reopened: boolean; fromStatus: string | null }>
   updateLeadRevenueIdentity(leadId: string, revenueIdentityId: string): Promise<void>
   getCurrentRepId(): string
   captureProspect(input: {

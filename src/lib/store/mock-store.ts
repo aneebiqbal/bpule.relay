@@ -99,6 +99,7 @@ import { DraftConflictError } from '@/lib/content/draft-workspace'
 import { dailyConnectionSendLimit, dailySendLimit, messageTypeLimit } from '@/lib/ai/config'
 import { resolveSendPolicy, type EffectiveSendPolicy } from '@/lib/email/effective-policy'
 import { currentInstant, normalizePolicy } from '@/lib/org-clock'
+import { DEFAULT_POLICY } from '@/lib/org-clock/policy'
 import { determineFollowup } from '@/lib/relay/followup-engine'
 import { calendarDaysBetween, evaluateFollowUpPolicy } from '@/lib/conversation/follow-up-policy'
 import { defaultTargetsForChannel } from '@/lib/accountability/default-targets'
@@ -841,6 +842,9 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
     },
     async getOrgSettings() {
       return {}
+    },
+    async getOperatingPolicy() {
+      return { ...DEFAULT_POLICY }
     },
     beginReadOnlySnapshot() {},
     getSupabaseClient() {
@@ -3106,6 +3110,14 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
     async updateLeadStatus(leadId: string, status: 'won' | 'lost', asRepId?: string) {
       const lead = leads.find((l) => l.id === leadId)
       if (lead && (asRepId === undefined || lead.ownerRepId === asRepId)) lead.status = status
+    },
+    async reopenLead(leadId: string, asRepId?: string) {
+      const lead = leads.find((l) => l.id === leadId)
+      if (!lead) throw new Error('Lead not found')
+      if (asRepId !== undefined && lead.ownerRepId !== asRepId) throw new Error('Not the lead owner')
+      if (lead.status !== 'lost') return { reopened: false, fromStatus: lead.status }
+      lead.status = 'replied'
+      return { reopened: true, fromStatus: 'lost' }
     },
     async updateLeadRevenueIdentity(leadId: string, revenueIdentityId: string) {
       const lead = leads.find((l) => l.id === leadId)

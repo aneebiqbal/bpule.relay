@@ -1,11 +1,13 @@
 import { Suspense } from 'react'
 import { notFound } from 'next/navigation'
 import { createScoutStore } from '@/lib/store'
+import type { ScoutStore } from '@/lib/store/types'
 import { getAuthContext } from '@/lib/auth/organization'
 import { canOpenLead, resolveOperationalScope } from '@/lib/operations/scope'
 import { LeadWorkspaceAsync } from '@/components/lead-workspace-async'
 import { LeadDetailSkeleton } from '@/components/sales/lead-detail-skeleton'
 import { backLabelForFrom } from '@/components/leads/pipeline-utils'
+import type { Profile } from '@/lib/domain/types'
 
 export const dynamic = 'force-dynamic'
 
@@ -60,16 +62,20 @@ async function loadLeadData(id: string) {
   // generic "Try again" error screen whenever that heavy read failed
   // (BUG-51). `getSendSummary` reads two small aggregates instead, and every
   // decorative read is fault-tolerant so it can never take the record down.
-  const [profiles, sendSummary, owner, senderProfiles] = await Promise.all([
+  const [profiles, sendSummary, owner, senderProfiles, operating] = await Promise.all([
     store.listProfiles().catch(() => []),
     store.getSendSummary().catch(() => ({ todaySends: 0, dailyLimit: 0 })),
     lead.ownerRepId ? store.getRepInfo(lead.ownerRepId).catch(() => null) : Promise.resolve(null),
     lead.senderProfileId
       ? store.listProfilesByIds([lead.senderProfileId]).catch(() => [])
       : Promise.resolve([]),
+    (store as Partial<ScoutStore>).getOperatingPolicy?.().catch(() => null),
   ])
   const senderProfile = senderProfiles[0] ?? null
-  const mergedProfiles = senderProfile && !profiles.some((profile) => profile.id === senderProfile.id)
+  const mergedProfiles =
+    senderProfile && !(profiles as Profile[]).some((profile) => profile.id === senderProfile.id)
+      ? [...profiles, senderProfile]
+      : profiles
     ? [...profiles, senderProfile]
     : profiles
 
@@ -79,6 +85,7 @@ async function loadLeadData(id: string) {
     dailyLimit: sendSummary.dailyLimit,
     todaySends: sendSummary.todaySends,
     ownerName: owner?.name ?? null,
+    timezone: operating?.timezone ?? 'UTC',
   }
 }
 
