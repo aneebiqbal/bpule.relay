@@ -427,7 +427,7 @@ describe('NOTIFICATIONS', () => {
 // ─── Cmd-K ──────────────────────────────────────────────────────────────────
 
 describe('CMDK', () => {
-  it('CMDK_GROUPS: people, companies, leads, tasks, conversations with direct deep links', () => {
+  it('CMDK_GROUPS: core records plus knowledge, opportunities, jobs, accounts, projects', () => {
     const groups = buildSearchGroups({
       term: 'acme',
       people: [{ id: 'r1', name: 'Acme Mehak' }],
@@ -436,12 +436,44 @@ describe('CMDK', () => {
       tasks: [{ id: 't1', title: 'Acme follow-up', status: 'OPEN', assigneeName: null }],
       canOpenRep: true,
     })
-    expect(Object.keys(groups)).toEqual(['people', 'companies', 'leads', 'tasks', 'conversations'])
+    expect(Object.keys(groups)).toEqual([
+      'people',
+      'companies',
+      'leads',
+      'tasks',
+      'conversations',
+      'knowledge',
+      'opportunities',
+      'jobs',
+      'accounts',
+      'projects',
+    ])
     expect(groups.leads[0].href).toBe('/leads/l1')
     expect(groups.conversations[0].href).toBe('/chats?lead=l1')
     expect(groups.tasks[0].href).toBe('/tasks?task=assigned:t1')
     expect(groups.companies[0].href).toBe('/accounts/acme')
     expect(groups.people[0].href).toBe('/team/r1')
+  })
+
+  it('CMDK_GROUPS: new record deep links are canonical', () => {
+    const groups = buildSearchGroups({
+      term: 'acme',
+      people: [],
+      leads: [],
+      conversationLeadIds: new Set(),
+      tasks: [],
+      canOpenRep: true,
+      knowledge: [{ id: 'k1', title: 'Acme positioning', category: 'positioning' }],
+      opportunities: [{ id: 'o1', title: 'Acme checkout', companyName: 'Acme', status: 'OPEN' }],
+      jobs: [{ id: 'j1', title: 'Acme engineer', company: 'Acme' }],
+      accounts: [{ id: 'c1', name: 'Acme', key: 'acme' }],
+      projects: [{ id: 'p1', title: 'Acme rollout', profileId: 'pr1' }],
+    })
+    expect(groups.knowledge[0].href).toBe('/admin/knowledge')
+    expect(groups.opportunities[0].href).toBe('/opportunities/o1')
+    expect(groups.jobs[0].href).toBe('/jobs/j1')
+    expect(groups.accounts[0].href).toBe('/accounts/acme')
+    expect(groups.projects[0].href).toBe('/team/profiles/pr1')
   })
 
   it('CMDK_COMMANDS / CMDK_ROLE_SCOPE: manager and admin commands are hidden from reps', () => {

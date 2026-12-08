@@ -2154,7 +2154,7 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
             subtitle: item.clientName ?? profile?.label ?? 'Proof item',
             status: null,
             createdAt: item.createdAt,
-            href: `/profiles?profileId=${encodeURIComponent(item.profileId)}`,
+            href: `/team/profiles/${encodeURIComponent(item.profileId)}`,
             body: item.reviewQuote,
             searchText: item.tags,
           })
@@ -2212,7 +2212,7 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
             subtitle: `${persona?.displayName ?? 'Studio'} · ${draft.platform} draft`,
             status: draft.status,
             createdAt: draft.createdAt,
-            href: `/studio/drafts/${draft.id}`,
+            href: `/content/${draft.id}`,
             body: draft.sourceMaterial,
           })
         }

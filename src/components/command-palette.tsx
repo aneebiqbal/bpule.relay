@@ -23,6 +23,9 @@ import {
   Building2,
   ListChecks,
   Activity,
+  BookOpen,
+  GraduationCap,
+  Folder,
 } from 'lucide-react'
 import { cn } from 'cn'
 import { SEARCH_GROUP_LABEL, commandVisible, type SearchGroupKey, type SearchGroups } from '@/lib/operations/search-shared'
@@ -34,6 +37,11 @@ const SEARCH_GROUP_ICON: Record<SearchGroupKey, React.ComponentType<{ className?
   leads: Target,
   tasks: ListChecks,
   conversations: MessageSquare,
+  knowledge: BookOpen,
+  opportunities: Target,
+  jobs: Briefcase,
+  accounts: Building2,
+  projects: Folder,
 }
 
 interface CommandItem {
@@ -109,6 +117,14 @@ export function CommandPalette({
       icon: Briefcase,
       group: 'Relay',
       action: () => { router.push('/jobs'); onOpenChange(false) },
+    },
+    {
+      id: 'open-opportunities',
+      label: 'Open Opportunities',
+      description: 'Discovery dossiers ready to convert',
+      icon: Target,
+      group: 'Relay',
+      action: () => { router.push('/opportunities'); onOpenChange(false) },
     },
     {
       id: 'open-upwork',
@@ -192,6 +208,14 @@ export function CommandPalette({
       icon: Shuffle,
       group: 'Relay',
       action: () => { router.push('/dashboard'); onOpenChange(false) },
+    },
+    {
+      id: 'open-training',
+      label: 'Open Training',
+      description: 'The eight-day BD onboarding workspace',
+      icon: GraduationCap,
+      group: 'Navigation',
+      action: () => { router.push('/training'); onOpenChange(false) },
     },
     {
       id: 'quick-capture',
@@ -314,6 +338,14 @@ export function CommandPalette({
       action: () => { router.push('/content/growth'); onOpenChange(false) },
     },
     {
+      id: 'knowledge',
+      label: 'Open Knowledge',
+      description: 'Company knowledge the relationship engine may use',
+      icon: BookOpen,
+      group: 'Admin',
+      action: () => { router.push('/admin/knowledge'); onOpenChange(false) },
+    },
+    {
       id: 'command-center',
       label: 'Command Center',
       description: 'Admin ops dashboard',
@@ -362,6 +394,14 @@ export function CommandPalette({
       action: () => { router.push('/team/performance'); onOpenChange(false) },
     },
     {
+      id: 'open-performance',
+      label: 'Open Performance',
+      description: 'Your consistency heatmap and day drilldown',
+      icon: BarChart3,
+      group: 'Navigation',
+      action: () => { router.push('/performance'); onOpenChange(false) },
+    },
+    {
       id: 'targets',
       label: 'Daily targets',
       description: 'What each person should do per day',
@@ -378,8 +418,9 @@ export function CommandPalette({
     [commands, isAdmin, isManager],
   )
 
-  // Record search (people, companies, leads, tasks, conversations) — debounced,
-  // scoped server-side. Results render above commands, grouped.
+  // Record search (people, companies, leads, tasks, conversations, knowledge,
+  // opportunities, jobs, accounts, projects) — debounced, scoped server-side.
+  // Results render above commands, grouped.
   const [records, setRecords] = useState<{ query: string; groups: SearchGroups } | null>(null)
   useEffect(() => {
     const term = query.trim()
@@ -509,7 +550,7 @@ export function CommandPalette({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Search people, companies, leads, tasks — or a command"
+            placeholder="Search people, companies, leads, tasks, jobs — or a command"
             className="flex-1 bg-transparent text-[14px] text-ink placeholder:text-stone outline-none"
             autoFocus
             aria-label="Command search"

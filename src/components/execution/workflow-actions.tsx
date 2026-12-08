@@ -102,8 +102,13 @@ export function WorkflowActions({
       key: 'proposal-context',
       label: 'Build proposal context',
       path: '/api/execution/proposal-context',
-      body: { dossierId, dossierKind, profileId },
-      enabled: Boolean(dossierId),
+      // A lead surface passes leadId, not dossierId; the lead id is the target.
+      body: {
+        dossierId: dossierId ?? (dossierKind === 'lead' && leadId ? leadId : undefined),
+        dossierKind,
+        profileId,
+      },
+      enabled: Boolean(dossierId ?? (dossierKind === 'lead' ? leadId : undefined)),
     },
     {
       key: 'handoff',

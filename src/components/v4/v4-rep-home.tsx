@@ -9,6 +9,7 @@
  */
 import { useMemo } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { ChevronRight } from 'lucide-react'
 import type { RepWorkspaceData } from '@/lib/rep-home/rep-workspace-data'
 import type { UnifiedTask } from '@/lib/tasks/types'
@@ -69,6 +70,21 @@ function actionLabel(action: DailyAction, inboxCtaById?: Map<string, string>): s
   }
 }
 
+/** Primary inline label — the row link stays, the button is the loud action. */
+function primaryActionLabel(action: DailyAction, inboxCtaById?: Map<string, string>): string {
+  if (action.type === 'INBOX_REPLY') return inboxCtaById?.get(action.id) ?? 'Reply'
+  switch (action.type) {
+    case 'FOLLOW_UP':
+      return 'Follow up'
+    case 'UPWORK':
+    case 'OPPORTUNITY':
+    case 'TASK':
+      return 'Open'
+    default:
+      return actionLabel(action, inboxCtaById)
+  }
+}
+
 /** Smart empty state: name the next thing that is not urgent, not a void. */
 function upNextActionText(data: RepWorkspaceData): string {
   if (data.isWorkingDay === false) {
@@ -101,6 +117,7 @@ export function V4RepHome({
   /** Server-computed epoch so the projection is identical on both renders. */
   now?: number
 }) {
+  const router = useRouter()
   const unified = useMemo(() => data.unifiedTasks ?? [], [data.unifiedTasks])
   const assignedOpen = useMemo(() => selectAssignedOpenTasks(unified), [unified])
   const assignedOverdue = useMemo(() => selectAssignedOverdueTasks(unified), [unified])
@@ -239,10 +256,10 @@ export function V4RepHome({
           {nextActions.length > 0 ? (
             <ol className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
               {nextActions.map((action: DailyAction, index) => (
-                <li key={action.id}>
+                <li key={action.id} className="flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-bone">
                   <Link
                     href={action.destination}
-                    className="flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                    className="flex min-w-0 flex-1 items-start gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
                   >
                     <span className="w-6 shrink-0 pt-0.5 text-[11px] font-medium tabular-nums text-stone">
                       {String(index + 1).padStart(2, '0')}
@@ -256,11 +273,15 @@ export function V4RepHome({
                       <p className="mt-0.5 text-[12px] text-graphite">{action.reason}</p>
                       <p className="mt-1 text-[11px] text-stone">{action.age}</p>
                     </div>
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-bone-raised px-2.5 py-1.5 text-[11px] font-medium text-ink">
-                      {actionLabel(action, inboxCtaById)}
-                      <ChevronRight className="size-3" aria-hidden />
-                    </span>
                   </Link>
+                  <button
+                    type="button"
+                    onClick={() => router.push(action.destination)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-[12px] font-medium text-bone transition-colors hover:bg-cobalt-ink active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                  >
+                    {primaryActionLabel(action, inboxCtaById)}
+                    <ChevronRight className="size-3.5" aria-hidden />
+                  </button>
                 </li>
               ))}
             </ol>

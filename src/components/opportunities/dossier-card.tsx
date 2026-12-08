@@ -62,11 +62,13 @@ export function OpportunityCard({
   dossier,
   converted,
   converting,
+  leadId,
   onConvert,
 }: {
   dossier: OpportunityDossierRow
   converted: boolean
   converting: boolean
+  leadId?: string | null
   onConvert: (dossier: OpportunityDossierRow) => void
 }) {
   return (
@@ -109,15 +111,26 @@ export function OpportunityCard({
           <span className="text-[11px] text-stone">
             Updated {formatDate(dossier.updated_at)}
           </span>
-          <button
-            type="button"
-            onClick={() => onConvert(dossier)}
-            disabled={converted || converting}
-            className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-[12px] font-medium text-bone transition-colors hover:bg-cobalt-ink disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {converting ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <ArrowRight className="size-3.5" aria-hidden />}
-            {converted ? 'Converted' : 'Convert'}
-          </button>
+          <div className="flex items-center gap-2">
+            {converted && leadId ? (
+              <Link
+                href={`/leads/${leadId}`}
+                className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-[12px] font-medium text-bone transition-colors hover:bg-cobalt-ink"
+              >
+                Open lead
+                <ArrowRight className="size-3.5" aria-hidden />
+              </Link>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => onConvert(dossier)}
+              disabled={converted || converting}
+              className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-[12px] font-medium text-bone transition-colors hover:bg-cobalt-ink disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {converting ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <ArrowRight className="size-3.5" aria-hidden />}
+              {converted ? 'Converted' : 'Convert'}
+            </button>
+          </div>
         </div>
       </div>
     </V4Panel>
@@ -133,6 +146,9 @@ export function OpportunityList({ initialDossiers }: { initialDossiers: Opportun
   const [convertingIds, setConvertingIds] = useState<ReadonlySet<string>>(new Set())
   const [convertedIds, setConvertedIds] = useState<ReadonlySet<string>>(
     () => new Set(initialDossiers.filter((d) => d.converted_lead_id).map((d) => d.id)),
+  )
+  const [leadIdsById, setLeadIdsById] = useState<Readonly<Record<string, string>>>(() =>
+    Object.fromEntries(initialDossiers.filter((d) => d.converted_lead_id).map((d) => [d.id, d.converted_lead_id as string])),
   )
   const [showCreate, setShowCreate] = useState(false)
 
@@ -179,13 +195,21 @@ export function OpportunityList({ initialDossiers }: { initialDossiers: Opportun
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       })
-      const payload = (await response.json()) as { converted_lead_id?: string | null; reason?: string }
+      const payload = (await response.json()) as {
+        lead?: { id?: string } | null
+        converted_lead_id?: string | null
+        reason?: string
+      }
       if (!response.ok) throw new Error(payload.reason ?? `Request failed (${response.status})`)
+      // The convert route returns the canonical lead under `lead`; the legacy
+      // `converted_lead_id` mirror is only a fallback.
+      const leadId = payload.lead?.id ?? payload.converted_lead_id ?? null
       setConvertedIds((prev) => new Set(prev).add(dossier.id))
+      if (leadId) setLeadIdsById((prev) => ({ ...prev, [dossier.id]: leadId }))
       setDossiers((prev) =>
         prev.map((row) =>
           row.id === dossier.id
-            ? { ...row, converted_lead_id: payload.converted_lead_id ?? row.converted_lead_id, status: 'CONVERTED' }
+            ? { ...row, converted_lead_id: leadId ?? row.converted_lead_id, status: 'CONVERTED' }
             : row,
         ),
       )
@@ -301,6 +325,7 @@ export function OpportunityList({ initialDossiers }: { initialDossiers: Opportun
             dossier={dossier}
             converted={convertedIds.has(dossier.id) || Boolean(dossier.converted_lead_id)}
             converting={convertingIds.has(dossier.id)}
+            leadId={leadIdsById[dossier.id] ?? dossier.converted_lead_id}
             onConvert={convert}
           />
         ))}

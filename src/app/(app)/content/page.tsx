@@ -5,6 +5,7 @@ import { createScoutStore } from '@/lib/store'
 import { PageHeader } from '@/components/ui/page-header'
 import { V4Empty } from '@/components/v4/primitives'
 import { StudioHome, type StudioIdea, type StudioPersona } from '@/components/content-v3/studio-home'
+import { StudioBriefPanel } from '@/components/execution/studio-brief-panel'
 import { canViewPersona } from '@/lib/content/persona-scope'
 
 export const dynamic = 'force-dynamic'
@@ -52,10 +53,11 @@ export default async function ContentStudioPage({
   if (!canViewPersona(persona, { repId: user.rep.id, role: user.rep.role })) redirect('/content')
 
   const localDate = new Date().toLocaleDateString('en-CA', { timeZone: user.rep.timezone ?? 'UTC' })
-  const [bundle, memories, recentPosts] = await Promise.all([
+  const [bundle, memories, recentPosts, contentOpportunities] = await Promise.all([
     store.getDailyContentBriefWithIdeas(persona.id, localDate).catch(() => null),
     store.listContentMemories(persona.id, { limit: 20 }).catch(() => []),
     store.listContentHistory(persona.id, 10).catch(() => []),
+    store.listContentOpportunities(persona.id, { limit: 50 }).catch(() => []),
   ])
 
   const toPersona = (p: typeof persona): StudioPersona => ({
@@ -86,19 +88,28 @@ export default async function ContentStudioPage({
   }))
 
   return (
-    <StudioHome
-      persona={toPersona(persona)}
-      personas={personas.map(toPersona)}
-      initialIdeas={ideas}
-      memories={memories.map((m) => ({ memoryType: m.memoryType, content: m.content }))}
-      recentPosts={recentPosts.map((h) => ({
-        id: h.id,
-        postedAt: h.postedAt,
-        platform: h.platform,
-        caption: h.openingLine,
-        topic: h.openingLine,
-      }))}
-      role={user.rep.role}
-    />
+    <div className="space-y-6">
+      <StudioHome
+        persona={toPersona(persona)}
+        personas={personas.map(toPersona)}
+        initialIdeas={ideas}
+        memories={memories.map((m) => ({ memoryType: m.memoryType, content: m.content }))}
+        recentPosts={recentPosts.map((h) => ({
+          id: h.id,
+          postedAt: h.postedAt,
+          platform: h.platform,
+          caption: h.openingLine,
+          topic: h.openingLine,
+        }))}
+        role={user.rep.role}
+      />
+      <StudioBriefPanel
+        problems={contentOpportunities.map((opportunity) => ({
+          id: opportunity.id,
+          title: opportunity.title,
+          description: opportunity.description,
+        }))}
+      />
+    </div>
   )
 }
