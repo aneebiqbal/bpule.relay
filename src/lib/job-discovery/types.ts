@@ -78,6 +78,8 @@ export const DISCOVERY_SOURCES = [
   'lever',
   'ashby',
   'smartrecruiters',
+  'arbeitnow',
+  'rss',
 ] as const
 
 export type DiscoverySourceId = (typeof DISCOVERY_SOURCES)[number]
