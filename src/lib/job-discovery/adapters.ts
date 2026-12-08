@@ -63,6 +63,47 @@ async function fetchJson(
   }
 }
 
+/**
+ * Fetch a text/XML body. Shares the timeout, cache and snapshot rules with
+ * fetchJson so RSS sources get identical failure semantics.
+ */
+async function fetchText(
+  url: string,
+  ctx: AdapterContext,
+): Promise<{ body: string; snapshot: Omit<SourceSnapshot, 'url' | 'contentHash'>; contentHash: string }> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), ctx.timeoutMs)
+  try {
+    const response = await ctx.fetchFn(url, {
+      headers: {
+        Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html',
+        'User-Agent': USER_AGENT,
+      },
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+    const body = await response.text()
+    const contentHash = createHash('sha256').update(body).digest('hex')
+    if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`)
+    return {
+      body,
+      contentHash,
+      snapshot: {
+        httpStatus: response.status,
+        etag: response.headers.get('etag') ?? undefined,
+        lastModified: response.headers.get('last-modified') ?? undefined,
+      },
+    }
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error(`Timed out after ${ctx.timeoutMs}ms for ${url}`)
+    }
+    throw err
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 // Some feeds serve UTF-8 bytes that were decoded as Latin-1 (double-encoded).
 // Repair the classic signature (C1 continuation bytes) without touching
 // already-correct text or ASCII identifiers.
@@ -341,6 +382,23 @@ const remotive: SourceAdapter = async (ctx) => {
   const cursor = jobs.length >= limit ? String(nextOffset) : null
   return output(jobs, snapshot, url, contentHash, cursor)
 }
+
+// ── ATS boards need a company slug, not a key ────────────────────────────────
+// Greenhouse, Lever and Ashby are real KEYLESS adapters: their public board APIs
+// require no credential, only the company's board slug. They look "not
+// configured" because the seeded rows carry an empty slug; enable one with:
+//
+//   insert into job_sources (id, name, kind, base_url, config, enabled, interval_secs)
+//   values ('greenhouse-acme', 'Greenhouse · Acme', 'ats',
+//           'https://boards-api.greenhouse.io/v1/boards',
+//           '{"slug":"acme","company":"Acme"}', true, 86400)
+//   on conflict (id) do update set config = excluded.config, enabled = true;
+//
+// Same shape for lever ("jobs.lever.co/<slug>") and ashby
+// ("jobs.ashbyhq.com/<slug>"). An empty slug is disabled by default so a
+// forgotten row cannot generate 404 noise; running one unconfigured throws a
+// typed `config.slug` error instead of guessing a company.
+// ─────────────────────────────────────────────────────────────────────────────
 
 // ── Greenhouse ──────────────────────────────────────────────────────────────
 const greenhouse: SourceAdapter = async (ctx) => {
@@ -655,6 +713,171 @@ const jobicy: SourceAdapter = async (ctx) => {
   return { jobs, cursor: nextCursor, snapshot: { ...snapshot, url, contentHash } }
 }
 
+// ── Arbeitnow ───────────────────────────────────────────────────────────────
+const arbeitnow: SourceAdapter = async (ctx) => {
+  const page = Math.max(1, Number(ctx.cursor ?? configString(ctx.config, 'page') ?? 1) || 1)
+  const url = `https://www.arbeitnow.com/api/job-board-api?page=${page}`
+  const { json, snapshot, contentHash } = await fetchJson(url, ctx)
+  const body = asRecord(json)
+  const rows = asArray(body.data)
+  const jobs: DiscoveryJob[] = []
+  for (const row of rows) {
+    const item = asRecord(row)
+    const slug = str(item.slug)
+    const title = str(item.title)
+    if (!slug || !title) continue
+    const description = text(item.description)
+    const remote = bool(item.remote)
+    const jobTypes = asArray(item.job_types).map((value) => String(value)).filter(Boolean)
+    jobs.push({
+      sourceId: 'arbeitnow',
+      sourceJobId: slug,
+      title,
+      company: str(item.company_name) ?? 'Unknown company',
+      locationRaw: str(item.location) ?? (remote ? 'Remote' : undefined),
+      remote,
+      employmentType: jobTypes[0]?.toLowerCase().replace(/\s+/g, '-'),
+      description,
+      excerpt: excerpt(description),
+      skills: skills(item.tags),
+      categories: jobTypes,
+      postedAt: parseDate(item.created_at),
+      applyUrl: str(item.url),
+      sourceUrl: str(item.url),
+      attribution: { required: false, label: 'Arbeitnow', url: 'https://www.arbeitnow.com' },
+      raw: item,
+    })
+  }
+  // The board advertises the next page through links.next; the cursor is the
+  // page number so the next scheduled run resumes exactly where this one ended.
+  const next = str(asRecord(body.links).next)
+  return output(jobs, snapshot, url, contentHash, next ? String(page + 1) : null)
+}
+
+// ── Generic RSS / Atom announcements ────────────────────────────────────────
+function decodeXmlEntities(value: string): string {
+  return value
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => safeCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec: string) => safeCodePoint(Number(dec)))
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&hellip;/gi, '…')
+    .replace(/&amp;/gi, '&')
+    .trim()
+}
+
+function safeCodePoint(code: number): string {
+  if (!Number.isFinite(code) || code < 0 || code > 0x10ffff) return ''
+  try {
+    return String.fromCodePoint(code)
+  } catch {
+    return ''
+  }
+}
+
+/** First matching child element's decoded text; absent/empty stays undefined. */
+function xmlElement(block: string, names: readonly string[]): string | undefined {
+  for (const name of names) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const match = block.match(new RegExp(`<${escaped}\\b[^>]*>([\\s\\S]*?)<\\/${escaped}>`, 'i'))
+    if (!match) continue
+    const decoded = decodeXmlEntities(match[1])
+    if (decoded) return decoded
+  }
+  return undefined
+}
+
+/** Prefer an Atom href, then a plain RSS link element; ignore self/enclosure. */
+function xmlLink(block: string): string | undefined {
+  for (const match of block.matchAll(/<link\b[^>]*>/gi)) {
+    const tag = match[0]
+    if (!tag.endsWith('/>')) continue
+    const href = /href\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1]
+    const rel = /rel\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1] ?? 'alternate'
+    if (href && !/^(self|enclosure)$/i.test(rel)) return href
+  }
+  const plain = xmlElement(block, ['link'])
+  return plain && /^https?:\/\//i.test(plain) ? plain : undefined
+}
+
+function xmlCategories(block: string): string[] {
+  const out: string[] = []
+  for (const match of block.matchAll(/<category\b([^>]*?)(?:\/>|>([\s\S]*?)<\/category>)/gi)) {
+    const term = /term\s*=\s*["']([^"']+)["']/i.exec(match[1])?.[1]
+    const value = term ?? decodeXmlEntities(match[2] ?? '')
+    if (value) out.push(value)
+  }
+  return [...new Set(out)].slice(0, 20)
+}
+
+/** RSS `<item>` first, Atom `<entry>` second. Nested items are not supported. */
+function xmlItems(xml: string): string[] {
+  const items = xml.match(/<item\b[\s\S]*?<\/item>/gi)
+  if (items && items.length > 0) return items
+  return xml.match(/<entry\b[\s\S]*?<\/entry>/gi) ?? []
+}
+
+function feedAuthorCompany(value: string | undefined): string | undefined {
+  // Atom nests `<name>` inside `<author>`; strip wrapper tags before reading.
+  const raw = (value ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!raw) return undefined
+  // RSS `<author>` is often "email (Name)"; prefer the human-readable part.
+  const paren = raw.match(/\(([^)]+)\)/)?.[1]?.trim()
+  const candidate = paren ?? raw
+  if (!candidate || /^[^@\s]+@[^@\s]+$/.test(candidate)) return undefined
+  return candidate
+}
+
+function hostOfUrl(value: string | undefined): string | undefined {
+  if (!value) return undefined
+  try {
+    return new URL(value).hostname.toLowerCase().replace(/^www\./, '')
+  } catch {
+    return undefined
+  }
+}
+
+const rss: SourceAdapter = async (ctx) => {
+  const feedUrl = configString(ctx.config, 'url')
+  if (!feedUrl) throw new Error('RSS source needs config.url')
+  const limit = Math.max(1, Number(configString(ctx.config, 'limit') || 50))
+  const { body, snapshot, contentHash } = await fetchText(feedUrl, ctx)
+  const configuredCompany = configString(ctx.config, 'company')
+  const jobs: DiscoveryJob[] = []
+  for (const block of xmlItems(body).slice(0, limit)) {
+    const title = str(xmlElement(block, ['title']))
+    const link = str(xmlLink(block))
+    const guid = str(xmlElement(block, ['guid', 'id'])) ?? link
+    if (!title || !guid) continue
+    const description = text(
+      xmlElement(block, ['description', 'summary', 'content:encoded', 'content']) ?? '',
+    )
+    const author = feedAuthorCompany(xmlElement(block, ['dc:creator', 'author', 'managingEditor']))
+    jobs.push({
+      sourceId: 'rss',
+      sourceJobId: guid,
+      title,
+      company: configuredCompany || author || hostOfUrl(link) || 'Unknown company',
+      locationRaw: isRemoteText(title, description) ? 'Remote' : undefined,
+      remote: isRemoteText(title, description),
+      description,
+      excerpt: excerpt(description),
+      skills: extractSkills(description),
+      categories: xmlCategories(block),
+      postedAt: parseDate(xmlElement(block, ['pubDate', 'published', 'updated', 'dc:date'])),
+      applyUrl: link,
+      sourceUrl: link,
+      attribution: { required: false, label: configuredCompany || hostOfUrl(link) || 'RSS', url: feedUrl },
+      raw: { feedUrl, guid, link },
+    })
+  }
+  return output(jobs, snapshot, feedUrl, contentHash, null)
+}
+
 export const ADAPTERS: Record<string, SourceAdapter> = {
   remoteok,
   remotive,
@@ -664,6 +887,8 @@ export const ADAPTERS: Record<string, SourceAdapter> = {
   smartrecruiters,
   himalayas,
   jobicy,
+  arbeitnow,
+  rss,
 }
 
 export function adapterFor(sourceId: string): SourceAdapter | null {

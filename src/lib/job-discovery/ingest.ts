@@ -18,7 +18,7 @@ import type { DiscoveryJob, IngestionSummary } from './types'
 
 const LOCK_KEY = 'job-discovery-v2'
 const LOCK_TTL_MS = 10 * 60 * 1000
-const MAX_FAILURES_BEFORE_DISABLE = 10
+export const MAX_FAILURES_BEFORE_DISABLE = 10
 const EVIDENCE_LIMIT = 20
 
 export interface RunOptions {
@@ -44,6 +44,7 @@ export interface RunResult {
 
 interface SourceRow {
   id: string
+  name: string
   kind: string
   config: Record<string, unknown>
   cursor: string | null
@@ -92,7 +93,7 @@ async function releaseLock(db: DbClient): Promise<void> {
   await db.raw!('delete from job_discovery_locks where lock_key = ?', [LOCK_KEY])
 }
 
-async function loadDueSources(
+export async function loadDueSources(
   db: DbClient,
   sourceIds: string[] | undefined,
   maxSources: number,
@@ -100,7 +101,7 @@ async function loadDueSources(
   ignoreInterval = false,
 ): Promise<SourceRow[]> {
   const result = await db.raw!<SourceRow[]>(
-    `select id, kind, config, cursor, interval_secs
+    `select id, name, kind, config, cursor, interval_secs
      from job_sources
      where enabled = true
        and (?::text[] is null or id = any(?::text[]))
