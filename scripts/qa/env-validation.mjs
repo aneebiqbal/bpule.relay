@@ -40,6 +40,10 @@ export const AI_BUDGET_KEYS = [
 export const DB_PROVIDERS = ['postgres', 'supabase', 'neon']
 export const AUTH_PROVIDERS = ['aiven', 'supabase', 'neon']
 
+// The caps are read with Number(); a non-numeric value would silently fall back
+// to the code default, so validation rejects it rather than reporting "present".
+const NON_NEGATIVE_INTEGER = /^\d+$/
+
 export function requiredKeysForMode(mode) {
   const required = [...CORE_KEYS]
   if (mode !== 'local') required.push(...AI_BUDGET_KEYS)
@@ -70,6 +74,10 @@ export function validateEnv(env = process.env, mode = 'production') {
     if (isPresent && key === 'RELAY_AUTH_PROVIDER' && !AUTH_PROVIDERS.includes(env[key])) {
       valid = false
       hint = `unsupported provider; expected ${AUTH_PROVIDERS.join('|')}`
+    }
+    if (isPresent && AI_BUDGET_KEYS.includes(key) && !NON_NEGATIVE_INTEGER.test(env[key].trim())) {
+      valid = false
+      hint = 'must be a non-negative integer'
     }
     report.push({ key, present: isPresent, valid, required: true, hint })
   }

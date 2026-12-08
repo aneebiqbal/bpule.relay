@@ -45,23 +45,35 @@ ln -sfn "$SRC/.env.production" "$RELEASE/.env.production"
 # Schema first: the new build must never serve against an old schema. With no
 # owner DDL connection the runner performs a read-only pending check and fails
 # closed; RELAY_SKIP_MIGRATIONS=1 is the explicit app-only override.
+#
+# Precedence: the DDL URL the dispatcher passed (repository secret) wins over
+# the ambient VPS file, so a stale RELAY_DDL_DATABASE_URL in .env.production
+# cannot silently override it. .env.ddl is the last resort.
+DDL_URL="${RELAY_DDL_DATABASE_URL:-}"
 set -a
 # shellcheck disable=SC1091
 . .env.production
 set +a
-DDL_URL="${RELAY_DDL_DATABASE_URL:-}"
+if [ -z "$DDL_URL" ]; then
+  DDL_URL="${RELAY_DDL_DATABASE_URL:-}"
+fi
 if [ -z "$DDL_URL" ] && [ -f "$SRC/.env.ddl" ]; then
   set -a
   # shellcheck disable=SC1091
   . "$SRC/.env.ddl"
   set +a
+  DDL_URL="${RELAY_DDL_DATABASE_URL:-}"
 fi
 if [ -n "$DDL_URL" ]; then
   export RELAY_DDL_DATABASE_URL="$DDL_URL"
 fi
 # Aiven presents a private CA. The migration runner verifies with
-# DATABASE_SSL_CA (a PEM path or body); .env.production only carries
-# AIVEN_CA_CERT_PATH for the runtime, which this script does not read.
+# DATABASE_SSL_CA (a PEM path or body). Some VPS env files name it
+# AIVEN_CA_CERT_PATH, which no code reads; translate that name, then fall back
+# to the CA installed at the app source directory.
+if [ -z "${DATABASE_SSL_CA:-}" ] && [ -n "${AIVEN_CA_CERT_PATH:-}" ]; then
+  export DATABASE_SSL_CA="$AIVEN_CA_CERT_PATH"
+fi
 if [ -z "${DATABASE_SSL_CA:-}" ] && [ -f "$SRC/aiven-ca.pem" ]; then
   export DATABASE_SSL_CA="$SRC/aiven-ca.pem"
   export DATABASE_SSL_VERIFY=true
