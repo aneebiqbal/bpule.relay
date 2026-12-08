@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthContext } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { getPublishedTrainingScope } from '@/lib/training/curriculum-service'
+import { maybeOpenCoachingFromReview } from '@/lib/training/coaching'
 import { reviewTrainingProgress, type TrainingStatus } from '@/lib/training/service'
 
 export const dynamic = 'force-dynamic'
@@ -52,5 +53,24 @@ export async function POST(request: NextRequest) {
     const status = message === 'UNKNOWN_EXERCISE' ? 404 : 400
     return NextResponse.json({ error: message }, { status })
   }
-  return NextResponse.json({ ok: true })
+
+  // Coaching is a consequence of the review, never a second write that can
+  // fail the review. A coaching failure is logged and the review still stands.
+  let coaching = null
+  try {
+    coaching = await maybeOpenCoachingFromReview(
+      client,
+      auth.orgId,
+      body.repId,
+      body.exerciseId,
+      status,
+      auth.repId,
+    )
+  } catch (error) {
+    console.error(
+      '[training/review] coaching trigger failed',
+      error instanceof Error ? error.message : error,
+    )
+  }
+  return NextResponse.json({ ok: true, coaching })
 }
