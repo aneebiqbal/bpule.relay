@@ -4,6 +4,7 @@ import { sseStream } from '@/lib/sse/sse'
 import { emitAction } from '@/lib/action-ledger'
 import { getAuthContext } from '@/lib/auth/organization'
 import { canOpenLead, resolveOperationalScope } from '@/lib/operations/scope'
+import { recordLeadOutcomeLearning } from '@/lib/brain/outcomes'
 
 export const maxDuration = 30
 
@@ -55,15 +56,12 @@ export async function POST(
   const result = await sseStream(async (emit) => {
     emit({ type: 'status', message: `Marking as ${body.outcome}` })
 
-    const conversationState = await store.getConversationState(id)
-    if (!conversationState) {
-      emit({ type: 'error', message: 'No conversation state found for this lead.' })
-      return
-    }
-
     const now = new Date().toISOString()
     const stage = body.outcome === 'won' ? 'won' : 'lost'
 
+    // Upsert creates the conversation state when a converted lead has none, so
+    // a won/lost outcome is always recordable (the old existence guard made the
+    // route return 200 without recording anything).
     await store.upsertConversationState({
       leadId: id,
       stage,
@@ -77,6 +75,19 @@ export async function POST(
     // Attribution is the lead owner, so a manager/admin action still transitions
     // the rep's lead instead of silently matching zero rows.
     await store.updateLeadStatus(id, body.outcome, ownerRepId)
+
+    // Bounded, reversible learning from the real outcome. Never breaks the
+    // outcome write; a cross-rep manager action records the decision but may
+    // skip the preference proposal (policy is never mutated under another rep).
+    try {
+      await recordLeadOutcomeLearning(
+        client,
+        { orgId: detail.organizationId, repId: ownerRepId },
+        { leadId: id, outcome: body.outcome, actorRepId: auth.repId },
+      )
+    } catch (error) {
+      console.error('outcome learning failed:', error)
+    }
 
     try {
       await emitAction({
