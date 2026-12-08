@@ -74,10 +74,16 @@ export async function loadUpworkDashboard(
   const isManager = Boolean(authCtx.isManager)
   const now = currentInstant().toISOString()
 
-  const repScope = isAdmin || isManager ? undefined : await operatorScopeRepIds(store, authCtx)
+  // Jobs and their applications must share one scope. Follow-up due, archive
+  // candidacy and the summary all read the application for a job, so scoping
+  // jobs to the team while applications stayed on the viewer made every
+  // teammate's applied job look follow-up-silent.
+  const repScope = isAdmin || isManager
+    ? await store.resolveUpworkRepScope()
+    : await operatorScopeRepIds(store, authCtx)
   const [jobs, applications] = await Promise.all([
-    store.listUpworkJobs({ includeArchived: true, repIds: repScope }),
-    store.listUpworkApplications({ repIds: isAdmin ? [] : [authCtx.repId], includeArchived: false }),
+    store.listUpworkJobs({ includeArchived: true, repIds: repScope ?? undefined }),
+    store.listUpworkApplications({ repIds: repScope ?? [], includeArchived: false }),
   ])
 
   const applicationByJob = new Map(applications.map((a) => [a.jobId, a]))
