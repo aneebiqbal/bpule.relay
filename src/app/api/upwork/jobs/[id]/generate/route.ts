@@ -16,6 +16,7 @@ import {
   listAssignedProfilesForRep,
 } from '@/lib/profiles/assigned-profiles'
 import { getAuthContext } from '@/lib/auth/organization'
+import { getKnowledgeVersionBlock } from '@/lib/knowledge/service'
 import type { Profile } from '@/lib/domain/types'
 import {
   buildSalesGenerationContext,
@@ -145,9 +146,13 @@ export async function POST(
       : `$${job.hourlyRateMin}–$${job.hourlyRateMax}/hr`
     : null
   const screeningQuestions = job.screeningQuestions ?? []
+  // Approved knowledge is the canonical company voice; a read failure must not
+  // block a proposal, so it degrades to the profile-only context.
+  const knowledge = await getKnowledgeVersionBlock(store.getSupabaseClient(), authCtx.orgId).catch(() => null)
   const generationContext = buildSalesGenerationContext({
     profile,
     evidence,
+    knowledge,
     voice: voiceProfile?.styleCard ?? null,
     channel: 'upwork',
     target: {

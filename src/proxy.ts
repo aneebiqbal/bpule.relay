@@ -26,6 +26,8 @@ const PROTECTED_PREFIXES = [
   "/admin",
   "/reports",
   "/tasks",
+  "/training",
+  "/opportunities",
   "/jobs",
   "/chats",
   "/relay",

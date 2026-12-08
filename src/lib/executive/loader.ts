@@ -1,0 +1,338 @@
+/**
+ * Executive brief data loader.
+ *
+ * Reads existing tables only, org-scoped, through the canonical DbClient.
+ * Every read is isolated: one failed table marks its metric `unavailable` and
+ * contributes no rows, so a partial database never takes the brief down.
+ *
+ * Aggregate-first where the schema allows it (scoring-feedback count). The
+ * row reads are bounded; the brief is a daily surface, not an export.
+ */
+import type { DbClient } from '@/lib/db/types'
+import {
+  buildExecutiveBrief,
+  EXECUTIVE_METRICS,
+  type ExecutiveBrief,
+  type ExecutiveBriefInput,
+  type ExecutiveConversationRow,
+  type ExecutiveDossierRow,
+  type ExecutiveLeadRow,
+  type ExecutiveMetric,
+  type ExecutiveResearchRunRow,
+  type ExecutiveTaskRow,
+  type ExecutiveTrainingRow,
+  type ExecutiveUpworkApplicationRow,
+  type ExecutiveUpworkJobRow,
+  type MetricHealth,
+} from './brief'
+import type { UnifiedTaskKind, UnifiedTaskStatus } from '@/lib/tasks/types'
+
+const DAY_MS = 86_400_000
+
+/** shortcut: bounded row reads (5000 leads/states, 2000 jobs/apps), raise when an org outgrows them. */
+const LIMITS = {
+  leads: 5000,
+  conversations: 5000,
+  upworkJobs: 2000,
+  upworkApplications: 2000,
+  tasks: 500,
+  reps: 200,
+  training: 5000,
+  researchRuns: 500,
+  dossiers: 500,
+} as const
+
+const OPEN_TASK_STATUSES: readonly UnifiedTaskStatus[] = ['OPEN', 'IN_PROGRESS', 'WAITING']
+
+const TASK_KINDS: readonly UnifiedTaskKind[] = [
+  'REPLY',
+  'FOLLOW_UP',
+  'RESEARCH',
+  'CONNECT',
+  'SEND_MESSAGE',
+  'PROPOSAL',
+  'MEETING',
+  'REVIEW',
+  'ADMIN',
+  'CUSTOM',
+]
+
+function taskKind(value: unknown): UnifiedTaskKind {
+  return TASK_KINDS.includes(value as UnifiedTaskKind) ? (value as UnifiedTaskKind) : 'CUSTOM'
+}
+
+function taskStatus(value: unknown): UnifiedTaskStatus {
+  return value === 'OPEN' || value === 'IN_PROGRESS' || value === 'WAITING' ? value : 'OPEN'
+}
+
+type Query = PromiseLike<{ data?: unknown; error?: unknown }>
+
+async function readRows<T>(
+  metric: ExecutiveMetric,
+  health: Partial<Record<ExecutiveMetric, MetricHealth>>,
+  query: Query,
+): Promise<T[]> {
+  try {
+    const { data, error } = await query
+    if (error) throw error
+    return (data ?? []) as T[]
+  } catch (err) {
+    health[metric] = 'unavailable'
+    console.error(`[executive-brief] ${metric} read failed`, err instanceof Error ? err.message : err)
+    return []
+  }
+}
+
+async function readCount(
+  metric: ExecutiveMetric,
+  health: Partial<Record<ExecutiveMetric, MetricHealth>>,
+  query: Query,
+): Promise<number | null> {
+  try {
+    const { count, error } = (await query) as { count?: number | null; error?: unknown }
+    if (error) throw error
+    return count ?? 0
+  } catch (err) {
+    health[metric] = 'unavailable'
+    console.error(`[executive-brief] ${metric} count failed`, err instanceof Error ? err.message : err)
+    return null
+  }
+}
+
+/** Window `[now - days, now)` in ISO instants, shared by every read below. */
+export function executiveWindow(windowDays: number, now: number = Date.now()): { start: string; end: string; days: number } {
+  const days = Math.max(1, Math.min(365, Math.floor(windowDays) || 30))
+  return { start: new Date(now - days * DAY_MS).toISOString(), end: new Date(now).toISOString(), days }
+}
+
+/**
+ * Load every brief input from stored records. Never throws for a partial
+ * failure; the returned `health` map tells the UI which metrics are missing.
+ */
+export async function loadExecutiveBriefData(
+  client: DbClient,
+  orgId: string,
+  windowDays: number,
+  now: number = Date.now(),
+): Promise<ExecutiveBriefInput> {
+  const health: Partial<Record<ExecutiveMetric, MetricHealth>> = {}
+  const { start, days } = executiveWindow(windowDays, now)
+
+  const [leadRows, conversationRows, upworkJobRows, upworkApplicationRows, taskRows, repRows, trainingRows, scoringFeedbackCount, researchRunRows, dossierRows, brainFeedbackCount] =
+    await Promise.all([
+      readRows<Record<string, unknown>>(
+        'leads',
+        health,
+        client
+          .from('leads')
+          .select('id, company, contact_title, source, owner_rep_id, canonical_score, archived, is_test, created_at')
+          .eq('organization_id', orgId)
+          .eq('is_test', false)
+          .order('created_at', { ascending: false })
+          .limit(LIMITS.leads),
+      ),
+      readRows<Record<string, unknown>>(
+        'conversations',
+        health,
+        client
+          .from('conversation_states')
+          .select('lead_id, last_sent_at, last_reply_at, won_at, lost_at')
+          .eq('organization_id', orgId)
+          .limit(LIMITS.conversations),
+      ),
+      readRows<Record<string, unknown>>(
+        'upworkJobs',
+        health,
+        client
+          .from('upwork_jobs')
+          .select('id, title, client_name, owner_rep_id, canonical_score, verdict, status, budget_min, budget_max, urgency_signal, created_at')
+          .eq('organization_id', orgId)
+          .order('created_at', { ascending: false })
+          .limit(LIMITS.upworkJobs),
+      ),
+      readRows<Record<string, unknown>>(
+        'upworkApplications',
+        health,
+        client
+          .from('upwork_applications')
+          .select('id, job_id, rep_id, submitted_at, connects_spent, boost_connects, interview_at, won_at, lost_at')
+          .eq('organization_id', orgId)
+          .gte('submitted_at', start)
+          .order('submitted_at', { ascending: false })
+          .limit(LIMITS.upworkApplications),
+      ),
+      readRows<Record<string, unknown>>(
+        'tasks',
+        health,
+        client
+          .from('assigned_tasks')
+          .select('id, assignee_rep_id, kind, title, status, priority, due_at, created_at, waiting_on, transfer_requested_to')
+          .eq('organization_id', orgId)
+          .in('status', OPEN_TASK_STATUSES)
+          .order('due_at', { ascending: true, nullsFirst: false })
+          .limit(LIMITS.tasks),
+      ),
+      readRows<Record<string, unknown>>(
+        'reps',
+        health,
+        client.from('reps').select('id, name').eq('organization_id', orgId).limit(LIMITS.reps),
+      ),
+      readRows<Record<string, unknown>>(
+        'training',
+        health,
+        client
+          .from('training_progress')
+          .select('rep_id, exercise_id, status')
+          .eq('organization_id', orgId)
+          .limit(LIMITS.training),
+      ),
+      readCount(
+        'scoringFeedback',
+        health,
+        client
+          .from('scoring_feedback')
+          .select('id', { head: true, count: 'exact' })
+          .eq('organization_id', orgId)
+          .gte('created_at', start),
+      ),
+      readRows<Record<string, unknown>>(
+        'researchRuns',
+        health,
+        client
+          .from('content_research_runs')
+          .select('id, status, created_at')
+          .eq('organization_id', orgId)
+          .gte('created_at', start)
+          .limit(LIMITS.researchRuns),
+      ),
+      readRows<Record<string, unknown>>(
+        'dossiers',
+        health,
+        client
+          .from('opportunity_dossiers')
+          .select('id, company_name, title, urgency, status, potential_value_basis, converted_lead_id')
+          .eq('organization_id', orgId)
+          .order('created_at', { ascending: false })
+          .limit(LIMITS.dossiers),
+      ),
+      readCount(
+        'brainFeedback',
+        health,
+        client
+          .from('recommendation_feedback')
+          .select('id', { head: true, count: 'exact' })
+          .eq('organization_id', orgId)
+          .gte('created_at', start),
+      ),
+    ])
+
+  const leads: ExecutiveLeadRow[] = leadRows.map((row) => ({
+    id: row.id as string,
+    company: (row.company as string | null) ?? null,
+    contactTitle: (row.contact_title as string | null) ?? null,
+    source: (row.source as string | null) ?? null,
+    ownerRepId: (row.owner_rep_id as string | null) ?? null,
+    canonicalScore: (row.canonical_score as number | null) ?? null,
+    archived: Boolean(row.archived),
+    isTest: Boolean(row.isTest ?? row.is_test),
+    createdAt: (row.created_at as string | null) ?? null,
+  }))
+
+  const conversations: ExecutiveConversationRow[] = conversationRows.map((row) => ({
+    leadId: row.lead_id as string,
+    lastSentAt: (row.last_sent_at as string | null) ?? null,
+    lastReplyAt: (row.last_reply_at as string | null) ?? null,
+    wonAt: (row.won_at as string | null) ?? null,
+    lostAt: (row.lost_at as string | null) ?? null,
+  }))
+
+  const upworkJobs: ExecutiveUpworkJobRow[] = upworkJobRows.map((row) => ({
+    id: row.id as string,
+    title: row.title as string,
+    clientName: (row.client_name as string | null) ?? null,
+    ownerRepId: (row.owner_rep_id as string | null) ?? null,
+    canonicalScore: (row.canonical_score as number | null) ?? null,
+    verdict: (row.verdict as string | null) ?? null,
+    status: (row.status as string | null) ?? null,
+    budgetMin: (row.budget_min as number | null) ?? null,
+    budgetMax: (row.budget_max as number | null) ?? null,
+    urgencySignal: (row.urgency_signal as string | null) ?? null,
+    createdAt: (row.created_at as string | null) ?? null,
+  }))
+
+  const upworkApplications: ExecutiveUpworkApplicationRow[] = upworkApplicationRows.map((row) => ({
+    id: row.id as string,
+    jobId: row.job_id as string,
+    repId: (row.rep_id as string | null) ?? null,
+    submittedAt: (row.submitted_at as string | null) ?? null,
+    connectsSpent: (row.connects_spent as number | null) ?? null,
+    boostConnects: (row.boost_connects as number | null) ?? null,
+    interviewAt: (row.interview_at as string | null) ?? null,
+    wonAt: (row.won_at as string | null) ?? null,
+    lostAt: (row.lost_at as string | null) ?? null,
+  }))
+
+  const tasks: ExecutiveTaskRow[] = taskRows.map((row) => ({
+    id: row.id as string,
+    assigneeRepId: row.assignee_rep_id as string,
+    kind: taskKind(row.kind),
+    title: (row.title as string | null) ?? null,
+    status: taskStatus(row.status),
+    priority: (row.priority as string | null) ?? null,
+    dueAt: (row.due_at as string | null) ?? null,
+    createdAt: (row.created_at as string | null) ?? null,
+    waitingOn: (row.waiting_on as ExecutiveTaskRow['waitingOn']) ?? null,
+    transferRequestedTo: (row.transfer_requested_to as string | null) ?? null,
+  }))
+
+  const training: ExecutiveTrainingRow[] = trainingRows.map((row) => ({
+    repId: row.rep_id as string,
+    exerciseId: row.exercise_id as string,
+    status: row.status as ExecutiveTrainingRow['status'],
+  }))
+
+  const researchRuns: ExecutiveResearchRunRow[] | null = health.researchRuns === 'unavailable' ? null : researchRunRows.map((row) => ({
+    id: row.id as string,
+    status: row.status as string,
+    createdAt: (row.created_at as string | null) ?? null,
+  }))
+
+  const dossiers = (health.dossiers === 'unavailable' ? [] : dossierRows).map((row) => ({
+    id: row.id as string,
+    company: (row.company_name as string | null) ?? null,
+    title: (row.title as string | null) ?? null,
+    urgency: row.urgency as ExecutiveDossierRow['urgency'],
+    status: row.status as ExecutiveDossierRow['status'],
+    valueBasis: (row.potential_value_basis as ExecutiveDossierRow['valueBasis']) ?? 'UNKNOWN',
+    convertedLeadId: (row.converted_lead_id as string | null) ?? null,
+  }))
+
+  return {
+    windowDays: days,
+    leads,
+    conversations,
+    upworkJobs,
+    upworkApplications,
+    tasks,
+    reps: repRows.map((row) => ({ id: row.id as string, name: (row.name as string) || 'Unknown' })),
+    trainingRows: training,
+    researchRuns,
+    scoringFeedbackCount: scoringFeedbackCount,
+    dossiers,
+    brainFeedbackCount,
+    health,
+  }
+}
+
+/** Load + build in one call for the API route. */
+export async function loadExecutiveBrief(
+  client: DbClient,
+  orgId: string,
+  windowDays: number,
+  now: number = Date.now(),
+): Promise<ExecutiveBrief> {
+  const input = await loadExecutiveBriefData(client, orgId, windowDays, now)
+  return buildExecutiveBrief(input, now)
+}
+
+export { EXECUTIVE_METRICS }
