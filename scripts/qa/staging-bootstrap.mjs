@@ -121,17 +121,19 @@ async function main() {
       const sql = fs.readFileSync(file, 'utf8')
       try {
         await db.query(sql)
-        applied.push(base)
         // Record the version so scripts/apply-migrations.mjs treats the
-        // database as up to date instead of replaying every file.
+        // database as up to date instead of replaying every file. A ledger
+        // failure must fail the step: a schema change without its ledger row
+        // is exactly the silent drift the runner exists to prevent.
         const version = base.match(/^(\d+)/)?.[1]
         if (version) {
           await db.query(
             `insert into supabase_migrations.schema_migrations (version, name) values ($1, $2)
              on conflict (version) do nothing`,
             [version, base],
-          ).catch(() => {})
+          )
         }
+        applied.push(base)
       } catch (error) {
         // A failed multi-statement simple query leaves an aborted transaction.
         await db.query('ROLLBACK').catch(() => {})
