@@ -24,3 +24,19 @@ export async function GET(request: Request) {
   const summary = await runOperationalScheduler()
   return NextResponse.json(summary, { status: summary.ok ? 200 : 503 })
 }
+
+/**
+ * Manual trigger for the same worker (systemd/Vercel retry, operator run).
+ * Optional JSON body `{ "organizationId": "…" }` scopes it to one organization.
+ */
+export async function POST(request: Request) {
+  const auth = requireCronSecret(request)
+  if (!auth.ok) {
+    return NextResponse.json({ error: 'Unauthorized.' }, { status: auth.status })
+  }
+
+  const body = (await request.json().catch(() => ({}))) as { organizationId?: unknown }
+  const organizationId = typeof body?.organizationId === 'string' ? body.organizationId : undefined
+  const summary = await runOperationalScheduler(organizationId ? { organizationId } : {})
+  return NextResponse.json(summary, { status: summary.ok ? 200 : 503 })
+}

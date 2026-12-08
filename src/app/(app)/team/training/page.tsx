@@ -9,6 +9,7 @@ import { V4Panel, V4PanelHeader, V4Chip } from '@/components/v4/primitives'
 import { TeamTrainingReview } from '@/components/training/team-training-review'
 import { ManagerReviewQueue } from '@/components/training/manager-review-queue'
 import { CurriculumManager } from '@/components/training/curriculum-manager'
+import { TeamWorkload } from '@/components/training/team-workload'
 
 export const dynamic = 'force-dynamic'
 
@@ -96,6 +97,8 @@ export default async function TeamTrainingPage() {
           </table>
         </div>
       </V4Panel>
+
+      <TeamWorkload />
 
       <CurriculumManager preservedProgress={preservedProgress} />
 

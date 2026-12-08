@@ -5,6 +5,7 @@ import { emitAction } from '@/lib/action-ledger'
 import { getAuthContext } from '@/lib/auth/organization'
 import { canOpenLead, resolveOperationalScope } from '@/lib/operations/scope'
 import { recordLeadOutcomeLearning } from '@/lib/brain/outcomes'
+import { maybeOpenCoachingFromOutcome } from '@/lib/training/coaching'
 
 export const maxDuration = 30
 
@@ -87,6 +88,13 @@ export async function POST(
       )
     } catch (error) {
       console.error('outcome learning failed:', error)
+    }
+
+    // Repeated lost-no-reply outcomes open one idempotent coaching task.
+    try {
+      await maybeOpenCoachingFromOutcome(client, detail.organizationId, ownerRepId, auth.repId)
+    } catch (error) {
+      console.error('outcome coaching failed:', error)
     }
 
     try {

@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Command, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
+import { Command, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react'
 import { cn } from 'cn'
 import { RelayBrand } from '@/components/brand'
 import { NotificationCenter } from '@/components/notification-center'
@@ -380,6 +380,16 @@ export function V4AppShell({
             <kbd className="ml-auto hidden items-center gap-1 rounded border border-line px-1.5 py-0.5 text-[9px] text-stone md:inline-flex">
               K
             </kbd>
+          </button>
+
+          {/* Cmd-K has no keyboard on mobile: keep a visible search entry point. */}
+          <button
+            type="button"
+            onClick={() => openPalette(true)}
+            className="ml-2 rounded-md p-1.5 text-graphite hover:bg-bone-raised sm:hidden"
+            aria-label="Search Relay"
+          >
+            <Search className="size-4" />
           </button>
 
           <div className="ml-auto flex items-center gap-1.5">

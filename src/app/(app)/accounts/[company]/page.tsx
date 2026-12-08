@@ -18,7 +18,15 @@ import { TaskBoard } from '@/components/operations/task-board'
 import { ComparisonTable } from '@/components/operations/performance-views'
 import { assignableReps, requireOpsContext, type OpsPageContext } from '@/lib/operations/page-context'
 import { parseOpsFilters } from '@/lib/operations/filters'
-import { buildAccountOverview, loadAccountLeads, RELATIONSHIP_LABEL, type AccountLead, type AccountOverview } from '@/lib/operations/accounts'
+import {
+  buildAccountOverview,
+  buildCompanyOverview,
+  loadAccountLeads,
+  loadCompany,
+  RELATIONSHIP_LABEL,
+  type AccountLead,
+  type AccountOverview,
+} from '@/lib/operations/accounts'
 import { furthestStage } from '@/lib/operations/performance'
 import { loadConversationRows } from '@/lib/operations/conversations'
 import { loadTimeline } from '@/lib/operations/activity'
@@ -54,7 +62,13 @@ export default async function Account360Page({
   const ctx = await requireOpsContext()
 
   const { leads } = await loadAccountLeads(ctx.client, { orgId: ctx.auth.orgId, repIds: ctx.scope.repIds, companyKey })
-  const overview = buildAccountOverview(leads)
+  let overview = buildAccountOverview(leads)
+  // A canonical company can exist before any lead does (dossier-only). Its
+  // account page must still open instead of 404-ing on a search hit.
+  if (!overview) {
+    const company = await loadCompany(ctx.client, ctx.auth.orgId, companyKey).catch(() => null)
+    overview = company ? buildCompanyOverview(company) : null
+  }
   if (!overview) notFound()
 
   const filters = parseOpsFilters(sp)
@@ -79,7 +93,7 @@ export default async function Account360Page({
           )}
           <h1 className="mt-1 text-[24px] font-medium tracking-[-0.01em] text-ink">{overview.company}</h1>
           <p className="mt-0.5 text-[13px] text-graphite">
-            {[overview.region, overview.sources.join(' · ')].filter(Boolean).join(' · ') || 'No company details yet'}
+            {[overview.region, overview.domain, overview.sources.join(' · ')].filter(Boolean).join(' · ') || 'No company details yet'}
           </p>
         </div>
         <InterventionMenu

@@ -1,26 +1,33 @@
 /**
- * Deterministic signal intent — no model call.
+ * Deterministic signal intent — no model call, no fabricated demand.
  *
  * A job posting, announcement or company update is sorted into exactly one of
- * three buckets so the dossier never has to guess:
+ * four buckets so the dossier never has to guess:
  *
  *   - purchasing_intent      the source is asking to buy / select a vendor
- *   - hiring                 the source is recruiting staff
- *   - strategic_hypothesis   growth, funding, launch, partnership — useful but
- *                            not yet a buyer request
+ *   - hiring                 the source is recruiting staff (intelligence)
+ *   - strategic_hypothesis   growth, funding, launch — useful, not a buyer ask
+ *   - partner_channel        the source wants a channel/agency/refinery partner
  *
- * Scoring is keyword + context only, with bounded rules and a bounded reason
- * list. Two runs over the same text always produce the same answer.
+ * The board kind is prior context, not proof: `ats`/`feed` rows are job posts
+ * by construction, so they stay `hiring` unless the TITLE itself is an explicit
+ * sourcing request. That is what keeps a procurement job ad ("Senior
+ * Procurement Specialist") from being read as an RFP. Purchasing demand is only
+ * recorded when a concrete matched phrase exists (`reasons`).
+ *
+ * Scoring is keyword + context only. Two runs over the same text always produce
+ * the same answer.
  */
 
-export type IntentLabel = 'purchasing_intent' | 'hiring' | 'strategic_hypothesis'
+export type IntentLabel = 'purchasing_intent' | 'hiring' | 'strategic_hypothesis' | 'partner_channel'
 
 export interface SignalIntentInput {
   title?: string | null
   body?: string | null
   company?: string | null
-  /** job_sources.kind when known; `ats`/`feed` lean hiring, `rss` leans strategic. */
+  /** job_sources.kind when known; `ats`/`feed` lean hiring, `rss` leans strategic, `upwork` is a buyer marketplace. */
   sourceKind?: string | null
+  employmentType?: string | null
 }
 
 export interface IntentClassification {
@@ -30,7 +37,10 @@ export interface IntentClassification {
   purchaseScore: number
   hiringScore: number
   strategicScore: number
-  /** At most MAX_REASONS deterministic evidence snippets. */
+  partnerScore: number
+  /** True when the text reads like a paid role rather than a buying organisation. */
+  employmentSignal: boolean
+  /** At most MAX_REASONS deterministic evidence snippets. Non-empty for purchasing_intent. */
   reasons: string[]
 }
 
@@ -42,22 +52,30 @@ interface KeywordRule {
 
 const MAX_REASONS = 4
 
-// Strong buyer language beats any job-board noise.
+// Buyer language that survives job-board noise: formal sourcing, engaging a
+// provider, an approved budget, or an explicit product-build scope.
 const PURCHASING_STRONG: readonly KeywordRule[] = [
-  { pattern: /\brf[pq]\b/i, weight: 3, reason: 'request for proposal/quote' },
-  { pattern: /\brfi\b/i, weight: 3, reason: 'request for information' },
-  { pattern: /\b(?:request|seeking|inviting|accepting)\s+(?:a\s+)?(?:proposal|proposals|quote|quotes|tender|bids?)\b/i, weight: 3, reason: 'formal sourcing request' },
-  { pattern: /\b(?:looking for|seeking|want)\s+(?:a\s+)?vendor\b/i, weight: 3, reason: 'explicitly seeking a vendor' },
-  { pattern: /\bwe['’]?re\s+(?:buying|looking to buy|purchasing)\b/i, weight: 3, reason: 'states an active purchase' },
+  { pattern: /\brf[pq]\b/i, weight: 3, reason: 'formal sourcing (RFP/RFQ)' },
+  { pattern: /\brfi\b/i, weight: 3, reason: 'formal sourcing (RFI)' },
+  { pattern: /\brequest for (?:proposal|quotation|information|tender|bids?)\b/i, weight: 3, reason: 'formal sourcing request' },
+  { pattern: /\b(?:looking for|seeking|searching for|want to|need to|evaluating|selecting|choosing)\b[^.\n]{0,80}\b(?:vendor|agency|partner|provider|supplier|consultants?|firm|studio|development team|software house)\b/i, weight: 3, reason: 'explicitly seeking a service provider' },
+  { pattern: /\b(?:hire|hiring|engage|contracting with|outsource|outsourcing|partner(?:ing)? with)\b[^.\n]{0,60}\b(?:an?|the)?\s*(?:agency|vendor|partner|provider|supplier|consultants?|studio|development team|software house|firm)\b/i, weight: 3, reason: 'asks to engage a provider' },
   { pattern: /\bpurchase order\b/i, weight: 3, reason: 'purchase order' },
-  { pattern: /\b(?:book|schedule|request)\s+a\s+demo\b/i, weight: 3, reason: 'requests a demo' },
-  { pattern: /\bstart\s+(?:a\s+)?(?:free\s+)?trial\b/i, weight: 3, reason: 'asks to start a trial' },
-  { pattern: /\bproof of concept\b|\bpoc\b/i, weight: 3, reason: 'proof-of-concept request' },
+  { pattern: /\b(?:book|schedule) a demo\b/i, weight: 3, reason: 'requests a demo' },
+  { pattern: /\bstart (?:a )?(?:free )?trial\b/i, weight: 3, reason: 'asks to start a trial' },
+  { pattern: /\bproof.of.concept\b|\bpoc\b/i, weight: 3, reason: 'proof-of-concept request' },
+  { pattern: /\bbudget\b[^.\n]{0,60}\b(?:approved|allocated|available|confirmed|committed|set aside)\b/i, weight: 3, reason: 'approved budget' },
+  { pattern: /\b(?:approved|allocated|available|confirmed|committed|set aside)\b[^.\n]{0,40}\bbudget\b/i, weight: 3, reason: 'approved budget' },
+  // A build scope only counts as demand when the poster owns it ("we rebuild
+  // our checkout"). Third-party customer stories ("Sierra rebuilt an internal
+  // platform") describe someone else's work.
+  { pattern: /\b(?:we|our|us|i|need to|looking to|want to|planning to|seeking|evaluating|selecting)\b[^.\n]{0,100}\b(?:build|develop|create|launch|migrat\w+|integrat\w+|replatform\w*|rebuild)\b[^.\n]{0,80}\b(?:an?|the)?\s*(?:app|application|platform|website|product|system|tool|marketplace|checkout|dashboard|api|integration)\b/i, weight: 3, reason: 'states a product build scope' },
+  { pattern: /\b(?:build|develop|create|launch|migrat\w+|integrat\w+|replatform\w*|rebuild)\b[^.\n]{0,40}\b(?:our|we)\b/i, weight: 3, reason: 'states a product build scope' },
 ]
 
 const PURCHASING_MODERATE: readonly KeywordRule[] = [
   { pattern: /\bpricing\b/i, weight: 1, reason: 'asks about pricing' },
-  { pattern: /\bget a quote\b|\brequest a quote\b/i, weight: 2, reason: 'asks for a quote' },
+  { pattern: /\b(?:get|request) a quote\b/i, weight: 2, reason: 'asks for a quote' },
   { pattern: /\bvendors?\b/i, weight: 1, reason: 'names a vendor need' },
   { pattern: /\bsuppliers?\b/i, weight: 1, reason: 'names a supplier need' },
   { pattern: /\bbuyers?\b/i, weight: 1, reason: 'buyer context' },
@@ -69,8 +87,8 @@ const HIRING_STRONG: readonly KeywordRule[] = [
   { pattern: /\b(?:we['’]?re|we are)\s+hiring\b/i, weight: 3, reason: 'explicit “we are hiring”' },
   { pattern: /\bnow hiring\b/i, weight: 3, reason: 'explicit “now hiring”' },
   { pattern: /\bjoin our team\b/i, weight: 3, reason: 'join-the-team call' },
-  { pattern: /\b(?:job|position|opening|vacancy)\b/i, weight: 2, reason: 'job/position wording' },
   { pattern: /\bapply\s+(?:now|today|here)\b/i, weight: 2, reason: 'apply call-to-action' },
+  { pattern: /\b(?:job|position|opening|vacancy)\b/i, weight: 2, reason: 'job/position wording' },
   { pattern: /\b(?:full[- ]time|part[- ]time|permanent)\b[^\n.]*\b(?:role|position|opportunity)\b/i, weight: 2, reason: 'employment-type role' },
   { pattern: /\b(?:senior|lead|staff|principal|head of)\b[^\n.]*\b(?:engineer|developer|designer|manager|marketer|sales|analyst|accountant)\b/i, weight: 2, reason: 'senior role title' },
   { pattern: /\brecruit(?:er|ing|ment)\b/i, weight: 2, reason: 'recruiting context' },
@@ -97,68 +115,179 @@ const STRATEGIC: readonly KeywordRule[] = [
   { pattern: /\badoption\b/i, weight: 1, reason: 'technology adoption' },
 ]
 
+const PARTNER: readonly KeywordRule[] = [
+  { pattern: /\b(?:become|join|find|our)\b[^.\n]{0,40}\b(?:a\s+)?(?:channel\s+|integration\s+|technology\s+|agency\s+|referral\s+|affiliate\s+)?partners?\b/i, weight: 3, reason: 'partner programme call' },
+  { pattern: /\bpartner(?:ship)?\s+(?:program|programme)\b/i, weight: 3, reason: 'partner programme' },
+  { pattern: /\bchannel partners?\b|\bresellers?\b|\bagency partners?\b/i, weight: 3, reason: 'channel/reseller partner' },
+  { pattern: /\b(?:referral|affiliate|co-marketing|co-branding)\b/i, weight: 2, reason: 'referral/affiliate channel' },
+]
+
+/** Title words that mark a paid role, not a buying request. */
+const ROLE_TITLE = /\b(?:engineer|developer|designer|architect|manager|management|director|head of|lead|staff|principal|analyst|consultant|specialists?|executives?|recruiter|coordinator|administrator|assistants?|accountants?|marketers?|sales|copywriter|editor|producer|scientists?|intern|werkstudent|working student|officer|representative|associate)\b/i
+
+/** Title-level sourcing language. Used only to rescue a board row whose headline is a buyer request. */
+const TITLE_BUYER =
+  /(?:\brf[pq]\b|\brfi\b|request for (?:proposal|quotation|information)|(?:looking for|seeking)\b[^\n]{0,60}(?:vendor|agency|partner|provider|supplier|studio|development team)|(?:we|our)\b[^\n]{0,60}(?:rebuild|build|develop|migrate|integrate|replatform)\b[^\n]{0,60}(?:app|platform|website|product|marketplace|checkout|api))/i
+
+const EMPLOYMENT_TYPE =
+  /\b(?:full[- ]time|part[- ]time|permanent|temporary|fixed[- ]term|contract|intern(?:ship)?|working student|vollzeit|teilzeit)\b/i
+
+/** Headline-level scope: "Rebuild checkout and payments" (subject implied). */
+const TITLE_SCOPE =
+  /^(?:rebuild|build|develop|create|migrate|integrate|replatform|launch)\b[^\n]{0,80}\b(?:an?|the)?\s*(?:app|application|platform|website|product|system|tool|marketplace|checkout|dashboard|api|integration)\b/i
+
+/**
+ * Buyer-marketplace demand ("Need a React developer…", "Looking for a Shopify
+ * expert"). Scoped to Upwork rows so third-party customer stories in an RSS feed
+ * ("Sierra uses Codex to build…") are never read as our demand.
+ */
+const MARKETPLACE_DEMAND =
+  /\b(?:need|needed|looking|look for|hire|hiring|seeking|want|must)\b[^.\n]{0,80}\b(?:developer|engineer|designer|shopify|wordpress|app|website|web\s+app|platform|api|integration|marketplace|agency|team|studio|expert|consultant)\b/i
+
+const JOB_BOARD_KINDS = new Set(['ats', 'feed'])
+
 interface RuleMatch {
   weight: number
   reason: string
+  snippet: string
   order: number
+}
+
+function collapse(value: string): string {
+  return value.replace(/\s+/g, ' ').trim().slice(0, 60)
 }
 
 function scoreRules(text: string, rules: readonly KeywordRule[]): { score: number; matches: RuleMatch[] } {
   let score = 0
   const matches: RuleMatch[] = []
   rules.forEach((rule, order) => {
-    if (!rule.pattern.test(text)) return
+    const found = text.match(rule.pattern)
+    if (!found) return
     score += rule.weight
-    matches.push({ weight: rule.weight, reason: rule.reason, order })
+    matches.push({ weight: rule.weight, reason: rule.reason, snippet: collapse(found[0]), order })
   })
   return { score, matches }
 }
 
 function mergeReasons(groups: readonly RuleMatch[][]): string[] {
-  // Strongest evidence first; a stable sort keeps rule order on ties.
+  // Strongest evidence first; a stable sort keeps rule order on ties. Every
+  // reason carries the exact matched text, so a label can never be bare.
   const merged = groups.flat()
   merged.sort((a, b) => b.weight - a.weight || a.order - b.order)
-  return [...new Set(merged.map((item) => item.reason))].slice(0, MAX_REASONS)
+  return [...new Set(merged.map((item) => `${item.reason}: "${item.snippet}"`))].slice(0, MAX_REASONS)
 }
 
 /**
  * Classify a signal. Pure and deterministic; the caller stores the result in
- * the dossier's signals/evidence metadata.
+ * the dossier's `intent` / `intent_reasons` columns.
  */
 export function classifySignalIntent(input: SignalIntentInput): IntentClassification {
-  const text = `${input.title ?? ''}\n${input.body ?? ''}`.trim()
+  const title = (input.title ?? '').trim()
+  const body = (input.body ?? '').trim()
+  const text = `${title}\n${body}`.trim()
   const kind = (input.sourceKind ?? '').toLowerCase()
 
+  const titleScope: RuleMatch | null = TITLE_SCOPE.test(title)
+    ? { weight: 3, reason: 'title states a product build scope', snippet: collapse(title), order: 0 }
+    : null
+
   const purchase = scoreRules(text, [...PURCHASING_STRONG, ...PURCHASING_MODERATE])
+  const strongPurchase = scoreRules(text, PURCHASING_STRONG)
+  if (titleScope) {
+    purchase.score += titleScope.weight
+    purchase.matches.push(titleScope)
+    strongPurchase.score += titleScope.weight
+    strongPurchase.matches.push(titleScope)
+  }
   const hiring = scoreRules(text, [...HIRING_STRONG, ...HIRING_MODERATE])
   const strategic = scoreRules(text, STRATEGIC)
-  // A global order tiebreak across groups: strong purchasing, then hiring, then
-  // strategic. Deterministic even when two rules share a weight.
+  const partner = scoreRules(text, PARTNER)
+
+  if (kind === 'upwork') {
+    const found = text.match(MARKETPLACE_DEMAND)
+    if (found) {
+      const match: RuleMatch = { weight: 3, reason: 'service buyer request', snippet: collapse(found[0]), order: 0 }
+      purchase.score += match.weight
+      purchase.matches.push(match)
+      strongPurchase.score += match.weight
+      strongPurchase.matches.push(match)
+    }
+  }
+
+  const jobBoard = JOB_BOARD_KINDS.has(kind)
+  const buyerMarketplace = kind === 'upwork'
+  const roleLikeTitle = ROLE_TITLE.test(title)
+  const employmentText = EMPLOYMENT_TYPE.test(`${input.employmentType ?? ''}\n${body}`)
+  const employmentSignal = jobBoard || employmentText || roleLikeTitle || hiring.score >= 2
+
+  const titleBuyer = TITLE_BUYER.test(title) && !roleLikeTitle
+  const hasStrongBuyerEvidence = strongPurchase.matches.length > 0
+
   let order = 0
-  for (const group of [purchase.matches, hiring.matches, strategic.matches]) {
+  for (const group of [purchase.matches, hiring.matches, strategic.matches, partner.matches]) {
     for (const match of group) match.order = order++
   }
 
-  // Board type is prior context, not proof: a feed defaults to hiring and an
-  // announcement feed to strategic only when the text itself is silent.
-  if (kind === 'ats' || kind === 'feed') hiring.score += 2
-  else if (kind === 'rss') strategic.score += 2
+  let classification: IntentLabel
+  if (buyerMarketplace) {
+    // Upwork rows are service buyers by construction; still honour an obvious
+    // recruiting post or partner programme rather than forcing a purchase.
+    classification =
+      hasStrongBuyerEvidence || titleBuyer
+        ? 'purchasing_intent'
+        : partner.score >= 3
+          ? 'partner_channel'
+          : hiring.score >= 2
+            ? 'hiring'
+            : purchase.score > 0
+              ? 'purchasing_intent'
+              : 'strategic_hypothesis'
+  } else if (jobBoard) {
+    // A job-board listing is employment intelligence unless its own headline
+    // asks to buy something. Vendor/procurement wording inside a job ad is
+    // duties, not demand.
+    classification =
+      titleBuyer && hasStrongBuyerEvidence
+        ? 'purchasing_intent'
+        : partner.score >= 3 && !roleLikeTitle
+          ? 'partner_channel'
+          : 'hiring'
+  } else if (hasStrongBuyerEvidence) {
+    classification = 'purchasing_intent'
+  } else if (partner.score >= 3) {
+    classification = 'partner_channel'
+  } else if (hiring.score >= 2 && !titleBuyer) {
+    classification = 'hiring'
+  } else {
+    classification = 'strategic_hypothesis'
+  }
 
-  const fallback: IntentLabel =
-    kind === 'ats' || kind === 'feed' ? 'hiring' : 'strategic_hypothesis'
-
-  let classification: IntentLabel = fallback
-  if (purchase.score >= 3 && purchase.score >= hiring.score) classification = 'purchasing_intent'
-  else if (hiring.score >= 2 && hiring.score >= purchase.score) classification = 'hiring'
-  else if (strategic.score >= 2) classification = 'strategic_hypothesis'
-
-  const score = Math.max(purchase.score, hiring.score, strategic.score)
+  const score = Math.max(purchase.score, hiring.score, strategic.score, partner.score)
+  const matches = mergeReasons([purchase.matches, hiring.matches, strategic.matches, partner.matches])
+  // Structural context is recorded even when no keyword matched, so a label is
+  // never unexplained. Purchasing demand still requires matched evidence.
+  const reasons =
+    matches.length > 0
+      ? matches
+      : [
+          jobBoard
+            ? `job board listing (${kind})`
+            : buyerMarketplace
+              ? 'buyer marketplace listing'
+              : employmentText
+                ? 'employment-type wording'
+                : roleLikeTitle
+                  ? 'role-like title'
+                  : 'no explicit buyer language',
+        ]
   return {
     classification,
     score,
     purchaseScore: purchase.score,
     hiringScore: hiring.score,
     strategicScore: strategic.score,
-    reasons: mergeReasons([purchase.matches, hiring.matches, strategic.matches]),
+    partnerScore: partner.score,
+    employmentSignal,
+    reasons,
   }
 }

@@ -9,6 +9,7 @@
  */
 import { cleanCompanyName, companyFuzzyKey } from '@/lib/leads/normalize'
 import { extractSignals } from '@/lib/scoring/signal-extractor'
+import { classifySignalIntent, type IntentLabel } from './intent'
 
 export type DossierSource = 'upwork' | 'discovery' | 'manual' | 'import'
 export type DossierUrgency = 'URGENT' | 'CURRENT' | 'WEAK' | 'NONE' | 'UNKNOWN'
@@ -77,6 +78,8 @@ export interface AssembleDossierInput {
   company: string
   title?: string | null
   domain?: string | null
+  /** Real company website host. Dedupe identity; `domain` may be the board host. */
+  companyDomain?: string | null
   context?: Record<string, unknown>
   signals?: DossierSignal[]
   evidence?: DossierEvidence[]
@@ -88,6 +91,13 @@ export interface AssembleDossierInput {
   sourceRef?: string | null
   /** Discriminator so two distinct opportunities at one company stay separate. */
   signalKey?: string | null
+  /** Full source body for deterministic intent classification. Defaults to title + evidence text. */
+  text?: string | null
+  /** Precomputed label; when omitted it is derived from `text`. */
+  intent?: IntentLabel | null
+  intentReasons?: string[]
+  employmentSignal?: boolean
+  sourceKind?: string | null
   now?: Date
 }
 
@@ -111,6 +121,10 @@ export interface AssembledDossier {
   recommendedAction: string
   confidence: Confidence
   uncertainty: string[]
+  intent: IntentLabel | null
+  intentReasons: string[]
+  employmentSignal: boolean
+  companyDomain: string | null
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -126,13 +140,36 @@ export function normalizeCompanyKey(name: string | null | undefined): string {
   return companyFuzzyKey(cleaned)
 }
 
+/** Normalized website host used for cross-source identity; board hosts excluded upstream. */
+export function normalizeCompanyDomain(value: string | null | undefined): string | null {
+  const raw = (value ?? '').trim().toLowerCase()
+  if (!raw) return null
+  try {
+    const parsed = new URL(raw.includes('://') ? raw : `https://${raw}`)
+    const host = parsed.hostname.replace(/^www\./, '').replace(/\.+$/, '')
+    return host || null
+  } catch {
+    const host = raw.replace(/^www\./, '').replace(/[/:?#].*$/, '').replace(/\.+$/, '')
+    return host || null
+  }
+}
+
 /**
- * Stable, case-insensitive dedupe key. `signalKey` separates two distinct
- * opportunities at the same company (two roles, two job posts); omit it to
- * dedupe on the company alone.
+ * Stable, case-insensitive dedupe key.
+ *
+ * When a real company domain is known it is the identity, so the same account
+ * observed from two sources collapses into one dossier. Without it the source
+ * ref is the fallback discriminator, which keeps two distinct postings at one
+ * company apart.
  */
-export function buildDedupeKey(company: string | null | undefined, signalKey?: string | null): string {
+export function buildDedupeKey(
+  company: string | null | undefined,
+  signalKey?: string | null,
+  companyDomain?: string | null,
+): string {
   const base = normalizeCompanyKey(company) || 'unknown'
+  const domain = normalizeCompanyDomain(companyDomain)
+  if (domain) return `${domain}::${base}`
   const key = (signalKey ?? '')
     .trim()
     .toLowerCase()
@@ -171,14 +208,14 @@ export function detectContradictions(evidence: readonly DossierEvidence[]): Doss
  * must never read as fresh.
  */
 export function classifyFreshness(
-  evidence: readonly DossierEvidence[],
+  evidence: readonly { observedAt?: string | null }[],
   now: Date = new Date(),
 ): DossierFreshness {
   const checkedAt = now.toISOString()
   let maxAge = 0
   let dated = 0
   for (const item of evidence) {
-    const parsed = Date.parse(item.observedAt)
+    const parsed = typeof item.observedAt === 'string' ? Date.parse(item.observedAt) : Number.NaN
     if (Number.isNaN(parsed)) continue
     dated += 1
     const age = Math.max(0, Math.floor((now.getTime() - parsed) / DAY_MS))
@@ -192,6 +229,23 @@ export function classifyFreshness(
   else overall = 'AGING'
 
   return { evidenceMaxAgeDays: maxAge, overall, checkedAt }
+}
+
+/** Default review window for a dossier before the stale sweep archives it. */
+export const STALE_AFTER_DAYS = 30
+
+/**
+ * Derived freshness flag: true when every piece of evidence is older than the
+ * org's review window. Pure — the caller supplies `now`.
+ */
+export function isStaleDossier(
+  dossier: { evidence?: readonly DossierEvidence[] } | null | undefined,
+  now: Date = new Date(),
+  staleAfterDays: number = STALE_AFTER_DAYS,
+): boolean {
+  const evidence = dossier?.evidence ?? []
+  if (evidence.length === 0) return false
+  return classifyFreshness(evidence, now).evidenceMaxAgeDays > staleAfterDays
 }
 
 /**
@@ -323,6 +377,24 @@ function normalizeEvidence(item: DossierEvidence, now: Date): DossierEvidence {
   }
 }
 
+function sourceKindFor(input: AssembleDossierInput): string | null {
+  if (input.sourceKind) return input.sourceKind
+  const discovery = (input.context?.discovery ?? null) as Record<string, unknown> | null
+  if (discovery && typeof discovery.sourceKind === 'string') return discovery.sourceKind
+  return input.source === 'upwork' ? 'upwork' : null
+}
+
+function intentBodyFor(input: AssembleDossierInput): string {
+  if (input.text != null && input.text.trim()) return input.text
+  const parts = [input.title ?? '', ...(input.evidence ?? []).map((item) => item.text)]
+  const context = input.context ?? {}
+  for (const key of ['rawText', 'description']) {
+    const value = context[key]
+    if (typeof value === 'string' && value.trim()) parts.push(value)
+  }
+  return parts.filter(Boolean).join('\n').trim()
+}
+
 export function assembleDossier(input: AssembleDossierInput): AssembledDossier {
   const now = input.now ?? new Date()
   const evidence = (input.evidence ?? [])
@@ -356,11 +428,25 @@ export function assembleDossier(input: AssembleDossierInput): AssembledDossier {
   const uncertainty = uncertaintyFlags({ evidence, freshness, contradictions, value, decisionMakers, serviceFit })
 
   const companyName = (cleanCompanyName(input.company) ?? input.company ?? '').trim()
+  const body = intentBodyFor(input)
+  // A caller-supplied label is authoritative; otherwise the shared classifier
+  // derives it from real source text. No text means no invented label.
+  const derivedIntent =
+    input.intent === undefined && body.length > 0
+      ? classifySignalIntent({
+          title: input.title ?? null,
+          body,
+          company: input.company,
+          sourceKind: sourceKindFor(input),
+        })
+      : null
+
   return {
     companyName,
     domain: input.domain?.trim() || null,
+    companyDomain: normalizeCompanyDomain(input.companyDomain),
     title: input.title?.trim() || null,
-    dedupeKey: buildDedupeKey(input.company, input.signalKey ?? input.sourceRef ?? ''),
+    dedupeKey: buildDedupeKey(input.company, input.signalKey ?? input.sourceRef ?? '', input.companyDomain),
     source: input.source ?? 'manual',
     sourceRef: input.sourceRef ?? null,
     context: input.context ?? {},
@@ -376,5 +462,8 @@ export function assembleDossier(input: AssembleDossierInput): AssembledDossier {
     recommendedAction,
     confidence,
     uncertainty,
+    intent: input.intent !== undefined ? input.intent : derivedIntent?.classification ?? null,
+    intentReasons: input.intent !== undefined ? (input.intentReasons ?? []) : derivedIntent?.reasons ?? [],
+    employmentSignal: input.employmentSignal ?? derivedIntent?.employmentSignal ?? false,
   }
 }
