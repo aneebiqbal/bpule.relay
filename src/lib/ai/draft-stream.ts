@@ -1,4 +1,4 @@
-import type { Profile, ProofItem } from '@/lib/domain/types'
+import type { Message, Profile, ProofItem } from '@/lib/domain/types'
 import type { SelfCheck, DraftResult, DraftInput, DraftVariant, DraftCallLog } from '@/lib/ai/draft'
 import { baseDraftSystem, buildCorrectiveFeedback, buildUserPrompt, generateDraft, normalizeClientGreeting } from '@/lib/ai/draft'
 import type { CostTierName } from '@/lib/ai/routing'
@@ -11,6 +11,15 @@ import {
   extractExplicitBuyerQuestions,
   hasInventedAvailability,
 } from '@/lib/relay/buyer-questions'
+import {
+  resolveGenerationOutcome,
+  type GenerationBlock,
+  type GenerationPermission,
+  type GenerationPrerequisites,
+  type GenerationThreadStatus,
+} from '@/lib/relay/draft-generation-state'
+import { resolveConversationIntent } from '@/lib/conversation/intent'
+import { isExplicitOptOut } from '@/lib/sales/relationship-intelligence'
 
 export type DraftStreamEvent =
   | { type: 'status'; message: string }
@@ -22,7 +31,8 @@ export type DraftStreamEvent =
   | { type: 'selfcheck'; pass: boolean; selfCheck: SelfCheck }
   | { type: 'done'; draft: DraftResult; matchedProof: ProofItem | null }
   | { type: 'error'; message: string }
-  | { type: 'needs_rescoring'; reason: string; leadId: string }
+  | { type: 'generation_block'; block: GenerationBlock; leadId: string }
+  | { type: 'generation_notice'; block: GenerationBlock; leadId: string }
 
 const SELFCHECK_MARKER = '---SELFCHECK---'
 
@@ -96,19 +106,21 @@ export async function streamDraft(
     )
   }
 
-  if (!input.strategy || !input.strategy.messageJob) {
-    const empty = emptyDraftResult(input)
-    emit({
-      type: 'needs_rescoring',
-      reason: !input.profile
-        ? 'No sender profile selected. Assign a profile to generate outreach.'
-        : 'Lead needs rescoring. Strategy could not be derived from current evidence.',
-      leadId: input.leadId,
-    })
+  // One authority for what blocks preparation: the five prerequisites. A hard
+  // block (permission/identity/sending, or score/research on a cold lead) stops
+  // the draft; a stale score on a reply with a verified inbound turn only
+  // produces a visible notice and drafting continues.
+  const outcome = resolveGenerationOutcome(generationPrerequisitesFrom(input))
+  if (outcome.block) {
+    const empty = emptyDraftResult(input, outcome.block)
+    emit({ type: 'generation_block', block: outcome.block, leadId: input.leadId })
     // Always end with a terminal event so the client never sees a silent,
     // blank note (QA RQA-012).
     emit({ type: 'done', draft: empty, matchedProof })
     return empty
+  }
+  if (outcome.notice) {
+    emit({ type: 'generation_notice', block: outcome.notice, leadId: input.leadId })
   }
 
   const system = baseDraftSystem(input.styleCard, input.facts)
@@ -275,16 +287,17 @@ async function streamFinalDraft(
   return draft
 }
 
-function emptyDraftResult(input: DraftInput): DraftResult {
+function emptyDraftResult(input: DraftInput, block?: GenerationBlock | null): DraftResult {
+  const note = block?.reason ?? 'No strategy — needs rescoring.'
   return {
     leadId: input.leadId,
     type: input.type,
     draftText: '',
     selfCheck: {
       test1ReplyOrDelete: false,
-      test1Note: 'No strategy — needs rescoring.',
+      test1Note: note,
       test2NotGeneric: false,
-      test2Note: 'No strategy — needs rescoring.',
+      test2Note: note,
       codeChecks: { companyMentioned: false, specificEvidenceMentioned: false },
     },
     passed: false,
@@ -296,6 +309,98 @@ function emptyDraftResult(input: DraftInput): DraftResult {
     requestedCall: false,
     callLog: [],
   }
+}
+
+/**
+ * Read the five preparation prerequisites off the draft input. Deterministic:
+ * a missing score stays missing (never fabricated), and an unverified inbound
+ * turn is reported as such.
+ */
+function generationPrerequisitesFrom(input: DraftInput): GenerationPrerequisites {
+  const history = input.history ?? []
+  const inboundTexts = history
+    .filter((m) => m.direction === 'inbound' && (m.sentText ?? '').trim())
+    .map((m) => (m.sentText ?? '').trim())
+  const permission = deriveGenerationPermission(input, inboundTexts)
+
+  return {
+    type: input.type,
+    canonicalScore: input.canonicalScore ?? input.lead.canonicalScore ?? null,
+    scoreVersion: input.lead.scoreVersion ?? null,
+    researchCompleteness: extractionCompletenessFrom(input.lead.canonicalIntelligence),
+    hasMaterial: hasResearchMaterial(input),
+    hasProfile: Boolean(input.profile),
+    hasReplyContext: input.type === 'reply' && Boolean((input.conversationContext ?? '').trim()),
+    threadStatus: deriveThreadStatusFromMessages(history, input.type),
+    permission: permission.permission,
+    permissionReason: permission.reason,
+    // Drafting is preparation, not sending: a send-time lock is enforced by
+    // /contact and must not dead-end the composer.
+    // shortcut: sending restrictions are enforced at send time; add them here
+    // only when a draft itself becomes a sending action.
+    sendingRestricted: false,
+    sendingReason: null,
+    messageJob: input.strategy?.messageJob ?? null,
+  }
+}
+
+function deriveGenerationPermission(
+  input: DraftInput,
+  inboundTexts: string[],
+): { permission: GenerationPermission; reason: string | null } {
+  if (input.lead.status === 'dead') {
+    return { permission: 'blocked', reason: 'This lead is marked do-not-contact. Outreach and sending are blocked.' }
+  }
+  if (input.lead.status === 'no') {
+    return { permission: 'blocked', reason: 'This lead is closed as not interested. Outreach and sending are blocked.' }
+  }
+  const remote = input.lead.remoteEligibility as { eligibility?: string; reason?: string } | null | undefined
+  if (remote?.eligibility === 'INELIGIBLE') {
+    return { permission: 'blocked', reason: `Remote barrier: ${remote.reason ?? 'not compatible with remote work'}.` }
+  }
+  const intent = resolveConversationIntent(inboundTexts)
+  if (intent.class === 'NEGATIVE' && isExplicitOptOut(intent.decidingText)) {
+    return {
+      permission: 'opted_out',
+      reason: `They asked not to be contacted ("${intent.decidingText}"). All outreach is blocked.`,
+    }
+  }
+  return { permission: 'permitted', reason: null }
+}
+
+/**
+ * Thread identity from the messages themselves. An inbound turn is trusted
+ * only with a VERIFIED record; for a reply the latest inbound is the one being
+ * answered, so it is the one that must verify.
+ */
+function deriveThreadStatusFromMessages(
+  messages: Message[],
+  type: DraftInput['type'],
+): GenerationThreadStatus {
+  const inbound = messages.filter((m) => m.direction === 'inbound' && (m.sentText ?? '').trim())
+  if (inbound.length === 0) return 'NO_THREAD'
+  if (inbound.some((m) => m.threadStatus === 'DISMISSED')) return 'DISMISSED'
+  if (type === 'reply') {
+    const latest = [...inbound].sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? '')).at(-1)
+    return latest?.threadStatus === 'VERIFIED' ? 'VERIFIED' : 'UNVERIFIED'
+  }
+  return inbound.every((m) => m.threadStatus === 'VERIFIED') ? 'VERIFIED' : 'UNVERIFIED'
+}
+
+function hasResearchMaterial(input: DraftInput): boolean {
+  return Boolean(
+    input.extracted.signalEvidence?.trim()
+    || input.lead.rawInput?.trim()
+    || input.lead.inboundMessage?.trim()
+    || (input.lead.tags ?? []).length > 0,
+  )
+}
+
+function extractionCompletenessFrom(
+  canonical: Record<string, unknown> | null | undefined,
+): number | null {
+  const score = (canonical?.extractionCompleteness as { score?: unknown } | null | undefined)?.score
+  return typeof score === 'number' && Number.isFinite(score) ? score : null
 }
 
 function buildDeterministicFallback(input: DraftInput, callLog: DraftCallLog[]): DraftResult {

@@ -58,6 +58,8 @@ export function assignedKindToUnified(kind: string): UnifiedTaskKind {
       return 'REVIEW'
     case 'RESEARCH':
       return 'RESEARCH'
+    case 'FOLLOW_UP':
+      return 'FOLLOW_UP'
     case 'PREPARE_PROPOSAL':
       return 'PROPOSAL'
     case 'CALL':

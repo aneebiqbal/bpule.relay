@@ -76,6 +76,13 @@ async function loadLeadData(id: string) {
     store.listActiveCoverage?.().catch(() => [] as Array<{ profileId: string; repId: string }>),
   ])
   const senderProfile = senderProfiles[0] ?? null
+  // Decorative read: a failure here must never take the authorized record down.
+  let suppressedIds: ReadonlySet<string> = new Set<string>()
+  try {
+    suppressedIds = await store.getSuppressedLeadIds()
+  } catch {
+    suppressedIds = new Set<string>()
+  }
   const mergedProfiles =
     senderProfile && !(profiles as Profile[]).some((profile) => profile.id === senderProfile.id)
       ? [...profiles, senderProfile]
@@ -92,6 +99,7 @@ async function loadLeadData(id: string) {
     timezone: operating?.timezone ?? 'UTC',
     assignments,
     coverage,
+    suppressed: suppressedIds.has(lead.id),
   }
 }
 

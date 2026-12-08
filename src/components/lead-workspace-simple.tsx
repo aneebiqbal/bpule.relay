@@ -7,7 +7,7 @@ import {
   Send, Reply, MessageSquare, X, Copy, Check, Trophy, Clock,
   Building2, ExternalLink, AlertTriangle, Sparkles,
   XCircle, Target, CalendarDays, Flame,
-  ChevronDown, ChevronUp, Mail, Archive,
+  ChevronDown, ChevronUp, Mail, Archive, RefreshCw,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -41,6 +41,14 @@ import {
   recommendedActionForObjective,
   type CommercialObjective,
 } from '@/lib/sales/relationship-intelligence'
+import {
+  contactPermission,
+  excludedContextNote,
+  partitionTrustedMessages,
+  replyDraftDecision,
+  resolveGenerationBlocks,
+  type ScoringGenerationBlock,
+} from '@/components/leads/draft-gating'
 
 type Mode = 'connection' | 'dm' | 'reply' | 'followup' | null
 
@@ -52,9 +60,24 @@ interface Props {
   now?: number
   /** Display name of the lead's sender profile, or null when none is assigned. */
   senderProfileName?: string | null
+  /** Scoring agent's generation-block contract. Derived locally when absent. */
+  generationBlocks?: readonly ScoringGenerationBlock[] | null
+  /** Active suppression row for this lead (Agent 1/2 contract). */
+  suppressed?: boolean | null
+  /** Where the identity-unresolved action links (Agent 2's review panel). */
+  senderReviewHref?: string | null
 }
 
-export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now = Date.now(), senderProfileName }: Props) {
+export function LeadWorkspace({
+  lead: initialLead,
+  dailyLimit,
+  todaySends,
+  now = Date.now(),
+  senderProfileName,
+  generationBlocks = null,
+  suppressed = null,
+  senderReviewHref = null,
+}: Props) {
   const router = useRouter()
   const [lead, setLead] = useState(initialLead)
   const [leadVersion, setLeadVersion] = useState(0)
@@ -67,6 +90,10 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
   // The explicit draft lifecycle: a policy skip and a generator failure must
   // never look the same (QA BUG-012).
   const [needsRescoring, setNeedsRescoring] = useState(false)
+  // Server-authoritative draft gate (V10.2): a hard block ends the stream, a
+  // notice is non-terminal and drafting continues.
+  const [serverBlock, setServerBlock] = useState<{ kind?: string; reason?: string | null; actionable?: boolean; rescore?: boolean } | null>(null)
+  const [serverNotice, setServerNotice] = useState<{ kind?: string; reason?: string | null; rescore?: boolean } | null>(null)
   const [draftFailed, setDraftFailed] = useState(false)
   const [markingAccepted, setMarkingAccepted] = useState(false)
   const [archiving, setArchiving] = useState(false)
@@ -122,6 +149,24 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
     .sort((a, b) => (b.sentAt ?? '').localeCompare(a.sentAt ?? ''))[0] ?? null
   const hasUnansweredInbound = lastInbound && (!lastOutboundReply || (lastInbound.sentAt ?? '') > (lastOutboundReply.sentAt ?? ''))
 
+  // Draft gating: every warning maps to an action, and contact is hard-blocked
+  // when suppression, an opt-out or a closed status says so.
+  const gateLead = (suppressed != null ? { ...lead, suppressed } : lead) as LeadDetail
+  const generationGate = resolveGenerationBlocks({
+    lead: gateLead,
+    scoringBlocks: generationBlocks,
+    senderReviewHref: `/leads/${lead.id}?senderReview=1`,
+  })
+  const contact = contactPermission(gateLead)
+  const trustedContext = partitionTrustedMessages(messages, {
+    inboundFirst: lead.direction === 'inbound' ? lead.inboundMessage : null,
+  })
+  const excludedCount = trustedContext.excluded.length + (trustedContext.inboundFirstExcluded ? 1 : 0)
+  const replyDraft = replyDraftDecision(lead)
+  const lastTrustedInbound = [...trustedContext.trusted]
+    .filter((m) => m.direction === 'inbound')
+    .sort((a, b) => (b.sentAt ?? '').localeCompare(a.sentAt ?? ''))[0] ?? null
+
   const refreshLead = useCallback(async () => {
     try {
       const res = await fetch(`/api/leads/${lead.id}`)
@@ -142,8 +187,33 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
 
   useEffect(() => { if (leadVersion > 0) refreshLead() }, [leadVersion, refreshLead])
 
+  // One research action for every warning that asks for it (stale score,
+  // missing research). Reuses stored research; never a name/title stub.
+  const [refreshingSignals, setRefreshingSignals] = useState(false)
+  const runIntelligenceRefresh = useCallback(async () => {
+    if (refreshingSignals) return
+    setRefreshingSignals(true)
+    try {
+      const res = await fetch(`/api/leads/${lead.id}/refresh-intelligence`, {
+        method: 'POST',
+        headers: { 'x-force-refresh': 'true' },
+      })
+      if (res.ok) {
+        const json = await res.json()
+        if (json.refreshed) window.location.reload()
+      }
+    } catch { /* non-fatal */ }
+    finally { setRefreshingSignals(false) }
+  }, [lead.id, refreshingSignals])
+
   const generateDraft = useCallback(async (type: Mode) => {
     if (!type) return
+    // Suppression/opt-out is one authority with no surface bypass: never open
+    // a generator stream for a lead that must not be contacted.
+    if (!contact.allowed) {
+      setGenerationStatus(contact.reason)
+      return
+    }
     // Telemetry guard (Contract 9): outreach generated for a SKIP lead. The
     // policy refuses it, so this should never fire — if it does, a surface
     // offered Generate against policy.
@@ -156,10 +226,12 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
       )
     }
     setMode(type); setGenerating(true); setDraftText(''); setGenerationStatus(null)
-    setNeedsRescoring(false); setDraftFailed(false)
+    setNeedsRescoring(false); setDraftFailed(false); setServerBlock(null); setServerNotice(null)
     try {
-      const replyText = type === 'reply' ? (lastInbound?.sentText || '') : undefined
-      const replyToMessageId = type === 'reply' ? (lastInbound?.id || undefined) : undefined
+      // Only a verified inbound turn may drive a reply. An unverified sender is
+      // not conversation history, so its text never reaches the generator.
+      const replyText = type === 'reply' ? (lastTrustedInbound?.sentText || '') : undefined
+      const replyToMessageId = type === 'reply' ? (lastTrustedInbound?.id || undefined) : undefined
       const res = await fetch(`/api/leads/${lead.id}/draft`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type, replyText, replyToMessageId }),
@@ -179,9 +251,22 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
             const json = JSON.parse(line.slice(6))
             if (json.type === 'draft') { buffer += json.chunk ?? ''; setDraftText(buffer) }
             else if (json.type === 'done' && json.draft) { sawTerminal = true; setDraftText(json.draft.draftText) }
+            else if (json.type === 'generation_block') {
+              // Hard prerequisite block: terminal, no silent blank (QA RQA-012).
+              sawTerminal = true
+              const block = (json.block ?? {}) as { kind?: string; reason?: string | null; actionable?: boolean; rescore?: boolean }
+              setServerBlock(block)
+              setGenerationStatus(block.reason || 'This lead is blocked from drafting.')
+              return
+            }
+            else if (json.type === 'generation_notice') {
+              // Soft block: drafting continues; surface the reason + a rescore.
+              const block = (json.block ?? {}) as { kind?: string; reason?: string | null; rescore?: boolean }
+              setServerNotice(block)
+              setGenerationStatus(block.reason || 'Score stale — verify before sending.')
+            }
             else if (json.type === 'needs_rescoring') {
-              // The server could not derive a strategy. Say so instead of
-              // leaving a blank note (QA RQA-012).
+              // Back-compat: older servers. Say so instead of a blank note.
               sawTerminal = true
               setNeedsRescoring(true)
               setGenerationStatus(json.reason || 'This lead needs rescoring before a message can be written.')
@@ -198,7 +283,7 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
       setDraftFailed(true)
       setGenerationStatus(err instanceof Error ? err.message : 'Generation failed. Retry.')
     } finally { setGenerating(false) }
-  }, [lead.id, lastInbound])
+  }, [lead.id, lastInbound, lastTrustedInbound, contact.allowed, contact.reason])
 
   // "Send without note" logs a connection with no text. It must surface
   // server refusals (daily ceiling, lock, ownership) instead of failing
@@ -206,7 +291,7 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
   const [loggingConnection, setLoggingConnection] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const sendWithoutNote = useCallback(async () => {
-    if (loggingConnection) return
+    if (loggingConnection || !contact.allowed) return
     setLoggingConnection(true)
     setActionError(null)
     setDraftText(''); setMode(null)
@@ -224,10 +309,10 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
     } finally {
       setLoggingConnection(false)
     }
-  }, [lead.id, loggingConnection, router])
+  }, [lead.id, loggingConnection, contact.allowed, router])
 
   const logSend = useCallback(async (text: string, type: Mode) => {
-    if (!text.trim() || !type) return
+    if (!text.trim() || !type || !contact.allowed) return
     setSending(true)
     try {
       const res = await fetch(`/api/leads/${lead.id}/contact`, {
@@ -247,7 +332,7 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
     } catch (err) {
       setGenerationStatus(err instanceof Error ? err.message : 'Failed to log send.')
     } finally { setSending(false) }
-  }, [lead.id, lead.messages.length, draftText, router])
+  }, [lead.id, lead.messages.length, draftText, contact.allowed, router])
 
   const markAccepted = useCallback(async () => {
     setMarkingAccepted(true)
@@ -386,24 +471,12 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
             {lead.url && <a href={lead.url} target="_blank" rel="noopener" className="mt-1 inline-block text-[10px] text-cobalt-ink hover:underline">LinkedIn ↗</a>}
             {(leadScore.qualification === 'STRONG' || leadScore.qualification === 'WORTH_PURSUING') && (
               <button
-                onClick={async () => {
-                  try {
-                    const res = await fetch(`/api/leads/${lead.id}/refresh-intelligence`, {
-                      method: 'POST',
-                      headers: { 'x-force-refresh': 'true' },
-                    })
-                    if (res.ok) {
-                      const json = await res.json()
-                      if (json.refreshed) {
-                        window.location.reload()
-                      }
-                    }
-                  } catch { /* non-fatal */ }
-                }}
-                className="mt-1 inline-flex items-center gap-1 text-[10px] text-graphite hover:text-ink"
+                onClick={runIntelligenceRefresh}
+                disabled={refreshingSignals}
+                className="mt-1 inline-flex items-center gap-1 text-[10px] text-graphite hover:text-ink disabled:opacity-50"
                 title="Refresh intelligence signals"
               >
-                <Target className="size-3" /> Refresh signals
+                <Target className="size-3" /> {refreshingSignals ? 'Refreshing…' : 'Refresh signals'}
               </button>
             )}
 
@@ -539,6 +612,83 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
       {/* Thread trust, score staleness and the sales thesis */}
       <LeadTrustAndThesis lead={lead} />
 
+      {/* Draft readiness: every unmet precondition with its action. A warning
+          without a next step is a dead end, so each block carries one. */}
+      {(generationGate.blocks.length > 0 || excludedCount > 0) && (
+        <section aria-label="Draft readiness" className="space-y-3 rounded-2xl border border-line bg-bone-raised/20 p-5">
+          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Before you write</p>
+          {generationGate.blocks.map((block) => (
+            <div key={block.kind} className="flex items-start gap-3">
+              {block.tone === 'danger'
+                ? <XCircle className="mt-0.5 size-4 shrink-0 text-status-danger" aria-hidden="true" />
+                : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-status-warning" aria-hidden="true" />}
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-medium text-ink">{block.title}</p>
+                <p className="text-[12px] text-graphite">{block.reason}</p>
+                {block.action?.href ? (
+                  <Link
+                    href={block.action.href}
+                    className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid hover:opacity-90"
+                  >
+                    {block.action.label}
+                  </Link>
+                ) : block.action ? (
+                  <button
+                    onClick={block.action.kind === 'review_identity' ? undefined : runIntelligenceRefresh}
+                    disabled={refreshingSignals}
+                    className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-opacity hover:text-ink disabled:opacity-50"
+                  >
+                    <RefreshCw className="size-3" aria-hidden="true" />
+                    {refreshingSignals ? 'Working…' : block.action.label}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ))}
+          {serverBlock ? (
+            <div className="flex items-start gap-3 border-t border-line/60 pt-3">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-status-warning" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-medium text-ink">{serverBlock.reason}</p>
+                {(serverBlock.rescore || serverBlock.kind === 'stale_score') ? (
+                  <button
+                    onClick={runIntelligenceRefresh}
+                    disabled={refreshingSignals}
+                    className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-opacity hover:text-ink disabled:opacity-50"
+                  >
+                    <RefreshCw className="size-3" aria-hidden="true" />
+                    {refreshingSignals ? 'Working…' : 'Rescore'}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          {serverNotice ? (
+            <div className="flex items-start gap-3 border-t border-line/60 pt-3">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-status-warning" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[12px] text-graphite">{serverNotice.reason}</p>
+                {serverNotice.rescore ? (
+                  <button
+                    onClick={runIntelligenceRefresh}
+                    disabled={refreshingSignals}
+                    className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-opacity hover:text-ink disabled:opacity-50"
+                  >
+                    <RefreshCw className="size-3" aria-hidden="true" />
+                    {refreshingSignals ? 'Working…' : 'Rescore'}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          {excludedCount > 0 && (
+            <p role="status" className="border-t border-line/60 pt-3 text-[12px] text-graphite">
+              {excludedContextNote(excludedCount)}
+            </p>
+          )}
+        </section>
+      )}
+
       {/* Lead Status Control */}
       {!isTerminal && (
         <div className="rounded-2xl border border-line bg-bone-raised/20 px-5 py-3 flex items-center justify-between">
@@ -672,7 +822,7 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
                 </p>
               )}
               <div className="flex gap-2">
-                <Button size="sm" onClick={() => logSend(sentText || draftText, mode)} disabled={sending || !(sentText || draftText).trim() || hasUnfilledValues(sentText || draftText)}>
+                <Button size="sm" onClick={() => logSend(sentText || draftText, mode)} disabled={sending || generationGate.hardBlocked || !(sentText || draftText).trim() || hasUnfilledValues(sentText || draftText)}>
                   <Send className="size-3" /> {sending ? 'Sending...' : 'Log as sent'}
                 </Button>
                 <Button size="sm" variant="ghost" disabled={hasUnfilledValues(sentText || draftText)} onClick={() => navigator.clipboard.writeText((sentText || draftText).trim())}>
@@ -704,10 +854,10 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
                     </p>
                   )}
                   <div className="flex flex-col gap-2 sm:flex-row">
-                    <Button size="sm" variant={skipVerdict ? 'outline' : undefined} onClick={() => generateDraft('connection')} disabled={loggingConnection || !canGenerate} className="w-full justify-center sm:flex-1">
+                    <Button size="sm" variant={skipVerdict ? 'outline' : undefined} onClick={() => generateDraft('connection')} disabled={loggingConnection || !canGenerate || generationGate.hardBlocked} className="w-full justify-center sm:flex-1">
                       <Send className="size-3.5" /> {skipVerdict ? 'Connect anyway (override)' : 'Generate connection note'}
                     </Button>
-                    <Button size="sm" variant="outline" className="w-full justify-center sm:w-auto" loading={loggingConnection} disabled={loggingConnection} onClick={() => void sendWithoutNote()}>
+                    <Button size="sm" variant="outline" className="w-full justify-center sm:w-auto" loading={loggingConnection} disabled={loggingConnection || generationGate.hardBlocked} onClick={() => void sendWithoutNote()}>
                       Send without note
                     </Button>
                   </div>
@@ -718,13 +868,16 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
                   <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {actionError}
                 </p>
               )}
-              {hasUnansweredInbound && (
-                <Button size="sm" onClick={() => generateDraft('reply')} className="w-full justify-center">
-                  <MessageSquare className="size-3.5" /> {lastInbound ? `Reply to "${lastInbound.sentText?.slice(0, 40)}..."` : 'Generate reply'}
+              {hasUnansweredInbound && replyDraft.draftable && (
+                <Button size="sm" onClick={() => generateDraft('reply')} disabled={generationGate.hardBlocked} className="w-full justify-center">
+                  <MessageSquare className="size-3.5" /> {lastTrustedInbound ? `Reply to "${lastTrustedInbound.sentText?.slice(0, 40)}..."` : 'Generate reply'}
                 </Button>
               )}
+              {hasUnansweredInbound && !replyDraft.draftable && (
+                <p role="status" className="text-[12px] text-graphite">{replyDraft.reason}</p>
+              )}
               {(phase === 'connection_accepted' || phase === 'dm_due') && !messages.some((m) => m.type === 'dm' && m.sentText) && (
-                <Button size="sm" onClick={() => generateDraft('dm')} className="w-full justify-center">
+                <Button size="sm" onClick={() => generateDraft('dm')} disabled={generationGate.hardBlocked} className="w-full justify-center">
                   <MessageSquare className="size-3.5" /> Send first message
                 </Button>
               )}
@@ -743,7 +896,7 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
                   <p className="text-[12px] text-graphite">
                     Follow-up is due{followupDueLabel ? ` ${followupDueLabel}` : ''}. Reason: no reply after {followupDueIn} calendar days.
                   </p>
-                  <Button size="sm" onClick={() => generateDraft('followup')} className="w-full justify-center">
+                  <Button size="sm" onClick={() => generateDraft('followup')} disabled={generationGate.hardBlocked} className="w-full justify-center">
                     <Send className="size-3.5" /> Send follow-up
                   </Button>
                 </div>
@@ -761,7 +914,7 @@ export function LeadWorkspace({ lead: initialLead, dailyLimit, todaySends, now =
                   )
                 )}
                 {phase === 'follow_up_due' && !hasUnansweredInbound && (
-                  <Button size="sm" variant="outline" onClick={() => generateDraft('followup')}>
+                  <Button size="sm" variant="outline" onClick={() => generateDraft('followup')} disabled={generationGate.hardBlocked}>
                     <Clock className="size-3" /> Follow up
                   </Button>
                 )}

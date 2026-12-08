@@ -14,10 +14,11 @@ const ROOT = process.cwd()
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
 
 describe('DOSSIER_DETAIL_WORKFLOWS', () => {
-  it('renders assign + proposal context with an assignee picker', () => {
+  it('renders assign with an assignee picker (proposal-context needs a sender profile, so it is not offered pre-conversion)', () => {
     const source = read('src/components/opportunities/dossier-workflows.tsx')
     expect(source).toMatch(/<WorkflowActions/)
-    expect(source).toMatch(/only=\{\['assign', 'proposal-context'\]\}/)
+    expect(source).toMatch(/only=\{\['assign'\]\}/)
+    expect(source).not.toMatch(/proposal-context/)
     expect(source).toMatch(/assigneeRepId=\{assigneeRepId\}/)
     expect(source).toMatch(/<select/)
   })
