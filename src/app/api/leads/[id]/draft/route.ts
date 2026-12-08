@@ -29,6 +29,7 @@ import {
 import { factsFromCanonical } from '@/lib/relay/routing-context'
 import { buildSalesGenerationContext } from '@/lib/generation/sales-context'
 import { getKnowledgeVersionBlock } from '@/lib/knowledge/service'
+import { partitionTrustedMessages } from '@/components/leads/draft-gating'
 
 export const maxDuration = 120
 
@@ -84,6 +85,10 @@ export async function POST(
   }
   // BUG-15: Allow draft generation on locked leads. Drafts don't modify data;
   // the actual send action goes through /contact which handles locking.
+
+  // Only verified inbound turns are conversation history. Unverified/dismissed
+  // replies never reach the generator, on any path (reply, DM, follow-up).
+  const trustedMessages = partitionTrustedMessages(detail.messages ?? []).trusted
 
   const rulebook = await store.getRulebook()
 
@@ -185,10 +190,10 @@ export async function POST(
           title: detail.contactTitle ?? null,
         },
         conversation: {
-          priorMessages: (detail.messages ?? [])
+          priorMessages: trustedMessages
             .filter((m) => m.sentText)
             .map((m) => ({ direction: m.direction === 'inbound' ? 'inbound' : 'outbound', text: m.sentText as string, sentAt: m.sentAt })),
-          alreadySentClaims: (detail.messages ?? [])
+          alreadySentClaims: trustedMessages
             .filter((m) => m.sentText)
             .map((m) => m.sentText as string)
             .slice(0, 2),
@@ -218,7 +223,7 @@ export async function POST(
       if (type === 'followup') {
         const followup = determineFollowup({
           lead: detail,
-          priorMessages: detail.messages,
+          priorMessages: trustedMessages,
           conversationStage: detail.status,
           senderProfileId: profile.id,
           followupCount: detail.followupCount ?? 0,
@@ -231,7 +236,7 @@ export async function POST(
         }
         conversationContext = buildFollowupPrompt({
           lead: detail,
-          priorMessages: detail.messages,
+          priorMessages: trustedMessages,
           conversationStage: detail.status,
           senderProfileId: profile.id,
           followupCount: detail.followupCount ?? 0,
@@ -240,7 +245,7 @@ export async function POST(
         }, followup)
       }
 
-      const alreadyShared = detail.messages
+      const alreadyShared = trustedMessages
         .filter((m) => m.sentText)
         .map((m) => m.sentText as string)
 
@@ -252,7 +257,7 @@ export async function POST(
         let prospectReply = body.replyText?.trim() || prospectReplyMsg?.sentText || prospectReplyMsg?.draftText || ''
         // Fallback: if no explicit reply text, use the latest inbound message
         if (!prospectReply) {
-          const latestInbound = detail.messages
+          const latestInbound = trustedMessages
             .filter((m) => m.direction === 'inbound' && m.sentText)
             .sort((a, b) => (b.sentAt ?? '').localeCompare(a.sentAt ?? ''))[0]
           if (latestInbound) {
@@ -264,7 +269,7 @@ export async function POST(
         if (prospectReply) {
           // A pasted reply (no stored message) is the newest turn, so every
           // stored message is prior context — '' as the bound hid them all.
-          const priorMessages = detail.messages.filter((m) => m.sentAt && m.sentAt < (prospectReplyMsg?.sentAt ?? new Date().toISOString()))
+          const priorMessages = trustedMessages.filter((m) => m.sentAt && m.sentAt < (prospectReplyMsg?.sentAt ?? new Date().toISOString()))
           const convStage = detail.status === 'followed_up' ? 'contacted' : detail.status === 'new' ? 'new' : detail.status === 'contacted' ? 'contacted' : detail.status === 'replied' ? 'replied' : detail.status === 'no' ? 'lost' : detail.status === 'dead' ? 'lost' : 'contacted'
           const replyAnalysis = analyzeReply(prospectReply, {
             leadId: detail.id,
@@ -278,7 +283,7 @@ export async function POST(
           // The conversation's latest explicit meaning, not just this message:
           // "ok bye" after "not interested" is still a rejection → graceful close.
           const conversationIntent = resolveConversationIntent([
-            ...detail.messages
+            ...trustedMessages
               .filter((m) => m.direction === 'inbound' && m.sentText && m.sentAt && m.sentAt < (prospectReplyMsg?.sentAt ?? '9999'))
               .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))
               .map((m) => m.sentText ?? ''),
@@ -348,7 +353,7 @@ export async function POST(
             // Non-fatal
           }
         } else {
-          const priorMessages = detail.messages.filter((m) => m.sentText)
+          const priorMessages = trustedMessages.filter((m) => m.sentText)
           const convStage = detail.status === 'followed_up' ? 'contacted' : detail.status === 'new' ? 'new' : detail.status === 'contacted' ? 'contacted' : detail.status === 'replied' ? 'replied' : detail.status === 'no' ? 'lost' : detail.status === 'dead' ? 'lost' : 'contacted'
           const summary = buildDeterministicConversationSummary({
             leadId: detail.id,
@@ -454,7 +459,7 @@ export async function POST(
           styleCard: voiceProfile?.styleCard ?? null,
           facts,
           plays,
-          history: detail.messages,
+          history: trustedMessages,
           profile,
           matchedProof: matched[0] ?? null,
           fewShotExamples: fewShotSelection.examples.map((e) => ({
