@@ -66,8 +66,24 @@ async function loadData(): Promise<unknown> {
     params: Promise.resolve({ id: 'lead-1' }),
     searchParams: Promise.resolve({}),
   })) as ReactElement
-  const inner = element.props.children as ReactElement
-  return inner.props.dataPromise
+  // The workspace is wrapped in a layout <div> (lifecycle actions sit beside it),
+  // so locate the element carrying dataPromise rather than assuming a fixed depth.
+  const visit = (node: unknown): unknown => {
+    if (!node || typeof node !== 'object') return undefined
+    const props = (node as ReactElement).props as Record<string, unknown> | undefined
+    if (props && 'dataPromise' in props) return props.dataPromise
+    const children = props?.children
+    if (Array.isArray(children)) {
+      for (const child of children) {
+        const found = visit(child)
+        if (found) return found
+      }
+    } else if (children) {
+      return visit(children)
+    }
+    return undefined
+  }
+  return visit(element)
 }
 
 beforeEach(() => {

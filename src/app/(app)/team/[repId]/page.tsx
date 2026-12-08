@@ -19,6 +19,7 @@ import { NotesPanel } from '@/components/operations/notes-panel'
 import { TaskBoard } from '@/components/operations/task-board'
 import { FunnelTable, ProfileComparison, metricsToStrip } from '@/components/operations/performance-views'
 import { LeadsTable } from '@/components/leads/leads-table'
+import { WorkflowActions } from '@/components/execution/workflow-actions'
 import {
   assignableReps,
   getPeopleDirectory,
@@ -167,6 +168,7 @@ export default async function Rep360Page({
             Open Leads
           </Link>
           {canAssign && <AssignTaskButton reps={reps} defaultAssigneeId={repId} />}
+          {canAssign && <WorkflowActions repId={repId} only={['coaching']} />}
           {canAssign && <RequestUpdateButton reps={reps} defaultAssigneeId={repId} />}
           <InterventionMenu repId={repId} reps={reps} canAssign={canAssign} notesAnchor={tab === 'overview' ? '#notes' : `${base}?tab=overview#notes`} />
         </div>

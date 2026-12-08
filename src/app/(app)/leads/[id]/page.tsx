@@ -5,6 +5,7 @@ import type { ScoutStore } from '@/lib/store/types'
 import { getAuthContext } from '@/lib/auth/organization'
 import { canOpenLead, resolveOperationalScope } from '@/lib/operations/scope'
 import { LeadWorkspaceAsync } from '@/components/lead-workspace-async'
+import { LeadLifecycleActions } from '@/components/leads/lead-lifecycle-actions'
 import { LeadDetailSkeleton } from '@/components/sales/lead-detail-skeleton'
 import { backLabelForFrom } from '@/components/leads/pipeline-utils'
 import type { Profile } from '@/lib/domain/types'
@@ -95,7 +96,8 @@ async function loadLeadData(id: string) {
 }
 
 export default async function LeadPage({ params, searchParams }: LeadPageProps) {
-  const dataPromise = params.then(async ({ id }) => loadLeadData(id))
+  const { id } = await params
+  const dataPromise = loadLeadData(id)
   const reps = await loadLeadReps()
   const raw = await searchParams
   const rawTab = Array.isArray(raw.tab) ? raw.tab[0] : raw.tab
@@ -108,14 +110,17 @@ export default async function LeadPage({ params, searchParams }: LeadPageProps) 
 
   return (
     <Suspense fallback={<LeadDetailSkeleton />}>
-      <LeadWorkspaceAsync
-        dataPromise={dataPromise}
-        initialTab={initialTab}
-        now={Date.now()}
-        reps={reps}
-        backHref={backHref}
-        backLabel={backLabelForFrom(backHref)}
-      />
+      <div className="space-y-4">
+        <LeadWorkspaceAsync
+          dataPromise={dataPromise}
+          initialTab={initialTab}
+          now={Date.now()}
+          reps={reps}
+          backHref={backHref}
+          backLabel={backLabelForFrom(backHref)}
+        />
+        <LeadLifecycleActions leadId={id} reps={reps} />
+      </div>
     </Suspense>
   )
 }
