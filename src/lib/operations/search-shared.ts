@@ -1,5 +1,15 @@
 /** Client-safe search types + labels (the palette imports these). */
-export type SearchGroupKey = 'people' | 'companies' | 'leads' | 'tasks' | 'conversations'
+export type SearchGroupKey =
+  | 'people'
+  | 'companies'
+  | 'leads'
+  | 'tasks'
+  | 'conversations'
+  | 'knowledge'
+  | 'opportunities'
+  | 'jobs'
+  | 'accounts'
+  | 'projects'
 
 export interface SearchHit {
   id: string
@@ -16,6 +26,11 @@ export const SEARCH_GROUP_LABEL: Record<SearchGroupKey, string> = {
   leads: 'Leads',
   tasks: 'Tasks',
   conversations: 'Conversations',
+  knowledge: 'Knowledge',
+  opportunities: 'Opportunities',
+  jobs: 'Jobs',
+  accounts: 'Accounts',
+  projects: 'Projects',
 }
 
 /**
@@ -23,7 +38,7 @@ export const SEARCH_GROUP_LABEL: Record<SearchGroupKey, string> = {
  * admin-gated; this covers admin-only destinations that live in another group
  * (Growth sits beside Studio but the page requires an admin).
  */
-export const ADMIN_ONLY_COMMANDS: ReadonlySet<string> = new Set(['growth'])
+export const ADMIN_ONLY_COMMANDS: ReadonlySet<string> = new Set(['growth', 'knowledge'])
 
 /** Commands only managers / admins / owners see. Admin-group commands need admin. */
 export const MANAGER_ONLY_COMMANDS: ReadonlySet<string> = new Set([

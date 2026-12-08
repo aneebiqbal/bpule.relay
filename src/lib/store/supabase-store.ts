@@ -4391,7 +4391,7 @@ export class SupabaseStore implements ScoutStore {
           subtitle: clientName || profile?.label || 'Proof item',
           status: null,
           createdAt: (row.created_at as string) ?? new Date(0).toISOString(),
-          href: `/profiles?profileId=${encodeURIComponent(profileId)}`,
+          href: `/team/profiles/${encodeURIComponent(profileId)}`,
           body: (row.review_quote as string) ?? null,
           searchText: Array.isArray(row.tags) ? (row.tags as string[]) : [],
         })
@@ -4526,7 +4526,7 @@ export class SupabaseStore implements ScoutStore {
           subtitle: `${persona?.name ?? 'Studio'} · ${(row.platform as string) ?? 'post'} draft`,
           status: (row.status as string) ?? 'draft',
           createdAt: (row.created_at as string) ?? new Date(0).toISOString(),
-          href: `/studio/drafts/${id}`,
+          href: `/content/${id}`,
           body: (row.source_material as string) ?? null,
         })
       }

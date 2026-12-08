@@ -6,7 +6,7 @@ import { searchOperational } from '@/lib/operations/global-search'
 
 export const dynamic = 'force-dynamic'
 
-/** Grouped Cmd-K search: people, companies, leads, tasks, conversations — scoped. */
+/** Grouped Cmd-K search: people, companies, leads, tasks, conversations, knowledge, opportunities, jobs, accounts, projects — scoped. */
 export async function GET(request: Request) {
   const auth = await getAuthContext()
   if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
