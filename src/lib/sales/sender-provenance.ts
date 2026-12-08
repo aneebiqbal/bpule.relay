@@ -33,6 +33,7 @@ export type EvidenceSource =
   | 'local_send_event'
   | 'verified_thread_record'
   | 'lead_assignment'
+  | 'manual_confirmation'
   | 'inferred'
 
 export interface ProvenanceContext {
@@ -111,6 +112,13 @@ export interface ProvenanceMessage {
   senderAttributionStatus?: 'KNOWN' | 'UNKNOWN' | string | null
   threadStatus?: 'UNVERIFIED' | 'VERIFIED' | 'DISMISSED' | string | null
   repId?: string | null
+  /**
+   * Set only by a human review action (confirm / correct). It is never a
+   * provider receipt, so a resolved message carrying it is labelled
+   * `manual_confirmation` rather than provider-verified.
+   */
+  senderConfirmedAt?: string | null
+  senderConfirmedBy?: string | null
 }
 
 /** Drafts have no sent time and must never be labelled as sent. */
@@ -139,6 +147,24 @@ export function resolveMessageProvenance(
   // sending profile. An unverified inbound row is honest about that.
   if (direction === 'inbound') {
     if (message.threadStatus === 'VERIFIED') {
+      // A human confirmation is distinct from a provider/thread record: it
+      // verifies the participant without inventing a delivery receipt.
+      if (message.senderConfirmedAt) {
+        const who = repName(ctx.reps, message.senderConfirmedBy ?? null) ?? 'a reviewer'
+        return base(message, {
+          verification: 'VERIFIED',
+          deliveryState: deliveryStateFor(message),
+          explanation: `Manually confirmed by ${who} on ${message.senderConfirmedAt.slice(0, 10)}. No provider receipt is stored.`,
+          evidenceSource: 'manual_confirmation',
+          profileId: message.senderProfileId ?? null,
+          profileName: profile.name,
+          platform: profile.platform ?? account.channel,
+          actorRepId: message.repId ?? null,
+          actorName: repName(ctx.reps, message.repId ?? null),
+          accountId: message.revenueIdentityId ?? null,
+          accountLabel: account.label,
+        })
+      }
       return base(message, {
         verification: 'VERIFIED',
         deliveryState: deliveryStateFor(message),
@@ -185,6 +211,28 @@ export function resolveMessageProvenance(
     )
     if (profile.repId && message.repId && profile.repId !== message.repId && !delegated) {
       conflicts.push(`Recorded actor ${repName(ctx.reps, message.repId) ?? message.repId} does not own sending profile ${profile.name}.`)
+    }
+    // A manual correction is a human assertion about the recorded attribution.
+    // It is still not a provider receipt, so it never upgrades to VERIFIED.
+    if (message.senderConfirmedAt) {
+      const who = repName(ctx.reps, message.senderConfirmedBy ?? null) ?? 'a reviewer'
+      const when = message.senderConfirmedAt.slice(0, 10)
+      return base(message, {
+        verification: conflicts.length > 0 ? 'CONFLICTING' : 'PARTIALLY_VERIFIED',
+        deliveryState: deliveryStateFor(message),
+        explanation: conflicts.length > 0
+          ? `${conflicts.join(' ')} Manually corrected by ${who} on ${when}.`
+          : `Manually corrected by ${who} on ${when}. No provider receipt is stored.`,
+        evidenceSource: 'manual_confirmation',
+        profileId: message.senderProfileId,
+        profileName: profile.name,
+        platform: profile.platform ?? account.channel,
+        actorRepId: message.repId ?? null,
+        actorName: repName(ctx.reps, message.repId ?? null),
+        accountId: message.revenueIdentityId ?? null,
+        accountLabel: account.label,
+        conflicts,
+      })
     }
     if (attribution === 'UNKNOWN') {
       return base(message, {

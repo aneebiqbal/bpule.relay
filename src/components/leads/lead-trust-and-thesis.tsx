@@ -1,12 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, CheckCircle2, HelpCircle, RefreshCw } from 'lucide-react'
 import { cn } from 'cn'
 import { SCORING_VERSION } from '@/lib/intelligence-v3/versions'
 import { deriveConversationPresence } from '@/lib/relay/conversation-presence'
+import { SenderReviewPanel } from '@/components/leads/sender-review-panel'
 import type { LeadDetail } from '@/lib/store/types'
 
 interface Thesis {
@@ -102,10 +102,11 @@ export function LeadTrustAndThesis({ lead }: { lead: LeadDetail }) {
               <p className="text-[12px] text-graphite">
                 {unverified} inbound {unverified === 1 ? 'message has' : 'messages have'} no verified sender. Confirm the identity before treating this as conversation history.
               </p>
-              {/* The canonical identity action is reassignment; there is no
-                  rep-facing verify-thread mutation, so no inert buttons here. */}
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                <Link href={`/leads/${lead.id}?tab=conversation`} className="rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid hover:opacity-90">Review thread identity</Link>
+              {/* Manual sender review: confirm the participant, correct a wrong
+                  attribution, or mark a conflict unresolved. Every decision is
+                  audited; none is presented as provider verification. */}
+              <div className="mt-2">
+                <SenderReviewPanel leadId={lead.id} lead={lead} />
               </div>
             </div>
           </>
