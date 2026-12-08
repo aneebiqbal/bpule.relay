@@ -2,6 +2,7 @@ import { getAuthContext } from '@/lib/auth/organization'
 import { createScoutStore } from '@/lib/store'
 import { listDossiers } from '@/lib/opportunities/service'
 import { OpportunityList } from '@/components/opportunities/dossier-card'
+import { RunDiscoveryButton } from '@/components/opportunities/run-discovery-button'
 import { PageHeader } from '@/components/ui/page-header'
 import { V4Error } from '@/components/v4/primitives'
 
@@ -34,6 +35,11 @@ export default async function OpportunitiesPage() {
         description="Actionable dossiers consolidated from discovery, research and scoring. Convert one into an assigned lead when it is ready."
       />
       <div className="mt-6">
+        {auth.isManager || auth.isAdmin || auth.isOwner ? (
+          <div className="mb-4 flex justify-end">
+            <RunDiscoveryButton />
+          </div>
+        ) : null}
         {error ? (
           <V4Error message={error} />
         ) : (

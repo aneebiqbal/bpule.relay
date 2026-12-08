@@ -49,6 +49,8 @@ export function ExecutiveBriefView() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [days, setDays] = useState(30)
+  const [generating, setGenerating] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
 
   const fetchBrief = useCallback(async () => {
     setLoading(true)
@@ -66,6 +68,21 @@ export function ExecutiveBriefView() {
     }
   }, [days])
 
+  const generate = useCallback(async () => {
+    setGenerating(true)
+    setNotice(null)
+    try {
+      const res = await fetch(`/api/executive/brief/generate?days=${days}`, { method: 'POST', credentials: 'include' })
+      if (!res.ok) throw new Error(res.status === 403 ? 'You do not have access.' : 'The brief could not be generated.')
+      setNotice('Stored for today.')
+      await fetchBrief()
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Generation failed.')
+    } finally {
+      setGenerating(false)
+    }
+  }, [days, fetchBrief])
+
   useEffect(() => {
     void fetchBrief()
   }, [fetchBrief])
@@ -79,21 +96,32 @@ export function ExecutiveBriefView() {
         title="Executive brief"
         description="Revenue, pipeline, team workload and decisions from stored records. Every figure links to its source."
         action={
-          <div role="group" aria-label="Time window" className="inline-flex rounded-lg border border-line bg-bone p-0.5">
-            {DAY_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={days === option.value}
-                onClick={() => setDays(option.value)}
-                className={cn(
-                  'rounded-md px-3 py-1 text-[12px] font-medium transition-colors',
-                  days === option.value ? 'bg-bone-raised text-ink shadow-sm' : 'text-stone hover:text-ink',
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
+          <div className="flex items-center gap-2">
+            <div role="group" aria-label="Time window" className="inline-flex rounded-lg border border-line bg-bone p-0.5">
+              {DAY_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={days === option.value}
+                  onClick={() => setDays(option.value)}
+                  className={cn(
+                    'rounded-md px-3 py-1 text-[12px] font-medium transition-colors',
+                    days === option.value ? 'bg-bone-raised text-ink shadow-sm' : 'text-stone hover:text-ink',
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={generate}
+              disabled={generating}
+              className="inline-flex h-8 items-center rounded-lg border border-line bg-bone px-3 text-[13px] font-medium text-ink transition-colors hover:bg-bone-raised disabled:opacity-50"
+            >
+              {generating ? 'Generating…' : 'Generate today'}
+            </button>
+            {notice ? <span className="text-xs text-graphite">{notice}</span> : null}
           </div>
         }
       />
@@ -135,7 +163,13 @@ function RevenueSection({ brief }: { brief: ExecutiveBrief }) {
         <StatTile label="Won" value={r.wonCount} href={r.wonHref} tone="success" icon={<TrendingUp className="size-3.5" />} sub="Closed in window" />
         <StatTile label="Lost" value={r.lostCount} href={r.lostHref} tone="neutral" sub="Closed in window" />
         <StatTile label="Win rate" value={pct(r.winRatePct)} href={r.wonHref} sub={`${r.wonCount} won · ${r.lostCount} lost`} />
-        <StatTile label="Revenue" value="Not tracked" icon={<CircleDollarSign className="size-3.5" />} sub="No deal value is stored" />
+        <StatTile
+          label="Revenue"
+          value={r.actualRevenue === 'NOT_TRACKED' ? 'Not tracked' : money(r.actualRevenue)}
+          icon={<CircleDollarSign className="size-3.5" />}
+          tone={r.actualRevenue === 'NOT_TRACKED' ? 'neutral' : 'success'}
+          sub={r.actualRevenue === 'NOT_TRACKED' ? 'No collected revenue recorded' : (r.actualRevenueLabel ?? 'Collected revenue')}
+        />
         <StatTile
           label="Pipeline estimate"
           value={r.pipelineEstimatedValue === null ? 'Unknown' : money(r.pipelineEstimatedValue)}
@@ -154,6 +188,38 @@ function RevenueSection({ brief }: { brief: ExecutiveBrief }) {
           ))}
         </ul>
       </Panel>
+      {brief.commercial && brief.commercial.basis !== 'NOT_TRACKED' ? (
+        <Panel title="Commercial outcomes" subtitle="Agreed contract value versus collected revenue, by acquisition source">
+          <div className="flex flex-wrap gap-6 px-4 py-3">
+            <div>
+              <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Contract value</p>
+              <p className="text-[15px] font-medium text-ink">
+                {money(brief.commercial.contractValue)} <span className="text-xs text-stone">{brief.commercial.currency ?? ''}</span>
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Collected</p>
+              <p className="text-[15px] font-medium text-status-success">{money(brief.commercial.collectedValue)}</p>
+            </div>
+            <div>
+              <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Won</p>
+              <p className="text-[15px] font-medium text-ink">{brief.commercial.wonCount}</p>
+            </div>
+          </div>
+          {brief.commercial.bySource.length > 0 ? (
+            <ul className="divide-y divide-line/70 border-t border-line/70">
+              {brief.commercial.bySource.map((row) => (
+                <li key={row.source} className="flex items-center justify-between gap-3 px-4 py-2 text-[13px]">
+                  <span className="text-graphite">{row.source}</span>
+                  <span className="text-ink">
+                    {money(row.contractValue)} · {money(row.collectedValue)} collected
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </Panel>
+      ) : null}
     </section>
   )
 }
