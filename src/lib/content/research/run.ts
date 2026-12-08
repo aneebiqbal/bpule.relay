@@ -17,7 +17,8 @@ export type RunStatus = 'running' | 'succeeded' | 'failed' | 'cancelled'
 export interface StageProgress { stage: ResearchStage; status: StageStatus; progress: number }
 export interface ResearchFinding { id: string; title: string; summary: string; sourceUrls: string[]; score: number; evidenceQuality: EvidenceQuality; professionTags: string[] }
 export interface ResearchRun {
-  id: string; organizationId: string; personaId: string; profession: string; query: string
+  /** Null for subject-scoped runs (dossiers/opportunities) that have no persona. */
+  id: string; organizationId: string; personaId: string | null; profession: string; query: string
   status: RunStatus; stages: StageProgress[]; sources: SourceRecord[]; findings: ResearchFinding[]
   error: string | null; cancelRequested: boolean
   createdAt: string; updatedAt: string; completedAt: string | null
@@ -295,13 +296,14 @@ async function findCachedRun(
   return matches.length > 0 ? matches[matches.length - 1] : null
 }
 
-function validIso(value: string | undefined): string | null {
+export function validIso(value: string | undefined): string | null {
   if (!value) return null
   const ms = Date.parse(value)
   return Number.isNaN(ms) ? null : new Date(ms).toISOString()
 }
 
-function relevanceOf(item: RawResearchItem, query: string, quality: EvidenceQuality): number {
+/** Exported for subject-scoped research, which scores dossier evidence identically. */
+export function relevanceOf(item: RawResearchItem, query: string, quality: EvidenceQuality): number {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
   const text = `${item.title} ${item.excerpt ?? ''}`.toLowerCase()
   const hits = terms.filter(term => text.includes(term)).length
@@ -319,7 +321,7 @@ function titleSimilarity(a: string, b: string): number {
   return overlap / Math.min(aWords.size, bWords.size)
 }
 
-function clusterSources(sources: SourceRecord[]): SourceRecord[][] {
+export function clusterSources(sources: SourceRecord[]): SourceRecord[][] {
   const clusters: SourceRecord[][] = []
   for (const source of sources) {
     const match = clusters.find(cluster =>
@@ -331,7 +333,7 @@ function clusterSources(sources: SourceRecord[]): SourceRecord[][] {
   return clusters
 }
 
-function findingFromCluster(sources: SourceRecord[], index: number): ResearchFinding {
+export function findingFromCluster(sources: SourceRecord[], index: number): ResearchFinding {
   const relevance = sources.reduce((sum, source) => sum + source.relevance, 0) / sources.length
   const evidenceQuality: EvidenceQuality = sources.some(source => source.evidenceQuality === 'high')
     ? 'high'

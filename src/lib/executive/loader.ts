@@ -335,4 +335,54 @@ export async function loadExecutiveBrief(
   return buildExecutiveBrief(input, now)
 }
 
+/**
+ * Generate and persist today's brief. Idempotent: the unique
+ * (organization_id, brief_date) key makes a second run replace the cache row.
+ * Revenue stays `NOT_TRACKED`; no figure is invented here or downstream.
+ */
+export async function generateExecutiveBrief(
+  client: DbClient,
+  orgId: string,
+  windowDays: number = 30,
+  now: number = Date.now(),
+): Promise<ExecutiveBrief> {
+  const brief = await loadExecutiveBrief(client, orgId, windowDays, now)
+  const briefDate = brief.generatedAt.slice(0, 10)
+  const { error } = await client
+    .from('relay_executive_briefs')
+    .upsert(
+      { organization_id: orgId, brief_date: briefDate, payload: brief },
+      { onConflict: 'organization_id,brief_date' },
+    )
+  if (error) throw new Error(error.message ?? 'Executive brief could not be persisted.')
+  return brief
+}
+
+export interface ExecutiveBriefHistoryEntry {
+  briefDate: string
+  brief: ExecutiveBrief
+}
+
+/** Stored briefs for the last `days`, newest first. */
+export async function listExecutiveBriefHistory(
+  client: DbClient,
+  orgId: string,
+  days = 30,
+): Promise<ExecutiveBriefHistoryEntry[]> {
+  const span = Math.min(365, Math.max(1, Math.floor(days) || 30))
+  const since = new Date(Date.now() - span * DAY_MS).toISOString().slice(0, 10)
+  const { data, error } = await client
+    .from('relay_executive_briefs')
+    .select('brief_date,payload')
+    .eq('organization_id', orgId)
+    .gte('brief_date', since)
+    .order('brief_date', { ascending: false })
+    .limit(span)
+  if (error) throw new Error(error.message ?? 'Executive brief history could not load.')
+  return ((data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+    briefDate: String(row.brief_date),
+    brief: row.payload as ExecutiveBrief,
+  }))
+}
+
 export { EXECUTIVE_METRICS }

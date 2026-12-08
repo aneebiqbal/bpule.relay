@@ -13,6 +13,7 @@ import type { RelayTodayAction } from '@/lib/tasks/relay-today-action'
 import type { RelayTaskKind } from '@/lib/domain/types'
 import type { RepWorkspaceData } from '@/lib/rep-home/rep-workspace-data'
 import { V4RepHome } from '@/components/v4/v4-rep-home'
+import { NextActionBanner } from '@/components/execution/next-action-banner'
 import { V4ManagerHome } from '@/components/v4/v4-manager-home'
 import { AdminDashboard } from '@/components/admin/admin-dashboard'
 import { loadAdminDashboard } from '@/lib/admin/load-admin-dashboard'
@@ -80,13 +81,16 @@ export default async function TodayPage({
 
     return (
       <Suspense fallback={<DashboardShellSkeleton />}>
-        <V4ManagerHome
-          personal={repData}
-          team={teamResult.data}
-          error={teamResult.error}
-          greeting={greeting}
-          timeZone={timeZone}
-        />
+        <div className="space-y-6">
+          <NextActionBanner />
+          <V4ManagerHome
+            personal={repData}
+            team={teamResult.data}
+            error={teamResult.error}
+            greeting={greeting}
+            timeZone={timeZone}
+          />
+        </div>
       </Suspense>
     )
   }
@@ -95,12 +99,15 @@ export default async function TodayPage({
 
   return (
     <Suspense fallback={<DashboardShellSkeleton />}>
-      <V4RepHome
-        data={repData}
-        role={user.rep.role}
-        greeting={greeting}
-        now={renderedAt}
-      />
+      <div className="space-y-6">
+        <NextActionBanner />
+        <V4RepHome
+          data={repData}
+          role={user.rep.role}
+          greeting={greeting}
+          now={renderedAt}
+        />
+      </div>
     </Suspense>
   )
 }
