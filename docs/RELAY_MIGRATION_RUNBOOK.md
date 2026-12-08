@@ -75,3 +75,28 @@ would disagree.
    on failure.
 
 Owner-gated: production DDL URL, VPS `aiven-ca.pem`, and the approve dispatch.
+
+---
+
+## V10.1 audit additions (2026-12-08)
+
+- **Executable ledger audit:** `npx vitest run tests/qa-relay-release-readiness.test.ts --silent`.
+  It fails on any duplicate numeric prefix among non-policy-skipped files, a
+  `release-manifest.json` `migrationVersion` that is not on disk, a V10/V10.1
+  table without RLS or an org-scoped select policy, a canonical write policy
+  without an admin predicate, an ungated new write route, or a non-atomic
+  AI-budget reservation. The policy-skip exemption mirrors
+  `POLICY_SKIP_FILES` in the runner (which ships standalone and cannot import it).
+- **Prefix discipline:** new migrations keep a 14-digit timestamp prefix, so the
+  lexicographic apply order is chronological. Legacy 4–5-digit files sort
+  non-numerically (`00905_…` before `0091_…`); they are all recorded already, so
+  there is no live effect — do not copy that style for new work.
+- **New index:** `20261212040000_v101_revision_org_created_idx.sql`,
+  `company_knowledge_revisions (organization_id, created_at desc)`, idempotent.
+  Needed by `listRevisions()` and the RLS select policy; measured locally at
+  22,814 rows: seq scan + top-N sort 2.488 ms → index scan 0.324 ms.
+- **Env contract:** validate before a rehearsal or deploy with
+  `node scripts/qa/env-validation.mjs --mode=local|staging|production`
+  (`--env-file=` optional). Keys and modes: `docs/RELAY_RELEASE_READINESS.md` §4.
+  The script prints presence booleans only — never values — and exits non-zero on
+  a missing required key. `RELAY_DDL_DATABASE_URL` is production-only.

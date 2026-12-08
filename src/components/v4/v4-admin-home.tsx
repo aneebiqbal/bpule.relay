@@ -423,7 +423,7 @@ export function V4AdminHome({
                   {data.health.transferRequests} transfer request{data.health.transferRequests === 1 ? '' : 's'}
                 </Link>
               )}
-              <Link href="/tasks?scope=team" className="ml-auto font-medium text-ink hover:underline">
+              <Link href="/tasks?source=ASSIGNED&view=all" className="ml-auto font-medium text-ink hover:underline">
                 Open Team Work
               </Link>
             </div>
@@ -489,7 +489,7 @@ export function V4AdminHome({
                   <span className="font-medium tabular-nums text-ink">{repsWithOverdueWork}</span> rep
                   {repsWithOverdueWork === 1 ? '' : 's'} with overdue work
                 </span>
-                <Link href="/tasks?scope=team" className="ml-auto font-medium text-ink hover:underline">
+                <Link href="/tasks?source=ASSIGNED&view=all" className="ml-auto font-medium text-ink hover:underline">
                   Open team work
                 </Link>
               </div>

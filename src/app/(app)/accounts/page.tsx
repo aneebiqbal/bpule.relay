@@ -6,7 +6,13 @@ import { SavedViewsMenu } from '@/components/operations/saved-views-menu'
 import { AccountsTable } from '@/components/operations/accounts-table'
 import { requireAdminOpsContext } from '@/lib/operations/page-context'
 import { opsHref, parseOpsFilters } from '@/lib/operations/filters'
-import { groupAccounts, loadAccountLeads, type AccountRow } from '@/lib/operations/accounts'
+import {
+  groupAccounts,
+  loadAccountLeads,
+  loadCompanies,
+  withCanonicalCompanies,
+  type AccountRow,
+} from '@/lib/operations/accounts'
 
 export const dynamic = 'force-dynamic'
 
@@ -54,9 +60,14 @@ export default async function AccountsPage({
   let rows: AccountRow[] | null = null
   let truncated = false
   try {
-    const loaded = await loadAccountLeads(ctx.client, { orgId: ctx.auth.orgId, repIds: ctx.scope.repIds, q: filters.q })
+    const [loaded, companies] = await Promise.all([
+      loadAccountLeads(ctx.client, { orgId: ctx.auth.orgId, repIds: ctx.scope.repIds, q: filters.q }),
+      // Canonical companies include dossier-only companies that have no lead
+      // yet; the list must not silently omit them.
+      loadCompanies(ctx.client, { orgId: ctx.auth.orgId, q: filters.q }).catch(() => []),
+    ])
     truncated = loaded.truncated
-    rows = groupAccounts(loaded.leads)
+    rows = withCanonicalCompanies(groupAccounts(loaded.leads), companies)
   } catch (err) {
     console.error('accounts failed:', err)
   }
