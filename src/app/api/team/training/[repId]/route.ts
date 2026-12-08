@@ -46,6 +46,7 @@ export async function GET(
   const repRow = repResult.data
 
   const days = published ? toTrainingDays(published) : TRAINING_CURRICULUM
+  const withProgress = curriculumWithProgress(progress, days)
   return NextResponse.json({
     repId,
     name: repRow.name as string,
@@ -55,13 +56,26 @@ export async function GET(
       : TRAINING_CURRICULUM_VERSION,
     curriculumVersion: published?.version ?? null,
     readiness: projectRepReadiness(progress, days),
-    days: days.map((day) => ({
-      id: day.id,
-      day: day.day,
-      title: day.title,
-      skills: day.skills,
-      exercises: day.exercises,
+    // The manager review reads status/score/answer from `days`, so the progress
+    // projection is merged in: curriculum rows alone carry none of them and the
+    // review would default every exercise to "submitted".
+    days: withProgress.map((entry) => ({
+      id: entry.day.id,
+      day: entry.day.day,
+      title: entry.day.title,
+      skills: entry.day.skills,
+      exercises: entry.day.exercises.map((exercise) => {
+        const row = entry.exercises.find((item) => item.id === exercise.id)
+        return {
+          id: exercise.id,
+          kind: exercise.kind,
+          prompt: exercise.prompt,
+          status: row?.status ?? 'not_started',
+          score: row?.score ?? null,
+          answer: row?.answer ?? null,
+        }
+      }),
     })),
-    progress: curriculumWithProgress(progress, days),
+    progress: withProgress,
   })
 }

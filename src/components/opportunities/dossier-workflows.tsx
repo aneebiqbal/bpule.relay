@@ -92,7 +92,7 @@ export function DossierWorkflows({
         dossierId={dossierId}
         dossierKind="opportunity_dossier"
         assigneeRepId={assigneeRepId}
-        only={['assign', 'proposal-context']}
+        only={['assign']}
         onResult={(result) => {
           // Assign converts the dossier; refresh so the convert panel and the
           // converted-lead link reflect the canonical state.
