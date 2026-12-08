@@ -35,11 +35,14 @@ interface ReviewPayload {
   days: ReviewDay[]
 }
 
-const STATUSES: Array<{ value: TrainingStatus; label: string }> = [
-  { value: 'submitted', label: 'Submitted' },
-  { value: 'passed', label: 'Passed' },
-  { value: 'needs_coaching', label: 'Needs coaching' },
-]
+/** One label authority for both the trainee workspace and the manager review. */
+const STATUS_LABEL: Record<TrainingStatus, string> = {
+  not_started: 'Not started',
+  in_progress: 'In progress',
+  submitted: 'Submitted',
+  passed: 'Passed',
+  needs_coaching: 'Needs coaching',
+}
 
 export function TeamTrainingReview({ team }: { team: Array<{ repId: string; name: string }> }) {
   const [selected, setSelected] = useState<string>(team[0]?.repId ?? '')
@@ -160,7 +163,7 @@ function ReviewRow({
 }) {
   const [score, setScore] = useState<string>(exercise.score === null ? '' : String(exercise.score))
   const [feedback, setFeedback] = useState('')
-  const [status, setStatus] = useState<TrainingStatus>(exercise.status === 'passed' || exercise.status === 'needs_coaching' ? exercise.status : 'submitted')
+  const [status, setStatus] = useState<TrainingStatus>(exercise.status)
 
   return (
     <div className="rounded-lg bg-surface px-3 py-2.5 ring-1 ring-line">
@@ -170,7 +173,7 @@ function ReviewRow({
           {exercise.prompt}
         </p>
         <V4Chip tone={exercise.status === 'passed' ? 'success' : exercise.status === 'needs_coaching' ? 'danger' : 'neutral'}>
-          {exercise.status}
+          {STATUS_LABEL[exercise.status] ?? exercise.status}
         </V4Chip>
       </div>
       {exercise.answer ? (
@@ -200,7 +203,7 @@ function ReviewRow({
           onChange={(event) => setStatus(event.target.value as TrainingStatus)}
           className="rounded-md bg-bone px-2 py-1 text-[12px] text-ink ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-orange"
         >
-          {STATUSES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          {Object.entries(STATUS_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
         <button
           type="button"

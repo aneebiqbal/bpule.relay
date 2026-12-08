@@ -59,6 +59,11 @@ export function CoverageActions({
         setError(typeof body.error === 'string' ? body.error : 'Coverage could not be applied.')
         return
       }
+      if (res.status === 207) {
+        // Partial application: 2xx but not fully applied. Never report success.
+        setError(typeof body.error === 'string' ? body.error : 'Coverage was only partially applied.')
+        return
+      }
       setNotice(restoring ? 'Primary restored.' : 'Cover approved.')
       router.refresh()
     } catch {

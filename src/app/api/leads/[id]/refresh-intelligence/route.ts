@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createScoutStore } from '@/lib/store'
+import {
+  deriveGenerationBlocks,
+  type GenerationBlock,
+  type GenerationPermission,
+} from '@/lib/relay/draft-generation-state'
 
 export const maxDuration = 30
 
@@ -35,7 +40,7 @@ export async function POST(
 
   const { data: lead } = await store.getSupabaseClient()
     .from('leads')
-    .select('id, org_id, company, contact_name, contact_title, raw_input, canonical_score, canonical_intelligence, created_at, scored_at, verdict')
+    .select('id, organization_id, company, contact_name, contact_title, raw_input, canonical_score, canonical_intelligence, created_at, scored_at, verdict, status, signal_evidence, tags, score_version')
     .eq('id', leadId)
     .eq('organization_id', store.organizationId)
     .single()
@@ -59,6 +64,7 @@ export async function POST(
       refreshed: false,
       reason: 'Lead does not qualify for refresh',
       scoreChanged: false,
+      actionable: false,
     })
   }
 
@@ -68,6 +74,7 @@ export async function POST(
       refreshed: false,
       reason: 'Intelligence is fresh (< 3 days)',
       scoreChanged: false,
+      actionable: false,
     })
   }
 
@@ -87,11 +94,14 @@ export async function POST(
     const rawText = normalizeProspectPaste(storedRaw)
 
     if (rawText.length < 80) {
+      // Not a dead end: name the one action that unblocks it.
       return NextResponse.json({
         refreshed: false,
         reason: 'No stored research to re-analyze — paste the profile again to refresh',
         scoreChanged: false,
-      })
+        actionable: true,
+        action: 'Paste the profile again to refresh intelligence.',
+      }, { status: 400 })
     }
 
     const result = await produceV3Intelligence(rawText, {
@@ -133,11 +143,38 @@ export async function POST(
 
       const scoreChanged = newScore !== previousScore
 
+      const qualification = qualifyCanonicalScore(newScore).qualification
+      const scoreVersion = result.intelligence.scoreVersion ?? null
+      const outreach = (result.intelligence.outreachContext ?? null) as Record<string, unknown> | null
+      const updatedRow = {
+        canonical_score: newScore,
+        score_version: scoreVersion,
+        status: lead.status,
+        signal_evidence: lead.signal_evidence,
+        raw_input: lead.raw_input,
+        tags: lead.tags,
+        canonical_intelligence: result.intelligence as unknown as Record<string, unknown>,
+      }
+
       return NextResponse.json({
         refreshed: true,
         scoreChanged,
         newScore,
         previousScore,
+        scoreVersion,
+        qualification,
+        verdict: verdictForQualification(qualification),
+        // The strategy the composer re-derives on reload; returned here so the
+        // rescore action can report what changed without a second round trip.
+        strategy: {
+          qualification,
+          verdict: verdictForQualification(qualification),
+          messageGoal: outreach?.messageGoal ?? null,
+          cta: outreach?.cta ?? null,
+          whyNow: outreach?.whyNow ?? null,
+          probableNeed: outreach?.probableNeed ?? null,
+        },
+        generationBlocks: generationBlocksForLead(updatedRow),
         v3Canonical: result.v3Canonical,
       })
     }
@@ -146,13 +183,50 @@ export async function POST(
       refreshed: false,
       reason: 'Intelligence pipeline returned no result',
       scoreChanged: false,
-    })
+      actionable: true,
+      action: 'Try again in a moment.',
+    }, { status: 500 })
   } catch (err) {
     console.error('[refresh-intelligence] pipeline failed:', err instanceof Error ? err.message : 'unknown')
     return NextResponse.json({
       refreshed: false,
       reason: 'Intelligence refresh failed',
       scoreChanged: false,
+      actionable: true,
+      action: 'Try again in a moment.',
     }, { status: 500 })
   }
+}
+
+/**
+ * Score/research blocks for the refreshed lead. Identity and permission are
+ * deliberately not asserted here — the composer owns those from the full lead
+ * row; this is the rescore route's report on the commercial score.
+ */
+function generationBlocksForLead(row: {
+  canonical_score: number | null
+  score_version: string | null
+  status: string | null
+  signal_evidence: string | null
+  raw_input: string | null
+  tags: string[] | null
+  canonical_intelligence: Record<string, unknown> | null
+}): GenerationBlock[] {
+  const permission: GenerationPermission = row.status === 'no' || row.status === 'dead' ? 'blocked' : 'permitted'
+  const completeness = (row.canonical_intelligence?.extractionCompleteness as { score?: unknown } | null | undefined)?.score
+  return deriveGenerationBlocks({
+    type: 'dm',
+    canonicalScore: row.canonical_score ?? null,
+    scoreVersion: row.score_version ?? null,
+    researchCompleteness: typeof completeness === 'number' && Number.isFinite(completeness) ? completeness : null,
+    hasMaterial: Boolean(row.signal_evidence?.trim() || row.raw_input?.trim() || (row.tags ?? []).length > 0),
+    hasProfile: true,
+    hasReplyContext: false,
+    threadStatus: 'NO_THREAD',
+    permission,
+    permissionReason: permission === 'blocked' ? 'This lead is closed. Outreach is blocked.' : null,
+    sendingRestricted: false,
+    sendingReason: null,
+    messageJob: null,
+  })
 }

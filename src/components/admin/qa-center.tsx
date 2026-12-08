@@ -244,7 +244,7 @@ function ThreadsSection({ data, onSave }: { data: { threads: ThreadRow[]; unavai
                 <Td>
                   <div className="flex gap-1.5">
                     <button type="button" className="rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid hover:opacity-90" onClick={() => void onSave('thread', { messageId: t.id, action: 'confirm' })}>Confirm</button>
-                    <Link href={`/leads/${t.lead_id}?tab=sender`} className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite hover:text-ink">Reassign</Link>
+                    <Link href={`/leads/${t.lead_id}?senderReview=1`} aria-label="Review sender identity" className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite hover:text-ink">Reassign</Link>
                     <button type="button" className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite hover:text-ink" onClick={() => void onSave('thread', { messageId: t.id, action: 'dismiss' })}>Dismiss</button>
                   </div>
                 </Td>
