@@ -20,7 +20,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 describe('RQA-012 — a missing strategy ends the draft stream terminally', () => {
   // A missing strategy only reaches the terminal branch on the real
   // generation path; demo mode (no provider) returns a demo draft instead.
-  it.skipIf(!HAS_AI_PROVIDER)('emits needs_rescoring then done (no silent blank)', async () => {
+  it.skipIf(!HAS_AI_PROVIDER)('emits generation_block then done (no silent blank)', async () => {
     const events: Array<{ type: string; reason?: string }> = []
     const input = {
       leadId: 'lead-1',
@@ -44,7 +44,7 @@ describe('RQA-012 — a missing strategy ends the draft stream terminally', () =
       strategy: null,
     }
     const result = await streamDraft(input as never, (e) => events.push(e as never), null, null)
-    expect(events.some((e) => e.type === 'needs_rescoring')).toBe(true)
+    expect(events.some((e) => e.type === 'generation_block')).toBe(true)
     expect(events.some((e) => e.type === 'done')).toBe(true)
     expect(result.draftText).toBe('')
   })

@@ -29,6 +29,7 @@ interface LeadData {
   timezone: string
   assignments?: Array<{ revenueIdentityId: string; repId: string }>
   coverage?: Array<{ profileId: string; repId: string }>
+  suppressed?: boolean
 }
 
 /** The chat view can be switched off per deployment without touching Overview. */
@@ -60,7 +61,7 @@ export function LeadWorkspaceAsync({
   backHref?: string | null
   backLabel?: string | null
 }) {
-  const { lead, profiles, dailyLimit, todaySends, ownerName, timezone, assignments, coverage } = use(dataPromise)
+  const { lead, profiles, dailyLimit, todaySends, ownerName, timezone, assignments, coverage, suppressed } = use(dataPromise)
   const router = useRouter()
   const [tab, setTab] = useState<Tab>(initialTab)
   const [tasks, setTasks] = useState<UnifiedTask[] | null>(null)
@@ -164,7 +165,7 @@ export function LeadWorkspaceAsync({
           <Tabs items={TAB_ITEMS} value={tab} onChange={changeTab} />
           {tab === 'overview' ? (
             <div className="mt-4">
-              <LeadWorkspace lead={lead} dailyLimit={dailyLimit} todaySends={todaySends} senderProfileName={senderProfileName} now={now} />
+              <LeadWorkspace lead={lead} dailyLimit={dailyLimit} todaySends={todaySends} senderProfileName={senderProfileName} now={now} suppressed={suppressed} />
             </div>
           ) : null}
           {tab === 'conversation' ? (
