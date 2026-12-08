@@ -13,6 +13,7 @@ import { hasProvider } from '@/lib/ai/config'
 import type { ProofItem } from '@/lib/domain/types'
 import type { InboundReplyInput } from '@/lib/inbound/reply'
 import { buildSalesGenerationContext } from '@/lib/generation/sales-context'
+import { getKnowledgeVersionBlock } from '@/lib/knowledge/service'
 
 export const maxDuration = 60
 
@@ -91,6 +92,7 @@ export async function POST(req: NextRequest) {
       ? buildSalesGenerationContext({
           profile,
           evidence: await store.getProfileEvidence(profile.id),
+          knowledge: await getKnowledgeVersionBlock(store.getSupabaseClient(), store.organizationId).catch(() => null),
           voice: voiceProfileRow?.styleCard ?? null,
           channel: 'linkedin',
           target: {

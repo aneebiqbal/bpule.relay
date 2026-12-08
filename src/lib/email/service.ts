@@ -17,6 +17,7 @@ import { buildRevenueStrategy, shouldWriteMessage, sourceFromLead } from '@/lib/
 import { factsFromCanonical } from '@/lib/relay/routing-context'
 import { buildResearchBrief } from '@/lib/email/research-brief'
 import { buildEmailStrategy } from '@/lib/email/strategy'
+import { getKnowledgeVersionBlock } from '@/lib/knowledge/service'
 import { generateEmailCopy } from '@/lib/email/writer'
 import { validateEmailClaims } from '@/lib/email/claim-safety'
 import { getEmailProvider, type EmailProvider } from '@/lib/email/providers/email-provider'
@@ -309,6 +310,7 @@ export async function prepareEmailDraft(input: {
         buildSalesGenerationContext({
           profile: profileData as Profile,
           evidence: await loadProfileEvidence(input.client, senderIdentity.profileId as string),
+          knowledge: await getKnowledgeVersionBlock(input.client, input.orgId).catch(() => null),
           channel: 'email',
           target: {
             channel: 'email',

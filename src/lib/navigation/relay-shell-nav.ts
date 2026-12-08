@@ -134,6 +134,8 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       { id: 'upcoming', label: 'Upcoming', href: '/tasks?view=upcoming', group: 'Views' },
       { id: 'completed', label: 'Completed', href: '/tasks?view=completed', group: 'Views' },
       { id: 'training', label: 'Training', href: '/training', group: 'Views' },
+      // Qualified opportunity pipeline — dossiers with evidence, fit and next action.
+      { id: 'opportunities', label: 'Opportunities', href: '/opportunities', group: 'Views' },
       // Managers see team-assigned work on the same /tasks surface; a second
       // "Team Tasks" item pointing at the identical href could never highlight
       // and read as a separate view that does not exist.
@@ -220,6 +222,8 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       // Departure / reassignment transfer of operational ownership.
       { id: 'admin-handoff', label: 'Handoffs', href: '/admin/handoff', group: 'Operations' },
       { id: 'revenue-intelligence', label: 'Revenue Intelligence', href: '/admin/revenue-intelligence', group: 'Intelligence' },
+      { id: 'admin-intelligence', label: 'Executive Brief', href: '/admin/intelligence', group: 'Intelligence' },
+      { id: 'admin-knowledge', label: 'Knowledge', href: '/admin/knowledge', group: 'Intelligence' },
       // Engineering / quality tooling lives behind one secondary entry, never
       // beside the daily operating surfaces.
       { id: 'system-quality', label: 'System / Quality', href: '/admin/system', group: 'System' },
@@ -243,6 +247,7 @@ export function domainForPathname(pathname: string): RelayNavDomain | null {
   if (pathname === '/jobs' || pathname.startsWith('/jobs/')) return 'jobs'
   if (pathname === '/tasks' || pathname.startsWith('/tasks/')) return 'work'
   if (pathname === '/training') return 'work'
+  if (pathname === '/opportunities' || pathname.startsWith('/opportunities/')) return 'work'
   // Profiles and identities are Team capabilities; /profile-intelligence is the
   // implementation route behind Team → Identities, and the legacy /profiles and
   // /manage-profiles URLs resolve there too.

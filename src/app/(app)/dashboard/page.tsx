@@ -29,6 +29,8 @@ import { actionDeepLink } from '@/lib/rep-home/action-presentation'
 import { REP_V3_ACTIVITY_LIMIT } from '@/lib/rep-home/v3-present'
 import { buildProfilesToday } from '@/lib/rep-home/profile-completion'
 import { upworkDailyAction } from '@/lib/daily-actions/project'
+import { EMPTY_V9_QUEUE } from '@/lib/daily-actions/v9-queue'
+import { loadV9TodayQueue } from '@/lib/daily-actions/v9-load'
 import { catalogKeyLabels, loadActivityCatalog } from '@/lib/execution/activity-catalog'
 import { loadTimeline } from '@/lib/operations/activity'
 import type { OpenLeadFact } from '@/lib/team/admin-command-summary'
@@ -491,6 +493,12 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
   const activityLabels = catalogKeyLabels(
     await loadActivityCatalog(store.getSupabaseClient()).catch(() => ({ channels: [], definitions: [], aliases: [] })),
   )
+  // V9 queue slice (dossiers + onboarding); a read failure must not take Today down.
+  const v9Queue = await loadV9TodayQueue(
+    store.getSupabaseClient(),
+    user.organization.id,
+    user.rep.id,
+  ).catch(() => EMPTY_V9_QUEUE)
 
   return {
     rep: workspace.rep,
@@ -504,6 +512,7 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
       : null,
     repDay,
     coverage,
+    v9: v9Queue,
     isWorkingDay: workspace.isWorkingDay,
     hasAssignments: workspace.hasAssignments,
     identities: identityRows,

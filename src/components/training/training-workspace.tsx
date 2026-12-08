@@ -168,7 +168,7 @@ export function TrainingWorkspace({ version, days, progress }: TrainingWorkspace
                             onChange={(event) => setAnswers((prev) => ({ ...prev, [exercise.id]: event.target.value }))}
                             rows={3}
                             placeholder="Write your answer here…"
-                            className="w-full rounded-lg bg-white px-3 py-2 text-[13px] text-ink ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-orange"
+                            className="w-full rounded-lg bg-surface px-3 py-2 text-[13px] text-ink ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-orange"
                           />
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[11px] text-stone">

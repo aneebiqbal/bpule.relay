@@ -116,6 +116,22 @@ export interface RankedProof {
   matchingTags: string[]
 }
 
+/**
+ * Approved company knowledge block, loaded from the canonical tenant knowledge
+ * store. Only published, unexpired entries ever reach this shape; the generator
+ * may reference it but must never extend it.
+ */
+export interface GenerationKnowledge {
+  version: string
+  entries: Array<{
+    key: string
+    category: string
+    title: string
+    body: string
+    source?: string | null
+  }>
+}
+
 export interface SalesGenerationContext {
   profile: {
     id: string
@@ -139,6 +155,8 @@ export interface SalesGenerationContext {
   target: GenerationTarget
   conversation: GenerationConversation
   rankedProof: RankedProof[]
+  /** Approved company knowledge, when the caller loaded it. Optional by design. */
+  knowledge?: GenerationKnowledge | null
   /** Every string the generator may claim. */
   claimableText: string[]
   /** Numbers that may appear, from verified proof and profile facts. */
@@ -502,24 +520,51 @@ function canonicalEntityTokens(context: SalesGenerationContext): Set<string> {
   return entities
 }
 
-/** Prompt block: the ranked proof the generator may reference. */
+/**
+ * Prompt block: approved company knowledge, labelled with its version stamp.
+ * Capability, positioning and product statements are the only categories that
+ * describe us; everything else stays in the admin workspace.
+ */
+export function formatKnowledgeBlock(context: SalesGenerationContext): string {
+  const knowledge = context.knowledge
+  if (!knowledge?.version || knowledge.entries.length === 0) return ''
+  const lines = knowledge.entries
+    .filter((entry) =>
+      entry.category === 'capability' || entry.category === 'positioning' || entry.category === 'product',
+    )
+    .map((entry) => `• ${entry.title} — ${entry.body}`)
+  if (lines.length === 0) return ''
+  return [
+    `## APPROVED COMPANY KNOWLEDGE (version ${knowledge.version}; reference only what is listed — never extend or invent)`,
+    ...lines,
+  ].join('\n')
+}
+
+/** Prompt block: the ranked proof plus approved company knowledge. */
 export function formatEvidenceBlock(context: SalesGenerationContext, limit = 3): string {
   const proof = context.rankedProof.slice(0, limit)
-  if (proof.length === 0) return ''
-  const verified = proof.filter((p) => p.verified && p.strength !== 'weak').length
-  const lines = proof.map((p) => {
-    const url = p.url ? ` — ${p.url}` : ''
-    const tags = p.technologies.length > 0 ? `\n  Technologies: ${p.technologies.join(', ')}` : ''
-    return `• ${p.title} — ${p.claim}${url}${tags}`
-  })
-  const qualityNote = verified === 0
-    ? '\nProof quality: none of these items is independently verified. State them as your own experience — never as a client result, and do not invent stronger evidence.'
-    : ''
-  return [
-    '## RELEVANT PROOF (reference only what is listed; never invent a project, client, metric or link)',
-    ...lines,
-    qualityNote,
-  ].filter(Boolean).join('\n')
+  const sections: string[] = []
+  if (proof.length > 0) {
+    const verified = proof.filter((p) => p.verified && p.strength !== 'weak').length
+    const lines = proof.map((p) => {
+      const url = p.url ? ` — ${p.url}` : ''
+      const tags = p.technologies.length > 0 ? `\n  Technologies: ${p.technologies.join(', ')}` : ''
+      return `• ${p.title} — ${p.claim}${url}${tags}`
+    })
+    const qualityNote = verified === 0
+      ? '\nProof quality: none of these items is independently verified. State them as your own experience — never as a client result, and do not invent stronger evidence.'
+      : ''
+    sections.push(
+      [
+        '## RELEVANT PROOF (reference only what is listed; never invent a project, client, metric or link)',
+        ...lines,
+        qualityNote,
+      ].filter(Boolean).join('\n'),
+    )
+  }
+  const knowledge = formatKnowledgeBlock(context)
+  if (knowledge) sections.push(knowledge)
+  return sections.join('\n\n')
 }
 
 /** Prompt block: the selected profile, normalized. */
@@ -545,6 +590,9 @@ export function formatTargetBlock(context: SalesGenerationContext): string {
   const t = context.target
   const lines = [
     `## TARGET (${t.channel})`,
+    context.knowledge?.version
+      ? `- Approved company knowledge: version ${context.knowledge.version}`
+      : null,
     t.company ? `- Company: ${t.company}` : null,
     t.contactName ? `- Contact: ${t.contactName}${t.contactTitle ? `, ${t.contactTitle}` : ''}` : null,
     t.title ? `- Title: ${t.title}` : null,
@@ -632,6 +680,7 @@ export function buildSalesGenerationContext(input: {
   channel: GenerationChannel
   target: GenerationTarget
   conversation?: Partial<GenerationConversation>
+  knowledge?: GenerationKnowledge | null
 }): SalesGenerationContext {
   const conversation = { ...emptyConversation(), ...input.conversation }
   const context: SalesGenerationContext = {
@@ -642,6 +691,7 @@ export function buildSalesGenerationContext(input: {
     target: input.target,
     conversation,
     rankedProof: [],
+    knowledge: input.knowledge ?? null,
     claimableText: [],
     allowedNumbers: new Set<string>(),
   }
