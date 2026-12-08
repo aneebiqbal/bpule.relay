@@ -79,6 +79,25 @@ function migrationFiles() {
   return readdirSync(migrationsDir).filter((name) => FILE_PATTERN.test(name)).sort()
 }
 
+// The ledger is keyed by numeric prefix, so a second file sharing a prefix is
+// silently skipped (this shipped once: per_channel_responsibility). Policy-
+// skipped files never reach the ledger, so they are exempt.
+const duplicatePrefixes = new Map()
+for (const name of migrationFiles()) {
+  const version = name.match(FILE_PATTERN)[1]
+  if (skippedByPolicy(name, version)) continue
+  const list = duplicatePrefixes.get(version) ?? []
+  list.push(name)
+  duplicatePrefixes.set(version, list)
+}
+const collisions = [...duplicatePrefixes.entries()].filter(([, names]) => names.length > 1)
+if (collisions.length > 0) {
+  console.error('Duplicate migration version prefixes: the ledger keys on the prefix, so every file after the first is skipped.')
+  for (const [version, names] of collisions) console.error(`  ${version}: ${names.join(', ')}`)
+  console.error('Rename the later file(s) to a unique numeric prefix.')
+  process.exit(1)
+}
+
 // Schema changes require the owner-level DDL connection. Without it, the runner
 // first checks READ-ONLY whether anything is actually pending; it only proceeds
 // when there is genuinely nothing to do, otherwise it fails closed with the
