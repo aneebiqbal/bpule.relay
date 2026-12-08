@@ -6,6 +6,7 @@ import { generate } from '@/lib/ai/runtime'
 import { injectStyleCard } from '@/lib/style/inject'
 import { sanitizeDraft } from '@/lib/facts/sanitize'
 import { evaluateCoverLetter, evaluateScreeningAnswers, hasGenericShape, COVER_LETTER_WORDS } from '@/lib/upwork/application-gate'
+import { canActOnUpworkJob } from '@/lib/upwork/scope'
 import { AI_TELL_PHRASES, BANNED_PHRASES } from '@/lib/writing/engine'
 import { checkHumanization, rewriteToHumanize } from '@/lib/ai/humanization'
 import { rankProfilesForOpportunity, recommendBestProfile } from '@/lib/profile-match'
@@ -70,27 +71,40 @@ export async function POST(
   // whose profile someone else owns must still be eligible.
   const authCtx = await getAuthContext()
   if (!authCtx) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
+  if (job.organizationId !== authCtx.orgId) {
+    return NextResponse.json({ error: 'Job not found' }, { status: 404 })
+  }
+  // One operational scope decides both read and action authority; a manager
+  // may prepare work for a managed teammate, a rep only their own jobs.
+  const repScope = await store.resolveUpworkRepScope()
+  if (!canActOnUpworkJob(repScope, job.ownerRepId)) {
+    return NextResponse.json({ error: 'You do not have access to this job.' }, { status: 403 })
+  }
 
-  // Admin/owner on-behalf: the acting rep must belong to the caller's org.
-  // A client-supplied repId is never trusted on its own.
+  // On-behalf: an admin/owner may act for any org rep; a manager only for a
+  // rep inside their managed scope. A client-supplied repId is never trusted
+  // on its own.
   const requestedRepId = typeof body.repId === 'string' ? body.repId : null
   const isAdmin = Boolean(authCtx.isAdmin || authCtx.isOwner)
   let actingRepId = user.rep.id
   if (requestedRepId && requestedRepId !== user.rep.id) {
-    if (!isAdmin) {
+    const managerInScope = Boolean(authCtx.isManager) && canActOnUpworkJob(repScope, requestedRepId)
+    if (!isAdmin && !managerInScope) {
       return NextResponse.json({ error: 'Not authorized to generate for another rep.' }, { status: 403 })
     }
-    const { data: repRow } = await store
-      .getSupabaseClient()
-      .from('reps')
-      .select('id')
-      .eq('id', requestedRepId)
-      .eq('organization_id', authCtx.orgId)
-      .maybeSingle()
-    if (!repRow) {
-      return NextResponse.json({ error: 'That rep is not in your organization.' }, { status: 403 })
+    if (isAdmin) {
+      const { data: repRow } = await store
+        .getSupabaseClient()
+        .from('reps')
+        .select('id')
+        .eq('id', requestedRepId)
+        .eq('organization_id', authCtx.orgId)
+        .maybeSingle()
+      if (!repRow) {
+        return NextResponse.json({ error: 'That rep is not in your organization.' }, { status: 403 })
+      }
     }
-    actingRepId = repRow.id as string
+    actingRepId = requestedRepId
   }
 
   const [assignedProfiles, facts, plays] = await Promise.all([

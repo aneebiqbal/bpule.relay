@@ -7,6 +7,7 @@ import {
   listAssignedProfilesForRep,
 } from '@/lib/profiles/assigned-profiles'
 import type { UpworkScreeningAnswer } from '@/lib/domain/types'
+import { canActOnUpworkJob } from '@/lib/upwork/scope'
 import { draftIdempotencyHash } from '@/lib/upwork/draft-key'
 
 /**
@@ -46,24 +47,31 @@ export async function POST(
   const authCtx = await getAuthContext()
   if (!authCtx) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
 
+  // On-behalf: an admin/owner may act for any org rep; a manager only for a
+  // rep inside their managed scope. A client-supplied repId is never trusted
+  // on its own.
   const requestedRepId = typeof body.repId === 'string' ? body.repId : null
   const isAdmin = Boolean(authCtx.isAdmin || authCtx.isOwner)
+  const repScope = await store.resolveUpworkRepScope()
   let actingRepId = authCtx.repId
   if (requestedRepId && requestedRepId !== authCtx.repId) {
-    if (!isAdmin) {
+    const managerInScope = Boolean(authCtx.isManager) && canActOnUpworkJob(repScope, requestedRepId)
+    if (!isAdmin && !managerInScope) {
       return NextResponse.json({ error: 'Not authorized to save for another rep.' }, { status: 403 })
     }
-    const { data: repRow } = await store
-      .getSupabaseClient()
-      .from('reps')
-      .select('id')
-      .eq('id', requestedRepId)
-      .eq('organization_id', authCtx.orgId)
-      .maybeSingle()
-    if (!repRow) {
-      return NextResponse.json({ error: 'That rep is not in your organization.' }, { status: 403 })
+    if (isAdmin) {
+      const { data: repRow } = await store
+        .getSupabaseClient()
+        .from('reps')
+        .select('id')
+        .eq('id', requestedRepId)
+        .eq('organization_id', authCtx.orgId)
+        .maybeSingle()
+      if (!repRow) {
+        return NextResponse.json({ error: 'That rep is not in your organization.' }, { status: 403 })
+      }
     }
-    actingRepId = repRow.id as string
+    actingRepId = requestedRepId
   }
 
   const job = await store.getUpworkJob(jobId)
@@ -71,8 +79,8 @@ export async function POST(
   if (job.organizationId !== authCtx.orgId) {
     return NextResponse.json({ error: 'Job not found.' }, { status: 404 })
   }
-  if (job.ownerRepId !== actingRepId && !isAdmin) {
-    return NextResponse.json({ error: 'You do not own this job.' }, { status: 403 })
+  if (!canActOnUpworkJob(repScope, job.ownerRepId)) {
+    return NextResponse.json({ error: 'You do not have access to this job.' }, { status: 403 })
   }
 
   const assigned = actingRepId === authCtx.repId

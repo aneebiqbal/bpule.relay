@@ -1835,11 +1835,14 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
         }
       }
     },
-    async updateUpworkJob(id, updates) {
+    async updateUpworkJob(id, updates, actorScopeRepIds) {
       const job = upworkJobs.find((j) => j.id === id)
-      if (job) {
-        if (updates.status) job.status = updates.status
-      }
+      if (!job) return
+      // Scope-aware callers get the same ownership predicate the canonical
+      // store applies; omitted scope keeps the demo's legacy behaviour.
+      if (actorScopeRepIds !== undefined && actorScopeRepIds !== null
+        && !actorScopeRepIds.includes(job.ownerRepId ?? '')) return
+      if (updates.status) job.status = updates.status
     },
     async creditUpworkJobSaved(_jobId: string, _repId: string): Promise<void> {
       // Demo store: extraction credit is a no-op; the UI still shows the save.
