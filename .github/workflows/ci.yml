@@ -144,6 +144,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The release path itself: both workflow files must parse as YAML, the VPS
+      # deploy must stay free of a removed hosting step, and the build identity
+      # must come from the checked-out commit rather than the dispatch ref.
+      # (tests/ is owned by the release-readiness suite; this guards the files.)
+      - name: Deploy workflow guard
+        run: |
+          ruby -ryaml -e 'YAML.load_file(".github/workflows/deploy.yml"); YAML.load_file(".github/workflows/ci.yml")'
+          ! grep -niE 'vercel' .github/workflows/deploy.yml
+          grep -Fq 'git rev-parse HEAD' .github/workflows/deploy.yml
+          grep -Fq 'env.RELEASE_SHA' .github/workflows/deploy.yml
+          ! grep -Fq 'RELAY_GIT_SHA: ${{ github.sha }}' .github/workflows/deploy.yml
+
       - uses: pnpm/action-setup@v4
 
       - uses: actions/setup-node@v4

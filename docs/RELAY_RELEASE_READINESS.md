@@ -202,3 +202,114 @@ Never delete a ledger row to re-run a migration.
 | `env-validation.mjs --mode=production` (`.env.production.backup`) | FAIL, keys only |
 | Production `/api/version`, `/api/deploy-status` | read-only GET |
 | Production writes / deploys | none |
+
+---
+
+## 9. V10.3 release-path addendum (2026-12-09, Agent 2)
+
+Scope: `deploy/**`, `.github/workflows/**`, `.env*.example`,
+`scripts/qa/env-validation.mjs`, this doc. No `src/**`, `supabase/**`,
+production write, deploy, or secret value was touched.
+
+### 9.1 Deploy path, end to end
+
+`deploy.yml` (manual `workflow_dispatch` only) → checkout
+`release_sha || github.sha` → `RELEASE_SHA=$(git rev-parse HEAD)` →
+`pnpm build` with `RELAY_GIT_SHA=$RELEASE_SHA` → standalone + ops tarballs →
+scp to `/home/deploy/apps/relay-releases/$RELEASE_SHA` →
+`deploy/activate.sh $RELEASE_SHA` (migrations → optional systemd timers →
+atomic `relay-current` switch → pm2 restart with `RELAY_GIT_SHA` → 30×2s
+`/login` health check → rollback to the previous release on failure → prune to
+two releases) → the app serves `/api/version` from `RELAY_GIT_SHA` and
+`/api/deploy-status` from `/home/deploy/apps/deploy-status.json`.
+
+### 9.2 Root cause of the stale deploy
+
+Production is not broken; it is the last dispatched release.
+
+- `deploy.yml` deliberately has **no push/merge trigger** — a deploy requires a
+  manual dispatch plus `I APPROVE` (enforced by
+  `tests/release-approval-gate.test.ts`). Merging to `main` never deploys.
+- `main` is `80e874a0` (V7.2) and production `/api/version` is `80e874a0`, so
+  production == `main`. The candidate `be4e424d` is 42 commits ahead and is
+  not merged; no dispatch has been run for it.
+- `/api/deploy-status` is `idle`, so no deploy is in flight or failed.
+- Even a dispatch stops at the migration step unless `RELAY_DDL_DATABASE_URL`
+  (repo secret) or `/home/deploy/apps/relay/.env.ddl` is present:
+  `activate.sh` fails closed on pending migrations.
+
+### 9.3 Vercel
+
+There is **no Vercel dependency left in the repository**. `80e874a0` removed
+`.vercel`, `public/vercel.svg`, the `VERCEL_*` fallbacks in
+`src/app/api/version/route.ts`, and the `.gitignore` entry; a search of
+`.github/`, `deploy/`, `next.config.ts`, `package.json` and `.gitignore` finds
+no hosting reference (the remaining `vercel` strings in `src/**` are company
+tech-stack keywords, not hosting). The PR blocker is the **external Vercel
+GitHub App integration** posting `Vercel – bpule-relay` /
+`Vercel – scout-inbox` FAILURE statuses; only the owner can remove it
+(GitHub → Settings → Applications). `ci.yml` now carries a guard that fails if
+`deploy.yml` reintroduces a Vercel reference.
+
+### 9.4 Config fixes (this change)
+
+- `deploy/activate.sh`: `AIVEN_CA_CERT_PATH` is now translated to
+  `DATABASE_SSL_CA` (the only name the runtime and migration runner read),
+  before the existing `aiven-ca.pem` fallback. DDL URL precedence is now
+  explicit: dispatch secret → `.env.production` → `.env.ddl`.
+- `.env.local.example`: documents the four required `RELAY_AI_*` caps and the
+  `AIVEN_CA_CERT_PATH` alias.
+- `scripts/qa/env-validation.mjs`: a present `RELAY_AI_*` value that is not a
+  non-negative integer is now `invalid` instead of silently accepted (the code
+  would fall back to its default).
+
+### 9.5 Release-SHA visibility
+
+Verified end to end: the checkout ref, `RELEASE_SHA`, `RELAY_GIT_SHA`, the
+release directory and the pm2 env all use the checked-out commit, so
+`/api/version.sha` equals the deployed commit. The V10.2 fix (`74ee0622`) is
+present at `be4e424d`; the new `ci.yml` guard fails if
+`RELAY_GIT_SHA: ${{ github.sha }}` returns.
+
+Known minor gap (not fixed, out of scope): `BUILD_TIME` uses
+`github.event.head_commit.timestamp`, which is empty on a `workflow_dispatch`
+payload; `/api/version` then falls back to the build-time timestamp.
+
+### 9.6 Tests
+
+`ci.yml` → `release-gate` → “Deploy workflow guard” parses both workflow files
+as YAML, rejects a Vercel reference in `deploy.yml`, and asserts the SHA
+resolution tokens. `tests/` is owned by the release-readiness agent and was not
+edited. Local: `bash -n deploy/activate.sh`, the guard commands, and
+`vitest run tests/deploy-rollback.test.ts tests/qa-relay-release-readiness.test.ts`
+(43 passed).
+
+### 9.7 Owner actions (exact, in order)
+
+1. **Remove the Vercel GitHub App.** GitHub → Settings → Applications →
+   Vercel → Remove/Suspend (or unblock the account). Confirm the two
+   `Vercel – …` contexts disappear from a PR. If `main` branch protection lists
+   them as required checks, remove them there too.
+2. **Confirm the repository secrets** (Settings → Secrets and variables →
+   Actions): `VPS_SSH_KEY` (private key for `deploy@$VPS_HOST`, authorized for
+   `ssh`/`scp` and write access to `/home/deploy/apps`), `VPS_HOST`, and
+   `RELAY_DDL_DATABASE_URL` (owner-level Aiven DSN — `avnadmin`/`postgres`).
+   The dispatcher also needs write access to the repository to run
+   `workflow_dispatch`.
+3. **Confirm the VPS files** (owner-gated):
+   `/home/deploy/apps/relay/.env.production` (runtime env: `RELAY_DB_PROVIDER`,
+   `RELAY_AUTH_PROVIDER`, `DATABASE_URL`, `SERVICE_DATABASE_URL`, `CRON_SECRET`,
+   the four `RELAY_AI_*` caps), `/home/deploy/apps/relay/aiven-ca.pem` (or
+   `DATABASE_SSL_CA` in the env), and optionally
+   `/home/deploy/apps/relay/.env.ddl` with the owner DDL URL.
+4. **Merge the candidate** `be4e424d` to `main` (PR #99, or the stack) and let
+   `release-gate` go green.
+5. **Pre-deploy:** take an Aiven snapshot; rehearse migrations on a staging
+   clone with `RELAY_DDL_DATABASE_URL=<owner-dsn> node scripts/apply-migrations.mjs`.
+6. **Deploy:** dispatch `.github/workflows/deploy.yml` from `main` with
+   `confirm_production_release = "I APPROVE"` and `release_sha` = the merged
+   commit (blank = dispatched ref HEAD).
+7. **Verify:** `https://relay.bpulse.dev/api/version` → `sha` == the deployed
+   commit; `/api/deploy-status` → `state=live`; `/login` loads.
+8. **Optional:** `npm run repair:provenance -- --dry-run`, then `--apply`, and
+   keep the run id.
