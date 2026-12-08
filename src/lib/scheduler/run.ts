@@ -38,6 +38,8 @@ import { SupabaseResearchStore } from '@/lib/content/research/supabase-store'
 import { persistResearchFindings } from '@/lib/content/research/capture'
 import { emitUpworkLifecycleNotifications } from '@/lib/upwork/sweep'
 import { runSavedSearch } from '@/lib/enrichment/search-service'
+import { dailyDigest } from '@/lib/brain/service'
+import { generateExecutiveBrief } from '@/lib/executive/loader'
 
 export interface SchedulerSummary {
   ok: boolean
@@ -862,6 +864,14 @@ async function executeJob(client: DbClient, row: JobRow): Promise<Record<string,
       }).then((runId) => ({ runId }))
     case 'CONTENT_RESEARCH':
       return runContentResearch(client, row)
+    case 'EXECUTIVE_BRIEF': {
+      const brief = await generateExecutiveBrief(client, organizationId)
+      return { briefDate: brief.generatedAt.slice(0, 10), actualRevenue: brief.revenue.actualRevenue }
+    }
+    case 'BRAIN_DIGEST': {
+      const digest = await dailyDigest(client, organizationId)
+      return { digestDate: digest.generatedAt.slice(0, 10), outcomes: Object.keys(digest.outcomes).length }
+    }
   }
 }
 

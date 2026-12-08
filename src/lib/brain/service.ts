@@ -18,6 +18,7 @@ import {
   canTransition,
   isFeedbackState,
   type FeedbackState,
+  type OutcomeRow,
 } from './feedback'
 import {
   buildDigest,
@@ -141,7 +142,7 @@ export interface SubjectFilter {
 
 // ── Row mappers (DB snake_case → domain camelCase) ───────────────────────────
 
-function toDecisionRow(row: Record<string, unknown>): DecisionRow {
+export function toDecisionRow(row: Record<string, unknown>): DecisionRow {
   return {
     id: String(row.id),
     subjectType: String(row.subject_type),
@@ -289,7 +290,37 @@ export async function recordFeedback(
     .select('*')
     .single()
   if (error) throw toError(error)
-  return toFeedbackRow(data as Record<string, unknown>)
+  const feedback = toFeedbackRow(data as Record<string, unknown>)
+
+  // Every disposition is auditable in the same history as every other
+  // decision. Feedback never proposes a preference here — that stays explicit.
+  try {
+    await recordDecision(client, {
+      orgId: input.orgId,
+      actorRepId: input.actorRepId,
+      subjectType:
+        input.subjectType && isDecisionSubjectType(input.subjectType) ? input.subjectType : 'message',
+      subjectId: input.subjectId ?? input.recommendationKey,
+      decision: input.state.toUpperCase(),
+      rationale: truncate(
+        `${input.state.toUpperCase()} ${input.recommendationKey}${input.note ? `: ${input.note}` : ''}`,
+        1000,
+      ),
+      evidence: [
+        {
+          recommendationKey: input.recommendationKey,
+          state: input.state,
+          note: input.note ? truncate(input.note, 500) : null,
+        },
+      ],
+      source: 'feedback',
+    })
+  } catch (auditError) {
+    // The disposition itself is recorded; a lost audit row must not undo it.
+    console.error('[brain] feedback decision audit failed', auditError instanceof Error ? auditError.message : auditError)
+  }
+
+  return feedback
 }
 
 export async function listFeedback(
@@ -470,7 +501,7 @@ export async function getPreferenceSnapshot(
   return out
 }
 
-async function latestPreferenceValue(
+export async function latestPreferenceValue(
   client: DbClient,
   orgId: string,
   repId: string,
@@ -569,7 +600,7 @@ export async function dailyDigest(client: DbClient, orgId: string): Promise<Dige
   const nowIso = now.toISOString()
   const cutoff = new Date(now.getTime() - windowDays * DAY_MS).toISOString()
 
-  const [decisionsRes, feedbackRes] = await Promise.all([
+  const [decisionsRes, feedbackRes, conversationRes] = await Promise.all([
     client
       .from('decision_history')
       .select('subject_type,subject_id,decision,rationale,source,actor_rep_id,created_at')
@@ -583,9 +614,15 @@ export async function dailyDigest(client: DbClient, orgId: string): Promise<Dige
       .eq('organization_id', orgId)
       .order('created_at', { ascending: false })
       .limit(500),
+    client
+      .from('conversation_states')
+      .select('lead_id,won_at,lost_at')
+      .eq('organization_id', orgId)
+      .limit(1000),
   ])
   if (decisionsRes.error) throw toError(decisionsRes.error)
   if (feedbackRes.error) throw toError(feedbackRes.error)
+  if (conversationRes.error) throw toError(conversationRes.error)
 
   const decisions = ((decisionsRes.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
     subjectType: String(row.subject_type),
@@ -606,6 +643,10 @@ export async function dailyDigest(client: DbClient, orgId: string): Promise<Dige
   const windowedFeedback = feedbackRows.filter((row) => row.createdAt >= cutoff)
   const staleRecommendations = computeStaleRecommendations(feedbackRows, windowDays, nowIso)
   const { reuses, runs } = await countResearchReuses(client, orgId)
+  const outcomes = conversationOutcomeRows(
+    ((conversationRes.data ?? []) as Array<Record<string, unknown>>),
+    cutoff,
+  )
 
   const payload = buildDigest({
     orgId,
@@ -616,6 +657,7 @@ export async function dailyDigest(client: DbClient, orgId: string): Promise<Dige
     staleRecommendations,
     researchCacheReuses: reuses,
     researchRuns: runs,
+    outcomes,
   })
 
   const { error } = await client
@@ -631,6 +673,66 @@ export async function dailyDigest(client: DbClient, orgId: string): Promise<Dige
   if (error) throw toError(error)
 
   return payload
+}
+
+/**
+ * Real won/lost outcomes in the window, keyed by lead id — a lead carries no
+ * recommendation key. When both terminal timestamps exist, only the latest one
+ * counts, so a correction is not double-counted.
+ */
+function conversationOutcomeRows(
+  rows: readonly Record<string, unknown>[],
+  cutoffIso: string,
+): OutcomeRow[] {
+  const cutoffMs = Date.parse(cutoffIso)
+  const out: OutcomeRow[] = []
+  for (const row of rows) {
+    if (!row || typeof row.lead_id !== 'string') continue
+    const wonMs = parseTimeValue(row.won_at)
+    const lostMs = parseTimeValue(row.lost_at)
+    const won = wonMs !== null && wonMs >= cutoffMs
+    const lost = lostMs !== null && lostMs >= cutoffMs
+    if (won && (!lost || wonMs! >= lostMs!)) out.push({ recommendationKey: row.lead_id, outcome: 'won' })
+    else if (lost) out.push({ recommendationKey: row.lead_id, outcome: 'lost' })
+  }
+  return out
+}
+
+function parseTimeValue(value: unknown): number | null {
+  if (typeof value !== 'string' || !value) return null
+  const parsed = Date.parse(value)
+  return Number.isNaN(parsed) ? null : parsed
+}
+
+export interface DigestHistoryEntry {
+  digestDate: string
+  payload: DigestPayload
+}
+
+/** Stored digests for the last `days`, newest first. */
+export async function listDigestHistory(
+  client: DbClient,
+  orgId: string,
+  days = DIGEST_WINDOW_DAYS,
+): Promise<DigestHistoryEntry[]> {
+  const span = Math.min(365, Math.max(1, Math.floor(days) || DIGEST_WINDOW_DAYS))
+  const since = new Date(Date.now() - span * DAY_MS).toISOString().slice(0, 10)
+  const { data, error } = await client
+    .from('relay_daily_digest')
+    .select('digest_date,payload')
+    .eq('organization_id', orgId)
+    .gte('digest_date', since)
+    .order('digest_date', { ascending: false })
+    .limit(span)
+  if (error) throw toError(error)
+  return ((data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+    digestDate: String(row.digest_date),
+    payload: row.payload as DigestPayload,
+  }))
+}
+
+function truncate(value: string, max: number): string {
+  return value.length > max ? value.slice(0, max) : value
 }
 
 function toError(error: unknown): Error {
