@@ -14,6 +14,7 @@ import {
   EXECUTIVE_METRICS,
   type ExecutiveBrief,
   type ExecutiveBriefInput,
+  type ExecutiveCommercialRow,
   type ExecutiveConversationRow,
   type ExecutiveDossierRow,
   type ExecutiveLeadRow,
@@ -40,6 +41,7 @@ const LIMITS = {
   training: 5000,
   researchRuns: 500,
   dossiers: 500,
+  outcomes: 2000,
 } as const
 
 const OPEN_TASK_STATUSES: readonly UnifiedTaskStatus[] = ['OPEN', 'IN_PROGRESS', 'WAITING']
@@ -63,6 +65,13 @@ function taskKind(value: unknown): UnifiedTaskKind {
 
 function taskStatus(value: unknown): UnifiedTaskStatus {
   return value === 'OPEN' || value === 'IN_PROGRESS' || value === 'WAITING' ? value : 'OPEN'
+}
+
+/** Postgres numeric arrives as a string; keep two decimals and null for blank. */
+function numeric(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? Math.round(parsed * 100) / 100 : null
 }
 
 type Query = PromiseLike<{ data?: unknown; error?: unknown }>
@@ -118,7 +127,7 @@ export async function loadExecutiveBriefData(
   const health: Partial<Record<ExecutiveMetric, MetricHealth>> = {}
   const { start, days } = executiveWindow(windowDays, now)
 
-  const [leadRows, conversationRows, upworkJobRows, upworkApplicationRows, taskRows, repRows, trainingRows, scoringFeedbackCount, researchRunRows, dossierRows, brainFeedbackCount] =
+  const [leadRows, conversationRows, upworkJobRows, upworkApplicationRows, taskRows, repRows, trainingRows, scoringFeedbackCount, researchRunRows, dossierRows, brainFeedbackCount, commercialRows] =
     await Promise.all([
       readRows<Record<string, unknown>>(
         'leads',
@@ -224,6 +233,16 @@ export async function loadExecutiveBriefData(
           .eq('organization_id', orgId)
           .gte('created_at', start),
       ),
+      readRows<Record<string, unknown>>(
+        'commercial',
+        health,
+        client
+          .from('client_contracts')
+          .select('id, lead_id, owner_rep_id, acquisition_source, status, budget_earned, budget_currency, collected_amount, collected_currency')
+          .eq('organization_id', orgId)
+          .order('recorded_at', { ascending: false, nullsFirst: false })
+          .limit(LIMITS.outcomes),
+      ),
     ])
 
   const leads: ExecutiveLeadRow[] = leadRows.map((row) => ({
@@ -307,6 +326,20 @@ export async function loadExecutiveBriefData(
     convertedLeadId: (row.converted_lead_id as string | null) ?? null,
   }))
 
+  const commercial: ExecutiveCommercialRow[] = (health.commercial === 'unavailable' ? [] : commercialRows)
+    .filter((row) => row.lead_id != null)
+    .map((row) => ({
+      id: row.id as string,
+      leadId: row.lead_id as string,
+      ownerRepId: (row.owner_rep_id as string | null) ?? null,
+      source: (row.acquisition_source as string | null) ?? null,
+      status: row.status as ExecutiveCommercialRow['status'],
+      contractValue: numeric(row.budget_earned),
+      contractCurrency: (row.budget_currency as string | null) ?? null,
+      collectedValue: numeric(row.collected_amount),
+      collectedCurrency: (row.collected_currency as string | null) ?? null,
+    }))
+
   return {
     windowDays: days,
     leads,
@@ -320,6 +353,7 @@ export async function loadExecutiveBriefData(
     scoringFeedbackCount: scoringFeedbackCount,
     dossiers,
     brainFeedbackCount,
+    commercial,
     health,
   }
 }

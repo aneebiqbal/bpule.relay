@@ -34,6 +34,7 @@ export type ExecutiveMetric =
   | 'researchRuns'
   | 'dossiers'
   | 'brainFeedback'
+  | 'commercial'
 
 export const EXECUTIVE_METRICS: readonly ExecutiveMetric[] = [
   'leads',
@@ -47,6 +48,7 @@ export const EXECUTIVE_METRICS: readonly ExecutiveMetric[] = [
   'researchRuns',
   'dossiers',
   'brainFeedback',
+  'commercial',
 ]
 
 export interface ExecutiveLeadRow {
@@ -136,6 +138,22 @@ export interface ExecutiveDossierRow {
   convertedLeadId: string | null
 }
 
+/**
+ * A recorded commercial outcome. `contractValue` is the AGREED value;
+ * `collectedValue` is money actually received. They are never merged.
+ */
+export interface ExecutiveCommercialRow {
+  id: string
+  leadId: string | null
+  ownerRepId: string | null
+  source: string | null
+  status: 'won' | 'collected' | 'written_off'
+  contractValue: number | null
+  contractCurrency: string | null
+  collectedValue: number | null
+  collectedCurrency: string | null
+}
+
 export interface ExecutiveBriefInput {
   windowDays: number
   leads: ExecutiveLeadRow[]
@@ -149,6 +167,7 @@ export interface ExecutiveBriefInput {
   scoringFeedbackCount: number | null
   dossiers?: ExecutiveDossierRow[]
   brainFeedbackCount?: number | null
+  commercial?: ExecutiveCommercialRow[]
   health?: Partial<Record<ExecutiveMetric, MetricHealth>>
 }
 
@@ -161,13 +180,24 @@ export interface ExecutiveBrief {
     wonCount: number
     lostCount: number
     winRatePct: number | null
-    actualRevenue: 'NOT_TRACKED'
+    /** Collected total when collections exist; never an agreed-value estimate. */
+    actualRevenue: number | 'NOT_TRACKED'
+    actualRevenueBasis: 'NOT_TRACKED' | 'COLLECTED'
+    actualRevenueLabel: 'Not tracked' | 'Collected revenue'
     pipelineEstimatedValue: number | null
     pipelineBasis: 'UNKNOWN' | 'ESTIMATE'
     unknownReasons: string[]
     wonHref: string
     lostHref: string
     pipelineHref: string
+  }
+  commercial: {
+    basis: 'RECORDED' | 'NOT_TRACKED'
+    contractValue: number
+    collectedValue: number
+    currency: string | null
+    bySource: Array<{ source: string; contractValue: number; collectedValue: number; wonCount: number }>
+    wonCount: number
   }
   qualifiedOpportunities: {
     count: number
@@ -270,6 +300,49 @@ export function budgetValue(job: ExecutiveUpworkJobRow): number | null {
   return null
 }
 
+function round2(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
+/**
+ * Commercial outcomes: agreed contract value and collected revenue are
+ * separate totals. Only lead-linked rows count; the source breakdown lets
+ * management see which acquisition sources actually produce revenue.
+ */
+export function projectCommercial(rows: readonly ExecutiveCommercialRow[]): ExecutiveBrief['commercial'] {
+  const bySource = new Map<string, { source: string; contractValue: number; collectedValue: number; wonCount: number }>()
+  const currencies = new Set<string>()
+  let contractValue = 0
+  let collectedValue = 0
+  let wonCount = 0
+  for (const row of rows) {
+    if (!row.leadId) continue
+    const rowContract = row.contractValue ?? 0
+    const rowCollected = row.collectedValue ?? 0
+    contractValue += rowContract
+    collectedValue += rowCollected
+    wonCount += 1
+    if (row.contractCurrency) currencies.add(row.contractCurrency)
+    if (row.collectedCurrency) currencies.add(row.collectedCurrency)
+    const source = row.source?.trim() || 'unknown'
+    const entry = bySource.get(source) ?? { source, contractValue: 0, collectedValue: 0, wonCount: 0 }
+    entry.contractValue += rowContract
+    entry.collectedValue += rowCollected
+    entry.wonCount += 1
+    bySource.set(source, entry)
+  }
+  return {
+    basis: wonCount > 0 ? 'RECORDED' : 'NOT_TRACKED',
+    contractValue: round2(contractValue),
+    collectedValue: round2(collectedValue),
+    currency: currencies.size === 1 ? [...currencies][0] : null,
+    bySource: [...bySource.values()]
+      .map((entry) => ({ ...entry, contractValue: round2(entry.contractValue), collectedValue: round2(entry.collectedValue) }))
+      .sort((a, b) => b.contractValue - a.contractValue || a.source.localeCompare(b.source)),
+    wonCount,
+  }
+}
+
 /**
  * Urgency is a presentation label derived from stored score + urgency signal,
  * never a guess at the client's timeline. `low` is unused while qualification
@@ -366,7 +439,14 @@ export function buildExecutiveBrief(input: ExecutiveBriefInput, nowMs: number = 
     valuedJobs.length > 0 ? Math.round(valuedJobs.reduce((sum, value) => sum + value, 0)) : null
   const pipelineBasis: 'UNKNOWN' | 'ESTIMATE' = pipelineEstimatedValue === null ? 'UNKNOWN' : 'ESTIMATE'
 
-  const unknownReasons: string[] = ['Deal revenue is not stored on leads or Upwork jobs.']
+  const unknownReasons: string[] = []
+  const commercial = projectCommercial(input.commercial ?? [])
+  const actualRevenue: number | 'NOT_TRACKED' = commercial.collectedValue > 0 ? commercial.collectedValue : 'NOT_TRACKED'
+  if (commercial.basis === 'NOT_TRACKED') {
+    unknownReasons.push('Deal revenue is not stored on leads or Upwork jobs.')
+  } else if (commercial.collectedValue === 0) {
+    unknownReasons.push('Agreed contract value is recorded, but no collections have been recorded yet.')
+  }
   const unvaluedJobs = openQualifiedJobs.length - valuedJobs.length
   if (unvaluedJobs > 0) {
     unknownReasons.push(`${plural(unvaluedJobs, 'qualified open Upwork opportunity')} have no stored budget.`)
@@ -659,7 +739,9 @@ export function buildExecutiveBrief(input: ExecutiveBriefInput, nowMs: number = 
       wonCount,
       lostCount,
       winRatePct: winRate(wonCount, lostCount),
-      actualRevenue: 'NOT_TRACKED',
+      actualRevenue,
+      actualRevenueBasis: commercial.collectedValue > 0 ? 'COLLECTED' : 'NOT_TRACKED',
+      actualRevenueLabel: commercial.collectedValue > 0 ? 'Collected revenue' : 'Not tracked',
       pipelineEstimatedValue,
       pipelineBasis,
       unknownReasons,
@@ -667,6 +749,7 @@ export function buildExecutiveBrief(input: ExecutiveBriefInput, nowMs: number = 
       lostHref: '/leads?view=lost',
       pipelineHref: '/upwork',
     },
+    commercial,
     qualifiedOpportunities: {
       count: openQualifiedJobs.length + actionableDossiers.length,
       byUrgency,
