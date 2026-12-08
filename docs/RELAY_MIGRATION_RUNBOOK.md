@@ -100,3 +100,33 @@ Owner-gated: production DDL URL, VPS `aiven-ca.pem`, and the approve dispatch.
   (`--env-file=` optional). Keys and modes: `docs/RELAY_RELEASE_READINESS.md` §4.
   The script prints presence booleans only — never values — and exits non-zero on
   a missing required key. `RELAY_DDL_DATABASE_URL` is production-only.
+
+---
+
+## V10.2 release-truth additions (2026-12-08)
+
+- **Deployed vs candidate.** Production runs `80e874a0` (main, V7.2). The
+  release candidate is PR #98 at `6d3d5cf9`, 37 commits ahead, with 18 new
+  migrations. Production's ledger/pending set is owner-gated; read it with
+  `node scripts/apply-migrations.mjs` (read-only, no DDL URL). Do not rehearse
+  on `relay_local_mac`: V10.1 objects were applied there out-of-band, so its
+  17-file pending list is not a production preview.
+- **Pending-set pin.** `tests/qa-relay-release-readiness.test.ts` pins the local
+  ledger's 17-file pending set and skips when no database URL is configured or
+  the database is unreachable. It is a snapshot: applying a pending file
+  locally shrinks the set and the test asks for the list to be re-confirmed.
+  Production's pending set must be confirmed on a staging clone before deploy.
+- **Local ledger schema.** `relay_local_mac` records `version, name,
+  applied_at`; the runner's bootstrap creates `version, installed_at`. The
+  runner only reads `version`, so both work — do not assume `installed_at`
+  exists in an older ledger.
+- **Provenance repair.** `20261208140000_provenance_repair_backup.sql` is DDL
+  only (snapshot table + indexes). The data repair is owner-run:
+  `npm run repair:provenance -- --dry-run`, then `--apply`; `--rollback <runId>`
+  restores a run. Never apply the data repair from the migration runner.
+- **CA variable.** The runtime reads `DATABASE_SSL_CA` (inline PEM or a path).
+  `AIVEN_CA_CERT_PATH` is read nowhere; `deploy/activate.sh` exports
+  `DATABASE_SSL_CA` from `/home/deploy/apps/relay/aiven-ca.pem` at deploy time.
+- **Env validation.** `--mode=production` requires `RELAY_DDL_DATABASE_URL` and
+  the four `RELAY_AI_*` cap keys. The in-repo `.env.production.backup` is
+  redacted/stale and fails it; the real production env is on the VPS.

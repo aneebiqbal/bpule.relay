@@ -1,241 +1,204 @@
-# Relay V10.1 — Release Readiness
+# Relay — Release Truth (V10.2 / PR #98)
 
 Date: 2026-12-08
-Branch: `feat/relay-v101-revenue-ready` (HEAD `1205c638`, plus uncommitted V10.1 work)
-Scope: release truth, migration ledger, env contract, index/perf, tenant isolation,
-AI-budget recovery, deploy/rollback, blockers. No production access was used.
+Branch: `feat/relay-v102-production-regression` @ `6d3d5cf9` (== PR #98 head)
+Production: https://relay.bpulse.dev
 
 ---
 
 ## 1. Verdict
 
 ```
-V10.1 CODE:        audited locally — contracts pass, typecheck passes
-RELEASE:           BLOCKED — see §8 owner actions
-PRODUCTION DEPLOY: NOT PERFORMED (and must not be from this workspace)
+DEPLOYED:          80e874a0  (main, V7.2)   — the code production is running
+RELEASE CANDIDATE: 6d3d5cf9  (PR #98 head)  — 37 commits / 229 files ahead of main
+STATUS:            CODE READY — RELEASE BLOCKED ON OWNER ACTIONS (§7)
+DEPLOY:            NOT PERFORMED from this workspace
 ```
 
-The automated facts are green in this workspace (38 targeted contract tests,
-`tsc --noEmit` clean). Release stays blocked on human-owned inputs: open PRs,
-the production owner DDL credential + Aiven CA, a deployable preview for the
-browser gate, and a staged migration rehearsal.
+**The errors the owner reported are in the deployed V7.2 code.** Every fix on
+this branch is unreleased: merging or committing changes nothing in production.
+Deploying this branch (PR #98) is required, after the owner actions in §7.
 
 ---
 
-## 2. Merged-vs-open PR truth (verified with `gh`)
-
-| PR | State | Head | Title |
-|----|-------|------|-------|
-| #93 | MERGED | `fb03a42320` | V7.3.1 — production closure: evidence-only sender-provenance repair |
-| #94 | MERGED | `cec66dd000` | V8.0 — Autonomous Revenue OS |
-| #95 | OPEN | `abd0ee6f72` | V8.1 — Eight-day BD onboarding program |
-| #96 | OPEN | `40a57e49f6` | V9 — Intelligence Core & Product Integration |
-| #97 | OPEN | `29495fd93c` | V10 — Autonomous Growth OS |
-
-Branch ancestry verified locally (`git merge-base --is-ancestor`):
-
-```
-#95 abd0ee6f72 ⊂ #96 40a57e49f6 ⊂ #97 29495fd93c ⊂ feat/relay-v101-revenue-ready 1205c638
-```
-
-So the stack is real even though each PR targets `main`. Merge/squash order must
-be #95 → #96 → #97 → this branch, or the diff reviewed as one ordered series.
-Nothing here is merged; do not describe V10.1 as shipped.
-
----
-
-## 3. Migration ledger state
-
-Audit of `supabase/migrations/` at the time of writing:
+## 2. Deployed vs latest delta
 
 | Fact | Value |
 |------|-------|
-| Numbered migrations (`/^(\d+)_.*\.sql$/`) | 247 |
-| 14-digit timestamp prefixes (chronological; lexicographic = numeric) | 184 |
-| Legacy short prefixes (4–5 digits) | 63 — all recorded long ago |
-| Policy-skipped file | `20261110080000_responsibility_reconciliation_v49.sql` (needs `RELAY_INCLUDE_V49=1`) |
-| Duplicate prefixes, non-policy files | **none** |
-| Documented collision | `20261110080000` shared by the v4.9 reconciliation (skipped) and `..._upwork_lifecycle_v51.sql` |
-| Non-numbered SQL, never ledger-run | `apply_observability_ddl.sql`, `helper_add_identity_assignments_updated_at.sql` |
+| Production `/api/version` | `sha=80e874a0…`, `appVersion=0.8.0`, `databaseProvider=postgres`, `authProvider=aiven` |
+| Production `/api/deploy-status` | `{"state":"idle","sha":null}` |
+| `main` / `origin/main` | `80e874a0` (V7.2 — "per-channel assignment + drop Vercel") |
+| This branch / PR #98 head | `6d3d5cf9` |
+| Delta | 37 commits ahead, 0 behind, 229 files, +31,742 / −294 |
+| New migrations vs main | 18 (V7.3.1 → V10.1) |
+| Merge base | `80e874a0` (production == the base) |
 
-Ordering: `scripts/apply-migrations.mjs` sorts filenames lexicographically. That is
-safe for every current migration (all 14-digit prefixes sort numerically). It is
-**not** numeric for the legacy 4–5-digit files: e.g. `00905_…` sorts before
-`0091_…`. Those are already in the ledger, so there is no live effect — but new
-migrations must keep the 14-digit prefix form.
+Open PR stack (all target `main`, all `MERGEABLE`):
 
-Ledger vs filesystem on the local database (`psql -U mac -p 5433 -d relay_local_mac`):
-229 recorded versions, 17 pending files, including the old seed/repair files and
-the V9/V10/V10.1 additive set. Several V10.1 tables/indexes already exist locally
-from out-of-band application, so **the local database is not a valid apply
-rehearsal**. Use the staging clone (§9).
+| PR | Head | Title | CI |
+|----|------|-------|----|
+| #95 | `abd0ee6f` | V8.1 — Eight-day BD onboarding | `test` red (4 contracts) — fixed by later commits |
+| #96 | `40a57e49` | V9 — Intelligence Core | green |
+| #97 | `29495fd9` | V10 — Autonomous Growth OS | green |
+| #98 | `6d3d5cf9` | V10.1 — Master Audit & Revenue Readiness | green |
 
-Manifest: `release-manifest.json` still carries the last full gate run's fields
-(`generatedAt` 2026-10-28, `productionGate: BLOCKED`, `shaGate: NOT_VERIFIED`,
-test counts from an older suite). Only the derived `migrationVersion` was
-refreshed here to the current HEAD `20261212050000_v101_accounts.sql`. The file
-is gitignored, so that refresh is a local artifact only; a full refresh requires
-`pnpm qa:release && pnpm qa:manifest` — it runs the whole gate suite and was
-deliberately not run in this audit.
+`#95 ⊂ #96 ⊂ #97 ⊂ #98` (verified with `git merge-base --is-ancestor`).
+**Merge #98 alone** — its branch already contains #95–#97 — or merge in order
+after #95's red is understood. #95's `test` failure is four contract tests
+(the new `/training` route, the team-nav surface count, and white-on-light in
+`src/components/training/training-workspace.tsx`); the same suite is green at
+#98. Nothing here is merged; do not describe V10.x as shipped.
 
-The executable ledger audit is
-`tests/qa-relay-release-readiness.test.ts` (fails on any non-policy duplicate
-prefix and on a manifest version that does not exist on disk).
+> Concurrent work: another agent is adding V10.2 (untracked
+> `20261213000000_v102_sender_confirmation.sql`, `src/**` edits). It is WIP, not
+> part of the #98 candidate; the ledger pin in §3 is a snapshot.
 
 ---
 
-## 4. Environment contract
+## 3. Migration ledger
 
-New validator: `scripts/qa/env-validation.mjs`.
+| Fact | Value |
+|------|-------|
+| Numbered files | 247 in the #98 candidate (184 with 14-digit prefixes, 63 legacy 4–5 digit); 248 in the working tree with the untracked V10.2 file |
+| Unique prefixes | 246 (247 with the V10.2 file) |
+| Collisions | 1 — `20261110080000` shared by the policy-skipped v4.9 reconciliation and `..._upwork_lifecycle_v51.sql` (documented, exempt) |
+| New since main | 18 in the candidate (19 in the working tree) |
+| Local ledger (`relay_local_mac`) | 229 recorded, 17 pending |
+| Production ledger | owner-gated; read with `node scripts/apply-migrations.mjs` (read-only, no DDL URL) |
+
+Local pending set (17): `0044_seed_revenue_identities`, `0079_seed_client_contracts`,
+`0080_seed_portfolio_projects`, `20261208130000_per_channel_responsibility`,
+`20261208140000_provenance_repair_backup`, `20261209120000_bd_training_program`,
+`20261210000000_v9_company_knowledge`, `20261210010000_v9_opportunity_dossiers`,
+`20261210020000_v9_relay_brain`, `20261211000000_v10_training_curriculum`,
+`20261211010000_v10_upwork_application_unique`, `20261211030000_v10f_dossier_research`,
+`20261211040000_v10_discovery_sources`, `20261212000000_v101_commercial_outcomes`,
+`20261212010000_v101_discovery_quality`, `20261212030000_v101_outcomes_stage_taxonomy`,
+`20261212040000_v101_revision_org_created_idx`.
+
+The local DB has V10.1 objects applied out-of-band, so it is **not** a valid
+apply rehearsal. Rehearse on a staging clone (§7).
+
+Ordering: `scripts/apply-migrations.mjs` sorts lexicographically. That is safe
+for the 14-digit prefixes (lexicographic == numeric); the legacy 4–5-digit files
+sort non-numerically but are already recorded. New migrations keep the 14-digit
+form.
+
+Ledger audit: `npx vitest run tests/qa-relay-release-readiness.test.ts --silent`.
+It fails on a non-policy duplicate prefix, a 14-digit prefix out of numeric
+order, a manifest version absent from disk, or a local-ledger pending set that
+drifted from the pinned list (opt-in; skips without a database URL).
+
+---
+
+## 4. Environment / deployment
+
+`/api/version` confirms production runs `postgres` + `aiven`. `.env.local` and
+`.env.staging` agree (`postgres`/`aiven`); the `.env.*pre-aiven.bak` files are
+`neon`/`neon` (historical).
+
+The only in-repo production env artifact, `.env.production.backup`, is **stale
+and redacted**: `RELAY_DB_PROVIDER="[SENSITIVE]"`, Supabase + `VERCEL_*` keys,
+and it fails production validation (missing `RELAY_DDL_DATABASE_URL` and the
+four `RELAY_AI_*` cap keys). The real production env is on the VPS
+(`/home/deploy/apps/relay/.env.production`) and is owner-gated.
 
 ```bash
-node scripts/qa/env-validation.mjs --mode=local     [--env-file=.env.local]
-node scripts/qa/env-validation.mjs --mode=staging   [--env-file=.env.staging]
-node scripts/qa/env-validation.mjs --mode=production [--env-file=.env.production]
+env -i PATH="$PATH" node scripts/qa/env-validation.mjs \
+  --mode=production --env-file=.env.production.backup
+# RESULT: FAIL — RELAY_DB_PROVIDER invalid; RELAY_AI_* + RELAY_DDL_DATABASE_URL missing
 ```
 
-It prints `KEY present|missing|invalid` and `RESULT: PASS|FAIL`; it never reads
-or prints values. Exit code is 1 when a required key is absent/invalid, 2 on a
-bad mode.
+Ambiguity to resolve owner-side: the runtime CA variable is `DATABASE_SSL_CA`
+(inline PEM or path). `deploy/activate.sh` comments that `.env.production` sets
+`AIVEN_CA_CERT_PATH`, but **no code reads that name**; activate.sh instead
+exports `DATABASE_SSL_CA` from `/home/deploy/apps/relay/aiven-ca.pem`. Confirm
+the VPS env uses `DATABASE_SSL_CA` (or relies on the activate.sh fallback).
 
-| Key | local | staging | production |
-|-----|:-----:|:-------:|:----------:|
-| `RELAY_DB_PROVIDER` (`postgres`/`supabase`/`neon`) | required | required | required |
-| `RELAY_AUTH_PROVIDER` (`aiven`/`supabase`/`neon`) | required | required | required |
-| `DATABASE_URL` | required | required | required |
-| `SERVICE_DATABASE_URL` | required | required | required |
-| `CRON_SECRET` | required | required | required |
-| `RELAY_AI_DAILY_CALLS` / `_MONTHLY_CALLS` / `_DAILY_CENTS` / `_MONTHLY_CENTS` | optional (code defaults) | required | required |
-| `RELAY_DDL_DATABASE_URL` (owner role) | — | — | required |
+Provenance repair (V7.3.1, owner-gated): migration
+`20261208140000_provenance_repair_backup.sql` creates the snapshot table only;
+`npm run repair:provenance` (`scripts/repair-sender-provenance.ts`) performs the
+data repair in `--dry-run` / `--apply` / `--rollback <runId>` modes and needs the
+owner DDL connection. Evidence-only, idempotent, reversible.
 
 ---
 
-## 5. Index / performance audit
+## 5. CI / Vercel blockers
 
-Local `pg_stat_user_tables` / `pg_indexes` review of the new tables.
-
-Added (clearly warranted, idempotent, additive):
-
-- `supabase/migrations/20261212040000_v101_revision_org_created_idx.sql`
-  — `company_knowledge_revisions (organization_id, created_at desc)`.
-  `listRevisions()` filters by `organization_id` and orders by `created_at desc`,
-  and the RLS select policy applies the same predicate; there was no index with
-  `organization_id` leading. Measured on the local DB with 22,814 synthetic rows
-  inside a rolled-back transaction:
-
-  | Plan | Execution | Notes |
-  |------|-----------|-------|
-  | Seq Scan + top-N sort | 2.488 ms, 305 buffers | grows with total revisions across all orgs |
-  | Index Scan | 0.324 ms, 2004 buffers | sort eliminated; ~7.7× faster, constant per org |
-
-Reviewed and deliberately **not** added (no query filters on them today; avoid
-index bloat): `converted_lead_id`, `actor_rep_id`, `owner_rep_id`, `recorded_by`,
-`approved_by`/`created_by`/`changed_by`/`published_by`, `supersedes_id`.
-Noted, not changed: `relay_ai_usage_org_month_idx` duplicates the
-`(organization_id, usage_date)` primary-key prefix and could be dropped by a
-future cleanup migration.
-
----
-
-## 6. Tenant isolation and permissions
-
-Verified locally on all 15 V10/V10.1 tables (the 14 listed in the task plus
-`companies`, added concurrently by another agent):
-
-- RLS is **enabled** on every one (`pg_class.relrowsecurity = true`).
-- Every table has an org-scoped `select` policy (`organization_id = current_org_id()`
-  or the `reps` subquery form).
-- Every write policy carries an organization predicate.
-- Canonical-record writes (contracts, company knowledge, curricula) require an
-  admin/manager predicate.
-- `decision_history` and `recommendation_feedback` have no update/delete policy —
-  append-only by construction.
-- New write routes gate on auth + role and pass `auth.orgId` into the service:
-  `src/app/api/revenue/route.ts`, `src/app/api/revenue/[id]/route.ts`,
-  `src/app/api/opportunities/[id]/reject/route.ts` (plus the read-only shortlist).
-
-Grants on Aiven: `relay_app` is a member of `authenticated`, and the default ACL
-for the owner roles grants `relay_app`/`relay_service` DML on newly created
-tables. Explicit `grant`s in migrations are therefore not required for the app
-role; `anon` holds nothing. This was verified against the local default ACL and
-role membership, not production.
-
-Known nits (reported, not changed): `relay_daily_digest` and
-`relay_executive_briefs` allow any org member to update the cached payload
-(org-scoped, not cross-tenant); the CI adversarial RLS job needs Supabase
-secrets and so is skipped in this repo — it does not exercise Aiven anyway.
+- **Vercel GitHub App is blocked.** Every open PR carries two FAILURE status
+  contexts, `Vercel – bpule-relay` and `Vercel – scout-inbox`, linking to
+  `vercel.com/knowledge/why-is-my-account-deployment-blocked`. That leaves all
+  four PRs `UNSTABLE`. Production deploys through the VPS/pm2 workflow
+  (`deploy.yml` → `deploy/activate.sh`); main dropped Vercel in `80e874a0`.
+  **Owner:** remove/suspend the Vercel GitHub App integration (GitHub →
+  Settings → Applications) or resolve the blocked account. No workflow-file
+  change fixes this.
+- **PR #95 `test` red** (4 contract tests) — see §2; green at #98.
+- **Supabase secrets absent** in CI, so the `rls-adversarial` job is skipped by
+  design (it does not exercise Aiven). Not a blocker; the repository-artifact
+  RLS contracts in the readiness suite cover the new tables.
+- **Deploy secrets.** `deploy.yml` needs `VPS_SSH_KEY`, `VPS_HOST` and
+  `RELAY_DDL_DATABASE_URL`. This token cannot read secret names (GitHub 403),
+  so the owner must confirm all three are set before dispatching.
+- `release-manifest.json` / `qa-artifacts/release-state.json` are stale
+  generated artifacts (2026-10-28 / 2026-11-18). Regenerate with
+  `pnpm qa:release && pnpm qa:manifest`; do not hand-edit.
+- **Deploy identity fixed (this audit).** `deploy.yml` now resolves
+  `RELEASE_SHA` from the checked-out commit and uses it for the build identity,
+  the release directory and activation. Previously a pinned `release_sha` was
+  checked out while `github.sha` (the dispatch ref's HEAD) was baked into
+  `/api/version` and the release path, so a pinned deploy would report one SHA
+  while serving another. No other workflow change was needed or safe.
 
 ---
 
-## 7. AI budget failure recovery
+## 6. Rollback
 
-- Fail-closed: `reserveRelayAiBudget()` returns `{ok:false}` on RPC error *or*
-  thrown exception; the orchestrator turns a refusal into a failed run instead of
-  skipping synthesis. Covered by unit tests with fake clients.
-- Atomic and reversible: `public.relay_ai_reserve` upserts the day counter,
-  evaluates daily/monthly call+cost caps, and on refusal decrements
-  `calls`/`cents` back in the same call. Concurrent reservations serialize on the
-  `(organization_id, usage_date)` row. Contract test pins the upsert + rollback.
-- Gap (owner decision, not fixed here — `src/lib/**` is owned by another agent):
-  if the model call throws *after* a successful reservation, the reserved amount
-  is kept. That is conservative (spend is under-counted, never over-counted), but
-  repeated provider failures can exhaust the daily cap without real calls. A
-  compensating decrement/release path would close it.
+Unchanged: Aiven point-in-time recovery, or a new additive reverse migration;
+application rollback via `relay-current` → previous release (two retained).
+Never delete a ledger row to re-run a migration.
 
 ---
 
-## 8. Deploy path and rollback
+## 7. Owner actions (in order)
 
-Deploy is manual and approval-gated (`.github/workflows/deploy.yml`): dispatch
-with `confirm_production_release = "I APPROVE"` and optionally `release_sha`.
-`deploy/activate.sh` then: applies migrations first (owner DDL URL; fails closed
-when pending), atomically switches `relay-current`, restarts pm2, health-checks
-`/login`, and rolls back to the previous release on failure. The ops tarball
-ships `supabase/migrations`, `scripts/apply-migrations.mjs`, and `deploy/`.
-
-Rollback options (unchanged): Aiven point-in-time recovery, or a new additive
-reverse migration; application rollback is `relay-current` → previous release
-(last releases retained). Never delete a ledger row to re-run a migration.
-
-No workflow changes were needed; CI/deploy references checked out clean.
-
----
-
-## 9. Open blockers and exact owner actions
-
-1. **Open stack.** Review and merge/squash #95 → #96 → #97 → this branch in
-   order, or record that they land as one series.
-2. **Production credentials.** Provide the owner DDL DSN (`avnadmin`/`postgres`)
-   as a repository secret / VPS `.env.ddl`, and place `aiven-ca.pem` at
-   `/home/deploy/apps/relay/aiven-ca.pem`. Only the owner can do this; no secret
-   was requested or printed by this audit.
-3. **Staging migration rehearsal (owner-run):**
+1. **Clear Vercel.** Remove the Vercel GitHub App integration (or unblock the
+   account) so the PRs leave `UNSTABLE`.
+2. **Merge the candidate.** Merge PR #98 (contains #95–#97) to `main`, or merge
+   #95 → #96 → #97 → #98 in order. Do not describe V10.x as shipped until merged.
+3. **Production credentials.** Confirm the repository secrets `VPS_SSH_KEY`,
+   `VPS_HOST` and `RELAY_DDL_DATABASE_URL` are set; provide the owner DDL DSN
+   (`avnadmin`/`postgres`) as `RELAY_DDL_DATABASE_URL` and/or VPS `.env.ddl`,
+   and place `aiven-ca.pem` at `/home/deploy/apps/relay/aiven-ca.pem`. No
+   secret was requested or printed by this audit.
+4. **Staging migration rehearsal (owner-run):**
    ```bash
    node scripts/qa/env-validation.mjs --mode=staging --env-file=.env.staging
    RELAY_DDL_DATABASE_URL=<staging-owner-dsn> node scripts/apply-migrations.mjs
    ```
-   Confirm the 17 pending files apply and re-run cleanly (idempotent resume).
-4. **Release gate refresh (owner-run, full suite):**
-   `pnpm qa:release && pnpm qa:manifest`, with `E2E_BASE_URL` pointed at a
-   deployed preview. Vercel is reported blocked ("Account is blocked"), so
-   resolve that or use the VPS staging URL; the browser/SHA gates stay NOT_RUN
-   until then.
-5. **Production deploy (owner-run):** dispatch `deploy.yml` with `I APPROVE`
-   after 1–4 are green and a pre-deploy Aiven snapshot exists.
-6. **AI-budget gap decision:** accept conservative reservation retention, or
-   assign a compensating release path.
+   Confirm the pending set applies and re-runs cleanly (idempotent resume).
+5. **Release gate refresh (owner-run, full suite):**
+   `pnpm qa:release && pnpm qa:manifest` with `E2E_BASE_URL` pointed at a
+   deployed preview; confirm `gitSha` == the merged commit and
+   `migrationVersion` == the newest migration on disk.
+6. **Provenance repair (owner-run, optional):** `npm run repair:provenance`
+   (`--dry-run` first) after the deploy, then `--apply`; keep the run id.
+7. **Production deploy (owner-run):** dispatch `.github/workflows/deploy.yml`
+   with `confirm_production_release = "I APPROVE"` and `release_sha` = the merged
+   commit, after a pre-deploy Aiven snapshot. Verify `/api/version` reports the
+   new SHA.
 
 ---
 
-## 10. Verification log (this workspace)
+## 8. Verification log (this workspace)
 
 | Check | Result |
 |-------|--------|
-| `npx vitest run tests/qa-relay-release-readiness.test.ts --silent` | **38 passed** |
-| `npx tsc --noEmit` | exit 0 |
-| `env-validation.mjs --mode=production` (empty env) | FAIL, exit 1, keys only |
-| `env-validation.mjs --mode=production` (complete env) | PASS, exit 0, no values printed |
-| Migration duplicate-prefix audit | 0 non-policy collisions |
-| RLS / policy / route / budget contracts | all pass (38 tests) |
-| Index before/after | 2.488 ms → 0.324 ms at 22.8k rows |
-| Production access | none attempted |
+| `npx tsc --noEmit` | exit 2 — 4 errors, all in the concurrent V10.2 WIP `src/lib/conversation/sender-review.ts`; this task's files are clean (tests are excluded from tsc) |
+| `npx vitest run tests/qa-relay-release-readiness.test.ts --silent` | 41 passed |
+| Migration duplicate-prefix audit | 1 documented policy collision, 0 others |
+| `apply-migrations.mjs` read-only pending check | 17 pending, fails closed with the DDL request (exit 1) |
+| `deploy.yml` YAML parse | valid (ruby YAML) |
+| `env-validation.mjs --mode=production` (`.env.production.backup`) | FAIL, keys only |
+| Production `/api/version`, `/api/deploy-status` | read-only GET |
+| Production writes / deploys | none |

@@ -51,6 +51,13 @@ jobs:
         with:
           ref: ${{ github.event.inputs.release_sha || github.sha }}
 
+      # The build identity and the release directory must name the commit that
+      # was actually checked out. `github.sha` is the dispatch ref's HEAD, which
+      # differs from `release_sha` on a pinned deploy — the app would then
+      # report one SHA while serving another.
+      - name: Resolve release SHA
+        run: echo "RELEASE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
       - uses: pnpm/action-setup@v4
         with:
           version: 9.12.0
@@ -80,7 +87,7 @@ jobs:
 
       - name: Install and build on GitHub
         env:
-          RELAY_GIT_SHA: ${{ github.sha }}
+          RELAY_GIT_SHA: ${{ env.RELEASE_SHA }}
           BUILD_TIME: ${{ github.event.head_commit.timestamp }}
         run: |
           pnpm install --frozen-lockfile
@@ -114,19 +121,19 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
         run: |
           ssh deploy@"$VPS_HOST" \
-            "mkdir -p /home/deploy/apps/relay-releases/$GITHUB_SHA"
+            "mkdir -p /home/deploy/apps/relay-releases/$RELEASE_SHA"
 
           scp /tmp/relay-release.tar.gz \
-            deploy@"$VPS_HOST":/home/deploy/apps/relay-releases/"$GITHUB_SHA"/release.tar.gz
+            deploy@"$VPS_HOST":/home/deploy/apps/relay-releases/"$RELEASE_SHA"/release.tar.gz
 
           scp /tmp/relay-ops.tar.gz \
-            deploy@"$VPS_HOST":/home/deploy/apps/relay-releases/"$GITHUB_SHA"/ops.tar.gz
+            deploy@"$VPS_HOST":/home/deploy/apps/relay-releases/"$RELEASE_SHA"/ops.tar.gz
 
       - name: Activate release
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
         run: |
-          ssh deploy@"$VPS_HOST" bash -s -- "$GITHUB_SHA" "${{ secrets.RELAY_DDL_DATABASE_URL }}" <<'REMOTE'
+          ssh deploy@"$VPS_HOST" bash -s -- "$RELEASE_SHA" "${{ secrets.RELAY_DDL_DATABASE_URL }}" <<'REMOTE'
           set -euo pipefail
           SHA="$1"
           export RELAY_DDL_DATABASE_URL="${2:-}"
