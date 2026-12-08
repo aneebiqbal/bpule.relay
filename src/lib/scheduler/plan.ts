@@ -37,6 +37,7 @@ export type OperationalJobKind =
   | 'CONTENT_RESEARCH'
   | 'EXECUTIVE_BRIEF'
   | 'BRAIN_DIGEST'
+  | 'DAILY_GROWTH_CYCLE'
 
 export type DayStage = 'early' | 'midday' | 'at_risk' | 'final' | 'end'
 
@@ -113,6 +114,11 @@ export function planOperationalJobs(input: {
   // Deterministic learning surfaces: one brief and one digest per business day.
   jobs.push(job('EXECUTIVE_BRIEF', 'day'))
   jobs.push(job('BRAIN_DIGEST', 'day'))
+
+  // V10.1: one orchestrated cycle per business day. It runs its eight steps in
+  // order internally; planning it here keeps the existing outbox as the only
+  // scheduler and the dedupe key makes a replay a no-op.
+  jobs.push(job('DAILY_GROWTH_CYCLE', 'day'))
 
   // Recovery: if the worker was down through the end of the previous operating
   // day, its close job was never planned. In the first two hours of a new day,

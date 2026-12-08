@@ -55,6 +55,16 @@ export interface SchedulerSummary {
   deadLettered: number
   /** Stale RUNNING jobs reclaimed by the generic reaper. */
   reaped: number
+  /** Last daily-cycle outcome per organization processed by this run. */
+  cycles: Array<{
+    organizationId: string
+    businessDate: string
+    state: string
+    complete: boolean | null
+    steps: number
+    error: string | null
+    completedAt: string | null
+  }>
 }
 
 interface JobRow {
@@ -67,6 +77,7 @@ interface JobRow {
   attempt: number
   max_attempts: number
   payload: Record<string, unknown>
+  result?: Record<string, unknown> | null
 }
 
 interface RepDayRow {
@@ -276,6 +287,20 @@ async function refreshRepDays(
   }
 
   return { refreshed }
+}
+
+/**
+ * V10.1 cycle step: materialise every rep day, then refresh its canonical state.
+ * Idempotent — a replay only rewrites the same derived values.
+ */
+export async function refreshToday(
+  client: DbClient,
+  policy: OperatingPolicy,
+  organizationId: string,
+  businessDate: string,
+) {
+  await ensureRepDays(client, organizationId, businessDate, policy)
+  return refreshRepDays(client, policy, organizationId, businessDate)
 }
 
 async function emitWarnings(
@@ -580,7 +605,7 @@ async function prepareCarryover(
   return { prepared, nextDate }
 }
 
-async function evaluateFollowUps(
+export async function evaluateFollowUps(
   client: DbClient,
   organizationId: string,
   businessDate: string,
@@ -805,7 +830,7 @@ async function retryEmails(client: DbClient, organizationId: string) {
   return { checked: attempts?.length ?? 0, reconciled }
 }
 
-async function executeJob(client: DbClient, row: JobRow): Promise<Record<string, unknown>> {
+export async function executeJob(client: DbClient, row: JobRow): Promise<Record<string, unknown>> {
   const organizationId = row.organization_id
   const businessDate = row.business_date
   const policy = await loadOperatingPolicy(organizationId, client)
@@ -872,6 +897,21 @@ async function executeJob(client: DbClient, row: JobRow): Promise<Record<string,
       const digest = await dailyDigest(client, organizationId)
       return { digestDate: digest.generatedAt.slice(0, 10), outcomes: Object.keys(digest.outcomes).length }
     }
+    case 'DAILY_GROWTH_CYCLE': {
+      // The cycle owns its own checkpoints; the job only owns the lease,
+      // attempt/backoff and the durable result payload.
+      const { runDailyGrowthCycle } = await import('@/lib/orchestration/daily-cycle')
+      const existing =
+        row.result && typeof row.result.dailyCycle === 'object' && row.result.dailyCycle !== null
+          ? (row.result.dailyCycle as never)
+          : null
+      const result = await runDailyGrowthCycle(client, organizationId, businessDate, {
+        policy,
+        now: currentInstant(),
+        existingResult: existing,
+      })
+      return { dailyCycle: result }
+    }
   }
 }
 
@@ -920,6 +960,47 @@ async function runContentResearch(client: DbClient, row: JobRow): Promise<Record
   }
 }
 
+/**
+ * Claim one pending job with a bounded lease (`locked_at`). Only the worker that
+ * moves the row out of pending proceeds; a second claimant is a no-op.
+ */
+export async function claimOperationalJob(client: DbClient, row: JobRow, now: Date): Promise<boolean> {
+  const attempt = (row.attempt ?? 0) + 1
+  const { data: claimed } = await client
+    .from('operational_jobs')
+    .update({
+      state: 'running',
+      locked_at: now.toISOString(),
+      attempt,
+      updated_at: now.toISOString(),
+    })
+    .eq('id', row.id)
+    .eq('state', 'pending')
+    .select('id')
+  return Boolean(claimed && claimed.length > 0)
+}
+
+/**
+ * Release a failed claim: back to pending with backoff, or dead once the attempt
+ * ceiling is reached. A crash never releases explicitly — the stale reaper does
+ * that after STALE_RUNNING_MS.
+ */
+export async function releaseOperationalJob(
+  client: DbClient,
+  row: JobRow,
+  outcome: { dead: boolean; message: string; attempt: number; now: Date },
+): Promise<void> {
+  await client
+    .from('operational_jobs')
+    .update({
+      state: outcome.dead ? 'dead' : 'pending',
+      last_error: outcome.message.slice(0, 1000),
+      next_attempt_at: new Date(outcome.now.getTime() + backoffMinutes(outcome.attempt) * 60_000).toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', row.id)
+}
+
 export async function runOperationalScheduler(options: {
   now?: Date
   organizationId?: string
@@ -929,6 +1010,7 @@ export async function runOperationalScheduler(options: {
   const now = options.now ?? currentInstant()
   const limit = Math.min(500, Math.max(1, options.limit ?? 200))
   const client = options.client ?? createServiceSupabase()
+  const plannedOrganizationIds: string[] = []
 
   const summary: SchedulerSummary = {
     ok: true,
@@ -940,6 +1022,7 @@ export async function runOperationalScheduler(options: {
     failed: 0,
     deadLettered: 0,
     reaped: 0,
+    cycles: [],
   }
 
   let orgQuery = client.from('organizations').select('id')
@@ -954,6 +1037,7 @@ export async function runOperationalScheduler(options: {
   for (const organization of organizations ?? []) {
     const organizationId = organization.id as string
     summary.organizations += 1
+    plannedOrganizationIds.push(organizationId)
 
     const policy = await loadOperatingPolicy(organizationId, client)
     const businessDate = orgDate(now, policy.timezone, policy.dailyResetTime)
@@ -1000,7 +1084,7 @@ export async function runOperationalScheduler(options: {
 
   let dueQuery = client
     .from('operational_jobs')
-    .select('id, organization_id, business_date, rep_id, job_kind, time_bucket, attempt, max_attempts, payload')
+    .select('id, organization_id, business_date, rep_id, job_kind, time_bucket, attempt, max_attempts, payload, result')
     .eq('state', 'pending')
     .lte('next_attempt_at', now.toISOString())
   if (options.organizationId) dueQuery = dueQuery.eq('organization_id', options.organizationId)
@@ -1014,22 +1098,9 @@ export async function runOperationalScheduler(options: {
   }
 
   for (const row of (due ?? []) as JobRow[]) {
-    const attempt = (row.attempt ?? 0) + 1
-
     // Claim: only one worker can move this row out of pending.
-    const { data: claimed } = await client
-      .from('operational_jobs')
-      .update({
-        state: 'running',
-        locked_at: now.toISOString(),
-        attempt,
-        updated_at: now.toISOString(),
-      })
-      .eq('id', row.id)
-      .eq('state', 'pending')
-      .select('id')
-
-    if (!claimed || claimed.length === 0) continue
+    if (!(await claimOperationalJob(client, row, now))) continue
+    const attempt = (row.attempt ?? 0) + 1
 
     try {
       const result = await executeJob(client, row)
@@ -1051,15 +1122,38 @@ export async function runOperationalScheduler(options: {
 
       if (dead) summary.deadLettered += 1
 
-      await client
-        .from('operational_jobs')
-        .update({
-          state: dead ? 'dead' : 'pending',
-          last_error: message.slice(0, 1000),
-          next_attempt_at: new Date(now.getTime() + backoffMinutes(attempt) * 60_000).toISOString(),
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', row.id)
+      await releaseOperationalJob(client, row, { dead, message, attempt, now })
+    }
+  }
+
+  // Last cycle result per organization, newest first — the management surface
+  // for "did today's cycle run, and how far did it get".
+  if (plannedOrganizationIds.length > 0) {
+    const { data: cycleRows, error: cycleError } = await client
+      .from('operational_jobs')
+      .select('organization_id, business_date, state, result, last_error, completed_at')
+      .eq('job_kind', 'DAILY_GROWTH_CYCLE')
+      .in('organization_id', plannedOrganizationIds)
+      .order('completed_at', { ascending: false, nullsFirst: false })
+      .limit(100)
+    if (!cycleError) {
+      const lastByOrg = new Map<string, Record<string, unknown>>()
+      for (const row of (cycleRows ?? []) as Array<Record<string, unknown>>) {
+        const orgId = String(row.organization_id)
+        if (!lastByOrg.has(orgId)) lastByOrg.set(orgId, row)
+      }
+      summary.cycles = [...lastByOrg.values()].map((row) => {
+        const result = row.result as { dailyCycle?: { complete?: boolean; steps?: unknown[] } } | null
+        return {
+          organizationId: String(row.organization_id),
+          businessDate: String(row.business_date),
+          state: String(row.state),
+          complete: typeof result?.dailyCycle?.complete === 'boolean' ? result.dailyCycle.complete : null,
+          steps: Array.isArray(result?.dailyCycle?.steps) ? result.dailyCycle.steps.length : 0,
+          error: (row.last_error as string | null) ?? null,
+          completedAt: (row.completed_at as string | null) ?? null,
+        }
+      })
     }
   }
 
