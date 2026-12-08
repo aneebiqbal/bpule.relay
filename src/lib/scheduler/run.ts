@@ -128,7 +128,7 @@ export async function reapStaleRunningJobs(
   let deadLettered = 0
   for (const row of (staleJobs ?? []) as Array<{ id: string; attempt: number | null; max_attempts: number | null }>) {
     const dead = (row.attempt ?? 0) >= (row.max_attempts ?? 5)
-    await client
+    const { error: updateError } = await client
       .from('operational_jobs')
       .update({
         state: dead ? 'dead' : 'pending',
@@ -137,6 +137,8 @@ export async function reapStaleRunningJobs(
         updated_at: now.toISOString(),
       })
       .eq('id', row.id)
+    // An unreaped row must not be counted as reaped; the next tick retries it.
+    if (updateError) throw updateError
     if (dead) deadLettered += 1
     else reaped += 1
   }
@@ -757,11 +759,14 @@ async function sendQueuedEmail(
   // Without an owner rep there is no identity assignment to check against, so
   // the send cannot be authorized. Fail closed rather than inventing a sender.
   if (!repId) {
-    await client
+    const { error: blockError } = await client
       .from('prepared_email_drafts')
       .update({ draft_status: 'FAILED', blocked_reason: 'sender_identity_unauthorized', updated_at: new Date().toISOString() })
       .eq('organization_id', organizationId)
       .eq('id', draftId)
+    // An unrecorded block leaves the draft READY and silently unsent, so the
+    // job must fail and retry rather than report a clean skip.
+    if (blockError) throw new Error(blockError.message)
     return { blocked: ['sender_identity_unauthorized'] }
   }
 
@@ -776,11 +781,12 @@ async function sendQueuedEmail(
 
   if (!decision.eligible) {
     const nowIso = new Date().toISOString()
-    await client
+    const { error: blockError } = await client
       .from('prepared_email_drafts')
       .update({ draft_status: 'FAILED', blocked_reason: decision.blockers.join(','), updated_at: nowIso })
       .eq('organization_id', organizationId)
       .eq('id', draftId)
+    if (blockError) throw new Error(blockError.message)
     return { blocked: decision.blockers, reason: decision.reason }
   }
 
@@ -1104,7 +1110,7 @@ export async function runOperationalScheduler(options: {
 
     try {
       const result = await executeJob(client, row)
-      await client
+      const { error: doneError } = await client
         .from('operational_jobs')
         .update({
           state: 'done',
@@ -1114,6 +1120,9 @@ export async function runOperationalScheduler(options: {
           updated_at: new Date().toISOString(),
         })
         .eq('id', row.id)
+      // A job whose completion cannot be persisted is a failure: it goes through
+      // the normal retry/dead-letter path instead of being reported as executed.
+      if (doneError) throw new Error(doneError.message)
       summary.executed += 1
     } catch (error) {
       summary.failed += 1

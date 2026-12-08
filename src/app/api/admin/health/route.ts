@@ -3,6 +3,8 @@ import { getAuthContext } from '@/lib/auth/organization'
 import { can } from '@/lib/auth/organization'
 import { createServiceSupabase } from '@/lib/supabase/service'
 import { computeHealth } from '@/lib/admin/health'
+import { researchBudgetToday } from '@/lib/ai/research-budget'
+import { schedulerDiagnostics } from '@/lib/scheduler/diagnostics'
 
 export const maxDuration = 30
 
@@ -18,6 +20,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Admin access required.' }, { status: 403 })
   }
 
-  const report = await computeHealth(createServiceSupabase(), ctx.orgId)
-  return NextResponse.json(report)
+  const client = createServiceSupabase()
+  // Diagnostics are fail-soft: a missing scheduler/budget table degrades to
+  // zeros/null instead of taking the whole health surface down.
+  const [report, scheduler, researchBudget] = await Promise.all([
+    computeHealth(client, ctx.orgId),
+    schedulerDiagnostics(client, ctx.orgId),
+    researchBudgetToday(client, ctx.orgId),
+  ])
+  return NextResponse.json({ ...report, scheduler, researchBudget })
 }
