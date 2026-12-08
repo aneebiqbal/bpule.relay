@@ -1,17 +1,18 @@
 /**
  * BD onboarding progress service.
  *
- * The curriculum is static approved content (`curriculum.ts`); this module only
- * reads and writes per-rep progress. A score is never self-assigned: it is null
- * until a manager reviews, so a trainee cannot mark themselves ready.
+ * The curriculum is editable, versioned content (`curriculum-service.ts`) with
+ * the static eight-day program as its v1 seed; this module reads and writes
+ * per-rep progress. A score is never self-assigned: it is null until a manager
+ * reviews, so a trainee cannot mark themselves ready.
  */
 import type { DbClient } from '@/lib/db/types'
 import {
   TRAINING_CURRICULUM,
-  TRAINING_EXERCISE_COUNT,
   trainingExercise,
   type TrainingDay,
 } from './curriculum'
+import { getPublishedCurriculum, toTrainingDays } from './curriculum-service'
 
 export type TrainingStatus = 'not_started' | 'in_progress' | 'submitted' | 'passed' | 'needs_coaching'
 
@@ -23,6 +24,8 @@ export interface TrainingProgressRow {
   feedback: string | null
   reviewedBy: string | null
   completedAt: string | null
+  /** Curriculum version the row was written against; null for legacy rows. */
+  curriculumVersion?: string | null
 }
 
 export interface ProgressPatch {
@@ -30,6 +33,16 @@ export interface ProgressPatch {
   answer?: string | null
   score?: number | null
   feedback?: string | null
+}
+
+/**
+ * Write context for a progress row. `exerciseIds` is the published set when a
+ * DB curriculum is live, so a trainee can submit an exercise a manager added
+ * after the static file shipped.
+ */
+export interface TrainingProgressScope {
+  curriculumVersion?: string | null
+  exerciseIds?: ReadonlySet<string>
 }
 
 const VALID_STATUS: ReadonlySet<string> = new Set([
@@ -47,7 +60,7 @@ export async function listTrainingProgress(
 ): Promise<TrainingProgressRow[]> {
   const { data, error } = await client
     .from('training_progress')
-    .select('exercise_id, status, score, answer, feedback, reviewed_by, completed_at')
+    .select('exercise_id, status, score, answer, feedback, reviewed_by, completed_at, curriculum_version')
     .eq('organization_id', orgId)
     .eq('rep_id', repId)
     .limit(500)
@@ -60,6 +73,7 @@ export async function listTrainingProgress(
     feedback: (row.feedback as string | null) ?? null,
     reviewedBy: (row.reviewed_by as string | null) ?? null,
     completedAt: (row.completed_at as string | null) ?? null,
+    curriculumVersion: (row.curriculum_version as string | null) ?? null,
   }))
 }
 
@@ -70,8 +84,12 @@ export async function upsertTrainingProgress(
   repId: string,
   exerciseId: string,
   patch: ProgressPatch,
+  scope?: TrainingProgressScope,
 ): Promise<void> {
-  if (!trainingExercise(exerciseId)) throw new Error('UNKNOWN_EXERCISE')
+  const allowed = scope?.exerciseIds
+  if (allowed ? !allowed.has(exerciseId) : !trainingExercise(exerciseId)) {
+    throw new Error('UNKNOWN_EXERCISE')
+  }
   const status = patch.status ?? 'in_progress'
   if (!VALID_STATUS.has(status)) throw new Error('INVALID_STATUS')
 
@@ -79,9 +97,11 @@ export async function upsertTrainingProgress(
     organization_id: orgId,
     rep_id: repId,
     exercise_id: exerciseId,
+    curriculum_exercise_id: exerciseId,
     status,
     updated_at: new Date().toISOString(),
   }
+  if (scope?.curriculumVersion !== undefined) payload.curriculum_version = scope.curriculumVersion
   if (patch.answer !== undefined) payload.answer = patch.answer
   if (status === 'submitted' || status === 'passed') payload.completed_at = new Date().toISOString()
 
@@ -99,8 +119,12 @@ export async function reviewTrainingProgress(
   exerciseId: string,
   reviewerRepId: string,
   patch: { score?: number | null; feedback?: string | null; status?: TrainingStatus },
+  scope?: TrainingProgressScope,
 ): Promise<void> {
-  if (!trainingExercise(exerciseId)) throw new Error('UNKNOWN_EXERCISE')
+  const allowed = scope?.exerciseIds
+  if (allowed ? !allowed.has(exerciseId) : !trainingExercise(exerciseId)) {
+    throw new Error('UNKNOWN_EXERCISE')
+  }
   if (patch.score !== undefined && patch.score !== null && (patch.score < 0 || patch.score > 100)) {
     throw new Error('INVALID_SCORE')
   }
@@ -108,8 +132,10 @@ export async function reviewTrainingProgress(
 
   const payload: Record<string, unknown> = {
     reviewed_by: reviewerRepId,
+    curriculum_exercise_id: exerciseId,
     updated_at: new Date().toISOString(),
   }
+  if (scope?.curriculumVersion !== undefined) payload.curriculum_version = scope.curriculumVersion
   if (patch.score !== undefined) payload.score = patch.score
   if (patch.feedback !== undefined) payload.feedback = patch.feedback
   if (patch.status) payload.status = patch.status
@@ -144,9 +170,13 @@ export interface RepReadiness {
   weakDays: number[]
 }
 
-/** Pure projection: where is this rep, and which days still need work? */
+/**
+ * Pure projection: where is this rep, and which days still need work?
+ * Rows match by stable exercise id only, never by version, so progress survives a new published version.
+ */
 export function projectRepReadiness(
   rows: ReadonlyArray<TrainingProgressRow>,
+  curriculum: readonly TrainingDay[] = TRAINING_CURRICULUM,
 ): Omit<RepReadiness, 'repId' | 'name'> {
   const byExercise = new Map(rows.map((row) => [row.exerciseId, row]))
   const weakDays: number[] = []
@@ -154,8 +184,9 @@ export function projectRepReadiness(
   let submitted = 0
   let passed = 0
   let needsCoaching = 0
+  const total = curriculum.reduce((count, day) => count + day.exercises.length, 0)
 
-  for (const day of TRAINING_CURRICULUM) {
+  for (const day of curriculum) {
     let dayStarted = false
     let dayPassed = true
     for (const exercise of day.exercises) {
@@ -175,12 +206,12 @@ export function projectRepReadiness(
   }
 
   return {
-    total: TRAINING_EXERCISE_COUNT,
+    total,
     started,
     submitted,
     passed,
     needsCoaching,
-    pct: TRAINING_EXERCISE_COUNT === 0 ? 0 : Math.round((passed / TRAINING_EXERCISE_COUNT) * 100),
+    pct: total === 0 ? 0 : Math.round((passed / total) * 100),
     weakDays,
   }
 }
@@ -193,17 +224,20 @@ export interface TeamTrainingRow {
 
 /** Manager view across the team. Scope is the caller's organization. */
 export async function listTeamTraining(client: DbClient, orgId: string): Promise<TeamTrainingRow[]> {
-  const [repRows, progressRows] = await Promise.all([
+  const [repRows, progressRows, published] = await Promise.all([
     client.from('reps').select('id, name').eq('organization_id', orgId).limit(200),
     client
       .from('training_progress')
       .select('rep_id, exercise_id, status, score, completed_at')
       .eq('organization_id', orgId)
       .limit(5000),
+    getPublishedCurriculum(client, orgId),
   ])
   if (repRows.error) throw repRows.error
   if (progressRows.error) throw progressRows.error
 
+  // Readiness follows the published curriculum, so progress survives a new version.
+  const curriculum = published ? toTrainingDays(published) : TRAINING_CURRICULUM
   const byRep = new Map<string, TrainingProgressRow[]>()
   for (const row of (progressRows.data ?? []) as Array<Record<string, unknown>>) {
     const repId = row.rep_id as string
@@ -223,16 +257,17 @@ export async function listTeamTraining(client: DbClient, orgId: string): Promise
   return ((repRows.data ?? []) as Array<{ id: string; name: string }>).map((rep) => ({
     repId: rep.id,
     name: rep.name,
-    readiness: projectRepReadiness(byRep.get(rep.id) ?? []),
+    readiness: projectRepReadiness(byRep.get(rep.id) ?? [], curriculum),
   }))
 }
 
 /** Curriculum with a rep's progress merged in, for the training workspace. */
 export function curriculumWithProgress(
   rows: ReadonlyArray<TrainingProgressRow>,
+  curriculum: readonly TrainingDay[] = TRAINING_CURRICULUM,
 ): Array<{ day: TrainingDay; exercises: Array<{ id: string; status: TrainingStatus; score: number | null; answer: string | null }> }> {
   const byExercise = new Map(rows.map((row) => [row.exerciseId, row]))
-  return TRAINING_CURRICULUM.map((day) => ({
+  return curriculum.map((day) => ({
     day,
     exercises: day.exercises.map((exercise) => {
       const row = byExercise.get(exercise.id)

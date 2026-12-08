@@ -3,8 +3,14 @@ import { getAuthContext } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
 import {
   TRAINING_CURRICULUM,
+  TRAINING_CURRICULUM_KEY,
   TRAINING_CURRICULUM_VERSION,
 } from '@/lib/training/curriculum'
+import {
+  getPublishedCurriculum,
+  toTrainingDays,
+  trainingCurriculumStamp,
+} from '@/lib/training/curriculum-service'
 import {
   curriculumWithProgress,
   listTrainingProgress,
@@ -26,27 +32,36 @@ export async function GET(
   const { repId } = await params
 
   const client = await createServerSupabase()
-  const { data: repRow } = await client
-    .from('reps')
-    .select('id, name')
-    .eq('id', repId)
-    .eq('organization_id', auth.orgId)
-    .maybeSingle()
-  if (!repRow) return NextResponse.json({ error: 'Rep not found.' }, { status: 404 })
+  const [repResult, published, progress] = await Promise.all([
+    client
+      .from('reps')
+      .select('id, name')
+      .eq('id', repId)
+      .eq('organization_id', auth.orgId)
+      .maybeSingle(),
+    getPublishedCurriculum(client, auth.orgId),
+    listTrainingProgress(client, auth.orgId, repId),
+  ])
+  if (!repResult.data) return NextResponse.json({ error: 'Rep not found.' }, { status: 404 })
+  const repRow = repResult.data
 
-  const progress = await listTrainingProgress(client, auth.orgId, repId)
+  const days = published ? toTrainingDays(published) : TRAINING_CURRICULUM
   return NextResponse.json({
     repId,
     name: repRow.name as string,
-    version: TRAINING_CURRICULUM_VERSION,
-    readiness: projectRepReadiness(progress),
-    days: TRAINING_CURRICULUM.map((day) => ({
+    key: TRAINING_CURRICULUM_KEY,
+    version: published
+      ? trainingCurriculumStamp(published.key, published.version)
+      : TRAINING_CURRICULUM_VERSION,
+    curriculumVersion: published?.version ?? null,
+    readiness: projectRepReadiness(progress, days),
+    days: days.map((day) => ({
       id: day.id,
       day: day.day,
       title: day.title,
       skills: day.skills,
       exercises: day.exercises,
     })),
-    progress: curriculumWithProgress(progress),
+    progress: curriculumWithProgress(progress, days),
   })
 }

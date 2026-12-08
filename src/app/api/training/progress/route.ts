@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthContext } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
+import { getPublishedTrainingScope } from '@/lib/training/curriculum-service'
 import { upsertTrainingProgress, type TrainingStatus } from '@/lib/training/service'
 
 export const dynamic = 'force-dynamic'
@@ -27,7 +28,15 @@ export async function POST(request: NextRequest) {
 
   const client = await createServerSupabase()
   try {
-    await upsertTrainingProgress(client, auth.orgId, auth.repId, body.exerciseId, { status, answer })
+    const scope = await getPublishedTrainingScope(client, auth.orgId)
+    await upsertTrainingProgress(
+      client,
+      auth.orgId,
+      auth.repId,
+      body.exerciseId,
+      { status, answer },
+      scope ?? undefined,
+    )
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error'
     const status = message === 'UNKNOWN_EXERCISE' ? 404 : 400
