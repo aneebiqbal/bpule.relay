@@ -178,6 +178,9 @@ export async function runPermittedDiscoveryRun(input: DiscoveryRunInput): Promis
       company: person.company,
       title: `${person.title} · ${person.company}`,
       domain: person.companyDomain,
+      companyDomain: person.companyDomain,
+      // A provider contact is a research row, not a demand signal.
+      intent: null,
       context: {
         provider,
         providerPersonId: person.providerPersonId,
@@ -283,10 +286,15 @@ interface SourceRow {
   interval_secs: number
 }
 
-const INTENT_LABELS: readonly IntentLabel[] = ['purchasing_intent', 'hiring', 'strategic_hypothesis']
+const INTENT_LABELS: readonly IntentLabel[] = [
+  'purchasing_intent',
+  'hiring',
+  'strategic_hypothesis',
+  'partner_channel',
+]
 
 function emptyIntents(): Record<IntentLabel, number> {
-  return { purchasing_intent: 0, hiring: 0, strategic_hypothesis: 0 }
+  return { purchasing_intent: 0, hiring: 0, strategic_hypothesis: 0, partner_channel: 0 }
 }
 
 async function acquireOpportunityLock(db: DbClient, now: Date): Promise<boolean> {
@@ -358,7 +366,12 @@ async function runOpportunitySource(
     for (const job of result.jobs) {
       if (!job.sourceJobId || !job.title) continue
       const input = opportunityInputFromJob(job, source, now)
-      const key = opportunityDedupeKey(job.company, opportunitySignalKey(source.id, job))
+      const meta = input.context?.discovery as { companyDomain?: string | null } | undefined
+      const key = opportunityDedupeKey(
+        job.company,
+        opportunitySignalKey(source.id, job),
+        meta?.companyDomain ?? null,
+      )
       const isNew = !knownKeys.has(key)
       // Throws on a real write failure; the run is marked failed below.
       await upsertDossier(db, orgId, input)
@@ -445,7 +458,9 @@ async function runUpworkDossiers(
     let created = 0
     let updated = 0
     for (const job of jobs) {
-      const key = opportunityDedupeKey(job.clientName ?? 'Unknown Upwork client', `job:${job.id}`)
+      const fields = (job.extractedFields ?? {}) as Record<string, unknown>
+      const companyDomain = typeof fields.companyDomain === 'string' ? fields.companyDomain : null
+      const key = opportunityDedupeKey(job.clientName ?? 'Unknown Upwork client', `job:${job.id}`, companyDomain)
       const isNew = !knownKeys.has(key)
       await upsertDossierFromUpworkJob(db, orgId, job)
       if (isNew) {
@@ -508,7 +523,7 @@ export async function runOpportunityDiscovery(
       for (const label of INTENT_LABELS) intents[label] += summary.intents[label]
     }
 
-    const health = await loadSourceHealth(db)
+    const health = await loadSourceHealth(db, orgId)
     // No source row means nothing was attempted; that is the only "empty" mode
     // and it carries no synthetic records.
     return {

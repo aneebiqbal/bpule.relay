@@ -50,12 +50,25 @@ export function opportunitySignalKey(sourceId: string, job: Pick<DiscoveryJob, '
   return `job:${sourceId}:${job.sourceJobId}`
 }
 
-/** Normalized company + signal; stable across runs, distinct per posting. */
+/**
+ * Identity key for one observation. A real company domain collapses the same
+ * account across sources; otherwise the source ref separates postings.
+ */
 export function opportunityDedupeKey(
   company: string | null | undefined,
   signalKey: string,
+  companyDomain?: string | null,
 ): string {
-  return buildDedupeKey(company, signalKey)
+  return buildDedupeKey(company, signalKey, companyDomain)
+}
+
+/** The only board kind whose link is the company's own site. */
+export function companyDomainForJob(
+  source: OpportunitySourceRef,
+  job: Pick<DiscoveryJob, 'applyUrl' | 'sourceUrl'>,
+): string | null {
+  if (source.kind !== 'rss') return null
+  return hostOf(job.applyUrl) ?? hostOf(job.sourceUrl)
 }
 
 function hostOf(value: string | null | undefined): string | null {
@@ -71,6 +84,7 @@ const INTENT_SIGNAL: Record<IntentLabel, Omit<DossierSignal, 'evidence'>> = {
   purchasing_intent: { topic: 'intent_purchase', polarity: 'positive', strength: 'strong' },
   hiring: { topic: 'intent_hiring', polarity: 'positive', strength: 'moderate' },
   strategic_hypothesis: { topic: 'intent_strategic', polarity: 'neutral', strength: 'weak' },
+  partner_channel: { topic: 'intent_partner', polarity: 'positive', strength: 'moderate' },
 }
 
 /**
@@ -108,11 +122,19 @@ export function opportunityInputFromJob(
     ? job.postedAt
     : now.toISOString()
   const excerpt = job.excerpt || job.description.slice(0, 400)
+  const companyDomain = companyDomainForJob(source, job)
 
   return {
     company: job.company ?? 'Unknown company',
     title: job.title,
     domain: hostOf(job.sourceUrl) ?? hostOf(job.applyUrl),
+    companyDomain,
+    // Full description: keyword noise in a job ad is only distinguishable from
+    // real demand with the employment context intact.
+    text: job.description ?? job.excerpt,
+    intent: intent.classification,
+    intentReasons: intent.reasons,
+    employmentSignal: intent.employmentSignal,
     context: {
       discovery: {
         sourceId: source.id,
@@ -122,12 +144,15 @@ export function opportunityInputFromJob(
         url: job.applyUrl ?? job.sourceUrl ?? null,
         location: job.locationRaw ?? null,
         postedAt: job.postedAt ?? null,
+        companyDomain,
         intent: {
           classification: intent.classification,
           score: intent.score,
           purchaseScore: intent.purchaseScore,
           hiringScore: intent.hiringScore,
           strategicScore: intent.strategicScore,
+          partnerScore: intent.partnerScore,
+          employmentSignal: intent.employmentSignal,
           reasons: intent.reasons,
         },
       },
@@ -176,16 +201,25 @@ export interface SourceHealthRow extends OpportunitySourceRef {
   last_status: 'running' | 'ok' | 'partial' | 'failed' | null
   last_started_at: string | null
   jobs_found: number | null
+  /** Real dossier count and conversions for this source; never fabricated. */
+  dossiers: number | null
+  conversions: number | null
+  /** conversions / dossiers, rounded; null when the source has no dossiers. */
+  conversion_rate: number | null
   adapter_id: string
   keyless: boolean
 }
 
-/** Every source plus its latest run outcome — what the discover route reports. */
-export async function loadSourceHealth(db: DbClient): Promise<SourceHealthRow[]> {
+/**
+ * Every source plus its latest run outcome and real yield. When `orgId` is
+ * given, yield is scoped to that organization's dossiers.
+ */
+export async function loadSourceHealth(db: DbClient, orgId?: string | null): Promise<SourceHealthRow[]> {
   const result = await db.raw!<Record<string, unknown>[]>(
     `select s.id, s.name, s.kind, s.base_url, s.config, s.enabled, s.interval_secs, s.cursor,
             s.last_run_at, s.last_ok_at, s.last_error, s.consecutive_failures,
-            r.status as last_status, r.started_at as last_started_at, r.jobs_found
+            r.status as last_status, r.started_at as last_started_at, r.jobs_found,
+            y.dossiers, y.conversions
      from job_sources s
      left join lateral (
        select status, started_at, jobs_found
@@ -194,7 +228,15 @@ export async function loadSourceHealth(db: DbClient): Promise<SourceHealthRow[]>
        order by started_at desc
        limit 1
      ) r on true
+     left join lateral (
+       select count(*)::int as dossiers,
+              count(converted_lead_id)::int as conversions
+       from opportunity_dossiers d
+       where (d.context->'discovery'->>'sourceId') = s.id
+         and (?::uuid is null or d.organization_id = ?::uuid)
+     ) y on true
      order by s.id`,
+    [orgId ?? null, orgId ?? null],
   )
   if (result.error) throw new Error(result.error.message)
   return (result.data ?? []).map((row) => {
@@ -215,6 +257,12 @@ export async function loadSourceHealth(db: DbClient): Promise<SourceHealthRow[]>
       last_status: (row.last_status as SourceHealthRow['last_status']) ?? null,
       last_started_at: (row.last_started_at as string) ?? null,
       jobs_found: row.jobs_found == null ? null : Number(row.jobs_found),
+      dossiers: row.dossiers == null ? null : Number(row.dossiers),
+      conversions: row.conversions == null ? null : Number(row.conversions),
+      conversion_rate:
+        row.dossiers == null || Number(row.dossiers) === 0
+          ? null
+          : Math.round((Number(row.conversions ?? 0) / Number(row.dossiers)) * 10_000) / 10_000,
       adapter_id: adapterId,
       keyless: isKeylessAdapter(adapterId),
     }

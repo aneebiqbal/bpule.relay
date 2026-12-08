@@ -3,6 +3,7 @@ import { createScoutStore } from '@/lib/store'
 import { listDossiers } from '@/lib/opportunities/service'
 import { OpportunityList } from '@/components/opportunities/dossier-card'
 import { RunDiscoveryButton } from '@/components/opportunities/run-discovery-button'
+import { ShortlistPanel } from '@/components/opportunities/shortlist-panel'
 import { PageHeader } from '@/components/ui/page-header'
 import { V4Error } from '@/components/v4/primitives'
 
@@ -40,6 +41,7 @@ export default async function OpportunitiesPage() {
             <RunDiscoveryButton />
           </div>
         ) : null}
+        {auth.isManager || auth.isAdmin || auth.isOwner ? <ShortlistPanel /> : null}
         {error ? (
           <V4Error message={error} />
         ) : (
