@@ -46,8 +46,8 @@ export interface SearchInput {
   opportunities?: Array<{ id: string; title: string; companyName: string | null; status: string }>
   /** Canonical job listings. */
   jobs?: Array<{ id: string; title: string; company: string | null }>
-  /** Companies (the account record). */
-  accounts?: Array<{ id: string; key: string; name: string }>
+  /** Companies (the canonical account record). */
+  accounts?: Array<{ id: string; key: string; name: string; domain?: string | null }>
   /** Portfolio projects, linked to the profile that owns them. */
   projects?: Array<{ id: string; title: string; profileId: string | null }>
 }
@@ -112,7 +112,7 @@ export function buildSearchGroups(input: SearchInput): SearchGroups {
       .map((j) => ({ id: j.id, label: j.title, detail: j.company, href: `/jobs/${j.id}` })),
     accounts: startsFirst((input.accounts ?? []).filter((a) => matches(a.name)), (a) => a.name)
       .slice(0, PER_GROUP)
-      .map((a) => ({ id: a.id, label: a.name, detail: null, href: `/accounts/${encodeURIComponent(a.key)}` })),
+      .map((a) => ({ id: a.id, label: a.name, detail: a.domain ?? null, href: `/accounts/${encodeURIComponent(a.key)}` })),
     projects: startsFirst((input.projects ?? []).filter((p) => matches(p.title)), (p) => p.title)
       .slice(0, PER_GROUP)
       .map((p) => ({ id: p.id, label: p.title, detail: null, href: `/team/profiles/${p.profileId ?? ''}` })),
@@ -200,7 +200,7 @@ export async function searchOperational(
 
   const accountsQ = client
     .from('companies')
-    .select('id, name, company_key')
+    .select('id, name, company_key, domain')
     .eq('organization_id', auth.orgId)
     .ilike('name', like)
     .order('name', { ascending: true })
@@ -224,7 +224,11 @@ export async function searchOperational(
   const knowledge = (knowledgeRes.data ?? []) as SearchInput['knowledge']
   const opportunities = (opportunitiesRes.data ?? []) as SearchInput['opportunities']
   const jobs = (jobsRes.data ?? []) as SearchInput['jobs']
-  const accounts = (accountsRes.data ?? []) as SearchInput['accounts']
+  // The table column is `company_key`; the group contract uses `key`. Mapping
+  // here (not casting) is what keeps the account href from becoming undefined.
+  const accounts = ((accountsRes.data ?? []) as Array<{ id: string; name: string; company_key: string; domain: string | null }>).map(
+    (row) => ({ id: row.id, key: row.company_key, name: row.name, domain: row.domain }),
+  )
   const projects = (projectsRes.data ?? []) as SearchInput['projects']
   const taskRows = tasksRes.error && isMissingRelation(tasksRes.error)
     ? []
