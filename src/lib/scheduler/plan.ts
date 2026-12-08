@@ -35,6 +35,8 @@ export type OperationalJobKind =
   | 'RETRY_EMAIL'
   | 'DISCOVER_PROSPECTS'
   | 'CONTENT_RESEARCH'
+  | 'EXECUTIVE_BRIEF'
+  | 'BRAIN_DIGEST'
 
 export type DayStage = 'early' | 'midday' | 'at_risk' | 'final' | 'end'
 
@@ -107,6 +109,10 @@ export function planOperationalJobs(input: {
   // only touches attempts already marked FAILED after the provider accepted.
   jobs.push(job('SYNC_MAILBOX', 'sync'))
   jobs.push(job('RETRY_EMAIL', 'retry'))
+
+  // Deterministic learning surfaces: one brief and one digest per business day.
+  jobs.push(job('EXECUTIVE_BRIEF', 'day'))
+  jobs.push(job('BRAIN_DIGEST', 'day'))
 
   // Recovery: if the worker was down through the end of the previous operating
   // day, its close job was never planned. In the first two hours of a new day,
