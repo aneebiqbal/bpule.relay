@@ -115,7 +115,7 @@ export function V4ManagerHome({
         action={
           <>
             <Link
-              href="/tasks?scope=team"
+              href="/tasks?assign=1"
               className="inline-flex items-center gap-1.5 rounded-lg bg-solid px-3.5 py-2 text-[13px] font-medium text-on-solid transition-transform active:scale-[0.98]"
             >
               Assign Task
@@ -371,7 +371,7 @@ export function V4ManagerHome({
               </ul>
             )}
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Link href="/tasks?scope=team" className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite hover:text-ink">
+              <Link href="/tasks?source=ASSIGNED&view=all" className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite hover:text-ink">
                 View team assigned work <ChevronRight className="size-3.5" aria-hidden />
               </Link>
               <span className="text-[11px] text-stone">· overdue assigned work is visible per person above</span>
