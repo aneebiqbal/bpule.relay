@@ -16,6 +16,8 @@ import {
   assembleDossier,
   signalsFromText,
   dedupeSignals,
+  isStaleDossier,
+  STALE_AFTER_DAYS,
   type AssembledDossier,
   type AssembleDossierInput,
   type Confidence,
@@ -32,6 +34,7 @@ import {
   type DossierValue,
   type ValueBasis,
 } from './dossier'
+import type { IntentLabel } from './intent'
 
 export interface OpportunityDossierRow {
   id: string
@@ -57,8 +60,33 @@ export interface OpportunityDossierRow {
   status: DossierStatus
   converted_lead_id: string | null
   freshness: DossierFreshness
+  intent: IntentLabel | null
+  intent_reasons: string[]
+  employment_signal: boolean
+  company_domain: string | null
+  rejected_reason: string | null
+  rejected_at: string | null
+  archive_reason: string | null
   created_at: string
   updated_at: string
+}
+
+/** Manager-controlled rejection reasons. */
+export const REJECTION_REASONS = [
+  'not_a_fit',
+  'full_time_employment',
+  'no_budget',
+  'no_authority',
+  'duplicate',
+  'out_of_scope',
+  'other',
+] as const
+export type RejectionReason = (typeof REJECTION_REASONS)[number]
+
+export class DossierRejectionError extends Error {
+  constructor(message: string, readonly status: 400 | 404 | 409 = 400) {
+    super(message)
+  }
 }
 
 export interface ListDossiersFilter {
@@ -198,6 +226,7 @@ function mergeAssembled(next: AssembledDossier, existing: OpportunityDossierRow 
     company: next.companyName,
     title: next.title,
     domain: next.domain,
+    companyDomain: next.companyDomain ?? existing.company_domain ?? null,
     context: { ...((existing.context ?? {}) as Record<string, unknown>), ...next.context },
     signals,
     evidence,
@@ -207,6 +236,11 @@ function mergeAssembled(next: AssembledDossier, existing: OpportunityDossierRow 
     value,
     source: next.source,
     sourceRef: next.sourceRef,
+    // The newest observation owns the label; a source that cannot classify one
+    // never erases an existing, evidence-backed label.
+    intent: next.intent !== null ? next.intent : existing.intent ?? null,
+    intentReasons: next.intent !== null ? next.intentReasons : existing.intent_reasons ?? [],
+    employmentSignal: next.employmentSignal || existing.employment_signal === true,
   })
 
   // The lookup key was built with the caller's signalKey; reassembling from
@@ -273,6 +307,10 @@ export async function upsertDossier(
     status: existing?.status ?? 'OPEN',
     converted_lead_id: existing?.converted_lead_id ?? null,
     freshness: JSON.stringify(merged.freshness),
+    intent: merged.intent,
+    intent_reasons: JSON.stringify(merged.intentReasons),
+    employment_signal: merged.employmentSignal,
+    company_domain: merged.companyDomain,
   }
 
   const { data, error } = await client
@@ -293,6 +331,7 @@ export async function createManualDossier(
     ...input,
     source: 'manual',
     sourceRef: input.signalKey ?? null,
+    companyDomain: input.domain ?? null,
   })
 }
 
@@ -411,6 +450,8 @@ export async function upsertDossierFromLead(
     company: lead.company,
     title: lead.titleRaw ?? lead.signalEvidence ?? null,
     domain: hostOf(lead.url) ?? (ci.companyDomain as string | null) ?? null,
+    companyDomain: hostOf(lead.url) ?? (ci.companyDomain as string | null) ?? null,
+    text: rawText,
     context: {
       leadId: lead.id,
       signalType: lead.signalType,
@@ -522,6 +563,8 @@ export async function upsertDossierFromUpworkJob(
     company: job.clientName ?? 'Unknown Upwork client',
     title: job.title,
     domain: null,
+    companyDomain: (asRecord(job.extractedFields).companyDomain as string | null) ?? null,
+    text: `${job.title}\n${job.description}`,
     context: {
       jobId: job.id,
       verdict: job.verdict ?? score.verdict,
@@ -673,4 +716,138 @@ async function resolveStore(store: DossierStore | undefined): Promise<DossierSto
   if (store) return store
   const { createScoutStore } = await import('@/lib/store')
   return createScoutStore()
+}
+
+// ── Rejection + stale sweep ──────────────────────────────────────────────────
+
+/**
+ * Record a human rejection. The reason is allowlisted so the column stays
+ * machine-readable; the write is idempotent per reason and never touches a
+ * converted dossier (the lead owns it).
+ */
+export async function rejectDossier(
+  client: DbClient,
+  orgId: string,
+  id: string,
+  reason: string,
+  options: { now?: Date } = {},
+): Promise<OpportunityDossierRow> {
+  if (!REJECTION_REASONS.includes(reason as RejectionReason)) {
+    throw new DossierRejectionError(
+      `Reason must be one of: ${REJECTION_REASONS.join(', ')}.`,
+      400,
+    )
+  }
+
+  const { data, error } = await client
+    .from('opportunity_dossiers')
+    .select('*')
+    .eq('id', id)
+    .eq('organization_id', orgId)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) throw new DossierRejectionError('Opportunity not found.', 404)
+
+  const current = data as OpportunityDossierRow
+  if (current.status === 'CONVERTED') {
+    throw new DossierRejectionError('A converted opportunity is managed by its lead.', 409)
+  }
+  if (current.rejected_reason === reason) return current
+
+  const now = (options.now ?? new Date()).toISOString()
+  const { data: updated, error: updateError } = await client
+    .from('opportunity_dossiers')
+    .update({ rejected_reason: reason, rejected_at: now, updated_at: now })
+    .eq('id', id)
+    .eq('organization_id', orgId)
+    .select('*')
+    .single()
+  if (updateError) throw updateError
+  return updated as OpportunityDossierRow
+}
+
+export interface StaleSweepOptions {
+  /** Review window in days. */
+  staleAfterDays?: number
+  now?: Date
+  /** Review flag: purchasing-intent rows are reported, never auto-archived. */
+  allowPurchasing?: boolean
+  limit?: number
+}
+
+export interface StaleSweepReport {
+  archived: number
+  skippedPurchasing: number
+  purchasingIds: string[]
+}
+
+interface StaleCandidate {
+  id: string
+  status: string | null
+  intent: string | null
+  evidence: DossierEvidence[]
+}
+
+/**
+ * Pure partition used by the sweep (and its tests): which rows the archive
+ * write would touch and which purchasing rows must be reviewed first.
+ */
+export function partitionStaleDossiers(
+  rows: readonly StaleCandidate[],
+  now: Date = new Date(),
+  staleAfterDays: number = STALE_AFTER_DAYS,
+  allowPurchasing = false,
+): { archiveIds: string[]; skippedPurchasing: string[] } {
+  const archiveIds: string[] = []
+  const skippedPurchasing: string[] = []
+  for (const row of rows) {
+    if (row.status === 'ARCHIVED') continue
+    if (!isStaleDossier(row, now, staleAfterDays)) continue
+    if (row.intent === 'purchasing_intent' && !allowPurchasing) {
+      skippedPurchasing.push(row.id)
+      continue
+    }
+    archiveIds.push(row.id)
+  }
+  return { archiveIds, skippedPurchasing }
+}
+
+/**
+ * Archive every stale, non-purchasing dossier. Idempotent: an already-archived
+ * row is not rewritten. Purchasing-intent rows are reported, never archived
+ * without the explicit review flag.
+ */
+export async function markStaleDossiers(
+  client: DbClient,
+  orgId: string,
+  options: StaleSweepOptions = {},
+): Promise<StaleSweepReport> {
+  const now = options.now ?? new Date()
+  const staleAfterDays = options.staleAfterDays ?? STALE_AFTER_DAYS
+  const limit = Math.max(1, Math.min(options.limit ?? 1000, 5000))
+
+  const { data, error } = await client
+    .from('opportunity_dossiers')
+    .select('id, status, intent, evidence')
+    .eq('organization_id', orgId)
+    .neq('status', 'ARCHIVED')
+    .limit(limit)
+  if (error) throw error
+
+  const partition = partitionStaleDossiers((data ?? []) as StaleCandidate[], now, staleAfterDays, options.allowPurchasing === true)
+
+  if (partition.archiveIds.length > 0) {
+    const { error: updateError } = await client
+      .from('opportunity_dossiers')
+      .update({ status: 'ARCHIVED', archive_reason: 'stale', updated_at: now.toISOString() })
+      .in('id', partition.archiveIds)
+      .eq('organization_id', orgId)
+    if (updateError) throw updateError
+  }
+
+  return {
+    archived: partition.archiveIds.length,
+    skippedPurchasing: partition.skippedPurchasing.length,
+    purchasingIds: partition.skippedPurchasing.slice(0, 50),
+  }
 }
