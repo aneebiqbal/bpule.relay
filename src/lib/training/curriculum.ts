@@ -5,7 +5,8 @@
  * `sales/company-knowledge.ts`): a change is a reviewable diff, never a silent
  * AI rewrite. Every exercise is grounded in a real Relay workflow and uses
  * synthetic or approved examples only. Progress is stored per rep; the
- * curriculum itself is static.
+ * curriculum is editable and versioned in the database (`curriculum-service.ts`)
+ * with this static program as its published v1 seed.
  */
 
 export type TrainingExerciseKind = 'reading' | 'practice' | 'scenario' | 'quiz' | 'assessment'
@@ -29,6 +30,9 @@ export interface TrainingDay {
 }
 
 export const TRAINING_CURRICULUM_VERSION = 'bd-onboarding-v1-2026-12-09'
+
+/** Program key used by the editable, versioned curriculum tables. */
+export const TRAINING_CURRICULUM_KEY = 'bd-onboarding'
 
 const ex = (
   id: string,

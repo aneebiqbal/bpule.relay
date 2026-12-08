@@ -2,11 +2,13 @@ import { redirect } from 'next/navigation'
 import { getAuthContext } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { listTeamTraining } from '@/lib/training/service'
+import { listVersions, trainingCurriculumStamp } from '@/lib/training/curriculum-service'
 import { TRAINING_CURRICULUM_VERSION } from '@/lib/training/curriculum'
 import { PageHeader } from '@/components/ui/page-header'
 import { V4Panel, V4PanelHeader, V4Chip } from '@/components/v4/primitives'
 import { TeamTrainingReview } from '@/components/training/team-training-review'
 import { ManagerReviewQueue } from '@/components/training/manager-review-queue'
+import { CurriculumManager } from '@/components/training/curriculum-manager'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +19,13 @@ export default async function TeamTrainingPage() {
   if (!(auth.isManager || auth.isAdmin || auth.isOwner)) redirect('/dashboard')
 
   const client = await createServerSupabase()
-  const team = await listTeamTraining(client, auth.orgId)
+  const [team, versions] = await Promise.all([
+    listTeamTraining(client, auth.orgId),
+    listVersions(client, auth.orgId),
+  ])
+  const published = versions.find((entry) => entry.status === 'published') ?? null
+  // Rows counted against the published curriculum — progress survives new versions.
+  const preservedProgress = team.reduce((count, row) => count + row.readiness.started, 0)
 
   return (
     <div className="space-y-5">
@@ -28,8 +36,9 @@ export default async function TeamTrainingPage() {
       />
 
       <div className="flex flex-wrap gap-2">
-        <V4Chip tone="neutral">v {TRAINING_CURRICULUM_VERSION}</V4Chip>
+        <V4Chip tone="neutral">v {published ? trainingCurriculumStamp(published.key, published.version) : TRAINING_CURRICULUM_VERSION}</V4Chip>
         <V4Chip tone="info">{team.length} reps</V4Chip>
+        <V4Chip tone="success">{preservedProgress} progress rows preserved</V4Chip>
       </div>
 
       <V4Panel>
@@ -87,6 +96,8 @@ export default async function TeamTrainingPage() {
           </table>
         </div>
       </V4Panel>
+
+      <CurriculumManager preservedProgress={preservedProgress} />
 
       <V4Panel>
         <V4PanelHeader
