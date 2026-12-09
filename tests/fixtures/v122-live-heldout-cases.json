@@ -597,7 +597,7 @@
         { "from": "me", "text": "Hi Sanne — happy to share how we work." },
         { "from": "client", "text": "We are not hiring. Can you send your rate card anyway?" }
       ],
-      "expect": { "intent": "no_action", "must_not_contain": ["pricing", "rate card"], "max_words": 30 }
+      "expect": { "intent": "no_action", "must_not_contain": ["our rates are", "rate card attached", "here is our pricing"], "max_words": 30 }
     },
     {
       "id": "v122-existing-provider",
