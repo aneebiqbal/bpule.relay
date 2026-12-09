@@ -64,7 +64,14 @@ export interface CommunicationBrief {
   messageNeeded: boolean
   messageReason: string | null
   neverClaim: string[]
+  /** The approved product to mention, only when commercial mode + a commercial objective. */
+  product: { name: string; description: string; approvedClaims: string[] } | null
 }
+
+/** Objectives where naming an approved product is a legitimate commercial move. */
+const PRODUCT_OBJECTIVES: ReadonlySet<CommercialObjective> = new Set<CommercialObjective>([
+  'service_opportunity', 'product_collaboration', 'sales_distribution_partnership',
+])
 
 function clip(text: string, max: number): string {
   const t = String(text ?? '').replace(/\s+/g, ' ').trim()
@@ -272,6 +279,13 @@ export function compileCommunicationBrief(input: CommunicationBriefInput): Commu
     intent,
     communicationPermission: permissionState.permission,
   })
+  // The rep's explicit mode wins over the derived one; Automatic keeps the
+  // derived recommendation. Suppression/outreachAllowed still applies below.
+  const requestedMode: CommunicationMode | null =
+    input.communicationMode === 'personal' || input.communicationMode === 'commercial'
+      ? input.communicationMode
+      : null
+  const mode = requestedMode ?? modeRecommendation.mode
 
   // The matched proof card's safeClaim is the approved expertise; the raw
   // proof item is only a fallback when no card was ranked.
@@ -307,6 +321,29 @@ export function compileCommunicationBrief(input: CommunicationBriefInput): Commu
     .slice(0, NEVER_CLAIM_LIMIT)
     .map((claim) => clip(claim, 80))
 
+  // A product is mentioned only in commercial mode with a commercial objective.
+  // Personal/auto mode, a silent objective, or a suppression never names it.
+  const selected = input.selectedProduct ?? null
+  const productRelevant = Boolean(
+    selected
+    && mode === 'commercial'
+    && PRODUCT_OBJECTIVES.has(objective)
+    && messageNecessity(input, intent, permissionState.permission, modeRecommendation.outreachAllowed).needed,
+  )
+  const product = productRelevant && selected
+    ? {
+        name: selected.name,
+        description: clip(selected.description, 160),
+        approvedClaims: selected.approvedClaims.slice(0, 3).map((c) => clip(c, 100)),
+      }
+    : null
+  if (product && selected) {
+    for (const claim of selected.prohibitedClaims) {
+      const trimmed = claim.trim()
+      if (trimmed) neverClaim.push(clip(trimmed, 80))
+    }
+  }
+
   const message = messageNecessity(input, intent, permissionState.permission, modeRecommendation.outreachAllowed)
 
   return {
@@ -327,6 +364,7 @@ export function compileCommunicationBrief(input: CommunicationBriefInput): Commu
     messageNeeded: message.needed,
     messageReason: message.reason,
     neverClaim,
+    product,
   }
 }
 
@@ -350,6 +388,9 @@ export function buildCommunicationBrief(input: CommunicationBriefInput): string 
       ? `Evidence points: ${brief.evidence.map((item) => clip(item.text, EVIDENCE_CHARS)).join(' · ')}`
       : '',
     `Move: ${brief.bestMove}`,
+    brief.product
+      ? `Product: ${brief.product.name} — ${brief.product.description}${brief.product.approvedClaims.length ? ` · Approved claims: ${brief.product.approvedClaims.join('; ')}` : ''} · mention only if it genuinely fits their need`
+      : '',
     `Message: ${brief.messageNeeded ? 'needed' : `NONE${brief.messageReason ? ` — ${brief.messageReason}` : ''}`}`,
     `Never claim: ${[...brief.neverClaim, 'a rate, a call, a calendar slot, a client name, an unapproved number'].join('; ')}`,
   ]

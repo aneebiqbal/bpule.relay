@@ -147,6 +147,18 @@ export interface DraftInput {
   objective?: CommercialObjective | null
   /** Rep-selected communication mode; 'auto' lets the server derive it. */
   communicationMode?: CommunicationMode | null
+  /**
+   * Rep-selected approved product for marketing mode. Only consumed when the
+   * resolved mode is commercial and the objective is a commercial one; a
+   * product never overrides a decline, opt-out, suppression or closure.
+   */
+  selectedProduct?: {
+    id: string
+    name: string
+    description: string
+    approvedClaims: string[]
+    prohibitedClaims: string[]
+  } | null
 }
 
 interface DraftModelOutput {

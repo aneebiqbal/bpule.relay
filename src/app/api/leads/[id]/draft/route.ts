@@ -29,7 +29,7 @@ import {
 } from '@/lib/relay/revenue-strategy'
 import { factsFromCanonical } from '@/lib/relay/routing-context'
 import { buildSalesGenerationContext } from '@/lib/generation/sales-context'
-import { getKnowledgeVersionBlock } from '@/lib/knowledge/service'
+import { getKnowledgeVersionBlock, listPublishedProducts } from '@/lib/knowledge/service'
 import { partitionTrustedMessages, contactPermission } from '@/components/leads/draft-gating'
 import {
   COMMERCIAL_OBJECTIVE_LABEL,
@@ -46,7 +46,7 @@ export async function POST(
 ) {
   const { id } = await params
 
-  let body: { type?: string; profileId?: string; proofId?: string; replyToMessageId?: string; replyText?: string; generationMode?: 'standard' | 'premium'; forceGenerate?: boolean; objective?: string; mode?: string }
+  let body: { type?: string; profileId?: string; proofId?: string; replyToMessageId?: string; replyText?: string; generationMode?: 'standard' | 'premium'; forceGenerate?: boolean; objective?: string; mode?: string; productId?: string }
   try {
     body = await request.json()
   } catch {
@@ -117,6 +117,29 @@ export async function POST(
   }
 
   const rulebook = await store.getRulebook()
+
+  // Marketing mode: resolve the selected product against the published catalog
+  // only. An unknown/unpublished id yields no product and therefore no pitch.
+  let selectedProduct: {
+    id: string; name: string; description: string; approvedClaims: string[]; prohibitedClaims: string[]
+  } | null = null
+  if (typeof body.productId === 'string' && body.productId) {
+    try {
+      const products = await listPublishedProducts(store.getSupabaseClient(), store.organizationId)
+      const found = products.find((p) => p.id === body.productId)
+      if (found) {
+        selectedProduct = {
+          id: found.id,
+          name: found.name,
+          description: found.description,
+          approvedClaims: found.approvedClaims,
+          prohibitedClaims: found.prohibitedClaims,
+        }
+      }
+    } catch {
+      // A product catalog failure must never block drafting; it just means no pitch.
+    }
+  }
 
   return sseStream(async (emit) => {
     const [facts, plays, profiles, fewShotPool] = await Promise.all([
@@ -513,6 +536,7 @@ export async function POST(
           // a product pitch — product selection is a separate surface.
           objective: draftObjective,
           communicationMode: requestedMode,
+          selectedProduct,
           safeFacts,
           generationContext: generationContext ?? undefined,
           conversationContext: conversationContext ?? undefined,

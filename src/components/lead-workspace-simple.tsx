@@ -130,6 +130,9 @@ export function LeadWorkspace({
   // server derive both from the trusted thread.
   const [objective, setObjective] = useState<CommercialObjective | 'automatic'>('automatic')
   const [commMode, setCommMode] = useState<CommunicationMode>('auto')
+  // Marketing mode product selection. Empty = no product, so no pitch is made.
+  const [productId, setProductId] = useState('')
+  const [products, setProducts] = useState<Array<{ id: string; name: string }>>([])
   const [reopenEvidence, setReopenEvidence] = useState('')
   const [reopenNextAction, setReopenNextAction] = useState('')
 
@@ -138,6 +141,20 @@ export function LeadWorkspace({
   const messages = lead.messages ?? []
   const lastInbound = messages.filter((m) => m.direction === 'inbound').at(0) ?? null
   const [decisionCtx, setDecisionCtx] = useState<DecisionContext | null>(null)
+
+  // Published products for marketing mode. A failure leaves the list empty,
+  // which means no product pitch — never a broken composer.
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/products')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data || !Array.isArray(data.products)) return
+        setProducts(data.products.map((p: { id: string; name: string }) => ({ id: p.id, name: p.name })))
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -276,6 +293,7 @@ export function LeadWorkspace({
           // is always sent and defaults to 'auto'.
           objective: objective === 'automatic' ? undefined : objective,
           mode: commMode,
+          productId: commMode === 'commercial' && productId ? productId : undefined,
         }),
       })
       if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error || `Generation failed (${res.status})`) }
@@ -1002,6 +1020,22 @@ export function LeadWorkspace({
                     </button>
                   ))}
                 </div>
+                {commMode === 'commercial' && (
+                  <label className="block text-[11px] text-stone">
+                    Product
+                    <select
+                      value={productId}
+                      disabled={!contact.allowed}
+                      onChange={(e) => setProductId(e.target.value)}
+                      className="mt-1 w-full rounded-md border border-line bg-bone px-2 py-1.5 text-[12px] text-ink disabled:opacity-50"
+                    >
+                      <option value="">No product (no pitch)</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </div>
               {phase === 'connection_due' && !lead.connectionAcceptedAt && !leadLocked && (
                 <div className="space-y-2">
