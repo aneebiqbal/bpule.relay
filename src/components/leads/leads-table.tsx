@@ -260,7 +260,7 @@ function LeadRowMenu({
             Assign task
           </button>
           {orgView ? (
-            <Link href={`/leads/${lead.id}?tab=owner`} role="menuitem" className={item} onClick={(event) => event.stopPropagation()}>
+            <Link href={`/leads/${lead.id}`} role="menuitem" className={item} onClick={(event) => event.stopPropagation()}>
               Change owner
             </Link>
           ) : null}
