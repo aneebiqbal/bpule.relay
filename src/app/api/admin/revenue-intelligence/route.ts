@@ -9,6 +9,11 @@ import {
   conversationsNeedingAttention,
   pendingReviewDrafts,
   capabilityInterest,
+  draftFlagRate,
+  managerApprovalRate,
+  recurringCommunicationProblems,
+  coachingCompletion,
+  commercialProgression,
 } from '@/lib/revenue-intelligence/executive-metrics'
 import { qualifyCanonicalScore } from '@/lib/scoring/qualification'
 import { primaryRepByIdentity } from '@/lib/targets/plan-scope'
@@ -61,10 +66,14 @@ export async function GET(request: Request) {
     identitiesResult,
     extractionRunsResult,
     repsResult,
+    feedbackResult,
+    tasksResult,
+    contractsResult,
+    actionEventsResult,
   ] = await Promise.all([
     supabase.from('relay_events').select('id, event_type, entity_id, entity_type, actor_id, actor_type, revenue_identity_id, payload, occurred_at, source_event_id').eq('organization_id', authCtx.orgId).gte('occurred_at', start).lte('occurred_at', end).order('occurred_at', { ascending: false }).limit(5000),
     supabase.from('leads').select('id, company, contact_name, contact_title, status, score, verdict, canonical_score, canonical_intelligence, direction, source, owner_rep_id, revenue_identity_id, signal_type, signal_evidence, tags, created_at').eq('organization_id', authCtx.orgId).gte('created_at', start).lte('created_at', end).order('created_at', { ascending: false }).limit(2000),
-    supabase.from('messages').select('id, lead_id, rep_id, type, send_disposition, reject_reasons, model_used, sent_at, created_at').eq('organization_id', authCtx.orgId).gte('created_at', start).lte('created_at', end).order('created_at', { ascending: false }).limit(2000),
+    supabase.from('messages').select('id, lead_id, rep_id, type, direction, draft_text, sent_text, send_disposition, reject_reasons, model_used, sent_at, created_at').eq('organization_id', authCtx.orgId).gte('created_at', start).lte('created_at', end).order('created_at', { ascending: false }).limit(2000),
     supabase.from('conversation_states').select('lead_id, stage, last_sent_at, last_reply_at, followup_count, won_at, lost_at, lost_reason, commercial_state').eq('organization_id', authCtx.orgId),
     supabase.from('ai_traces').select('id, task_class, provider, model, latency_ms, estimated_cost_usd, fallback, fallback_reason, error, quality, created_at').eq('organization_id', authCtx.orgId).gte('created_at', start).lte('created_at', end).order('created_at', { ascending: false }).limit(5000),
     supabase.from('daily_target_plans').select('id, revenue_identity_id, activity_type, target_count, active').eq('organization_id', authCtx.orgId).eq('active', true),
@@ -72,6 +81,10 @@ export async function GET(request: Request) {
     supabase.from('revenue_identities').select('id, slug, identity_name, title, channel, status').eq('organization_id', authCtx.orgId),
     supabase.from('extraction_runs').select('id, rep_id, success, latency_ms, model, error_message, created_at').eq('organization_id', authCtx.orgId).gte('created_at', start).lte('created_at', end).limit(5000),
     supabase.from('reps').select('id, name').eq('organization_id', authCtx.orgId),
+    supabase.from('message_feedback').select('id, message_id, lead_id, rep_id, signal_type, reason, status, created_at').eq('organization_id', authCtx.orgId).gte('created_at', start).lte('created_at', end).order('created_at', { ascending: false }).limit(2000),
+    supabase.from('assigned_tasks').select('id, kind, status, created_at, completed_at').eq('organization_id', authCtx.orgId).gte('created_at', start).lte('created_at', end).limit(2000),
+    supabase.from('client_contracts').select('id, lead_id, status, budget_earned, collected_amount, recorded_at, created_at').eq('organization_id', authCtx.orgId).limit(2000),
+    supabase.from('action_events').select('id, action_type, lead_id, actor_id, execution_status, occurred_at').eq('organization_id', authCtx.orgId).gte('occurred_at', start).lte('occurred_at', end).limit(5000),
   ])
 
   const events = eventsResult.data ?? []
@@ -92,6 +105,10 @@ export async function GET(request: Request) {
   const identities = identitiesResult.data ?? []
   const extractionRuns = extractionRunsResult.data ?? []
   const repNames = new Map((repsResult.data ?? []).map((r) => [r.id as string, r.name as string]))
+  const feedback = feedbackResult.data ?? []
+  const tasks = tasksResult.data ?? []
+  const contracts = contractsResult.data ?? []
+  const actionEvents = actionEventsResult.data ?? []
 
   const leadMap = new Map(leads.map((l) => [l.id, l]))
   const identityMap = new Map(identities.map((i) => [i.id, i]))
@@ -113,18 +130,22 @@ export async function GET(request: Request) {
       if (ev.event_type === 'LEAD_QUALIFIED') stagesReached.add('QUALIFIED')
       if (ev.event_type === 'OUTREACH_RECORDED' || ev.event_type === 'FOLLOWUP_RECORDED') stagesReached.add('CONTACTED')
       if (ev.event_type === 'CLIENT_REPLIED') stagesReached.add('REPLIED')
-      if (ev.event_type === 'INTENT_DETECTED' || ev.event_type === 'CONVERSATION_ADVANCED') stagesReached.add('QUALIFIED_CONVERSATION')
+      if (ev.event_type === 'INTENT_DETECTED') stagesReached.add('QUALIFIED_CONVERSATION')
       if (ev.event_type === 'OUTCOME_RECORDED') {
         const outcome = String(ev.payload?.outcome ?? ev.payload?.status ?? '')
         if (outcome === 'lost') stagesReached.add('LOST')
         else stagesReached.add('WON')
       }
       if (ev.event_type === 'CONVERSATION_ADVANCED') {
+        // One stage per advance, matching funnelStageFromEvent: a meeting or
+        // won thread is not also counted as a qualified conversation.
         const stage = String(ev.payload?.stage ?? ev.payload?.newStage ?? '')
         if (stage === 'meeting') stagesReached.add('CALL')
-        if (stage === 'proposal' || stage === 'negotiation') stagesReached.add('PROPOSAL')
-        if (stage === 'won') stagesReached.add('WON')
-        if (stage === 'lost') stagesReached.add('LOST')
+        else if (stage === 'proposal' || stage === 'negotiation') stagesReached.add('PROPOSAL')
+        else if (stage === 'won') stagesReached.add('WON')
+        else if (stage === 'lost') stagesReached.add('LOST')
+        else if (stage === 'replied') stagesReached.add('REPLIED')
+        else stagesReached.add('QUALIFIED_CONVERSATION')
       }
     }
     funnelStages.set(entityId, [...stagesReached])
@@ -233,6 +254,51 @@ export async function GET(request: Request) {
   const interest = capabilityInterest(
     leads.map((l) => ({ canonicalIntelligence: l.canonical_intelligence })),
   )
+
+  // Communication audit — human preference only. Recorded business outcomes
+  // stay on leads/conversation_states/client_contracts and are never written
+  // into message_feedback, so a flag is never overwritten by a won/lost result.
+  const draftFlags = draftFlagRate(
+    messages.map((m) => ({
+      id: m.id as string,
+      direction: m.direction as string | null,
+      draftText: m.draft_text as string | null,
+      sentText: m.sent_text as string | null,
+    })),
+    feedback.map((row) => ({ messageId: row.message_id as string, signalType: row.signal_type as string | null })),
+  )
+  const managerApproval = managerApprovalRate(
+    feedback.map((row) => ({ signalType: row.signal_type as string | null, status: row.status as string | null })),
+  )
+  const recurringProblems = recurringCommunicationProblems(
+    feedback.map((row) => ({ signalType: row.signal_type as string | null, reason: row.reason as string | null })),
+  )
+  const coaching = coachingCompletion(
+    tasks.map((row) => ({ kind: row.kind as string | null, status: row.status as string | null })),
+  )
+
+  // Contracts are point-in-time records; filter by recorded_at (falling back to
+  // created_at) so the window matches revenueSummary semantics.
+  const startMs = Date.parse(start)
+  const endMs = Date.parse(end)
+  const contractsInWindow = contracts.filter((row) => {
+    const recorded = (row.recorded_at as string | null) ?? (row.created_at as string | null)
+    if (!recorded) return false
+    const recordedMs = Date.parse(recorded)
+    return Number.isFinite(recordedMs) && recordedMs >= startMs && recordedMs <= endMs
+  })
+  const progression = commercialProgression({
+    qualifiedConversations: canonicalFunnel.qualifiedConversations,
+    actionEvents: actionEvents.map((row) => ({
+      actionType: row.action_type as string | null,
+      executionStatus: row.execution_status as string | null,
+    })),
+    contracts: contractsInWindow.map((row) => ({
+      status: row.status as string | null,
+      contractValue: row.budget_earned as number | null,
+      collectedValue: row.collected_amount as number | null,
+    })),
+  })
 
   const insights = generateInsights({
     funnel: canonicalFunnel,
@@ -484,11 +550,21 @@ export async function GET(request: Request) {
       company: row.leadId ? leadMap.get(row.leadId)?.company ?? null : null,
     })),
     capabilityInterest: interest,
+    communication: {
+      draftFlags,
+      managerApproval,
+      recurringProblems,
+      coachingCompletion: coaching,
+    },
+    commercialProgression: progression,
     sampleCaps: {
       events: eventsResult.data?.length === 5000,
       leads: leadsResult.data?.length === 2000,
       messages: messagesResult.data?.length === 2000,
       aiTraces: aiTracesResult.data?.length === 5000,
+      feedback: feedbackResult.data?.length === 2000,
+      tasks: tasksResult.data?.length === 2000,
+      actionEvents: actionEventsResult.data?.length === 5000,
     },
     relayVsHuman: {
       relayActions: Object.fromEntries(relayActionCounts),
