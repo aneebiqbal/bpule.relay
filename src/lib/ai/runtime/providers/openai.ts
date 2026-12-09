@@ -8,6 +8,9 @@
 import type { ProviderModel, JsonCallParams, TextCallParams, ProviderResult } from '../types'
 import { recordSuccess, recordFailure } from '../health'
 import { normalizeJson, coerceNullStrings } from '../normalize'
+
+/** ProviderResult plus metering fields the runtime reads when present. */
+export type MeteredResult<T> = ProviderResult<T> & { cacheReadTokens?: number; usageReported?: boolean }
 import { TIER_REGISTRY, type IntelligenceTier } from '../model-router'
 
 interface OpenAiCredential {
@@ -69,7 +72,7 @@ export async function callJson<T>(
   model: ProviderModel,
   params: JsonCallParams,
   timeoutMs: number,
-): Promise<ProviderResult<T>> {
+): Promise<MeteredResult<T>> {
   const cred = selectCredential()
   if (!cred) throw new Error('No OpenAI API key configured')
 
@@ -100,16 +103,28 @@ export async function callJson<T>(
     ttfb = Date.now() - t0
 
     if (!response.ok) {
-      const failureType = response.status === 429 ? 'rate_limit' : 'error'
-      recordFailure(model.provider, model.model, cred.id, failureType, Date.now() - t0)
-      if (response.status === 429) throw new RateLimitedError()
-      throw new Error(`OpenAI ${response.status}`)
+      const status = response.status
+      const errorText = await response.text().catch(() => '')
+      recordFailure(model.provider, model.model, cred.id, status === 429 ? 'rate_limit' : 'error', Date.now() - t0)
+      // Strict/structured-output rejections must be named, not surfaced as a
+      // bare status code that looks like a transport failure.
+      if (/json_validate_failed|invalid_schema|json schema/i.test(errorText)) {
+        recordFailure(model.provider, model.model, cred.id, 'malformed', Date.now() - t0)
+        throw new Error(`OpenAI structured output rejected: ${errorText.slice(0, 200)}`)
+      }
+      if (status === 429) throw new RateLimitedError()
+      throw new Error(`OpenAI ${status}: ${errorText.slice(0, 200)}`)
     }
 
     const body = await response.json()
+    if (body?.error) {
+      recordFailure(model.provider, model.model, cred.id, 'malformed', Date.now() - t0)
+      throw new Error(`OpenAI structured output failed: ${JSON.stringify(body.error).slice(0, 200)}`)
+    }
     const content = body.choices?.[0]?.message?.content
     const inputTokens = body.usage?.prompt_tokens || 0
     const outputTokens = body.usage?.completion_tokens || 0
+    const cacheReadTokens = body.usage?.prompt_tokens_details?.cached_tokens || 0
     const latencyMs = Date.now() - t0
 
     if (!content) {
@@ -130,6 +145,8 @@ export async function callJson<T>(
       ttfbMs: ttfb,
       inputTokens,
       outputTokens,
+      cacheReadTokens,
+      usageReported: true,
       estimatedCostUsd: (inputTokens * model.costPerInputToken + outputTokens * model.costPerOutputToken) / 1_000_000,
       attempt: 1,
       fallback: false,
@@ -147,7 +164,7 @@ export async function callText(
   model: ProviderModel,
   params: TextCallParams,
   timeoutMs: number,
-): Promise<ProviderResult<string>> {
+): Promise<MeteredResult<string>> {
   const cred = selectCredential()
   if (!cred) throw new Error('No OpenAI API key configured')
 
@@ -228,6 +245,8 @@ export async function callText(
       ttfbMs: ttfb,
       inputTokens,
       outputTokens,
+      cacheReadTokens: 0,
+      usageReported: false,
       estimatedCostUsd: 0,
       attempt: 1,
       fallback: false,

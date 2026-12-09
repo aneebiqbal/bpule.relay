@@ -148,14 +148,39 @@ export interface EvidenceThreadContext {
   }>
 }
 
+export type EvidenceAuthority = 'first_party' | 'third_party_research' | 'inferred'
+export type EvidenceVerification = 'verified' | 'inferred' | 'unverified'
+export type EvidenceFreshness = 'fresh' | 'recent' | 'unknown'
+
+/**
+ * Two selected items that cannot both be true. Deterministic: they share a
+ * subject and carry opposite polarity cues (a problem vs a resolution).
+ */
+export interface EvidenceContradiction {
+  a: string
+  b: string
+  subject: string
+}
+
 export interface SelectedEvidence {
+  /** Stable content-derived reference: the same item yields the same ref. */
+  ref: string
   kind: string
   text: string
+  /** Verbatim source line when one exists, else the extracted value. */
+  excerpt: string
   reason: string
   score: number
   ageDays: number | null
+  freshness: EvidenceFreshness
   uncertainty: EvidenceUncertainty
+  /** Who asserts it: the prospect's profile, third-party research, or an inference. */
+  authority: EvidenceAuthority
+  /** Whether a verbatim source backs it. */
+  verification: EvidenceVerification
   sourceLine: string | null
+  /** Objective relevance, 0–5 (the objective's kind weight). */
+  relevance: number
 }
 
 const OBJECTIVE_KIND_WEIGHTS: Partial<Record<CommercialObjective, Record<string, number>>> = {
@@ -202,6 +227,94 @@ function evidenceTokens(text: string): Set<string> {
   )
 }
 
+function freshnessFor(ageDays: number | null): EvidenceFreshness {
+  if (ageDays === null) return 'unknown'
+  return ageDays <= 30 ? 'fresh' : 'recent'
+}
+
+function verificationFor(
+  uncertainty: EvidenceUncertainty,
+  sourceLine: string | null,
+  authority: EvidenceAuthority,
+): EvidenceVerification {
+  if (authority === 'inferred' || uncertainty === 'HIGH') return 'inferred'
+  return sourceLine ? 'verified' : 'unverified'
+}
+
+/** FNV-1a over kind + value + verbatim line: stable, unique, no crypto dependency. */
+function stableEvidenceRef(kind: string, text: string, excerpt: string): string {
+  let hash = 0x811c9dc5
+  const source = `${kind}\u0001${text}\u0001${excerpt}`
+  for (let i = 0; i < source.length; i++) {
+    hash ^= source.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return `EV-${kind}-${(hash >>> 0).toString(16).padStart(8, '0')}`
+}
+
+const CONTRADICTION_GENERIC = new Set([
+  'about', 'their', 'there', 'these', 'those', 'which', 'while', 'where', 'would',
+  'could', 'should', 'being', 'built', 'build', 'using', 'based', 'platform', 'project',
+  'client', 'company', 'product', 'service', 'team', 'work', 'working', 'system',
+  'systems', 'software', 'business', 'internal', 'external', 'experience', 'through',
+])
+const NEGATIVE_CUES = [
+  'struggling', 'struggle', 'problem', 'bottleneck', 'manual', 'slow',
+  'expensive', 'no longer', 'not using', 'never', 'without', 'stopped', 'avoid',
+  'lacking', 'pain point',
+]
+const POSITIVE_CUES = [
+  'migrated', 'rebuilt', 'rebuild', 'modernized', 'modernised', 'modernization',
+  'modernisation', 'automated', 'launched', 'shipped', 'resolved', 'fixed',
+  'improved', 'now using', 'adopted', 'completed', 'delivered', 'rolling out',
+]
+
+function significantTokens(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((word) => word.length >= 5 && !CONTRADICTION_GENERIC.has(word)),
+  )
+}
+
+function hasCue(text: string, cues: string[]): boolean {
+  const lower = text.toLowerCase()
+  return cues.some((cue) => lower.includes(cue))
+}
+
+/** An item that carries both cues is mixed, not evidence of a contradiction. */
+function polarity(text: string): 'negative' | 'positive' | 'mixed' {
+  const negative = hasCue(text, NEGATIVE_CUES)
+  const positive = hasCue(text, POSITIVE_CUES)
+  if (negative && !positive) return 'negative'
+  if (positive && !negative) return 'positive'
+  return 'mixed'
+}
+
+/**
+ * Surface pairs of approved items that cannot both be true: they share a
+ * subject (>=5-char token) and one reads as a problem while the other reads
+ * as resolved. Pure and deterministic; no model.
+ */
+export function findEvidenceContradictions(items: readonly SelectedEvidence[]): EvidenceContradiction[] {
+  const out: EvidenceContradiction[] = []
+  const tokenSets = items.map((item) => significantTokens(item.excerpt))
+  const polarities = items.map((item) => polarity(item.excerpt))
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      const shared = [...tokenSets[i]].filter((token) => tokenSets[j].has(token))
+      if (shared.length === 0) continue
+      const opposite =
+        (polarities[i] === 'negative' && polarities[j] === 'positive')
+        || (polarities[i] === 'positive' && polarities[j] === 'negative')
+      if (opposite) out.push({ a: items[i].ref, b: items[j].ref, subject: shared.sort()[0] })
+    }
+  }
+  return out
+}
+
 function profileFromCanonical(canonical: unknown): CommercialProfile | null {
   if (!canonical || typeof canonical !== 'object') return null
   const record = canonical as Record<string, unknown>
@@ -234,19 +347,31 @@ export function selectEvidenceForObjective(
 
   const weights = OBJECTIVE_KIND_WEIGHTS[objective] ?? {}
   const terms = new Set((threadContext.terms ?? []).flatMap((term) => [...evidenceTokens(term)]))
-  const candidates: Array<{ kind: string; text: string; ageDays: number | null; uncertainty: EvidenceUncertainty; sourceLine: string | null; kindWeight: number }> = []
+  const candidates: Array<{
+    kind: string
+    text: string
+    excerpt: string
+    ageDays: number | null
+    uncertainty: EvidenceUncertainty
+    sourceLine: string | null
+    authority: EvidenceAuthority
+    kindWeight: number
+  }> = []
 
   const add = (
     kind: string,
     items: Array<{ value: string; line?: string | null; uncertainty: EvidenceUncertainty; ageDays?: number | null }>,
+    authority: EvidenceAuthority = 'first_party',
   ) => {
     for (const item of items) {
       candidates.push({
         kind,
         text: item.value,
+        excerpt: item.line ?? item.value,
         ageDays: item.ageDays ?? null,
         uncertainty: item.uncertainty,
         sourceLine: item.line ?? null,
+        authority,
         kindWeight: weights[kind] ?? 0,
       })
     }
@@ -267,9 +392,11 @@ export function selectEvidenceForObjective(
     candidates.push({
       kind: 'businessModel',
       text: `Business model: ${profile.businessModel.value}`,
+      excerpt: profile.businessModel.evidence[0]?.line ?? profile.businessModel.value,
       ageDays: null,
       uncertainty: profile.businessModel.uncertainty,
       sourceLine: profile.businessModel.evidence[0]?.line ?? null,
+      authority: 'inferred',
       kindWeight: weights.businessModel ?? 0,
     })
   }
@@ -277,9 +404,11 @@ export function selectEvidenceForObjective(
     candidates.push({
       kind: 'relationship',
       text: `Relationship: ${profile.relationship.value}`,
+      excerpt: profile.relationship.evidence[0]?.line ?? profile.relationship.value,
       ageDays: null,
       uncertainty: profile.relationship.uncertainty,
       sourceLine: profile.relationship.evidence[0]?.line ?? null,
+      authority: 'inferred',
       kindWeight: weights.relationship ?? 0,
     })
   }
@@ -288,7 +417,16 @@ export function selectEvidenceForObjective(
     if (!text) continue
     const parsedAge = finding.publishedAt ? Math.round((Date.now() - Date.parse(finding.publishedAt)) / 86_400_000) : null
     const ageDays = finding.ageDays ?? (parsedAge !== null && Number.isFinite(parsedAge) ? parsedAge : null)
-    candidates.push({ kind: 'research', text, ageDays, uncertainty: 'LOW', sourceLine: finding.sourceUrl ?? null, kindWeight: weights.research ?? 0 })
+    candidates.push({
+      kind: 'research',
+      text,
+      excerpt: finding.summary ?? finding.title ?? text,
+      ageDays,
+      uncertainty: 'LOW',
+      sourceLine: finding.sourceUrl ?? null,
+      authority: 'third_party_research',
+      kindWeight: weights.research ?? 0,
+    })
   }
 
   // The same source line often reads as a problem, an initiative and a product
@@ -326,13 +464,19 @@ export function selectEvidenceForObjective(
     if (candidate.ageDays !== null) parts.push(`${candidate.ageDays}d old`)
     if (candidate.uncertainty === 'HIGH') parts.push('uncertain')
     selected.push({
+      ref: stableEvidenceRef(candidate.kind, candidate.text, candidate.excerpt),
       kind: candidate.kind,
       text: candidate.text,
+      excerpt: candidate.excerpt,
       reason: parts.join('; '),
       score,
       ageDays: candidate.ageDays,
+      freshness: freshnessFor(candidate.ageDays),
       uncertainty: candidate.uncertainty,
+      authority: candidate.authority,
+      verification: verificationFor(candidate.uncertainty, candidate.sourceLine, candidate.authority),
       sourceLine: candidate.sourceLine,
+      relevance: kindWeight,
     })
   }
 
@@ -357,5 +501,12 @@ export function deriveObjectiveFromStrategy(
   if (strategy?.messageJob === 'CLOSE_LOOP' || strategy?.messageJob === 'ACKNOWLEDGE_AND_HOLD') {
     return 'future_relationship'
   }
+  // When the lead context carries no explicit objective, honor the strategy's
+  // own plan instead of defaulting everything to a service pitch — a
+  // peer_relationship connection note must not be briefed as a service need.
+  const planned = [strategy?.probableNeed, strategy?.messageGoal].find(
+    (value): value is CommercialObjective => typeof value === 'string' && value in COMMERCIAL_OBJECTIVE_LABEL,
+  )
+  if (planned) return planned
   return 'service_opportunity'
 }

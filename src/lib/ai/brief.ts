@@ -12,7 +12,10 @@ import { resolveRecipientIdentity } from '@/lib/identity/contract'
 import { resolveConversationIntent, type ConversationIntent } from '@/lib/conversation/intent'
 import {
   deriveObjectiveFromStrategy,
+  findEvidenceContradictions,
   selectEvidenceForObjective,
+  type EvidenceContradiction,
+  type EvidenceThreadContext,
   type SelectedEvidence,
 } from '@/lib/relay/routing-context'
 import {
@@ -27,7 +30,10 @@ import {
 import { approvedClaimsFromSender } from '@/lib/relay/message-forge'
 import type { GenerationPermission } from '@/lib/relay/draft-generation-state'
 
-export type CommunicationBriefInput = Partial<DraftInput>
+export type CommunicationBriefInput = Partial<DraftInput> & {
+  /** Already-loaded research findings; the selector never re-analyzes them. */
+  researchFindings?: EvidenceThreadContext['researchFindings']
+}
 
 /** Approximate token ceiling for the rendered brief. */
 export const BRIEF_TOKEN_BUDGET = 400
@@ -60,6 +66,12 @@ export interface CommunicationBrief {
   outreachAllowed: boolean
   expertise: string[]
   evidence: SelectedEvidence[]
+  /** Evidence backed by a verbatim source; safe to state as fact. */
+  facts: SelectedEvidence[]
+  /** Evidence without a verbatim source; commercial hypothesis, never fact. */
+  hypotheses: SelectedEvidence[]
+  /** Approved items that cannot both be true. */
+  contradictions: EvidenceContradiction[]
   bestMove: string
   messageNeeded: boolean
   messageReason: string | null
@@ -84,6 +96,12 @@ function tokens(text: string): string[] {
     .replace(/[^a-z0-9+#\s]/g, ' ')
     .split(/\s+/)
     .filter((word) => word.length >= 3)
+}
+
+/** One evidence point with its provenance: ref, exact excerpt, authority, freshness. */
+function formatEvidencePoint(item: SelectedEvidence): string {
+  const age = item.ageDays !== null ? ` ${item.ageDays}d` : ''
+  return `${item.ref} ${clip(item.excerpt, EVIDENCE_CHARS)} [${item.authority}/${item.freshness}${age}]`
 }
 
 /**
@@ -301,9 +319,14 @@ export function compileCommunicationBrief(input: CommunicationBriefInput): Commu
   const evidence = selectEvidenceForObjective(
     lead?.canonicalIntelligence,
     objective,
-    { terms: threadTermsFrom(input) },
+    { terms: threadTermsFrom(input), researchFindings: input.researchFindings },
     EVIDENCE_LIMIT,
   )
+  // Facts are source-backed; everything else is a commercial hypothesis the
+  // writer may explore but never state as fact.
+  const facts = evidence.filter((item) => item.verification === 'verified')
+  const hypotheses = evidence.filter((item) => item.verification !== 'verified')
+  const contradictions = findEvidenceContradictions(evidence)
 
   // thingsNotToClaim from the canonical blob and the proof cards' prohibited
   // claims are approved too — the brief must surface every stored prohibition.
@@ -360,6 +383,9 @@ export function compileCommunicationBrief(input: CommunicationBriefInput): Commu
     outreachAllowed: modeRecommendation.outreachAllowed,
     expertise,
     evidence,
+    facts,
+    hypotheses,
+    contradictions,
     bestMove: recommendedActionForObjective(objective),
     messageNeeded: message.needed,
     messageReason: message.reason,
@@ -383,9 +409,21 @@ export function buildCommunicationBrief(input: CommunicationBriefInput): string 
     `Permission: ${brief.permission}${brief.permissionReason ? ` — ${brief.permissionReason}` : ''}`,
     brief.sharedInterests.length > 0 ? `Shared: ${brief.sharedInterests.join(', ')}` : '',
     `Objective: ${COMMERCIAL_OBJECTIVE_LABEL[brief.objective]} (${brief.mode} mode)`,
-    brief.expertise.length > 0 ? `Sender expertise: ${brief.expertise.join('; ')}` : '',
+    brief.expertise.length > 0 ? `Sender facts (your profile, NOT an approved overlap): ${brief.expertise.join('; ')}` : '',
+    brief.sharedInterests.length === 0
+      ? 'Overlap: none approved — name their specific artifact; do NOT claim experience you cannot support.'
+      : '',
     brief.evidence.length > 0
       ? `Evidence points: ${brief.evidence.map((item) => clip(item.text, EVIDENCE_CHARS)).join(' · ')}`
+      : '',
+    brief.facts.length > 0
+      ? `Source-backed facts: ${brief.facts.map(formatEvidencePoint).join(' · ')}`
+      : '',
+    brief.hypotheses.length > 0
+      ? `Commercial hypotheses (no source): ${brief.hypotheses.map(formatEvidencePoint).join(' · ')}`
+      : '',
+    brief.contradictions.length > 0
+      ? `Contradictions: ${brief.contradictions.map((c) => `${c.a} vs ${c.b} on "${c.subject}"`).join('; ')}`
       : '',
     `Move: ${brief.bestMove}`,
     brief.product

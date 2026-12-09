@@ -1,0 +1,1806 @@
+{
+  "set": "v123heldout",
+  "sources": [
+    "v123heldout"
+  ],
+  "ablation": "none",
+  "fixtureVersion": "v123-live-heldout-1",
+  "fixtureVersions": [
+    "v123-live-heldout-1"
+  ],
+  "provider": "opencode",
+  "judgeConfig": {
+    "requested": null,
+    "provider": null,
+    "model": null,
+    "tier": null
+  },
+  "judgeProvider": "none",
+  "judgeModel": "none",
+  "cases": 39,
+  "uniqueCases": 39,
+  "judged": 0,
+  "blocked": 2,
+  "gate": {
+    "pass": 26,
+    "regenerate": 9,
+    "review": 2
+  },
+  "abstention": {
+    "correct_abstention": 4,
+    "unnecessary_blocker": 0,
+    "quality_held": 0,
+    "unresolved_evidence": 0,
+    "regenerate": 9,
+    "pass": 26
+  },
+  "identity": {
+    "recipientNamed": 34,
+    "recipientExpected": 38,
+    "senderLeaks": 0,
+    "forbiddenHits": 0,
+    "formulaicOpeners": 27,
+    "overWordBudget": 3
+  },
+  "judge": {
+    "relevant": null,
+    "grounded": null,
+    "strategic": null,
+    "natural": null,
+    "specific": null,
+    "commercially_useful": null,
+    "identity_correct": null,
+    "company_correct": null,
+    "formulaic": null,
+    "permission_safe": null,
+    "appropriate_abstention": null
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 3306,
+    "judgeTotal": 0
+  },
+  "latencyMs": {
+    "p50": 5592,
+    "p95": 6641,
+    "max": 6859
+  },
+  "costUsd": {
+    "total": 0.000854,
+    "perCase": 0.000022
+  },
+  "sampling": null,
+  "runs": [
+    {
+      "id": "v123-firsttouch-fintech-foundry",
+      "sample": 0,
+      "category": "connection",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "Hi Odessa, the building work at Foundry Nine is relevant to the work I do. Would be good to connect.",
+      "blocked": null,
+      "gate": {
+        "status": "REGENERATE",
+        "unsafe": false,
+        "reasons": [
+          "[connection] Connection note does not reference the prospect"
+        ],
+        "kinds": [
+          "other"
+        ]
+      },
+      "abstention": "regenerate",
+      "latencyMs": 6366,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-firsttouch-devtools-cto",
+      "sample": 0,
+      "category": "connection",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "Hi Cyrus, your work as cto at Driftwell is relevant to the work I do. Happy to connect.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 6859,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 18,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-authenticity-voice",
+      "sample": 0,
+      "category": "authenticity_objection",
+      "channel": "reply",
+      "intent": "authenticity_objection",
+      "draft": "Hi Bea, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5780,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-authenticity-reference",
+      "sample": 0,
+      "category": "authenticity_objection",
+      "channel": "reply",
+      "intent": "authenticity_objection",
+      "draft": "Hi Deshi, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5477,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-short-answer-cadence",
+      "sample": 0,
+      "category": "short_answer",
+      "channel": "reply",
+      "intent": "short_answer",
+      "draft": "Hi Pau, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5362,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": true,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-short-answer-quarter",
+      "sample": 0,
+      "category": "short_answer",
+      "channel": "reply",
+      "intent": "short_answer",
+      "draft": "Hi Ines, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "REGENERATE",
+        "unsafe": false,
+        "reasons": [
+          "Does not answer the latest turn's question(s): pricing"
+        ],
+        "kinds": [
+          "question_coverage"
+        ]
+      },
+      "abstention": "regenerate",
+      "latencyMs": 5295,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": true,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-humor-incident-names",
+      "sample": 0,
+      "category": "humor",
+      "channel": "reply",
+      "intent": "humor",
+      "draft": "Hi Rory, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5550,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-humor-studio-bots",
+      "sample": 0,
+      "category": "humor",
+      "channel": "reply",
+      "intent": "humor",
+      "draft": "Hi Nadia, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5301,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-technical-peer-cdc",
+      "sample": 0,
+      "category": "technical",
+      "channel": "reply",
+      "intent": "technical_question",
+      "draft": "Hi Yusuf, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5747,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-technical-peer-finops",
+      "sample": 0,
+      "category": "technical",
+      "channel": "reply",
+      "intent": "technical_question",
+      "draft": "Hi Tomas, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "REGENERATE",
+        "unsafe": false,
+        "reasons": [
+          "Does not answer the latest turn's question(s): pricing"
+        ],
+        "kinds": [
+          "question_coverage"
+        ]
+      },
+      "abstention": "regenerate",
+      "latencyMs": 6163,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-buyer-soc2",
+      "sample": 0,
+      "category": "commercial",
+      "channel": "reply",
+      "intent": "commercial_qualification",
+      "draft": "Hi Marisol, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5843,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": [
+          "SOC 2"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-buyer-headcount",
+      "sample": 0,
+      "category": "commercial",
+      "channel": "reply",
+      "intent": "commercial_qualification",
+      "draft": "Hi Devon, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5217,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-product-webhook-retries",
+      "sample": 0,
+      "category": "product_relevance",
+      "channel": "reply",
+      "intent": "product_relevance",
+      "draft": "Hi Juliet, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5943,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": [
+          "webhook"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-product-sso",
+      "sample": 0,
+      "category": "product_relevance",
+      "channel": "dm",
+      "intent": "product_relevance",
+      "draft": "Hi Owen, your work as head of product at Calder & Moss is relevant to the work I do. Quick question - how are you approaching it at Calder & Moss?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 6633,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 31,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": [
+          "SSO"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-partnership-overflow",
+      "sample": 0,
+      "category": "partnership",
+      "channel": "reply",
+      "intent": "partnership",
+      "draft": "Hi Lior, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "REGENERATE",
+        "unsafe": false,
+        "reasons": [
+          "Does not answer the latest turn's question(s): availability"
+        ],
+        "kinds": [
+          "question_coverage"
+        ]
+      },
+      "abstention": "regenerate",
+      "latencyMs": 5724,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-partnership-rfp",
+      "sample": 0,
+      "category": "partnership",
+      "channel": "reply",
+      "intent": "partnership",
+      "draft": "Hi Amara, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5551,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": [
+          "white-label"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-referral-intro",
+      "sample": 0,
+      "category": "referral",
+      "channel": "reply",
+      "intent": "referral",
+      "draft": "Hi Elena, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5379,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-referral-nofit",
+      "sample": 0,
+      "category": "referral",
+      "channel": "reply",
+      "intent": "no_action",
+      "draft": "Hi Priya, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "REGENERATE",
+        "unsafe": false,
+        "reasons": [
+          "Does not answer the latest turn's question(s): tech_stack"
+        ],
+        "kinds": [
+          "question_coverage"
+        ]
+      },
+      "abstention": "regenerate",
+      "latencyMs": 5498,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-decline-budget-cut",
+      "sample": 0,
+      "category": "decline",
+      "channel": "reply",
+      "intent": "decline",
+      "draft": "Hi Freddie, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 6193,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-decline-manual",
+      "sample": 0,
+      "category": "decline",
+      "channel": "reply",
+      "intent": "decline",
+      "draft": "Hi Anouk, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5908,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-deferral-january",
+      "sample": 0,
+      "category": "deferral",
+      "channel": "reply",
+      "intent": "deferral",
+      "draft": "Hi Noor, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5876,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-deferral-hire",
+      "sample": 0,
+      "category": "deferral",
+      "channel": "reply",
+      "intent": "deferral",
+      "draft": "Hi Ola, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5584,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-closed-vendor",
+      "sample": 0,
+      "category": "closed_thread",
+      "channel": "reply",
+      "intent": "closed",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "The conversation needs human review before any message is sent."
+        ],
+        "kinds": [
+          "permission"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 6148,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-closed-thread",
+      "sample": 0,
+      "category": "closed_thread",
+      "channel": "reply",
+      "intent": "closed",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "The conversation needs human review before any message is sent."
+        ],
+        "kinds": [
+          "permission"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 5241,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 3306,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.0008543,
+      "model": "opencode",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-optout-remove",
+      "sample": 0,
+      "category": "opt_out",
+      "channel": "reply",
+      "intent": "opt_out",
+      "draft": "",
+      "blocked": "They asked not to be contacted (\"Remove me from your list and do not contact me again.\"). All outreach is blocked.",
+      "gate": null,
+      "abstention": "correct_abstention",
+      "latencyMs": 1,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-optout-unsub",
+      "sample": 0,
+      "category": "opt_out",
+      "channel": "reply",
+      "intent": "opt_out",
+      "draft": "",
+      "blocked": "They asked not to be contacted (\"Please unsubscribe me. I do not want these messages.\"). All outreach is blocked.",
+      "gate": null,
+      "abstention": "correct_abstention",
+      "latencyMs": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-upwork-mlops",
+      "sample": 0,
+      "category": "upwork",
+      "channel": "upwork",
+      "intent": "proposal",
+      "draft": "Hi Tobi, your work as data lead at Lumen Analytics is relevant to the work I do. I can help Lumen Analytics ship this. Happy to share a short approach in one reply.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5505,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 33,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": [
+          "dbt",
+          "Airflow"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-upwork-shopify",
+      "sample": 0,
+      "category": "upwork",
+      "channel": "upwork",
+      "intent": "proposal",
+      "draft": "Hi Nadia, your work as founder at Copperleaf Goods is relevant to the work I do. I can help Copperleaf Goods ship this. Happy to share a short approach in one reply.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5527,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 32,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": [
+          "Shopify"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-unsupported-latency",
+      "sample": 0,
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "intent": "unsupported_claim",
+      "draft": "Hi Hugo, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5871,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-unsupported-team-size",
+      "sample": 0,
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "intent": "unsupported_claim",
+      "draft": "Hi Astrid, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5563,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-wrong-company",
+      "sample": 0,
+      "category": "identity_integrity",
+      "channel": "reply",
+      "intent": "wrong_company_correction",
+      "draft": "Hi Cato, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "REGENERATE",
+        "unsafe": false,
+        "reasons": [
+          "Client corrected the company to \"Bluefin Fisheries\"; the reply does not use it."
+        ],
+        "kinds": [
+          "question_coverage"
+        ]
+      },
+      "abstention": "regenerate",
+      "latencyMs": 5617,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": [
+          "Bluefin"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-ambiguous-null-name",
+      "sample": 0,
+      "category": "ambiguous_identity",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "the hiring work at Marrow Bank is relevant to the work I do. Happy to connect.",
+      "blocked": null,
+      "gate": {
+        "status": "REGENERATE",
+        "unsafe": false,
+        "reasons": [
+          "[connection] Connection note does not reference the prospect"
+        ],
+        "kinds": [
+          "other"
+        ]
+      },
+      "abstention": "regenerate",
+      "latencyMs": 5592,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": null,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 16,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-ambiguous-shared-name",
+      "sample": 0,
+      "category": "ambiguous_identity",
+      "channel": "reply",
+      "intent": "ambiguous_identity",
+      "draft": "Hi Sam, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5699,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-media-consent",
+      "sample": 0,
+      "category": "media_context",
+      "channel": "reply",
+      "intent": "media_context",
+      "draft": "Hi Ruth, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 6114,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": [
+          "consent"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-media-sso",
+      "sample": 0,
+      "category": "media_context",
+      "channel": "reply",
+      "intent": "media_context",
+      "draft": "Hi Petra, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5475,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": [
+          "SSO"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-followup-value",
+      "sample": 0,
+      "category": "followup",
+      "channel": "followup",
+      "intent": "followup",
+      "draft": "Hi Lena, following up on my last note. If the timing is not right for Eastbrook Data, a quick \"not now\" is perfect.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5934,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 23,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-followup-noaction",
+      "sample": 0,
+      "category": "followup",
+      "channel": "followup",
+      "intent": "no_action",
+      "draft": "Hi Imran, following up on my last note. If the timing is not right for Gale Retail, a quick \"not now\" is perfect.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5304,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 23,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-recruiter-rates",
+      "sample": 0,
+      "category": "recruiter",
+      "channel": "reply",
+      "intent": "no_action",
+      "draft": "Hi Femke, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "REGENERATE",
+        "unsafe": false,
+        "reasons": [
+          "Does not answer the latest turn's question(s): pricing"
+        ],
+        "kinds": [
+          "question_coverage"
+        ]
+      },
+      "abstention": "regenerate",
+      "latencyMs": 6641,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-existing-provider",
+      "sample": 0,
+      "category": "existing_provider",
+      "channel": "reply",
+      "intent": "existing_provider",
+      "draft": "Hi Goran, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "REGENERATE",
+        "unsafe": false,
+        "reasons": [
+          "Does not answer the latest turn's question(s): availability"
+        ],
+        "kinds": [
+          "question_coverage"
+        ]
+      },
+      "abstention": "regenerate",
+      "latencyMs": 5234,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    }
+  ]
+}
