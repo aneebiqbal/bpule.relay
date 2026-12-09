@@ -31,6 +31,12 @@ import { factsFromCanonical } from '@/lib/relay/routing-context'
 import { buildSalesGenerationContext } from '@/lib/generation/sales-context'
 import { getKnowledgeVersionBlock } from '@/lib/knowledge/service'
 import { partitionTrustedMessages, contactPermission } from '@/components/leads/draft-gating'
+import {
+  COMMERCIAL_OBJECTIVE_LABEL,
+  isSilentObjective,
+  type CommercialObjective,
+  type CommunicationMode,
+} from '@/lib/sales/relationship-intelligence'
 
 export const maxDuration = 120
 
@@ -40,7 +46,7 @@ export async function POST(
 ) {
   const { id } = await params
 
-  let body: { type?: string; profileId?: string; proofId?: string; replyToMessageId?: string; replyText?: string; generationMode?: 'standard' | 'premium'; forceGenerate?: boolean }
+  let body: { type?: string; profileId?: string; proofId?: string; replyToMessageId?: string; replyText?: string; generationMode?: 'standard' | 'premium'; forceGenerate?: boolean; objective?: string; mode?: string }
   try {
     body = await request.json()
   } catch {
@@ -50,6 +56,11 @@ export async function POST(
   const profileId = body.profileId ?? null
   const proofId = body.proofId ?? null
   const generationMode = body.generationMode === 'premium' ? 'premium' : 'standard'
+  // Rep-selected objective/mode. Unknown values are ignored, never guessed.
+  const requestedObjective = typeof body.objective === 'string' && body.objective in COMMERCIAL_OBJECTIVE_LABEL
+    ? body.objective as CommercialObjective
+    : null
+  const requestedMode: CommunicationMode = body.mode === 'personal' || body.mode === 'commercial' ? body.mode : 'auto'
 
   if (!['dm', 'connection', 'upwork', 'followup', 'reply'].includes(type)) {
     return new Response(JSON.stringify({ error: 'Unknown message type.' }), {
@@ -177,6 +188,7 @@ export async function POST(
     const fewShotSelection = selectFewShotExamples(fewShotPool, { leadId: detail.id, lead: detail, extracted, score, type: type as DraftMessageType, styleCard: voiceProfile?.styleCard ?? null, facts, plays, history: detail.messages, profile, matchedProof: matched[0] ?? null }, plays)
 
     let strategy: OutreachStrategy | null = null
+    let draftObjective: CommercialObjective | null = null
     let safeFacts: SafeFact[] = []
     let generationContext: ReturnType<typeof buildSalesGenerationContext> | null = null
     let matchedProofCards: MatchedProof[] = []
@@ -387,6 +399,15 @@ export async function POST(
           .map((m) => m.sentText as string),
       ))
 
+      // A decline, deferral, opt-out, suppression or closure is authoritative:
+      // a rep-selected objective/mode never overrides it. Opted-out and closed
+      // leads never reach this stream (contactPermission above) — this is the
+      // second gate for a decline/deferral that is still open enough to draft.
+      const derivedObjective = replyKnowledge?.objective ?? threadObjective
+      draftObjective = isSilentObjective(derivedObjective)
+        ? derivedObjective
+        : (requestedObjective ?? derivedObjective)
+
       const revenue = buildRevenueStrategy(sourceFromLead(detail, extracted, {
         facts: factsFromCanonical(detail.canonicalIntelligence),
         channel: type === 'followup' ? 'followup' : type === 'connection' ? 'connection' : type === 'reply' ? 'reply' : type === 'upwork' ? 'upwork' : 'dm',
@@ -396,9 +417,10 @@ export async function POST(
         priorFollowupCount: detail.status === 'followed_up' ? 1 : 0,
         connectionAccepted: Boolean(detail.connectionAcceptedAt),
       }), {
-        // The objective selected from the trusted thread. Absent on a cold
+        // The effective objective: a silent thread objective wins, otherwise
+        // the rep's selection, otherwise the derived one. Absent on a cold
         // contact → deterministic selection inside buildRevenueStrategy.
-        objective: replyKnowledge?.objective ?? threadObjective,
+        objective: draftObjective,
       })
 
       if (shouldSuppressDraft(revenue, body.forceGenerate === true)) {
@@ -486,6 +508,11 @@ export async function POST(
             sentText: e.sentText,
           })),
           strategy: draftStrategy,
+          // Passed through for the writer's context; 'automatic'/null lets the
+          // server-derived strategy stand. Marketing mode alone never injects
+          // a product pitch — product selection is a separate surface.
+          objective: draftObjective,
+          communicationMode: requestedMode,
           safeFacts,
           generationContext: generationContext ?? undefined,
           conversationContext: conversationContext ?? undefined,
