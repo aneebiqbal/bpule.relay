@@ -173,6 +173,7 @@ export function selectBenchmarkCases(env: SelectionEnv = process.env): CaseSelec
 
 const PROMPT_SECTIONS: RegExp[] = [
   /^Message kind:/m,
+  /^## COMMUNICATION BRIEF/m,
   /^## Outreach Strategy/m,
   /^APPROVED FACTS FOR THIS CALL/m,
   /^(?:MATCHED PLAY TEMPLATE|No matched play)/m,
@@ -216,6 +217,7 @@ export function ablatePrompt(prompt: string, mode: AblationMode): string {
       return removePromptSection(prompt, /^## Outreach Strategy/m)
     case 'prompt':
       return [
+        /^## COMMUNICATION BRIEF/m,
         /^## Outreach Strategy/m,
         /^## RECIPIENT EVIDENCE/m,
         /^(?:MATCHED PAST PROJECT|No relevant past project|No matched past project)/m,

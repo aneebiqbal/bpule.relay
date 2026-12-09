@@ -125,7 +125,7 @@ describe('V12.2 ablation transforms', () => {
     expect(out).not.toBe(full)
     expect(out).not.toContain('## RECIPIENT EVIDENCE')
     expect(out).toContain('## Outreach Strategy')
-    expect(out).toContain('THE LEAD')
+    expect(out).toContain('## COMMUNICATION BRIEF')
   })
 
   it('brief removes only the outreach-strategy block', () => {
@@ -134,13 +134,14 @@ describe('V12.2 ablation transforms', () => {
     expect(out).not.toBe(full)
     expect(out).not.toContain('## Outreach Strategy')
     expect(out).toContain('## RECIPIENT EVIDENCE')
-    expect(out).toContain('THE LEAD')
+    expect(out).toContain('## COMMUNICATION BRIEF')
   })
 
   it('prompt strips strategy, evidence, proof, history, identity, play and role', () => {
     const out = ablatePrompt(full, 'prompt')
     expect(out).not.toBe(full)
     expect(out.length).toBeLessThan(full.length)
+    expect(out).not.toContain('## COMMUNICATION BRIEF')
     expect(out).not.toContain('## Outreach Strategy')
     expect(out).not.toContain('## RECIPIENT EVIDENCE')
     expect(out).not.toContain('MATCHED PAST PROJECT')
@@ -148,7 +149,6 @@ describe('V12.2 ablation transforms', () => {
     expect(out).not.toContain('THE SENDER IDENTITY')
     expect(out).not.toContain('CONTACT ROLE')
     expect(out).toContain('Message kind:')
-    expect(out).toContain('THE LEAD')
     expect(out).toContain('Return the JSON object')
   })
 
@@ -169,9 +169,9 @@ describe('V12.2 ablation transforms', () => {
     expect(stripped).not.toContain('## Outreach Strategy')
     expect(stripped).not.toContain('Conversation so far')
     expect(stripped).not.toContain('MATCHED PAST PROJECT')
-    // The sender identity stays: streamDraft hard-blocks a draft with no
-    // profile, so the input-level strip cannot remove it (see docs).
-    expect(stripped).toContain('THE SENDER IDENTITY')
+    // The sender identity stays inside the brief: streamDraft hard-blocks a
+    // draft with no profile, so the input-level strip cannot remove it (see docs).
+    expect(stripped).toContain('## COMMUNICATION BRIEF')
   })
 
   it('keeps the sender profile in the stripped input so the draft is not identity-blocked', () => {

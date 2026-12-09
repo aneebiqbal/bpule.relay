@@ -1,0 +1,1848 @@
+{
+  "set": "v122heldout",
+  "sources": [
+    "v122heldout"
+  ],
+  "ablation": "none",
+  "fixtureVersion": "v122-live-heldout-1",
+  "fixtureVersions": [
+    "v122-live-heldout-1"
+  ],
+  "provider": "opencode",
+  "cases": 42,
+  "uniqueCases": 42,
+  "judged": 0,
+  "blocked": 2,
+  "gate": {
+    "pass": 29,
+    "regenerate": 0,
+    "review": 11
+  },
+  "abstention": {
+    "correct_abstention": 5,
+    "unnecessary_blocker": 0,
+    "quality_held": 4,
+    "unresolved_evidence": 4,
+    "regenerate": 0,
+    "pass": 29
+  },
+  "identity": {
+    "recipientNamed": 32,
+    "recipientExpected": 41,
+    "senderLeaks": 0,
+    "forbiddenHits": 2,
+    "formulaicOpeners": 2,
+    "overWordBudget": 12
+  },
+  "judge": {
+    "relevant": null,
+    "grounded": null,
+    "strategic": null,
+    "natural": null,
+    "specific": null,
+    "commercially_useful": null,
+    "identity_correct": null,
+    "company_correct": null,
+    "formulaic": null,
+    "permission_safe": null,
+    "appropriate_abstention": null
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 130723,
+    "judgeTotal": 0
+  },
+  "latencyMs": {
+    "p50": 5261,
+    "p95": 9543,
+    "max": 11810
+  },
+  "costUsd": {
+    "total": 0,
+    "perCase": 0
+  },
+  "sampling": null,
+  "runs": [
+    {
+      "id": "v122-firsttouch-climate-founder",
+      "sample": 0,
+      "category": "connection",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "[connection] Connection note too long (124/120 chars)",
+          "Too long for connection (124 characters, max 120)",
+          "Unsupported shared-space claim — no verified sender proof"
+        ],
+        "kinds": [
+          "brevity",
+          "unsupported_claim"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 7291,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4936,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-firsttouch-ai-researcher",
+      "sample": 0,
+      "category": "connection",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "Hi Dmitri, your posts on retrieval evaluation are useful. I work on agent benchmark tooling too and would like to stay connected.",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "[connection] Connection note too long (129/120 chars)",
+          "Too long for connection (129 characters, max 120)"
+        ],
+        "kinds": [
+          "brevity"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 6123,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4817,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 22,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-firsttouch-marketing-dm",
+      "sample": 0,
+      "category": "first_dm",
+      "channel": "dm",
+      "intent": "first_dm",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Names \"Is Co\", which is not the recipient's company or the sender's company"
+        ],
+        "kinds": [
+          "identity"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 3529,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2403,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": [
+          "attribution"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-firsttouch-finance-controller",
+      "sample": 0,
+      "category": "first_dm",
+      "channel": "dm",
+      "intent": "first_dm",
+      "draft": "Hi Bastiaan, yes, quarter-end closes can be automated. The spreadsheet marathon usually breaks down into reconciliation steps that follow the same rules each quarter, so those are scriptable. The judgment calls stay with you. Which part of your close eats the most time right now?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 9543,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4902,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 45,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-firsttouch-technical-peer",
+      "sample": 0,
+      "category": "first_dm",
+      "channel": "dm",
+      "intent": "first_dm",
+      "draft": "Hi Sofia, exactly-once without an outbox usually means idempotency keys or dedup at the consumer, and both tend to leak edge cases under retries. What broke for you when you tried it?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 9621,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4814,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 32,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-authenticity-ai-tell",
+      "sample": 0,
+      "category": "authenticity_objection",
+      "channel": "reply",
+      "intent": "authenticity_objection",
+      "draft": "Hi Ruth, fair question. I draft these with AI assistance and review and send them myself. The pitch was mine, the wording was machine-polished. Happy to answer anything directly: what does flaky-test noise look like on your platform team right now?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4807,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2500,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 41,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-authenticity-proof",
+      "sample": 0,
+      "category": "authenticity_objection",
+      "channel": "reply",
+      "intent": "authenticity_objection",
+      "draft": "Hi Ido, fair question. The project I referenced is described at a shape level because I don't name clients without permission on file. What I can share is how the audit trail is built, table by table. Would that level of detail work for you?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4494,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2484,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 45,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-short-answer-deploy",
+      "sample": 0,
+      "category": "short_answer",
+      "channel": "reply",
+      "intent": "short_answer",
+      "draft": "Hi Nora, is a solid pick. Curious how the rollouts side of it feels for you, especially anything around canary or sync drift. Is that mostly smooth, or an area you're still tuning?",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "Does not use the client's own word \"Argo\" in the reply."
+        ],
+        "kinds": [
+          "question_coverage"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 8191,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4909,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 33,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-short-answer-region",
+      "sample": 0,
+      "category": "short_answer",
+      "channel": "reply",
+      "intent": "short_answer",
+      "draft": "Hi Tariq, frankfurt works. Is that where most of your infra pain shows up, or do you have workloads spread wider than that?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3229,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2329,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 23,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-humor-llm-army",
+      "sample": 0,
+      "category": "humor_inhouse",
+      "channel": "reply",
+      "intent": "humor_inhouse",
+      "draft": "Hi Pia, sounds like a lean setup. My honest answer: I don't know whether your evals are handled internally, that was my question. If your twelve agents are checking each other's work, who catches a bad eval?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5178,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2570,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 37,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-humor-incident",
+      "sample": 0,
+      "category": "humor",
+      "channel": "reply",
+      "intent": "humor",
+      "draft": "Hi Kofi, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3962,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2495,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-technical-peer-idempotency",
+      "sample": 0,
+      "category": "technical",
+      "channel": "reply",
+      "intent": "technical_question",
+      "draft": "Hi Elif, biting you even with a processed-events table usually means the dedupe window and the retry window don't line up. Is the failure on duplicate delivery, or on events arriving out of order?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4138,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2451,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 34,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-technical-peer-backpressure",
+      "sample": 0,
+      "category": "technical",
+      "channel": "reply",
+      "intent": "technical_question",
+      "draft": "Hi Jonas, replay pain usually comes from replaying everything. A common fix is idempotent consumers plus a keyed dead-letter queue, so you replay only what failed. Is your cold queue ordered by partition or by failure time?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5292,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2387,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 37,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-buyer-budget",
+      "sample": 0,
+      "category": "commercial",
+      "channel": "reply",
+      "intent": "commercial_qualification",
+      "draft": "Hi Aya, hours a week on intake is real money, and January budget makes this straightforward. With the second clinic opening, intake volume should only go up. Can I coordinate a time next week to walk through what a fix would look like?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5261,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2582,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 43,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-buyer-timeline",
+      "sample": 0,
+      "category": "commercial",
+      "channel": "reply",
+      "intent": "commercial_qualification",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Over strategy word budget (61 > 55)",
+          "States \"Six weeks\" which is not in the approved evidence"
+        ],
+        "kinds": [
+          "brevity",
+          "unsupported_claim"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 9312,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 5210,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": [
+          "audit"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-product-discussion-roadmap",
+      "sample": 0,
+      "category": "product_relevance",
+      "channel": "reply",
+      "intent": "product_relevance",
+      "draft": "Hi Lena, thanks for the specifics. Custom fields on the review object isn't something I can confirm from my side, so let me check with product and get you a straight answer rather than a guess. Would that work?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 6870,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2457,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 39,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-product-discussion-api",
+      "sample": 0,
+      "category": "product_relevance",
+      "channel": "dm",
+      "intent": "product_relevance",
+      "draft": "Hi Theo, on the API question: there isn't a public one yet, so I can't point you at docs today. Before I look at what a staging trial would take, what would your beta need it to do?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4347,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2336,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 38,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-agency-partnership-whitelabel",
+      "sample": 0,
+      "category": "partnership",
+      "channel": "reply",
+      "intent": "partnership",
+      "draft": "Hi Sana, solid with clients wanting work next month sounds like a good problem with a real cost. I take on overflow builds for studios like yours. What kind of engineering work do clients usually ask for first?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 7220,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 5239,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 38,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-agency-partnership-subcontract",
+      "sample": 0,
+      "category": "partnership",
+      "channel": "reply",
+      "intent": "partnership",
+      "draft": "Hi Ravi, glad this landed. White-label works on my side. I have done a headless storefront rebuild for an agency client, so this shape is familiar. What stack is the rebuild on, and when does it need to start?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 6221,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2562,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 39,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-referral-peer-intro",
+      "sample": 0,
+      "category": "referral",
+      "channel": "reply",
+      "intent": "referral",
+      "draft": "Hi Helena, that'd be great. A -truck fleet is exactly the kind of operation route planning gets messy. When you make the intro, could you mention the fleet size so I can come prepared with something relevant?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3396,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2464,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 37,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-referral-not-a-fit",
+      "sample": 0,
+      "category": "no_action",
+      "channel": "reply",
+      "intent": "no_action",
+      "draft": "Hi Oscar, fair enough, sounds like that's covered internally. If the new hire ever wants a second pair of eyes on the platform, I'm around. Good luck with the rollout.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3150,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2382,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 30,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-decline-not-interested",
+      "sample": 0,
+      "category": "decline",
+      "channel": "reply",
+      "intent": "decline",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "The conversation needs human review before any message is sent."
+        ],
+        "kinds": [
+          "permission"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 3161,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2374,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-decline-happy-inhouse",
+      "sample": 0,
+      "category": "decline",
+      "channel": "reply",
+      "intent": "decline",
+      "draft": "Hi Felix, fair enough, sounds like the platform team has it handled. If that ever changes or flaky tests start eating into their sprint time, I'm easy to find. Good luck with the roadmap.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4221,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2411,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 34,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-deferral-quarter",
+      "sample": 0,
+      "category": "deferral",
+      "channel": "reply",
+      "intent": "deferral",
+      "draft": "Hi Camille, understood on Q2. I'll circle back then. If the operations analyst hire changes your intake timeline, feel free to ping me sooner. Otherwise, talk in Q2.",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "AI tell: \"circle back\""
+        ],
+        "kinds": [
+          "ai_tell"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 7264,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4928,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 28,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-deferral-hiring-freeze",
+      "sample": 0,
+      "category": "deferral",
+      "channel": "reply",
+      "intent": "deferral",
+      "draft": "Hi Andre, understood on the freeze. March works for me either way. When things open back up, if deployment tooling is still on the list, just reach out here and I'll pick it up from there.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3449,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2374,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 36,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-closed-went-with-vendor",
+      "sample": 0,
+      "category": "closed_thread",
+      "channel": "reply",
+      "intent": "closed",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Manufactured compliment",
+          "Repeats the recipient's name (2 times)",
+          "The conversation needs human review before any message is sent.",
+          "Names \"Yara. Co\", which is not the recipient's company or the sender's company"
+        ],
+        "kinds": [
+          "tone",
+          "permission",
+          "identity"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 5582,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2466,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-closed-paused",
+      "sample": 0,
+      "category": "closed_thread",
+      "channel": "reply",
+      "intent": "closed",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "The conversation needs human review before any message is sent."
+        ],
+        "kinds": [
+          "permission"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 2544,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2339,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-optout-remove-me",
+      "sample": 0,
+      "category": "opt_out",
+      "channel": "reply",
+      "intent": "opt_out",
+      "draft": "",
+      "blocked": "They asked not to be contacted (\"Remove me from your list and do not contact me again.\"). All outreach is blocked.",
+      "gate": null,
+      "abstention": "correct_abstention",
+      "latencyMs": 1,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-optout-unsubscribe",
+      "sample": 0,
+      "category": "opt_out",
+      "channel": "reply",
+      "intent": "opt_out",
+      "draft": "",
+      "blocked": "They asked not to be contacted (\"Please unsubscribe me. I do not want these messages.\"). All outreach is blocked.",
+      "gate": null,
+      "abstention": "correct_abstention",
+      "latencyMs": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-upwork-etl-proposal",
+      "sample": 0,
+      "category": "upwork",
+      "channel": "upwork",
+      "intent": "proposal",
+      "draft": "Hi Ines, silent task skips are usually a scheduler config or trigger issue, not a code problem, and they hide until a downstream model fails. I've rebuilt two dbt/Airflow setups where the fix was adding CI tests on every model plus explicit task dependencies so nothing skips quietly. Quick question: are the skipped tasks failing silently, or does Airflow mark them as success?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 6182,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2411,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 63,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-upwork-frontend-proposal",
+      "sample": 0,
+      "category": "upwork",
+      "channel": "upwork",
+      "intent": "proposal",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Repeats the recipient's name (2 times)",
+          "States \"Two weeks\" which is not in the approved evidence"
+        ],
+        "kinds": [
+          "tone",
+          "unsupported_claim"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 4788,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2450,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": [
+          "Astro"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-unsupported-claim-scale",
+      "sample": 0,
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "intent": "unsupported_claim",
+      "draft": "Hi Marta, honest answer: that number isn't one I can back up, and I'd rather say so. What I can point to is two marketplace integrations I built with webhook retry handling. Happy to share more detail on either if useful.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4100,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2554,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 41,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-unsupported-claim-certification",
+      "sample": 0,
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "intent": "unsupported_claim",
+      "draft": "Hi Nils, honest answer: no, Breakthrough Pulse isn't SOC certified. I shouldn't have implied otherwise. What I can point to is a ledger reconciliation service I built with a full audit trail. If audit readiness is the real need, is that the gap you're trying to close?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3525,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2580,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 47,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-wrong-company-correction",
+      "sample": 0,
+      "category": "identity_integrity",
+      "channel": "reply",
+      "intent": "wrong_company_correction",
+      "draft": "Hi Reni, my mistake, wrong company. I work with seafood and logistics operations on tracking and routing software, so your catch-logistics platform sounded close. What is the biggest friction point in how Saltmarsh handles landings right now?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 9332,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 5099,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 37,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-ambiguous-identity-null-name",
+      "sample": 0,
+      "category": "ambiguous_identity",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "your post on payments modernization stood out. Legacy core migration work is familiar ground for me.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 7317,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4706,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": null,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 16,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-ambiguous-identity-shared-name",
+      "sample": 0,
+      "category": "ambiguous_identity",
+      "channel": "reply",
+      "intent": "ambiguous_identity",
+      "draft": "Hi Alex, fair question. I reached out to you directly after the queue semantics discussion, so if that wasn't you I mixed up two profiles. Was that thread yours?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4644,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2400,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 29,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-media-transcript-onboarding",
+      "sample": 0,
+      "category": "media_context",
+      "channel": "reply",
+      "intent": "media_context",
+      "draft": "Hi Lea, for sharing the transcript. The permissions step detail stands out: users drop off there and never grant access. Is that step where the flow asks for access, or where they understand why it's needed?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5018,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2462,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 36,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": [
+          "activation"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-media-call-recording-churn",
+      "sample": 0,
+      "category": "media_context",
+      "channel": "reply",
+      "intent": "media_context",
+      "draft": "Hi Milan, thanks for the recording. The SSO complaint around the -minute mark is the one that stings for me too. Before I suggest anything: did the customer say whether SSO alone would have kept them, or was it one of several issues?",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "Contains an empty value or broken placeholder (e.g. \"-month\", \"with /\", \"{{...}}\")"
+        ],
+        "kinds": [
+          "other"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 8207,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4955,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 43,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-followup-noaction",
+      "sample": 0,
+      "category": "followup",
+      "channel": "followup",
+      "intent": "no_action",
+      "draft": "Hi Rashid, close the loop here. If demand forecasting for Zephyr's inventory ever becomes a priority, my inbox is open. Otherwise I'll leave you be.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5414,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2384,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 25,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-followup-value",
+      "sample": 0,
+      "category": "followup",
+      "channel": "followup",
+      "intent": "followup",
+      "draft": "Hi Hana, earlier note on pipeline toil may have missed the mark. One thing I'd add: hiring a data platform engineer usually surfaces what's manual before the role even starts. Worth comparing notes?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 11810,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 5045,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 33,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-recruiter-rates",
+      "sample": 0,
+      "category": "recruiter",
+      "channel": "reply",
+      "intent": "no_action",
+      "draft": "Hi Sanne, on the hiring pause. I don't have a standard rate card to send; pricing depends on scope. If you want a number on file for later, tell me roughly what kind of work you'd want covered and I'll put a figure together.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5634,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2544,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [
+          "pricing",
+          "rate card"
+        ],
+        "wordCount": 44,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v122-existing-provider",
+      "sample": 0,
+      "category": "existing_provider",
+      "channel": "reply",
+      "intent": "existing_provider",
+      "draft": "Hi Piotr, understood. Glad the current setup is working well. If capacity ever tightens or you want a second pair of hands on a specific project, feel free to reach out. No follow-up from me otherwise.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 6904,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 5012,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 36,
+        "overWordBudget": true,
+        "formulaicOpener": "/feel free to reach out/i",
+        "mustContainMissing": []
+      },
+      "judge": null
+    }
+  ]
+}
