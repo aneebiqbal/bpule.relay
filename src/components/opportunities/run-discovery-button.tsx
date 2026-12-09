@@ -28,7 +28,8 @@ export function RunDiscoveryButton() {
         setError(typeof data.error === 'string' ? data.error : 'Discovery failed.')
         return
       }
-      setNotice(`Created ${data.dossiersCreated ?? 0} · updated ${data.dossiersUpdated ?? 0}`)
+      const qualified = typeof data.qualified === 'number' ? data.qualified : 0
+      setNotice(`Created ${data.dossiersCreated ?? 0} · updated ${data.dossiersUpdated ?? 0} · qualified ${qualified}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error.')
     } finally {
