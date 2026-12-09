@@ -8,6 +8,8 @@ import { selectFewShotExamples } from '@/lib/ai/few-shot'
 import { embedText } from '@/lib/ai/embed'
 import { mergeProofMatches } from '@/lib/ai/proof-match'
 import { createScoutStore } from '@/lib/store'
+import { getAuthContext } from '@/lib/auth/organization'
+import { retrieveCommunicationPreferences } from '@/lib/relay/learning'
 import { sseStream } from '@/lib/sse/sse'
 import { classifyLeadFact } from '@/lib/relay/profile-intelligence'
 import { createOutreachStrategy } from '@/lib/relay/outreach-strategy'
@@ -526,6 +528,18 @@ export async function POST(
     // silence objective never reaches this point (shouldSuppressDraft above).
     const draftStrategy: OutreachStrategy | null = strategy
 
+    // Advisory learned preferences, scoped to this profile/channel/objective.
+    // Bounded and ACTIVE-only inside the learning service; never a bypass for
+    // the permission, suppression, grounding or identity gates.
+    const auth = await getAuthContext()
+    const learnedPreferences = auth
+      ? await retrieveCommunicationPreferences(store.getSupabaseClient(), auth, {
+          profileId: profile?.id ?? null,
+          channel: type === 'upwork' ? 'upwork' : 'linkedin',
+          objective: draftObjective ?? null,
+        })
+      : []
+
     const draftStarted = Date.now()
     let draftResult: Awaited<ReturnType<typeof streamDraft>>
     try {
@@ -560,6 +574,8 @@ export async function POST(
           // Type-only DraftInput field (see transcript-context.ts): records the
           // stored excerpt on the generation input without making it evidence.
           userContext: storedTranscriptContext,
+          // Advisory learned preferences (ACTIVE, bounded) from approved feedback.
+          learnedPreferences,
         },
         emit,
         matched[0] ?? null,
