@@ -2,6 +2,17 @@ import type { DbClient } from '@/lib/db/types'
 import type { AuthContext } from '@/lib/auth/organization'
 import { canOpenLead, repInScope, resolveOperationalScope } from '@/lib/operations/scope'
 import { createAssignedTask } from '@/lib/tasks/assigned-tasks'
+import { notifyOnce } from '@/lib/notifications/deliver'
+import { recordCommunicationPreference } from '@/lib/relay/learning-bridge'
+import {
+  FEEDBACK_CATEGORIES,
+  FEEDBACK_CATEGORY_LABELS,
+  isFeedbackCategory,
+  type FeedbackCategory,
+} from '@/lib/relay/feedback-categories'
+
+export { FEEDBACK_CATEGORIES, FEEDBACK_CATEGORY_LABELS, isFeedbackCategory }
+export type { FeedbackCategory }
 
 /**
  * Communication audit — rep weak-message flags + manager review.
@@ -25,6 +36,13 @@ export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number]
 export const WEAK_REASON_MAX = 280
 export const APPROVED_TEXT_MAX = 4000
 export const COACHING_NOTE_MAX = 2000
+/** Learning preferences are bounded to 500 chars (contract §1). */
+const PREFERENCE_MAX = 500
+
+export interface CoachingTaskRef {
+  id: string
+  status: string
+}
 
 export interface MessageFeedbackRow {
   id: string
@@ -33,6 +51,7 @@ export interface MessageFeedbackRow {
   lead_id: string
   rep_id: string
   signal_type: FeedbackSignalType
+  category: FeedbackCategory | null
   reason: string
   status: FeedbackStatus
   approved_text: string | null
@@ -40,6 +59,8 @@ export interface MessageFeedbackRow {
   reviewed_by: string | null
   created_at: string
   reviewed_at: string | null
+  /** Canonical REVIEW task opened by the first approval, when one exists. */
+  coachingTask: CoachingTaskRef | null
 }
 
 export type FeedbackResult =
@@ -60,6 +81,9 @@ export interface ManagerFeedbackItem {
   leadCompany: string
   messageType: string
   messageSnippet: string
+  /** Full original message text (bounded for rendering). */
+  messageText: string
+  category: FeedbackCategory | null
   reason: string
   signalType: FeedbackSignalType
   status: FeedbackStatus
@@ -95,6 +119,12 @@ function parseTime(value: unknown): string | null {
   return Number.isFinite(ms) ? new Date(ms).toISOString() : null
 }
 
+/** One column list for every message_feedback read — never drift between surfaces. */
+const FEEDBACK_COLUMNS = [
+  'id', 'organization_id', 'message_id', 'lead_id', 'rep_id', 'signal_type', 'category',
+  'reason', 'status', 'approved_text', 'coaching_note', 'reviewed_by', 'created_at', 'reviewed_at',
+].join(', ')
+
 function rowToFeedback(row: Record<string, unknown>): MessageFeedbackRow {
   return {
     id: String(row.id),
@@ -103,6 +133,7 @@ function rowToFeedback(row: Record<string, unknown>): MessageFeedbackRow {
     lead_id: String(row.lead_id),
     rep_id: String(row.rep_id),
     signal_type: (row.signal_type as FeedbackSignalType) ?? 'HUMAN_PREFERENCE',
+    category: isFeedbackCategory(row.category) ? row.category : null,
     reason: String(row.reason ?? ''),
     status: (row.status as FeedbackStatus) ?? 'OPEN',
     approved_text: (row.approved_text as string | null) ?? null,
@@ -110,6 +141,7 @@ function rowToFeedback(row: Record<string, unknown>): MessageFeedbackRow {
     reviewed_by: (row.reviewed_by as string | null) ?? null,
     created_at: parseTime(row.created_at) ?? new Date(0).toISOString(),
     reviewed_at: parseTime(row.reviewed_at),
+    coachingTask: null,
   }
 }
 
@@ -121,10 +153,11 @@ function rowToFeedback(row: Record<string, unknown>): MessageFeedbackRow {
 export async function flagWeakMessage(
   client: DbClient,
   auth: AuthContext,
-  input: { leadId: string; messageId: string; reason: string },
+  input: { leadId: string; messageId: string; reason: string; category?: string | null },
 ): Promise<FeedbackResult> {
   const reason = clip(input.reason, WEAK_REASON_MAX)
   if (!reason) return { ok: false, status: 400, error: 'A short reason is required.' }
+  const category = isFeedbackCategory(input.category) ? input.category : null
 
   const messageRes = await client
     .from('messages')
@@ -145,7 +178,7 @@ export async function flagWeakMessage(
 
   const existingRes = await client
     .from('message_feedback')
-    .select('id, organization_id, message_id, lead_id, rep_id, signal_type, reason, status, approved_text, coaching_note, reviewed_by, created_at, reviewed_at')
+    .select(FEEDBACK_COLUMNS)
     .eq('organization_id', auth.orgId)
     .eq('message_id', input.messageId)
     .maybeSingle()
@@ -162,10 +195,11 @@ export async function flagWeakMessage(
       lead_id: input.leadId,
       rep_id: ownerRepId ?? auth.repId,
       signal_type: 'HUMAN_PREFERENCE',
+      category,
       reason,
       status: 'OPEN',
     })
-    .select('id, organization_id, message_id, lead_id, rep_id, signal_type, reason, status, approved_text, coaching_note, reviewed_by, created_at, reviewed_at')
+    .select(FEEDBACK_COLUMNS)
     .single()
   if (insertRes.error || !insertRes.data) return { ok: false, status: 400, error: 'Could not record the flag.' }
   return { ok: true, created: true, feedback: rowToFeedback(insertRes.data as Record<string, unknown>), coaching: null }
@@ -191,7 +225,7 @@ export async function reviewFeedback(
 
   const feedbackRes = await client
     .from('message_feedback')
-    .select('id, organization_id, message_id, lead_id, rep_id, signal_type, reason, status, approved_text, coaching_note, reviewed_by, created_at, reviewed_at')
+    .select(FEEDBACK_COLUMNS)
     .eq('id', input.feedbackId)
     .eq('organization_id', auth.orgId)
     .maybeSingle()
@@ -203,12 +237,23 @@ export async function reviewFeedback(
 
   const messageRes = await client
     .from('messages')
-    .select('id, organization_id, lead_id, rep_id')
+    .select('id, organization_id, lead_id, rep_id, type, sender_profile_id, revenue_identity_id')
     .eq('id', feedback.message_id)
     .eq('organization_id', auth.orgId)
     .maybeSingle()
   if (messageRes.error || !messageRes.data) return { ok: false, status: 404, error: 'Message not found.' }
   const message = messageRes.data as Record<string, unknown>
+
+  // Learning scope: the profile actually used for the send, the channel it went
+  // out on, and the lead's commercial objective. All optional — a missing value
+  // degrades to org-wide learning, never a failed review.
+  const leadRes = await client
+    .from('leads')
+    .select('id, sender_profile_id, commercial_state')
+    .eq('id', feedback.lead_id)
+    .eq('organization_id', auth.orgId)
+    .maybeSingle()
+  const lead = (leadRes.data ?? null) as Record<string, unknown> | null
 
   const scope = await resolveOperationalScope(client, auth)
   if (!repInScope(scope, String(message.rep_id))) {
@@ -232,9 +277,46 @@ export async function reviewFeedback(
     })
     .eq('id', input.feedbackId)
     .eq('organization_id', auth.orgId)
-    .select('id, organization_id, message_id, lead_id, rep_id, signal_type, reason, status, approved_text, coaching_note, reviewed_by, created_at, reviewed_at')
+    .select(FEEDBACK_COLUMNS)
     .single()
   if (updateRes.error || !updateRes.data) return { ok: false, status: 400, error: 'Could not record the review.' }
+
+  // The rep hears about the review through the canonical notification writer,
+  // deep-linked to the lead. One notice per flag (dedupe key), so a re-review
+  // cannot spam them.
+  try {
+    await notifyOnce(client, {
+      organizationId: auth.orgId,
+      recipientId: String(feedback.rep_id),
+      type: 'feedback_reviewed',
+      title: input.action === 'approve' ? 'Your flagged message was reviewed' : 'Your flagged message was dismissed',
+      body: approvedText
+        ? 'An approved alternative is ready in the lead workspace.'
+        : coachingNote ? 'Your manager added a coaching note.' : 'Reviewed by your manager.',
+      link: `/leads/${feedback.lead_id}`,
+      dedupeKey: `feedback_reviewed:${input.feedbackId}`,
+    })
+  } catch (error) {
+    console.error('[feedback] review notification failed', error instanceof Error ? error.message : error)
+  }
+
+  // An approval with an approved alternative is a durable communication
+  // preference. Best-effort: a missing learning module must never fail a review.
+  const preferenceCategory = isFeedbackCategory(feedback.category) ? feedback.category : null
+  if (input.action === 'approve' && approvedText && preferenceCategory) {
+    try {
+      await recordCommunicationPreference(client, auth, {
+        profileId: (message.sender_profile_id as string | null) ?? (lead?.sender_profile_id as string | null) ?? null,
+        channel: channelForMessageType(String(message.type ?? '')),
+        objective: objectiveFromLead(lead),
+        category: preferenceCategory,
+        preference: clip(approvedText, PREFERENCE_MAX),
+        sourceFeedbackId: input.feedbackId,
+      })
+    } catch (error) {
+      console.error('[feedback] preference recording failed', error instanceof Error ? error.message : error)
+    }
+  }
 
   // Coaching is a consequence of the review, never a second write that can
   // fail it. Best-effort and idempotent per message.
@@ -253,6 +335,18 @@ export async function reviewFeedback(
     feedback: rowToFeedback(updateRes.data as Record<string, unknown>),
     coaching,
   }
+}
+
+/** Channel vocabulary of the learning contract, derived from the message type. */
+function channelForMessageType(type: string): string {
+  if (type === 'upwork') return 'upwork'
+  if (type === 'email') return 'email'
+  return 'linkedin'
+}
+
+function objectiveFromLead(lead: Record<string, unknown> | null): string | null {
+  const state = lead?.commercial_state as Record<string, unknown> | null | undefined
+  return state && typeof state.objective === 'string' ? state.objective : null
 }
 
 /** One REVIEW task per weak message, through the canonical task writer. */
@@ -310,13 +404,32 @@ export async function listLeadFeedback(
 
   const res = await client
     .from('message_feedback')
-    .select('id, organization_id, message_id, lead_id, rep_id, signal_type, reason, status, approved_text, coaching_note, reviewed_by, created_at, reviewed_at')
+    .select(FEEDBACK_COLUMNS)
     .eq('organization_id', auth.orgId)
     .eq('lead_id', leadId)
     .order('created_at', { ascending: false })
     .limit(200)
   if (res.error) return []
-  return ((res.data ?? []) as Array<Record<string, unknown>>).map(rowToFeedback)
+  const rows = (res.data ?? []) as Array<Record<string, unknown>>
+  if (rows.length === 0) return []
+
+  // Surface the canonical REVIEW task (if any) so the rep sees the coaching
+  // link and can complete it from the lead workspace, not only from /tasks.
+  const taskRes = await client
+    .from('assigned_tasks')
+    .select('id, title, status')
+    .eq('organization_id', auth.orgId)
+    .eq('lead_id', leadId)
+    .eq('kind', 'REVIEW')
+    .limit(200)
+  const taskByTitle = new Map(
+    ((taskRes.data ?? []) as Array<{ id: string; title: string; status: string }>).map((row) => [row.title, { id: row.id, status: row.status }]),
+  )
+
+  return rows.map((row) => ({
+    ...rowToFeedback(row),
+    coachingTask: taskByTitle.get(coachingTaskTitle(String(row.message_id))) ?? null,
+  }))
 }
 
 /**
@@ -333,7 +446,7 @@ export async function listManagerFeedback(
 
   let query = client
     .from('message_feedback')
-    .select('id, message_id, lead_id, rep_id, signal_type, reason, status, approved_text, coaching_note, reviewed_by, created_at, reviewed_at')
+    .select('id, message_id, lead_id, rep_id, signal_type, category, reason, status, approved_text, coaching_note, reviewed_by, created_at, reviewed_at')
     .eq('organization_id', auth.orgId)
     .order('created_at', { ascending: false })
     .limit(200)
@@ -373,6 +486,8 @@ export async function listManagerFeedback(
       leadCompany: String(lead?.company ?? ''),
       messageType: String(message?.type ?? ''),
       messageSnippet: clip(body, 280),
+      messageText: clip(body, 2000),
+      category: isFeedbackCategory(row.category) ? row.category : null,
       reason: String(row.reason ?? ''),
       signalType: (row.signal_type as FeedbackSignalType) ?? 'HUMAN_PREFERENCE',
       status: (row.status as FeedbackStatus) ?? 'OPEN',

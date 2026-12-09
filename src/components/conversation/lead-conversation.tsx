@@ -19,6 +19,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useTabsKeyboard } from '@/components/ui/tabs'
 import { Collapsible } from '@/components/chats/collapsible'
 import { notifyError, notifySuccess } from '@/lib/ui/notify'
+import { MessageFlagControl, useLeadFeedback, type LeadFeedbackItem } from '@/components/conversation/message-flag'
 import type { ConversationView } from '@/lib/conversation/service'
 import type { ComposeIntent, ComposerDraft, ConversationTurn } from '@/lib/conversation/types'
 import { CONNECTION_NOTE_LIMIT } from '@/lib/conversation/limits'
@@ -134,6 +135,9 @@ export function LeadConversation({
   const [savingClient, setSavingClient] = useState(false)
   const [copied, setCopied] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  // Rep weak-message flags for this lead, keyed by message id. One request for
+  // the whole thread; a flag renders its own reviewed state in place.
+  const { byMessage: feedbackByMessage, reload: reloadFeedback } = useLeadFeedback(leadId)
   const moreRef = useRef<HTMLDivElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
@@ -353,7 +357,15 @@ export function LeadConversation({
             <div key={g.day} className="space-y-2.5">
               <p className="text-center text-[10px] uppercase tracking-[0.12em] text-stone">{g.day}</p>
               {g.turns.map((turn) => (
-                <Bubble key={turn.id} turn={turn} name={turn.role === 'me' ? 'You' : view.contactName ?? 'Client'} timezone={view.timezone} />
+                <Bubble
+                  key={turn.id}
+                  turn={turn}
+                  leadId={leadId}
+                  name={turn.role === 'me' ? 'You' : view.contactName ?? 'Client'}
+                  timezone={view.timezone}
+                  feedback={turn.role === 'me' ? feedbackByMessage.get(turn.id) ?? null : null}
+                  onFlagged={reloadFeedback}
+                />
               ))}
             </div>
           ))}
@@ -848,7 +860,21 @@ const VERIFICATION_DOT: Record<string, string> = {
   CONFLICTING: 'bg-status-danger',
 }
 
-function Bubble({ turn, name, timezone }: { turn: ConversationTurn; name: string; timezone: string }) {
+function Bubble({
+  turn,
+  leadId,
+  name,
+  timezone,
+  feedback,
+  onFlagged,
+}: {
+  turn: ConversationTurn
+  leadId: string
+  name: string
+  timezone: string
+  feedback: LeadFeedbackItem | null
+  onFlagged: () => void
+}) {
   const mine = turn.role === 'me'
   const kind = turn.kind === 'connection' ? 'Connection note' : turn.kind === 'followup' ? 'Follow-up' : turn.kind === 'inbound_first' ? 'First message' : null
   const sender = turn.sender ?? null
@@ -886,6 +912,17 @@ function Bubble({ turn, name, timezone }: { turn: ConversationTurn; name: string
               <span className="sr-only">{mine ? 'Sent' : 'Received'} at </span>
               {fullAt}
             </p>
+          )}
+          {mine && (
+            <div className="mt-1 text-right">
+              <MessageFlagControl
+                leadId={leadId}
+                messageId={turn.id}
+                item={feedback}
+                onFlagged={onFlagged}
+                align="right"
+              />
+            </div>
           )}
           {sender && sender.explanation && (sender.verification === 'UNVERIFIED' || sender.verification === 'CONFLICTING') && (
             <p className="text-stone">{sender.explanation}</p>

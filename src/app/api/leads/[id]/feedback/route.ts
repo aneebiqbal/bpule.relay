@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthContext } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
-import { flagWeakMessage, listLeadFeedback } from '@/lib/relay/feedback'
+import { flagWeakMessage, isFeedbackCategory, listLeadFeedback } from '@/lib/relay/feedback'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,9 +33,13 @@ export async function POST(
   const body = (await request.json().catch(() => null)) as {
     messageId?: string
     reason?: string
+    category?: string
   } | null
   if (!body?.messageId || !body.reason?.trim()) {
     return NextResponse.json({ error: 'messageId and reason are required.' }, { status: 400 })
+  }
+  if (body.category != null && !isFeedbackCategory(body.category)) {
+    return NextResponse.json({ error: 'Unknown category.' }, { status: 400 })
   }
 
   const client = await createServerSupabase()
@@ -43,6 +47,7 @@ export async function POST(
     leadId: id,
     messageId: body.messageId,
     reason: body.reason,
+    category: body.category,
   })
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
   return NextResponse.json(

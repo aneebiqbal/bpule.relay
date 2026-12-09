@@ -15,10 +15,14 @@ const scopeMock = vi.hoisted(() => ({
   canOpenLead: vi.fn(),
 }))
 const tasksMock = vi.hoisted(() => ({ createAssignedTask: vi.fn() }))
+const learningMock = vi.hoisted(() => ({ recordCommunicationPreference: vi.fn() }))
+const notifyMock = vi.hoisted(() => ({ notifyOnce: vi.fn() }))
 const serverMock = vi.hoisted(() => ({ auth: vi.fn(), client: null as unknown }))
 
 vi.mock('@/lib/operations/scope', () => scopeMock)
 vi.mock('@/lib/tasks/assigned-tasks', () => tasksMock)
+vi.mock('@/lib/relay/learning-bridge', () => learningMock)
+vi.mock('@/lib/notifications/deliver', () => notifyMock)
 vi.mock('@/lib/supabase/server', () => ({
   createServerSupabase: async () => serverMock.client,
 }))
@@ -29,6 +33,7 @@ vi.mock('@/lib/auth/organization', () => ({
 import {
   deriveBusinessOutcome,
   flagWeakMessage,
+  listLeadFeedback,
   listManagerFeedback,
   reviewFeedback,
   type ManagerFeedbackItem,
@@ -127,6 +132,7 @@ const MESSAGE: Row = {
   direction: 'outbound',
   draft_text: 'Hey, saw your post…',
   sent_text: 'Hey, saw your post…',
+  sender_profile_id: 'prof-1',
 }
 
 const FEEDBACK: Row = {
@@ -136,6 +142,7 @@ const FEEDBACK: Row = {
   lead_id: 'lead-1',
   rep_id: 'rep-1',
   signal_type: 'HUMAN_PREFERENCE',
+  category: 'generic',
   reason: 'Too generic',
   status: 'OPEN',
   approved_text: null,
@@ -143,6 +150,16 @@ const FEEDBACK: Row = {
   reviewed_by: null,
   created_at: '2026-12-01T10:00:00.000Z',
   reviewed_at: null,
+}
+
+const LEAD: Row = {
+  id: 'lead-1',
+  organization_id: 'org-1',
+  company: 'Acme',
+  status: 'won',
+  owner_rep_id: 'rep-1',
+  sender_profile_id: 'prof-1',
+  commercial_state: { objective: 'technical_collaboration' },
 }
 
 beforeEach(() => {
@@ -156,6 +173,8 @@ beforeEach(() => {
   scopeMock.repInScope.mockReturnValue(true)
   scopeMock.canOpenLead.mockReturnValue(true)
   tasksMock.createAssignedTask.mockResolvedValue({ id: 'task-1' })
+  learningMock.recordCommunicationPreference.mockResolvedValue({ ok: true })
+  notifyMock.notifyOnce.mockResolvedValue(true)
   serverMock.auth.mockResolvedValue(auth())
   serverMock.client = null
 })
@@ -259,6 +278,33 @@ describe('flagWeakMessage', () => {
     })
     expect(result).toMatchObject({ ok: false, status: 404 })
   })
+
+  it('stores the chosen category', async () => {
+    const stubDb = stub({ messages: [MESSAGE], message_feedback: [] })
+    const result = await flagWeakMessage(stubDb.client, auth(), {
+      leadId: 'lead-1',
+      messageId: 'msg-1',
+      reason: 'Too generic',
+      category: 'generic',
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.feedback.category).toBe('generic')
+    expect(stubDb.inserts[0].row.category).toBe('generic')
+  })
+
+  it('ignores an unknown category rather than storing it', async () => {
+    const stubDb = stub({ messages: [MESSAGE], message_feedback: [] })
+    const result = await flagWeakMessage(stubDb.client, auth(), {
+      leadId: 'lead-1',
+      messageId: 'msg-1',
+      reason: 'Weak',
+      category: 'not-a-category',
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.feedback.category).toBeNull()
+  })
 })
 
 describe('reviewFeedback', () => {
@@ -305,6 +351,82 @@ describe('reviewFeedback', () => {
       approvedText: '   ',
     })
     expect(result).toMatchObject({ ok: false, status: 400 })
+  })
+
+  it('records a bounded communication preference on approval and notifies the rep', async () => {
+    const stubDb = stub({ messages: [MESSAGE], message_feedback: [FEEDBACK], leads: [LEAD] })
+    const manager = auth({ repId: 'rep-manager', isManager: true, organizationRole: 'MANAGER' })
+    const approvedText = 'Better alternative '.repeat(40) // > 500 chars
+    const result = await reviewFeedback(stubDb.client, manager, {
+      feedbackId: 'fb-1',
+      action: 'approve',
+      approvedText,
+      coachingNote: 'Open with the prospect’s goal.',
+    })
+    expect(result.ok).toBe(true)
+    expect(learningMock.recordCommunicationPreference).toHaveBeenCalledTimes(1)
+    const [, scopeAuth, input] = learningMock.recordCommunicationPreference.mock.calls[0]
+    expect(scopeAuth.repId).toBe('rep-manager')
+    expect(input).toMatchObject({
+      profileId: 'prof-1',
+      channel: 'linkedin',
+      objective: 'technical_collaboration',
+      category: 'generic',
+      sourceFeedbackId: 'fb-1',
+    })
+    expect(input.preference.length).toBeLessThanOrEqual(500)
+    expect(notifyMock.notifyOnce).toHaveBeenCalledWith(
+      stubDb.client,
+      expect.objectContaining({
+        organizationId: 'org-1',
+        recipientId: 'rep-1',
+        link: '/leads/lead-1',
+        dedupeKey: 'feedback_reviewed:fb-1',
+      }),
+    )
+  })
+
+  it('does not record a preference when the flag has no category', async () => {
+    const stubDb = stub({
+      messages: [MESSAGE],
+      message_feedback: [{ ...FEEDBACK, category: null }],
+      leads: [LEAD],
+    })
+    const manager = auth({ repId: 'rep-manager', isManager: true, organizationRole: 'MANAGER' })
+    const result = await reviewFeedback(stubDb.client, manager, {
+      feedbackId: 'fb-1',
+      action: 'approve',
+      approvedText: 'Better alternative',
+    })
+    expect(result.ok).toBe(true)
+    expect(learningMock.recordCommunicationPreference).not.toHaveBeenCalled()
+  })
+
+  it('still succeeds when the learning module is unavailable', async () => {
+    learningMock.recordCommunicationPreference.mockResolvedValue({ ok: false, error: 'learning module unavailable' })
+    const stubDb = stub({ messages: [MESSAGE], message_feedback: [FEEDBACK], leads: [LEAD] })
+    const manager = auth({ repId: 'rep-manager', isManager: true, organizationRole: 'MANAGER' })
+    const result = await reviewFeedback(stubDb.client, manager, {
+      feedbackId: 'fb-1',
+      action: 'approve',
+      approvedText: 'Better alternative',
+    })
+    expect(result.ok).toBe(true)
+  })
+
+  it('notifies the rep on dismissal too', async () => {
+    const stubDb = stub({ messages: [MESSAGE], message_feedback: [FEEDBACK], leads: [LEAD] })
+    const manager = auth({ repId: 'rep-manager', isManager: true, organizationRole: 'MANAGER' })
+    const result = await reviewFeedback(stubDb.client, manager, {
+      feedbackId: 'fb-1',
+      action: 'dismiss',
+    })
+    expect(result.ok).toBe(true)
+    expect(learningMock.recordCommunicationPreference).not.toHaveBeenCalled()
+    expect(notifyMock.notifyOnce).toHaveBeenCalledWith(
+      stubDb.client,
+      expect.objectContaining({ recipientId: 'rep-1', dedupeKey: 'feedback_reviewed:fb-1' }),
+    )
   })
 
   it('dismisses without a coaching task', async () => {
@@ -369,7 +491,87 @@ describe('listManagerFeedback', () => {
       leadCompany: 'Acme',
       signalType: 'HUMAN_PREFERENCE',
       businessOutcome: 'won',
+      category: 'generic',
     })
+  })
+
+  it('returns the full original message for the review queue', async () => {
+    const body = 'Full original message body.'.repeat(40)
+    const stubDb = stub({
+      message_feedback: [FEEDBACK],
+      messages: [{ ...MESSAGE, sent_text: body, draft_text: body }],
+      leads: [LEAD],
+      reps: [{ id: 'rep-1', organization_id: 'org-1', name: 'Rita' }],
+    })
+    const manager = auth({ repId: 'rep-manager', isManager: true, organizationRole: 'MANAGER' })
+    const items = await listManagerFeedback(stubDb.client, manager)
+    expect(items[0].messageText.length).toBe(body.length)
+    expect(items[0].messageText).toBe(body)
+  })
+
+  it('keeps reviewed flags as append-only history', async () => {
+    const stubDb = stub({
+      message_feedback: [
+        FEEDBACK,
+        {
+          ...FEEDBACK,
+          id: 'fb-2',
+          status: 'APPROVED',
+          approved_text: 'Better',
+          coaching_note: 'Coach this',
+          reviewed_by: 'rep-manager',
+          reviewed_at: '2026-12-02T10:00:00.000Z',
+        },
+      ],
+      messages: [MESSAGE],
+      leads: [LEAD],
+      reps: [{ id: 'rep-1', organization_id: 'org-1', name: 'Rita' }],
+    })
+    const manager = auth({ repId: 'rep-manager', isManager: true, organizationRole: 'MANAGER' })
+    const items = await listManagerFeedback(stubDb.client, manager)
+    const reviewed = items.find((item) => item.id === 'fb-2')
+    expect(reviewed).toMatchObject({
+      status: 'APPROVED',
+      approvedText: 'Better',
+      coachingNote: 'Coach this',
+      reviewedBy: 'rep-manager',
+    })
+  })
+})
+
+describe('listLeadFeedback', () => {
+  it('returns the rep’s flags with category, approved text and the coaching task', async () => {
+    const stubDb = stub({
+      leads: [LEAD],
+      message_feedback: [
+        {
+          ...FEEDBACK,
+          status: 'APPROVED',
+          approved_text: 'Better alternative',
+          coaching_note: 'Open with the goal.',
+        },
+      ],
+      assigned_tasks: [
+        { id: 'task-9', organization_id: 'org-1', lead_id: 'lead-1', kind: 'REVIEW', title: 'Coach — weak outreach message msg-1', status: 'OPEN' },
+      ],
+    })
+    const items = await listLeadFeedback(stubDb.client, auth(), 'lead-1')
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({
+      message_id: 'msg-1',
+      category: 'generic',
+      status: 'APPROVED',
+      approved_text: 'Better alternative',
+      coaching_note: 'Open with the goal.',
+      coachingTask: { id: 'task-9', status: 'OPEN' },
+    })
+  })
+
+  it('returns nothing when the viewer cannot open the lead', async () => {
+    scopeMock.canOpenLead.mockReturnValue(false)
+    const stubDb = stub({ leads: [LEAD], message_feedback: [FEEDBACK], assigned_tasks: [] })
+    const items = await listLeadFeedback(stubDb.client, auth(), 'lead-1')
+    expect(items).toHaveLength(0)
   })
 })
 
@@ -404,6 +606,11 @@ describe('feedback API routes', () => {
 
   it('400s a flag without a reason', async () => {
     const { status } = await postFlag({ messageId: 'msg-1' })
+    expect(status).toBe(400)
+  })
+
+  it('400s an unknown category', async () => {
+    const { status } = await postFlag({ messageId: 'msg-1', reason: 'Weak', category: 'bogus' })
     expect(status).toBe(400)
   })
 
@@ -459,5 +666,21 @@ describe('V13 feedback migration contract', () => {
     expect(sql).toContain('alter table message_feedback enable row level security')
     expect(sql).toContain('organization_id = current_org_id()')
     expect(sql).not.toContain('for delete')
+  })
+})
+
+describe('V13.1 feedback category migration contract', () => {
+  const sql = readFileSync('supabase/migrations/20261215100000_v131_feedback_category.sql', 'utf8')
+
+  it('adds the category column additively and constrains it to the ten categories', () => {
+    expect(sql).toContain('add column if not exists category text')
+    expect(sql).toContain('message_feedback_category_check')
+    for (const category of [
+      'wrong_identity', 'wrong_company', 'generic', 'poor_relevance',
+      'unsupported_claim', 'missed_opportunity', 'unnecessary_pitch',
+      'incorrect_tone', 'excessive_length', 'incorrect_next_action',
+    ]) {
+      expect(sql).toContain(`'${category}'`)
+    }
   })
 })
