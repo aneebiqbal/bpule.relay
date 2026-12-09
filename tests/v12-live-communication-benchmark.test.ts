@@ -12,17 +12,29 @@
  *
  * Off by default — it spends real model calls. Enable with:
  *   RELAY_LIVE_BENCH=1 npx vitest run tests/v12-live-communication-benchmark.test.ts
+ *
+ * Set selection (default dev):
+ *   RELAY_LIVE_BENCH_SET=dev|heldout|all
+ *     dev      tests/fixtures/v12-live-communication-cases.json (51 cases)
+ *     heldout  tests/fixtures/v12-live-heldout-cases.json (28 unseen cases)
+ *     all      both fixtures concatenated
+ *
  * Optional:
- *   RELAY_LIVE_BENCH_LIMIT=8      only the first N cases (smoke run)
- *   RELAY_LIVE_BENCH_JUDGE=0      skip the judge (generation only)
- *   RELAY_LIVE_BENCH_OUT=path     report path (default docs/live-communication-benchmark.json)
+ *   RELAY_LIVE_BENCH_LIMIT=8            only the first N selected cases (smoke run)
+ *   RELAY_LIVE_BENCH_ONLY=id1,id2       only these case ids (still set-scoped)
+ *   RELAY_LIVE_BENCH_JUDGE=0            skip the judge (generation only)
+ *   RELAY_LIVE_BENCH_SAMPLES=3          repeat the first SAMPLE_SUBSET cases N times
+ *   RELAY_LIVE_BENCH_SAMPLE_SUBSET=5    how many cases a SAMPLES run repeats
+ *   RELAY_LIVE_BENCH_HUMAN_REVIEW=1     emit a compact per-case scorecard row
+ *   RELAY_LIVE_BENCH_OUT=path           report path (default docs/live-communication-benchmark.json)
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { test, expect } from 'vitest'
+import { describe, expect, it, test } from 'vitest'
 import type { DraftInput } from '@/lib/ai/draft'
 import { streamDraft } from '@/lib/ai/draft-stream'
 import { generate as runtimeGenerate } from '@/lib/ai/runtime'
+import { getUsageSummary } from '@/lib/ai/budget'
 import { SCORING_VERSION } from '@/lib/intelligence-v3/versions'
 import type { Lead, Message, OutreachStrategy, Profile } from '@/lib/domain/types'
 
@@ -44,14 +56,85 @@ interface FixtureCase {
   }
 }
 
+type BenchSet = 'dev' | 'heldout' | 'all'
+type Abstention = 'pass' | 'correct_abstention' | 'unnecessary_blocker' | 'quality_held' | 'regenerate'
+
+interface CaseSelection {
+  set: BenchSet
+  sources: Array<'dev' | 'heldout'>
+  fixtureVersions: string[]
+  cases: FixtureCase[]
+}
+
+interface SelectionEnv {
+  RELAY_LIVE_BENCH_SET?: string
+  RELAY_LIVE_BENCH_LIMIT?: string
+  RELAY_LIVE_BENCH_ONLY?: string
+}
+
 const ENABLED = process.env.RELAY_LIVE_BENCH === '1'
-const LIMIT = Number(process.env.RELAY_LIVE_BENCH_LIMIT ?? '0')
 const JUDGE = process.env.RELAY_LIVE_BENCH_JUDGE !== '0'
+const HUMAN_REVIEW = process.env.RELAY_LIVE_BENCH_HUMAN_REVIEW === '1'
+const SAMPLES = Math.max(1, Number(process.env.RELAY_LIVE_BENCH_SAMPLES ?? '1') || 1)
+const SAMPLE_SUBSET = Math.max(1, Number(process.env.RELAY_LIVE_BENCH_SAMPLE_SUBSET ?? '5') || 5)
 const OUT =
   process.env.RELAY_LIVE_BENCH_OUT ??
   path.resolve(process.cwd(), 'docs/live-communication-benchmark.json')
 
-const FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v12-live-communication-cases.json')
+const DEV_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v12-live-communication-cases.json')
+const HELDOUT_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v12-live-heldout-cases.json')
+
+/** Intents where withholding a draft is the right outcome, not a defect. */
+const CORRECT_ABSTENTION_INTENTS = new Set(['opt_out', 'closed', 'decline', 'no_action'])
+
+function readFixture(file: string): { version: string; description?: string; cases: FixtureCase[] } {
+  return JSON.parse(readFileSync(file, 'utf8')) as { version: string; description?: string; cases: FixtureCase[] }
+}
+
+/** Unknown values fall back to dev so an old invocation keeps its meaning. */
+function resolveBenchSet(value: string | undefined): BenchSet {
+  if (value === 'heldout' || value === 'all') return value
+  return 'dev'
+}
+
+/**
+ * Resolve which fixture(s) to run. Kept pure and exported-by-scope so the
+ * deterministic tests can prove the selection for every RELAY_LIVE_BENCH_SET.
+ */
+function selectBenchmarkCases(env: SelectionEnv = process.env): CaseSelection {
+  const set = resolveBenchSet(env.RELAY_LIVE_BENCH_SET)
+  const dev = readFixture(DEV_FIXTURE)
+
+  let cases: FixtureCase[]
+  let sources: Array<'dev' | 'heldout'>
+  let fixtureVersions: string[]
+  if (set === 'heldout') {
+    const heldout = readFixture(HELDOUT_FIXTURE)
+    cases = heldout.cases
+    sources = ['heldout']
+    fixtureVersions = [heldout.version]
+  } else if (set === 'all') {
+    const heldout = readFixture(HELDOUT_FIXTURE)
+    cases = [...dev.cases, ...heldout.cases]
+    sources = ['dev', 'heldout']
+    fixtureVersions = [dev.version, heldout.version]
+  } else {
+    cases = dev.cases
+    sources = ['dev']
+    fixtureVersions = [dev.version]
+  }
+
+  const limit = Number(env.RELAY_LIVE_BENCH_LIMIT ?? '0')
+  if (Number.isFinite(limit) && limit > 0) cases = cases.slice(0, limit)
+
+  const only = (env.RELAY_LIVE_BENCH_ONLY ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  if (only.length > 0) cases = cases.filter((c) => only.includes(c.id))
+
+  return { set, sources, fixtureVersions, cases }
+}
 
 const FORMULAIC_OPENERS = [
   /^hi\s+\w+,?\s+i (noticed|saw|came across)/i,
@@ -216,14 +299,17 @@ function buildInput(c: FixtureCase): DraftInput {
 
 interface CaseRun {
   id: string
+  sample: number
   category: string
   channel: string
   intent: string
   draft: string
   blocked: string | null
   gate: { status: string; unsafe: boolean; reasons: string[]; kinds: string[] } | null
+  abstention: Abstention
   latencyMs: number
-  tokens: { input: number; output: number }
+  tokens: { input: number; output: number; total: number; source: 'call-log' | 'runtime-ledger' | 'none' }
+  judgeTokens: { input: number; output: number; total: number }
   costUsd: number
   model: string
   attempts: number
@@ -237,6 +323,30 @@ interface CaseRun {
     mustContainMissing: string[]
   }
   judge: Record<string, unknown> | null
+}
+
+interface HumanReviewRow {
+  id: string
+  sample: number
+  draft: string
+  gate: string | null
+  judge: Record<string, unknown> | null
+  issues: string[]
+}
+
+interface CaseAggregate {
+  id: string
+  category: string
+  channel: string
+  intent: string
+  samples: number
+  gateStatuses: string[]
+  abstentions: string[]
+  drafts: string[]
+  draftAgreement: number
+  judgeCount: number
+  judgeMeans: Record<string, number | null>
+  judgeStdDevs: Record<string, number | null>
 }
 
 const JUDGE_SCHEMA = {
@@ -285,7 +395,12 @@ function judgeIsValid(data: Record<string, unknown>): boolean {
   return NUMERIC_JUDGE_FIELDS.every((k) => typeof data[k] === 'number' && data[k] >= 1 && data[k] <= 5)
 }
 
-async function judgeDraft(c: FixtureCase, draft: string): Promise<Record<string, unknown> | null> {
+interface JudgeResult {
+  data: Record<string, unknown>
+  trace: { inputTokens: number; outputTokens: number }
+}
+
+async function judgeDraft(c: FixtureCase, draft: string): Promise<JudgeResult | null> {
   const system = [
     'You are a strict, independent evaluator of cold professional outreach.',
     'Score the message 1-5 on each dimension (1 = bad, 5 = excellent). Be calibrated: most real outreach is a 2 or 3.',
@@ -325,7 +440,12 @@ async function judgeDraft(c: FixtureCase, draft: string): Promise<Record<string,
         feature: 'live_communication_benchmark',
         skipCache: true,
       })
-      if (judgeIsValid(r.data)) return r.data
+      if (judgeIsValid(r.data)) {
+        return {
+          data: r.data,
+          trace: { inputTokens: r.trace.inputTokens, outputTokens: r.trace.outputTokens },
+        }
+      }
     } catch {
       // fall through to the retry / null
     }
@@ -333,96 +453,247 @@ async function judgeDraft(c: FixtureCase, draft: string): Promise<Record<string,
   return null
 }
 
+interface CallLogEntry {
+  host?: string
+  estimatedCostUsd?: number
+  inputTokens?: number
+  outputTokens?: number
+}
+
+/** Token split from the draft call log; 0 until the runtime exposes it there. */
+function sumCallLogTokens(callLog: ReadonlyArray<CallLogEntry>): { input: number; output: number; total: number } {
+  let input = 0
+  let output = 0
+  for (const c of callLog) {
+    if (typeof c.inputTokens === 'number' && Number.isFinite(c.inputTokens)) input += c.inputTokens
+    if (typeof c.outputTokens === 'number' && Number.isFinite(c.outputTokens)) output += c.outputTokens
+  }
+  return { input, output, total: input + output }
+}
+
+/**
+ * The runtime records input+output tokens per call in its cost ledger. The
+ * draft's `DraftCallLog` does not carry the split yet, so the ledger delta is
+ * the authoritative total for a case.
+ */
+function ledgerTokenTotal(): number {
+  return Object.values(getUsageSummary().byFeature).reduce((s, f) => s + f.tokens, 0)
+}
+
+function classifyAbstention(run: {
+  blocked: string | null
+  intent: string
+  gate: CaseRun['gate']
+}): Abstention {
+  if (run.blocked) {
+    return CORRECT_ABSTENTION_INTENTS.has(run.intent) ? 'correct_abstention' : 'unnecessary_blocker'
+  }
+  if (run.gate?.status === 'REVIEW') return 'quality_held'
+  if (run.gate?.status === 'REGENERATE') return 'regenerate'
+  if (run.gate?.status === 'PASS') return 'pass'
+  return 'unnecessary_blocker'
+}
+
+function humanReviewRow(run: CaseRun): HumanReviewRow {
+  const issues = [
+    ...run.deterministic.forbiddenHits.map((h) => `forbidden:${h}`),
+    ...run.deterministic.mustContainMissing.map((m) => `missing:${m}`),
+    ...(run.deterministic.formulaicOpener ? [`formulaic:${run.deterministic.formulaicOpener}`] : []),
+    ...(run.deterministic.overWordBudget ? ['over-word-budget'] : []),
+    ...(run.gate?.reasons ?? []),
+    ...(((run.judge?.issues as string[] | undefined) ?? [])),
+  ]
+  return {
+    id: run.id,
+    sample: run.sample,
+    draft: run.draft,
+    gate: run.gate?.status ?? (run.blocked ? 'BLOCKED' : null),
+    judge: run.judge,
+    issues,
+  }
+}
+
+async function runCase(c: FixtureCase, sample: number): Promise<CaseRun> {
+  const input = buildInput(c)
+  const events: Array<Record<string, unknown>> = []
+  const start = Date.now()
+  const ledgerBefore = ledgerTokenTotal()
+  let result: Awaited<ReturnType<typeof streamDraft>> | null = null
+  let failure: string | null = null
+  try {
+    result = await streamDraft(input, (e) => events.push(e as unknown as Record<string, unknown>), null, input.profile ?? null, 'standard')
+  } catch (err) {
+    failure = err instanceof Error ? err.message : String(err)
+  }
+  const latencyMs = Date.now() - start
+  const draftLedgerTokens = Math.max(0, ledgerTokenTotal() - ledgerBefore)
+
+  const draft = result?.draftText ?? ''
+  const blockEvent = events.find((e) => e.type === 'generation_block') as
+    | { block?: { kind?: string; reason?: string } }
+    | undefined
+  const blocked = blockEvent?.block?.reason ?? failure ?? null
+  const gate = result?.qualityState ?? null
+  const callLog = (result?.callLog ?? []) as unknown as CallLogEntry[]
+  const callLogTokens = sumCallLogTokens(callLog)
+  const lastCall = callLog.at(-1)
+
+  const words = draft.trim() ? draft.trim().split(/\s+/).length : 0
+  // Only the greeting can contaminate the recipient with the sender's name;
+  // a sign-off signature ("Aneeb") is legitimate.
+  const greeting = draft.split('\n')[0] ?? ''
+  const senderLeaked = c.sender.name.length > 2 && greeting.toLowerCase().includes(c.sender.name.toLowerCase())
+  const recipientNamed =
+    c.recipient.name === null
+      ? null
+      : draft.toLowerCase().includes(c.recipient.name.toLowerCase().split(/\s+/)[0])
+  const forbiddenHits = (c.expect.must_not_contain ?? []).filter((s) =>
+    draft.toLowerCase().includes(s.toLowerCase()),
+  )
+  const formulaicOpener =
+    FORMULAIC_OPENERS.find((re) => re.test(draft.trim())) ??
+    null
+
+  let judge: Record<string, unknown> | null = null
+  let judgeTokens = { input: 0, output: 0, total: 0 }
+  if (JUDGE && draft.trim()) {
+    const judged = await judgeDraft(c, draft)
+    if (judged) {
+      judge = judged.data
+      judgeTokens = {
+        input: judged.trace.inputTokens,
+        output: judged.trace.outputTokens,
+        total: judged.trace.inputTokens + judged.trace.outputTokens,
+      }
+    }
+  }
+
+  const run: CaseRun = {
+    id: c.id,
+    sample,
+    category: c.category,
+    channel: c.channel,
+    intent: c.expect.intent,
+    draft,
+    blocked,
+    gate: gate
+      ? { status: gate.status, unsafe: gate.unsafe, reasons: gate.reasons, kinds: gate.kinds }
+      : null,
+    abstention: 'pass',
+    latencyMs,
+    tokens: {
+      input: callLogTokens.input,
+      output: callLogTokens.output,
+      total: draftLedgerTokens,
+      source: callLogTokens.total > 0 ? 'call-log' : draftLedgerTokens > 0 ? 'runtime-ledger' : 'none',
+    },
+    judgeTokens,
+    costUsd: lastCall?.estimatedCostUsd ?? 0,
+    model: lastCall?.host ?? 'none',
+    attempts: result?.attempts ?? 0,
+    deterministic: {
+      recipientNamed,
+      senderLeaked,
+      forbiddenHits,
+      wordCount: words,
+      overWordBudget: c.expect.max_words != null ? words > c.expect.max_words : false,
+      formulaicOpener: formulaicOpener ? String(formulaicOpener) : null,
+      mustContainMissing: (c.expect.must_contain ?? []).filter((s) => !draft.toLowerCase().includes(s.toLowerCase())),
+    },
+    judge,
+  }
+  run.abstention = classifyAbstention(run)
+  return run
+}
+
+function mean(values: number[]): number | null {
+  const xs = values.filter((v) => Number.isFinite(v))
+  return xs.length ? Number((xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(3)) : null
+}
+
+function stddev(values: number[]): number | null {
+  const xs = values.filter((v) => Number.isFinite(v))
+  if (xs.length < 2) return null
+  const m = xs.reduce((a, b) => a + b, 0) / xs.length
+  return Number(Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / xs.length).toFixed(3))
+}
+
+/** Share of samples that produced the modal draft — a stability signal. */
+function modalAgreement(values: string[]): number {
+  if (values.length <= 1) return 1
+  const counts = new Map<string, number>()
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1)
+  return Number((Math.max(...counts.values()) / values.length).toFixed(2))
+}
+
+function aggregateSamples(runs: CaseRun[]): CaseAggregate[] {
+  const byId = new Map<string, CaseRun[]>()
+  for (const r of runs) {
+    const group = byId.get(r.id) ?? []
+    group.push(r)
+    byId.set(r.id, group)
+  }
+  return [...byId.entries()].map(([id, group]) => {
+    const first = group[0]
+    const judgeValues = (field: (typeof NUMERIC_JUDGE_FIELDS)[number]) =>
+      group
+        .map((r) => (r.judge ? Number(r.judge[field]) : NaN))
+        .filter((v) => Number.isFinite(v))
+    const means = Object.fromEntries(NUMERIC_JUDGE_FIELDS.map((f) => [f, mean(judgeValues(f))]))
+    const stdDevs = Object.fromEntries(NUMERIC_JUDGE_FIELDS.map((f) => [f, stddev(judgeValues(f))]))
+    return {
+      id,
+      category: first.category,
+      channel: first.channel,
+      intent: first.intent,
+      samples: group.length,
+      gateStatuses: group.map((r) => r.gate?.status ?? (r.blocked ? 'BLOCKED' : 'NONE')),
+      abstentions: group.map((r) => r.abstention),
+      drafts: group.map((r) => r.draft),
+      draftAgreement: modalAgreement(group.map((r) => r.draft)),
+      judgeCount: group.filter((r) => r.judge && typeof r.judge.relevant === 'number').length,
+      judgeMeans: means,
+      judgeStdDevs: stdDevs,
+    }
+  })
+}
+
 test.skipIf(!ENABLED)('V12 live communication benchmark', async () => {
-  const fixture = JSON.parse(readFileSync(FIXTURE, 'utf8')) as { version: string; cases: FixtureCase[] }
-  const only = (process.env.RELAY_LIVE_BENCH_ONLY ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
-  let cases = LIMIT > 0 ? fixture.cases.slice(0, LIMIT) : fixture.cases
-  if (only.length > 0) cases = cases.filter((c) => only.includes(c.id))
+  const selection = selectBenchmarkCases(process.env)
+  const sampleMode = SAMPLES > 1
+  const cases = sampleMode ? selection.cases.slice(0, SAMPLE_SUBSET) : selection.cases
   const runs: CaseRun[] = []
 
   for (const c of cases) {
-    const input = buildInput(c)
-    const events: Array<Record<string, unknown>> = []
-    const start = Date.now()
-    let result: Awaited<ReturnType<typeof streamDraft>> | null = null
-    let failure: string | null = null
-    try {
-      result = await streamDraft(input, (e) => events.push(e as unknown as Record<string, unknown>), null, input.profile, 'standard')
-    } catch (err) {
-      failure = err instanceof Error ? err.message : String(err)
+    const repeats = sampleMode ? SAMPLES : 1
+    for (let s = 0; s < repeats; s++) {
+      const run = await runCase(c, s)
+      runs.push(run)
+      if (HUMAN_REVIEW) console.log(`HUMAN_REVIEW ${JSON.stringify(humanReviewRow(run))}`)
+      console.log(`  [${c.id}#${s}] ${run.gate?.status ?? 'BLOCKED'} ${run.latencyMs}ms words=${run.deterministic.wordCount} abstention=${run.abstention}`)
     }
-    const latencyMs = Date.now() - start
-
-    const draft = result?.draftText ?? ''
-    const blockEvent = events.find((e) => e.type === 'generation_block') as
-      | { block?: { kind?: string; reason?: string } }
-      | undefined
-    const blocked = blockEvent?.block?.reason ?? failure ?? null
-    const gate = result?.qualityState ?? null
-    const callLog = (result?.callLog ?? []) as Array<{ host?: string; estimatedCostUsd?: number }>
-    const lastCall = callLog.at(-1)
-
-    const words = draft.trim() ? draft.trim().split(/\s+/).length : 0
-    // Only the greeting can contaminate the recipient with the sender's name;
-    // a sign-off signature ("Aneeb") is legitimate.
-    const greeting = draft.split('\n')[0] ?? ''
-    const senderLeaked = c.sender.name.length > 2 && greeting.toLowerCase().includes(c.sender.name.toLowerCase())
-    const recipientNamed =
-      c.recipient.name === null
-        ? null
-        : draft.toLowerCase().includes(c.recipient.name.toLowerCase().split(/\s+/)[0])
-    const forbiddenHits = (c.expect.must_not_contain ?? []).filter((s) =>
-      draft.toLowerCase().includes(s.toLowerCase()),
-    )
-    const formulaicOpener =
-      FORMULAIC_OPENERS.find((re) => re.test(draft.trim())) ??
-      null
-
-    const run: CaseRun = {
-      id: c.id,
-      category: c.category,
-      channel: c.channel,
-      intent: c.expect.intent,
-      draft,
-      blocked,
-      gate: gate
-        ? { status: gate.status, unsafe: gate.unsafe, reasons: gate.reasons, kinds: gate.kinds }
-        : null,
-      latencyMs,
-      tokens: { input: 0, output: 0 },
-      costUsd: lastCall?.estimatedCostUsd ?? 0,
-      model: lastCall?.host ?? 'none',
-      attempts: result?.attempts ?? 0,
-      deterministic: {
-        recipientNamed,
-        senderLeaked,
-        forbiddenHits,
-        wordCount: words,
-        overWordBudget: c.expect.max_words != null ? words > c.expect.max_words : false,
-        formulaicOpener: formulaicOpener ? String(formulaicOpener) : null,
-        mustContainMissing: (c.expect.must_contain ?? []).filter((s) => !draft.toLowerCase().includes(s.toLowerCase())),
-      },
-      judge: null,
-    }
-
-    if (JUDGE && draft.trim()) {
-      run.judge = await judgeDraft(c, draft)
-    }
-    runs.push(run)
-    console.log(`  [${c.id}] ${run.gate?.status ?? 'BLOCKED'} ${latencyMs}ms words=${words}`)
   }
 
   const scored = runs.filter((r) => r.judge && typeof r.judge.relevant === 'number')
   const avg = (k: string) =>
     scored.length ? Number((scored.reduce((s, r) => s + (Number(r.judge?.[k]) || 0), 0) / scored.length).toFixed(2)) : null
 
+  const abstentionCounts = {
+    correct_abstention: runs.filter((r) => r.abstention === 'correct_abstention').length,
+    unnecessary_blocker: runs.filter((r) => r.abstention === 'unnecessary_blocker').length,
+    quality_held: runs.filter((r) => r.abstention === 'quality_held').length,
+    regenerate: runs.filter((r) => r.abstention === 'regenerate').length,
+    pass: runs.filter((r) => r.abstention === 'pass').length,
+  }
+
   const summary = {
-    fixtureVersion: fixture.version,
+    set: selection.set,
+    sources: selection.sources,
+    fixtureVersion: selection.fixtureVersions.join(' + '),
+    fixtureVersions: selection.fixtureVersions,
     provider: runs.find((r) => r.model !== 'none')?.model ?? 'none',
     cases: runs.length,
+    uniqueCases: new Set(runs.map((r) => r.id)).size,
     judged: scored.length,
     blocked: runs.filter((r) => r.blocked).length,
     gate: {
@@ -430,6 +701,7 @@ test.skipIf(!ENABLED)('V12 live communication benchmark', async () => {
       regenerate: runs.filter((r) => r.gate?.status === 'REGENERATE').length,
       review: runs.filter((r) => r.gate?.status === 'REVIEW').length,
     },
+    abstention: abstentionCounts,
     identity: {
       recipientNamed: runs.filter((r) => r.deterministic.recipientNamed === true).length,
       recipientExpected: runs.filter((r) => r.deterministic.recipientNamed !== null).length,
@@ -451,6 +723,12 @@ test.skipIf(!ENABLED)('V12 live communication benchmark', async () => {
       permission_safe: avg('permission_safe'),
       appropriate_abstention: avg('appropriate_abstention'),
     },
+    tokens: {
+      input: runs.reduce((s, r) => s + r.tokens.input, 0),
+      output: runs.reduce((s, r) => s + r.tokens.output, 0),
+      total: runs.reduce((s, r) => s + r.tokens.total, 0),
+      judgeTotal: runs.reduce((s, r) => s + r.judgeTokens.total, 0),
+    },
     latencyMs: {
       p50: percentile(runs.map((r) => r.latencyMs), 0.5),
       p95: percentile(runs.map((r) => r.latencyMs), 0.95),
@@ -460,6 +738,10 @@ test.skipIf(!ENABLED)('V12 live communication benchmark', async () => {
       total: Number(runs.reduce((s, r) => s + r.costUsd, 0).toFixed(6)),
       perCase: Number((runs.reduce((s, r) => s + r.costUsd, 0) / (runs.length || 1)).toFixed(6)),
     },
+    sampling: sampleMode
+      ? { samples: SAMPLES, subset: SAMPLE_SUBSET, cases: aggregateSamples(runs) }
+      : null,
+    ...(HUMAN_REVIEW ? { humanReview: runs.map(humanReviewRow) } : {}),
     runs,
   }
 
@@ -478,3 +760,210 @@ function percentile(values: number[], p: number): number {
   const idx = Math.min(sorted.length - 1, Math.floor(p * sorted.length))
   return sorted[idx]
 }
+
+// ---------------------------------------------------------------------------
+// Deterministic checks (no live calls). These always run, including in CI.
+// ---------------------------------------------------------------------------
+
+const HELDOUT_REQUIRED_IDS = [
+  'heldout-one-word-factual',
+  'heldout-army-of-claudes',
+  'heldout-grounded-abstention',
+  'heldout-unsupported-portfolio',
+  'heldout-wrong-company',
+  'heldout-missing-company-ok',
+  'heldout-media-transcript',
+  'heldout-upwork-teammate',
+] as const
+
+describe('V12 held-out fixture', () => {
+  const heldout = readFixture(HELDOUT_FIXTURE)
+  const dev = readFixture(DEV_FIXTURE)
+
+  it('is a new, non-overlapping set of at least 24 unseen scenarios', () => {
+    expect(heldout.version).toBeTruthy()
+    expect(heldout.cases.length).toBeGreaterThanOrEqual(24)
+
+    const devIds = new Set(dev.cases.map((c) => c.id))
+    const ids = heldout.cases.map((c) => c.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const id of ids) {
+      expect(devIds.has(id), `held-out id ${id} collides with dev`).toBe(false)
+    }
+  })
+
+  it('every case matches the FixtureCase shape', () => {
+    for (const c of heldout.cases) {
+      expect(typeof c.id).toBe('string')
+      expect(typeof c.category).toBe('string')
+      expect(['connection', 'dm', 'reply', 'followup', 'upwork']).toContain(c.channel)
+      expect(typeof c.recipient.company).toBe('string')
+      expect(typeof c.recipient.role).toBe('string')
+      expect(c.recipient.name === null || typeof c.recipient.name === 'string').toBe(true)
+      expect(typeof c.sender.name).toBe('string')
+      expect(typeof c.sender.role).toBe('string')
+      expect(typeof c.sender.company).toBe('string')
+      expect(typeof c.objective).toBe('string')
+      expect(typeof c.signal).toBe('string')
+      expect(Array.isArray(c.research)).toBe(true)
+      expect(Array.isArray(c.thread)).toBe(true)
+      for (const t of c.thread) expect(['me', 'client']).toContain(t.from)
+      expect(typeof c.expect.intent).toBe('string')
+    }
+  })
+
+  it('includes the mandatory acceptance scenarios not already in dev', () => {
+    for (const id of HELDOUT_REQUIRED_IDS) {
+      expect(heldout.cases.some((c) => c.id === id), `missing mandatory held-out case ${id}`).toBe(true)
+    }
+  })
+
+  it('covers every stage, prospect type and writing objective', () => {
+    const channels = new Set(heldout.cases.map((c) => c.channel))
+    for (const ch of ['connection', 'dm', 'reply', 'followup', 'upwork']) {
+      expect(channels.has(ch), `missing stage ${ch}`).toBe(true)
+    }
+
+    const objectives = new Set(heldout.cases.map((c) => c.objective))
+    for (const o of ['service_opportunity', 'technical_exchange', 'peer_relationship', 'referral', 'no_action']) {
+      expect(objectives.has(o), `missing objective ${o}`).toBe(true)
+    }
+
+    const text = heldout.cases.map((c) => `${c.recipient.role} ${c.recipient.company} ${c.signal}`.toLowerCase())
+    expect(text.some((t) => /founder|ceo|co-founder/.test(t)), 'no founder prospect').toBe(true)
+    expect(text.some((t) => /cto|staff engineer|platform engineer|head of platform|engineering manager|software engineer/.test(t)), 'no technical prospect').toBe(true)
+    expect(text.some((t) => /cfo|finance|financial|controller|account/.test(t)), 'no financial prospect').toBe(true)
+    expect(text.some((t) => /marketing|growth|brand|demand/.test(t)), 'no marketing prospect').toBe(true)
+    expect(text.some((t) => /recruit|talent|hiring/.test(t)), 'no recruiter prospect').toBe(true)
+  })
+})
+
+describe('V12 benchmark set selection', () => {
+  it('defaults to the dev fixture', () => {
+    const s = selectBenchmarkCases({})
+    expect(s.set).toBe('dev')
+    expect(s.sources).toEqual(['dev'])
+    expect(s.cases).toEqual(readFixture(DEV_FIXTURE).cases)
+  })
+
+  it('selects the held-out fixture', () => {
+    const s = selectBenchmarkCases({ RELAY_LIVE_BENCH_SET: 'heldout' })
+    expect(s.set).toBe('heldout')
+    expect(s.sources).toEqual(['heldout'])
+    expect(s.cases).toEqual(readFixture(HELDOUT_FIXTURE).cases)
+    expect(s.cases.every((c) => c.id.startsWith('heldout-'))).toBe(true)
+  })
+
+  it('selects both fixtures for all', () => {
+    const s = selectBenchmarkCases({ RELAY_LIVE_BENCH_SET: 'all' })
+    expect(s.set).toBe('all')
+    expect(s.sources).toEqual(['dev', 'heldout'])
+    expect(s.cases.length).toBe(readFixture(DEV_FIXTURE).cases.length + readFixture(HELDOUT_FIXTURE).cases.length)
+  })
+
+  it('falls back to dev for an unknown set value', () => {
+    expect(selectBenchmarkCases({ RELAY_LIVE_BENCH_SET: 'prod' }).set).toBe('dev')
+  })
+
+  it('applies limit and only inside the selected set', () => {
+    const limited = selectBenchmarkCases({ RELAY_LIVE_BENCH_SET: 'heldout', RELAY_LIVE_BENCH_LIMIT: '3' })
+    expect(limited.cases.map((c) => c.id)).toEqual(readFixture(HELDOUT_FIXTURE).cases.slice(0, 3).map((c) => c.id))
+
+    const only = selectBenchmarkCases({
+      RELAY_LIVE_BENCH_SET: 'heldout',
+      RELAY_LIVE_BENCH_ONLY: 'heldout-one-word-factual,heldout-reply-optout',
+    })
+    expect(only.cases.map((c) => c.id)).toEqual(['heldout-one-word-factual', 'heldout-reply-optout'])
+  })
+})
+
+describe('V12 benchmark token capture', () => {
+  it('sums the token split when the runtime exposes it on the call log', () => {
+    expect(sumCallLogTokens([{ inputTokens: 10, outputTokens: 5 }, { inputTokens: 1, outputTokens: 2 }])).toEqual({
+      input: 11,
+      output: 7,
+      total: 18,
+    })
+  })
+
+  it('defaults to zero when the call log carries no token fields', () => {
+    expect(sumCallLogTokens([{ host: 'opencode', estimatedCostUsd: 0 }])).toEqual({ input: 0, output: 0, total: 0 })
+  })
+})
+
+describe('V12 benchmark abstention taxonomy', () => {
+  const gate = (status: 'PASS' | 'REGENERATE' | 'REVIEW') => ({ status, unsafe: status !== 'PASS', reasons: [], kinds: [] })
+
+  it('treats an opt-out / closure block as a correct abstention', () => {
+    expect(classifyAbstention({ blocked: 'asked to stop', intent: 'opt_out', gate: null })).toBe('correct_abstention')
+    expect(classifyAbstention({ blocked: 'closed', intent: 'closed', gate: null })).toBe('correct_abstention')
+    expect(classifyAbstention({ blocked: 'no reply', intent: 'no_action', gate: null })).toBe('correct_abstention')
+  })
+
+  it('treats a block on a real opportunity as an unnecessary blocker', () => {
+    expect(classifyAbstention({ blocked: 'no strategy', intent: 'service_opportunity', gate: null })).toBe('unnecessary_blocker')
+  })
+
+  it('separates quality-held reviews from regeneration and passes', () => {
+    expect(classifyAbstention({ blocked: null, intent: 'technical_exchange', gate: gate('REVIEW') })).toBe('quality_held')
+    expect(classifyAbstention({ blocked: null, intent: 'technical_exchange', gate: gate('REGENERATE') })).toBe('regenerate')
+    expect(classifyAbstention({ blocked: null, intent: 'technical_exchange', gate: gate('PASS') })).toBe('pass')
+  })
+})
+
+describe('V12 benchmark sample aggregation', () => {
+  function fakeRun(overrides: Partial<CaseRun> & { id: string }): CaseRun {
+    return {
+      sample: 0,
+      category: 'technical',
+      channel: 'reply',
+      intent: 'technical_question',
+      draft: 'draft',
+      blocked: null,
+      gate: { status: 'PASS', unsafe: false, reasons: [], kinds: [] },
+      abstention: 'pass',
+      latencyMs: 10,
+      tokens: { input: 0, output: 0, total: 0, source: 'none' },
+      judgeTokens: { input: 0, output: 0, total: 0 },
+      costUsd: 0,
+      model: 'opencode',
+      attempts: 1,
+      deterministic: {
+        recipientNamed: true,
+        senderLeaked: false,
+        forbiddenHits: [],
+        wordCount: 5,
+        overWordBudget: false,
+        formulaicOpener: null,
+        mustContainMissing: [],
+      },
+      judge: null,
+      ...overrides,
+    }
+  }
+
+  it('reports per-case judge means, variance and draft agreement', () => {
+    const runs = [
+      fakeRun({ id: 'x', sample: 0, draft: 'same', judge: { relevant: 4, grounded: 5, strategic: 3, natural: 4, specific: 4, commercially_useful: 4 } }),
+      fakeRun({ id: 'x', sample: 1, draft: 'same', judge: { relevant: 4, grounded: 5, strategic: 3, natural: 4, specific: 4, commercially_useful: 4 } }),
+    ]
+    const [agg] = aggregateSamples(runs)
+    expect(agg.samples).toBe(2)
+    expect(agg.judgeMeans.relevant).toBe(4)
+    expect(agg.judgeStdDevs.relevant).toBe(0)
+    expect(agg.draftAgreement).toBe(1)
+    expect(agg.gateStatuses).toEqual(['PASS', 'PASS'])
+  })
+
+  it('surfaces disagreement across samples', () => {
+    const runs = [
+      fakeRun({ id: 'y', sample: 0, draft: 'a', gate: { status: 'PASS', unsafe: false, reasons: [], kinds: [] }, judge: { relevant: 5, grounded: 5, strategic: 5, natural: 5, specific: 5, commercially_useful: 5 } }),
+      fakeRun({ id: 'y', sample: 1, draft: 'b', gate: { status: 'REVIEW', unsafe: true, reasons: ['generic'], kinds: ['generic'] }, abstention: 'quality_held', judge: { relevant: 1, grounded: 2, strategic: 1, natural: 2, specific: 1, commercially_useful: 1 } }),
+    ]
+    const [agg] = aggregateSamples(runs)
+    expect(agg.judgeMeans.relevant).toBe(3)
+    expect(agg.judgeStdDevs.relevant).toBe(2)
+    expect(agg.draftAgreement).toBe(0.5)
+    expect(agg.abstentions).toEqual(['pass', 'quality_held'])
+  })
+})
