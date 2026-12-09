@@ -1,5 +1,6 @@
 import { requireProductAdmin } from '@/lib/auth/admin-page'
 import { RevenueIntelligenceDashboard } from '@/components/admin/revenue-intelligence-dashboard'
+import { ExecutiveMetricsPanel } from '@/components/revenue/executive-metrics-panel'
 import { OutcomeRecorder } from '@/components/revenue/outcome-recorder'
 
 export const maxDuration = 30
@@ -10,6 +11,7 @@ export default async function RevenueIntelligencePage() {
   return (
     <div className="space-y-6">
       <RevenueIntelligenceDashboard />
+      <ExecutiveMetricsPanel />
       <OutcomeRecorder />
     </div>
   )
