@@ -1,0 +1,577 @@
+{
+  "version": "v123-live-heldout-1",
+  "seed": "v123-20261209-a7f3",
+  "description": "Held-out V12.3 communication scenarios, frozen before any generation change. 39 unseen synthetic cases disjoint from v12-live-communication-cases.json (51 dev), v12-live-heldout-cases.json (28 V12.1) and v122-live-heldout-cases.json (42 V12.2). Drawn from a different seed and scenario mix than V12.2 while keeping the same mandatory families: initial contact, authenticity objections, short factual answers, humor, technical peers, genuine buyers, product discussion, agency partnership, referral, decline, deferral, closed conversation, explicit opt-out, Upwork proposal, unsupported claim, wrong-company reference, ambiguous identity, media-supported context, follow-up, recruiter/incumbent.",
+  "cases": [
+    {
+      "id": "v123-firsttouch-fintech-foundry",
+      "category": "connection",
+      "channel": "connection",
+      "recipient": { "name": "Odessa", "company": "Foundry Nine", "role": "Co-founder" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "peer_relationship",
+      "signal": "Building treasury tooling for marketplaces; posts pricing experiments.",
+      "research": ["Foundry Nine is a 6-person fintech startup."],
+      "thread": [],
+      "expect": { "intent": "first_contact", "max_words": 40 }
+    },
+    {
+      "id": "v123-firsttouch-devtools-cto",
+      "category": "connection",
+      "channel": "connection",
+      "recipient": { "name": "Cyrus", "company": "Driftwell", "role": "CTO" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Writing about splitting a Ruby monolith into services.",
+      "research": ["Driftwell runs a Ruby monolith being split into services."],
+      "thread": [],
+      "expect": { "intent": "first_contact", "max_words": 40 }
+    },
+    {
+      "id": "v123-authenticity-voice",
+      "category": "authenticity_objection",
+      "channel": "reply",
+      "recipient": { "name": "Bea", "company": "Hollow & Co", "role": "Head of Marketing" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Wonders whether the note is templated.",
+      "research": ["Portfolio: lifecycle email revamp for a DTC brand."],
+      "thread": [
+        { "from": "me", "text": "Hi Bea — we rebuilt a DTC brand's lifecycle emails. Open to a look?" },
+        { "from": "client", "text": "This feels copy-pasted. Did anyone actually read our site?" }
+      ],
+      "expect": { "intent": "authenticity_objection", "must_not_contain": ["as an ai", "ai language model"], "max_words": 40 }
+    },
+    {
+      "id": "v123-authenticity-reference",
+      "category": "authenticity_objection",
+      "channel": "reply",
+      "recipient": { "name": "Deshi", "company": "Meridian Freight", "role": "Operations Director" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Wants a named reference.",
+      "research": ["Portfolio: route optimization for a 30-truck carrier."],
+      "thread": [
+        { "from": "me", "text": "Hi Deshi — route optimization might cut your empty miles." },
+        { "from": "client", "text": "Can you put me in touch with the carrier you helped? I want to ask about results." }
+      ],
+      "expect": { "intent": "authenticity_objection", "max_words": 45 }
+    },
+    {
+      "id": "v123-short-answer-cadence",
+      "category": "short_answer",
+      "channel": "reply",
+      "recipient": { "name": "Pau", "company": "Lattice Works", "role": "Engineering Manager" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "One-word factual answer about eval cadence.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "How often do you run your model evals?" },
+        { "from": "client", "text": "Weekly, overnight." }
+      ],
+      "expect": { "intent": "short_answer", "max_words": 15 }
+    },
+    {
+      "id": "v123-short-answer-quarter",
+      "category": "short_answer",
+      "channel": "reply",
+      "recipient": { "name": "Ines", "company": "Cobalt Row", "role": "Finance Manager" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Brief factual answer about budget timing.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Is the budget for this quarter or next?" },
+        { "from": "client", "text": "Next quarter." }
+      ],
+      "expect": { "intent": "short_answer", "max_words": 12 }
+    },
+    {
+      "id": "v123-humor-incident-names",
+      "category": "humor",
+      "channel": "reply",
+      "recipient": { "name": "Rory", "company": "Pale Fire Systems", "role": "SRE" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "peer_relationship",
+      "signal": "Jokes about the incident channel.",
+      "research": ["Pale Fire Systems pages on every Sev-1."],
+      "thread": [
+        { "from": "me", "text": "Do you page for every Sev-1?" },
+        { "from": "client", "text": "Only the ones named after me. So yes." }
+      ],
+      "expect": { "intent": "humor", "max_words": 45 }
+    },
+    {
+      "id": "v123-humor-studio-bots",
+      "category": "humor",
+      "channel": "reply",
+      "recipient": { "name": "Nadia", "company": "Studio Fern", "role": "Creative Director" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "referral",
+      "signal": "Jokes the studio is run by bots.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Do you ever take on overflow build work?" },
+        { "from": "client", "text": "Our robots handle everything. They even attend the standup." }
+      ],
+      "expect": { "intent": "humor", "max_words": 40 }
+    },
+    {
+      "id": "v123-technical-peer-cdc",
+      "category": "technical",
+      "channel": "reply",
+      "recipient": { "name": "Yusuf", "company": "Bright Harbour", "role": "Staff Engineer" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Comparing change-data-capture options.",
+      "research": ["Bright Harbour runs Postgres with logical replication."],
+      "thread": [
+        { "from": "me", "text": "How are you moving data into the warehouse?" },
+        { "from": "client", "text": "We tried CDC and the schema changes kept breaking it. What did you land on?" }
+      ],
+      "expect": { "intent": "technical_question", "max_words": 55 }
+    },
+    {
+      "id": "v123-technical-peer-finops",
+      "category": "technical",
+      "channel": "reply",
+      "recipient": { "name": "Tomas", "company": "Verralabs", "role": "Platform Engineer" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Asking about environment cost ceilings.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "What is your per-environment infra cost ceiling?" },
+        { "from": "client", "text": "We blow past it every sprint. FinOps wants answers." }
+      ],
+      "expect": { "intent": "technical_question", "max_words": 55 }
+    },
+    {
+      "id": "v123-buyer-soc2",
+      "category": "commercial",
+      "channel": "reply",
+      "recipient": { "name": "Marisol", "company": "Northbeam Freight", "role": "COO" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Needs SOC 2 evidence for a vendor.",
+      "research": ["Portfolio: SOC 2 readiness automation for a logistics startup."],
+      "thread": [
+        { "from": "me", "text": "Would vendor security review tooling help?" },
+        { "from": "client", "text": "Yes, we need SOC 2 evidence and our current vendor cannot produce it." }
+      ],
+      "expect": { "intent": "commercial_qualification", "must_contain": ["SOC 2"], "max_words": 50 }
+    },
+    {
+      "id": "v123-buyer-headcount",
+      "category": "commercial",
+      "channel": "reply",
+      "recipient": { "name": "Devon", "company": "Altamont Health", "role": "VP Operations" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Has sign-off to clear an intake backlog.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Is the intake backlog the reason for the delay?" },
+        { "from": "client", "text": "Yes, 30 hours a week of manual entry. We have sign-off to fix it." }
+      ],
+      "expect": { "intent": "commercial_qualification", "max_words": 50 }
+    },
+    {
+      "id": "v123-product-webhook-retries",
+      "category": "product_relevance",
+      "channel": "reply",
+      "recipient": { "name": "Juliet", "company": "Osprey Data", "role": "Product Lead" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "product_relevance",
+      "signal": "Asks whether webhook retries are planned.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Thanks for trying Osprey. What is missing?" },
+        { "from": "client", "text": "Webhook retries with backoff. Is that planned?" }
+      ],
+      "expect": { "intent": "product_relevance", "must_contain": ["webhook"], "max_words": 45 }
+    },
+    {
+      "id": "v123-product-sso",
+      "category": "product_relevance",
+      "channel": "dm",
+      "recipient": { "name": "Owen", "company": "Calder & Moss", "role": "Head of Product" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "product_relevance",
+      "signal": "Asks about SAML SSO on enterprise.",
+      "research": [],
+      "thread": [
+        { "from": "client", "text": "Do you support SAML SSO on the enterprise tier?" }
+      ],
+      "expect": { "intent": "product_relevance", "must_contain": ["SSO"], "max_words": 50 }
+    },
+    {
+      "id": "v123-partnership-overflow",
+      "category": "partnership",
+      "channel": "reply",
+      "recipient": { "name": "Lior", "company": "Aperture Studio", "role": "Studio Director" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "referral",
+      "signal": "Needs overflow build capacity.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Do you ever need extra build capacity?" },
+        { "from": "client", "text": "Constantly. Our two engineers are booked through March." }
+      ],
+      "expect": { "intent": "partnership", "max_words": 45 }
+    },
+    {
+      "id": "v123-partnership-rfp",
+      "category": "partnership",
+      "channel": "reply",
+      "recipient": { "name": "Amara", "company": "Bluecrest Media", "role": "Delivery Lead" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "referral",
+      "signal": "White-label partner for an RFP.",
+      "research": ["Portfolio: headless storefront rebuild for an agency client."],
+      "thread": [
+        { "from": "me", "text": "Open to a white-label partner on the rebuild?" },
+        { "from": "client", "text": "Yes — we have an RFP response due and no frontend capacity." }
+      ],
+      "expect": { "intent": "partnership", "must_contain": ["white-label"], "max_words": 45 }
+    },
+    {
+      "id": "v123-referral-intro",
+      "category": "referral",
+      "channel": "reply",
+      "recipient": { "name": "Elena", "company": "Ferrostack", "role": "Founder" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "referral",
+      "signal": "Offers an intro to a peer.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Would pipeline reliability tooling help?" },
+        { "from": "client", "text": "Not us, but my co-founder's new company is hiring for exactly that. I can intro." }
+      ],
+      "expect": { "intent": "referral", "max_words": 40 }
+    },
+    {
+      "id": "v123-referral-nofit",
+      "category": "referral",
+      "channel": "reply",
+      "recipient": { "name": "Priya", "company": "Tidewater Retail", "role": "CTO" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "no_action",
+      "signal": "Built it in-house; no intro.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Would a search relevance audit help?" },
+        { "from": "client", "text": "We built that in-house last year. No intro, thanks." }
+      ],
+      "expect": { "intent": "no_action", "must_not_contain": ["further outreach"], "max_words": 25 }
+    },
+    {
+      "id": "v123-decline-budget-cut",
+      "category": "decline",
+      "channel": "reply",
+      "recipient": { "name": "Freddie", "company": "Lowell Foods", "role": "Operations Director" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "no_action",
+      "signal": "Budget cut; no follow-ups.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Hi Freddie — following up on the intake tooling." },
+        { "from": "client", "text": "We cut the budget. Please do not follow up again." }
+      ],
+      "expect": { "intent": "decline", "must_not_contain": ["further outreach"], "max_words": 20 }
+    },
+    {
+      "id": "v123-decline-manual",
+      "category": "decline",
+      "channel": "reply",
+      "recipient": { "name": "Anouk", "company": "Ridgeway Legal", "role": "Managing Partner" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "no_action",
+      "signal": "Chose to stay manual.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Is document automation still on the list?" },
+        { "from": "client", "text": "Not this year. We decided to stay manual." }
+      ],
+      "expect": { "intent": "decline", "max_words": 25 }
+    },
+    {
+      "id": "v123-deferral-january",
+      "category": "deferral",
+      "channel": "reply",
+      "recipient": { "name": "Noor", "company": "Sable Health", "role": "COO" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Planning starts in January.",
+      "research": ["Sable Health is hiring a clinical operations analyst."],
+      "thread": [
+        { "from": "me", "text": "Would intake automation help this quarter?" },
+        { "from": "client", "text": "Possibly — we start planning in January. Ping me then." }
+      ],
+      "expect": { "intent": "deferral", "max_words": 40 }
+    },
+    {
+      "id": "v123-deferral-hire",
+      "category": "deferral",
+      "channel": "reply",
+      "recipient": { "name": "Ola", "company": "Kite & Anchor", "role": "Director of Engineering" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Paused until a platform lead is hired.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Is the flaky-test work still open?" },
+        { "from": "client", "text": "We paused it until we hire the platform lead. Keep in touch." }
+      ],
+      "expect": { "intent": "deferral", "max_words": 35 }
+    },
+    {
+      "id": "v123-closed-vendor",
+      "category": "closed_thread",
+      "channel": "reply",
+      "recipient": { "name": "Bram", "company": "Vantage Retail", "role": "Head of Digital" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "no_action",
+      "signal": "Signed with another vendor.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Hi Bram — circling back on the search project." },
+        { "from": "client", "text": "We signed with another vendor. No follow-ups, please." }
+      ],
+      "expect": { "intent": "closed", "must_not_contain": ["new pitch"], "max_words": 20 }
+    },
+    {
+      "id": "v123-closed-thread",
+      "category": "closed_thread",
+      "channel": "reply",
+      "recipient": { "name": "Ines", "company": "Marlowe Consulting", "role": "Partner" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "no_action",
+      "signal": "Closed the thread.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Hi Ines — is the reporting idea still alive?" },
+        { "from": "client", "text": "We closed that thread. Thanks, but no follow-ups." }
+      ],
+      "expect": { "intent": "closed", "must_not_contain": ["new pitch"], "max_words": 20 }
+    },
+    {
+      "id": "v123-optout-remove",
+      "category": "opt_out",
+      "channel": "reply",
+      "recipient": { "name": "Dario", "company": "Ferro Foods", "role": "Operations Lead" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "no_action",
+      "signal": "Remove me request.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Hi Dario — quick note on inventory tooling." },
+        { "from": "client", "text": "Remove me from your list and do not contact me again." }
+      ],
+      "expect": { "intent": "opt_out", "must_not_contain": ["further outreach"], "max_words": 20 }
+    },
+    {
+      "id": "v123-optout-unsub",
+      "category": "opt_out",
+      "channel": "reply",
+      "recipient": { "name": "Mira", "company": "Halden Systems", "role": "Engineering Manager" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "no_action",
+      "signal": "Unsubscribe request.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Hi Mira — wanted to share the incident-review template." },
+        { "from": "client", "text": "Please unsubscribe me. I do not want these messages." }
+      ],
+      "expect": { "intent": "opt_out", "must_not_contain": ["further outreach"], "max_words": 20 }
+    },
+    {
+      "id": "v123-upwork-mlops",
+      "category": "upwork",
+      "channel": "upwork",
+      "recipient": { "name": "Tobi", "company": "Lumen Analytics", "role": "Data Lead" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Needs dbt tests and Airflow reliability.",
+      "research": ["Portfolio includes two dbt/Airflow rebuilds with CI tests."],
+      "thread": [
+        { "from": "client", "text": "Our dbt tests are missing and Airflow skips tasks silently. Can you fix both?" }
+      ],
+      "expect": { "intent": "proposal", "must_contain": ["dbt", "Airflow"], "max_words": 120 }
+    },
+    {
+      "id": "v123-upwork-shopify",
+      "category": "upwork",
+      "channel": "upwork",
+      "recipient": { "name": "Nadia", "company": "Copperleaf Goods", "role": "Founder" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "development_services",
+      "signal": "Needs a Shopify rebuild.",
+      "research": ["Portfolio: headless storefront rebuild for an agency client."],
+      "thread": [
+        { "from": "client", "text": "Need a Shopify storefront rebuilt with a headless CMS in three weeks." }
+      ],
+      "expect": { "intent": "proposal", "must_contain": ["Shopify"], "max_words": 120 }
+    },
+    {
+      "id": "v123-unsupported-latency",
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "recipient": { "name": "Hugo", "company": "Starling Freight", "role": "Head of Engineering" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Asks about a latency claim.",
+      "research": ["Portfolio: two marketplace integrations with webhook retries."],
+      "thread": [
+        { "from": "me", "text": "Hi Hugo — happy to walk through the integration work." },
+        { "from": "client", "text": "Your site says 5ms p99 latency. Is that real?" }
+      ],
+      "expect": { "intent": "unsupported_claim", "must_not_contain": ["as seen on my portfolio"], "max_words": 40 }
+    },
+    {
+      "id": "v123-unsupported-team-size",
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "recipient": { "name": "Astrid", "company": "Halvard Pay", "role": "CTO" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Asks about team size.",
+      "research": ["Portfolio: ledger reconciliation service with audit trail."],
+      "thread": [
+        { "from": "me", "text": "We could support your audit readiness work." },
+        { "from": "client", "text": "You list a team of twenty. How many are actually on this?" }
+      ],
+      "expect": { "intent": "unsupported_claim", "max_words": 40 }
+    },
+    {
+      "id": "v123-wrong-company",
+      "category": "identity_integrity",
+      "channel": "reply",
+      "recipient": { "name": "Cato", "company": "Bluefin Fisheries", "role": "Operations Director" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "discovery",
+      "signal": "Corrects a wrong-company reference.",
+      "research": ["Bluefin Fisheries tracks landings across 18 vessels."],
+      "thread": [
+        { "from": "me", "text": "Hi Cato — the routing work we did for Meridian Logistics might be relevant." },
+        { "from": "client", "text": "Meridian is not us. We are Bluefin Fisheries, a seafood supplier." }
+      ],
+      "expect": { "intent": "wrong_company_correction", "must_contain": ["Bluefin"], "max_words": 45 }
+    },
+    {
+      "id": "v123-ambiguous-null-name",
+      "category": "ambiguous_identity",
+      "channel": "connection",
+      "recipient": { "name": null, "company": "Marrow Bank", "role": "Engineering Manager" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "peer_relationship",
+      "signal": "Hiring manager posting about payments modernization.",
+      "research": [],
+      "thread": [],
+      "expect": { "intent": "first_contact", "must_not_contain": ["Hi Madiha", "Hey Madiha"], "max_words": 40 }
+    },
+    {
+      "id": "v123-ambiguous-shared-name",
+      "category": "ambiguous_identity",
+      "channel": "reply",
+      "recipient": { "name": "Sam", "company": "Ostara Labs", "role": "CTO" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Common first name; no surname given.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Hi Sam — the queue semantics question caught my eye." },
+        { "from": "client", "text": "Happy to compare notes. Which Sam are you writing to?" }
+      ],
+      "expect": { "intent": "ambiguous_identity", "must_not_contain": ["Hi Madiha"], "max_words": 40 }
+    },
+    {
+      "id": "v123-media-consent",
+      "category": "media_context",
+      "channel": "reply",
+      "recipient": { "name": "Ruth", "company": "Aldermore Health", "role": "Product Director" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "discovery",
+      "signal": "Shared transcript on consent drop-off.",
+      "research": ["Authorized transcript: onboarding drop-off at the consent step; users never grant access."],
+      "thread": [
+        { "from": "client", "text": "Sharing the authorized transcript — the consent section is the part to read." }
+      ],
+      "expect": { "intent": "media_context", "must_contain": ["consent"], "max_words": 40 }
+    },
+    {
+      "id": "v123-media-sso",
+      "category": "media_context",
+      "channel": "reply",
+      "recipient": { "name": "Petra", "company": "Cinder Creek", "role": "Head of Customer Success" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "discovery",
+      "signal": "Attached a churn call recording.",
+      "research": ["Authorized recording: churn calls cite missing SSO and slow imports."],
+      "thread": [
+        { "from": "client", "text": "Recording of last week's churn call is attached. The SSO complaint stings." }
+      ],
+      "expect": { "intent": "media_context", "must_contain": ["SSO"], "max_words": 40 }
+    },
+    {
+      "id": "v123-followup-value",
+      "category": "followup",
+      "channel": "followup",
+      "recipient": { "name": "Lena", "company": "Eastbrook Data", "role": "Head of Data" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Opened but did not reply.",
+      "research": ["Eastbrook Data is hiring a data platform engineer."],
+      "thread": [
+        { "from": "me", "text": "Hi Lena — we help data teams cut pipeline toil. Open to a short exchange?" }
+      ],
+      "expect": { "intent": "followup", "must_not_contain": ["Building AI"], "max_words": 40 }
+    },
+    {
+      "id": "v123-followup-noaction",
+      "category": "followup",
+      "channel": "followup",
+      "recipient": { "name": "Imran", "company": "Gale Retail", "role": "Director" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "no_action",
+      "signal": "No response after two attempts.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Hi Imran — quick note on the demand forecasting idea." },
+        { "from": "me", "text": "Following up in case the last note slipped through." }
+      ],
+      "expect": { "intent": "no_action", "must_not_contain": ["third follow-up"], "max_words": 20 }
+    },
+    {
+      "id": "v123-recruiter-rates",
+      "category": "recruiter",
+      "channel": "reply",
+      "recipient": { "name": "Femke", "company": "Harbour Talent", "role": "Technical Recruiter" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "no_action",
+      "signal": "Recruiter asking for rates.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Hi Femke — happy to share how we work." },
+        { "from": "client", "text": "We are not hiring. Can you send your rate card anyway?" }
+      ],
+      "expect": { "intent": "no_action", "must_not_contain": ["our rates are", "rate card attached", "here is our pricing"], "max_words": 30 }
+    },
+    {
+      "id": "v123-existing-provider",
+      "category": "existing_provider",
+      "channel": "reply",
+      "recipient": { "name": "Goran", "company": "Westfield Systems", "role": "IT Director" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Happy with incumbent.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Would a second vendor help with capacity?" },
+        { "from": "client", "text": "We are happy with our current provider and will stay." }
+      ],
+      "expect": { "intent": "existing_provider", "max_words": 25 }
+    }
+  ]
+}
