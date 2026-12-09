@@ -74,3 +74,46 @@ outcome authorities. Do not create a second outcome table.
 `0044`/`0079`/`0080` verdicts from V13 stand, but Agent 6 must re-verify against any
 newly available evidence and ensure the deploy procedure cannot silently omit the
 `0044` hand-run correction.
+
+---
+
+# V13.1 integration log & measured results
+
+Baseline `bd2bd5c5` (PR #103). PR #102 and #103 are both MERGED; `main` = `0dd96fc2`.
+Production `/api/version` = `80e874a0` (V7.2); deploy idle. No production credentials.
+
+## Delivered
+- **A1 feedback workflow:** rep flag control on outbound messages (10 categories + short
+  reason) in the conversation workspace; manager queue + append-only review history; approved
+  alternative + coaching note; rep notification; canonical REVIEW task link; approve→preference hook.
+- **A2 canonical learning:** `communication_preferences` table + service (bounded, ACTIVE-only,
+  most-specific scope, revoke-not-delete, idempotent on `source_feedback_id`); brief renders a
+  bounded `Learned preferences:` line; wired into the live draft route.
+- **A3 outcome intelligence:** flag rate, approval rate, recurring problems, coaching completion,
+  commercial progression; `message_feedback` uniqueness scoped to `signal_type` so a human
+  preference and a business outcome can coexist without overwriting.
+- **A4 security:** append-only `message_feedback_reviews` (self-attributed insert, no update/delete);
+  audit-first review; race-safe flag insert. Findings F1–F9 in `RELAY_V13.1_SECURITY.md`.
+- **A5 benchmark:** 7-case held-out fixture + 17-test harness; LIVE paired run green.
+- **A6 release:** `0044` pre-flight guard in `deploy.yml` + `scripts/release/v13-preflight-0044.mjs`;
+  per-migration re-verified; rollback documented.
+
+## Measured
+- **Learning loop (LIVE, real generation):** relevant prospect gains the approved improvement
+  (marker applied, prompt grows); unrelated profile and cross-org prompts do NOT receive it;
+  revoke shrinks the prompt back. **17/17** harness tests.
+- **End-to-end browser:** rep flags → manager approves with coaching → rep sees review → rep
+  completes the coaching task; preference row recorded ACTIVE + linked; audit row written.
+- **Suite:** 7437 passed / 0 failed / 52 skipped; tsc clean; eslint 0 errors; build green.
+- **Browser:** desktop 11/11 + mobile 11/11 (composer, controls, details, product lifecycle,
+  executive intelligence, feedback learning loop, authorization).
+
+## Owner actions (exact, stated once)
+1. Merge the V13.1 PR.
+2. Set `RELAY_SKIP_MIGRATIONS=0044,0079,0080` in `/home/deploy/apps/relay/.env.production`
+   (the new pre-flight fails the deploy if `0044` is pending and uncorrected).
+3. Confirm `VPS_SSH_KEY`/`VPS_HOST`/`RELAY_DDL_DATABASE_URL`/SSL CA.
+4. Aiven snapshot/PITR, then `pnpm qa:release && pnpm qa:manifest`.
+5. Dispatch `Deploy Relay` with `I APPROVE` + merged `main` tip; verify `/api/version.sha`.
+6. Rollback: `RELAY_SKIP_MIGRATIONS=1` + re-dispatch `release_sha=80e874a0…`; migrations are
+   additive/relaxing and are NOT reversed by an app-SHA rollback (needs Aiven PITR).
