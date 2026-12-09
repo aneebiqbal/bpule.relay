@@ -291,8 +291,19 @@ export function compileCommunicationBrief(input: CommunicationBriefInput): Commu
     EVIDENCE_LIMIT,
   )
 
-  const neverClaim = (strategy?.neverClaim ?? [])
-    .filter((claim) => claim.trim())
+  // thingsNotToClaim from the canonical blob and the proof cards' prohibited
+  // claims are approved too — the brief must surface every stored prohibition.
+  const canonical = lead?.canonicalIntelligence as Record<string, unknown> | null | undefined
+  const outreach = canonical?.outreachContext as { thingsNotToClaim?: unknown } | null | undefined
+  const fromCanonical = Array.isArray(outreach?.thingsNotToClaim)
+    ? outreach.thingsNotToClaim.map((value) => String(value))
+    : []
+  const forbidden = (generationContext?.evidence?.proofCards ?? [])
+    .flatMap((card) => card.forbiddenClaims ?? [])
+    .filter(Boolean)
+  const neverClaim = [...new Set([...(strategy?.neverClaim ?? []), ...fromCanonical, ...forbidden])]
+    .map((claim) => claim.trim())
+    .filter(Boolean)
     .slice(0, NEVER_CLAIM_LIMIT)
     .map((claim) => clip(claim, 80))
 
