@@ -18,7 +18,7 @@ import type { LeadDetail } from '@/lib/store/types'
 import { computeRelationshipState } from '@/lib/relay/relationship-state'
 import { deriveNextLeadAction } from '@/lib/relay/lead-state-machine'
 import { deriveLeadOperatingState } from '@/lib/leads/lead-operating-state'
-import type { Message } from '@/lib/domain/types'
+import type { Message, ProofItem } from '@/lib/domain/types'
 import { getLeadDisplayScore, normalizeScoreDimensions, scoreExplanation } from '@/lib/scoring/display-score'
 import { calendarDaysBetween, followupDueInDays } from '@/lib/leads/followup'
 import { formatRoleLine, stripEmployerFromTitle } from '@/lib/leads/role-line'
@@ -108,6 +108,10 @@ export function LeadWorkspace({
   // measured speed. Kept separate from the draft text.
   const [draftMeta, setDraftMeta] = useState<DraftMeta | null>(null)
   const [generationMs, setGenerationMs] = useState<number | null>(null)
+  // The proof the generator actually matched, so the preparation surface can
+  // show what evidence the draft may cite (top 1-2). No extra fetch: these come
+  // from the same draft stream.
+  const [proofItems, setProofItems] = useState<ProofItem[] | null>(null)
   // The explicit draft lifecycle: a policy skip and a generator failure must
   // never look the same (QA BUG-012).
   const [needsRescoring, setNeedsRescoring] = useState(false)
@@ -247,9 +251,11 @@ export function LeadWorkspace({
       )
     }
     const streamStartedAt = Date.now()
-    setMode(type); setGenerating(true); setDraftText(''); setGenerationStatus(null)
+    // A fresh generation replaces the editable buffer; otherwise the old edit
+    // would mask the new draft (`sentText || draftText`).
+    setMode(type); setGenerating(true); setDraftText(''); setSentText(''); setGenerationStatus(null)
     setNeedsRescoring(false); setDraftFailed(false); setServerBlock(null); setServerNotice(null)
-    setDraftMeta(null); setGenerationMs(null)
+    setDraftMeta(null); setGenerationMs(null); setProofItems(null)
     try {
       // Only a verified inbound turn may drive a reply. An unverified sender is
       // not conversation history, so its text never reaches the generator.
@@ -273,11 +279,17 @@ export function LeadWorkspace({
           try {
             const json = JSON.parse(line.slice(6))
             if (json.type === 'draft') { buffer += json.chunk ?? ''; setDraftText(buffer) }
+            else if (json.type === 'proof') {
+              const items = Array.isArray(json.items) ? (json.items as ProofItem[]) : []
+              if (items.length > 0) setProofItems(items.slice(0, 2))
+            }
             else if (json.type === 'done' && json.draft) {
               sawTerminal = true
               setDraftText(json.draft.draftText)
               setDraftMeta(json.draft as DraftMeta)
               setGenerationMs(Date.now() - streamStartedAt)
+              const matched = (json as { matchedProof?: ProofItem | null }).matchedProof
+              if (matched) setProofItems((prev) => prev?.length ? prev : [matched])
             }
             else if (json.type === 'generation_block') {
               // Hard prerequisite block: terminal, no silent blank (QA RQA-012).
@@ -464,6 +476,12 @@ export function LeadWorkspace({
     || (draftMeta?.selfCheck?.qualityGateReasons?.filter(Boolean).join('; ') ?? '')
     || draftMeta?.selfCheck?.test2Note
     || null
+  // The preparation surface reads stored lead state only; a proof row arrives
+  // from the draft stream and is never re-derived here. Extension point for
+  // media context: a captioned transcript would enter as another evidence row
+  // here — no ingestion function exists yet, so none is invented.
+  const selectedEvidence = (proofItems ?? []).slice(0, 2)
+  const senderLine = senderProfileName ?? 'No sending profile assigned'
 
   return (
     <div className="space-y-6">
@@ -847,6 +865,27 @@ export function LeadWorkspace({
             </p>
           )}
 
+          {/* Conversation preparation: recipient, sending profile, latest client
+              intent, recommended objective, best next action and the top evidence
+              a draft may cite. All stored/streamed state — never a second call. */}
+          <div className="border-t border-line/40 px-5 py-3" aria-label="Conversation preparation">
+            <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Preparation</p>
+            <div className="mt-2 grid gap-x-4 gap-y-1 text-[12px] text-graphite sm:grid-cols-2">
+              <p><span className="font-medium text-ink">Recipient:</span> {recipient.fullName ?? 'Unknown'}{recipient.role ? ` · ${recipient.role}` : ''}{recipient.company ? ` · ${recipient.company}` : ''}</p>
+              <p><span className="font-medium text-ink">Sending profile:</span> {senderLine}</p>
+              {objectiveLabel && <p><span className="font-medium text-ink">Objective:</span> {objectiveLabel}</p>}
+              {latestIntent && <p className="sm:col-span-2"><span className="font-medium text-ink">Latest intent:</span> {latestIntent}</p>}
+              <p><span className="font-medium text-ink">Best next action:</span> {nextAction.primaryLabel}</p>
+              {selectedEvidence.map((item) => (
+                <p key={item.id} className="sm:col-span-2"><span className="font-medium text-ink">Evidence:</span> {clipProof(item.projectSummary)}</p>
+              ))}
+              {draftExplanation && <p className="sm:col-span-2"><span className="font-medium text-ink">Why:</span> {draftExplanation}</p>}
+              {(generationMs != null || draftMeta) && (
+                <p><span className="font-medium text-ink">Speed:</span> {generationMs != null ? `${generationMs} ms` : '—'}{draftMeta?.modelUsed ? ` · ${draftMeta.modelUsed}` : ''}{typeof draftMeta?.attempts === 'number' ? ` · ${draftMeta.attempts} attempt(s)` : ''}</p>
+              )}
+            </div>
+          </div>
+
           {generating && !draftText && (
             <div className="px-5 py-4 flex items-center gap-3">
               <div className="size-5 animate-spin rounded-full border-2 border-orange/30 border-t-orange" />
@@ -886,19 +925,16 @@ export function LeadWorkspace({
                   </span>
                 </div>
               )}
-              <div className="rounded-lg border border-line/70 bg-bone-raised/40 p-2 text-[11px] text-graphite" aria-label="Generation context">
-                <p><span className="font-medium text-ink">Recipient:</span> {recipient.fullName ?? 'Unknown'}{recipient.role ? ` · ${recipient.role}` : ''}{recipient.company ? ` · ${recipient.company}` : ''}</p>
-                {objectiveLabel && <p><span className="font-medium text-ink">Objective:</span> {objectiveLabel}</p>}
-                {latestIntent && <p><span className="font-medium text-ink">Latest intent:</span> {latestIntent}</p>}
-                {draftExplanation && <p><span className="font-medium text-ink">Why:</span> {draftExplanation}</p>}
-                <p><span className="font-medium text-ink">Speed:</span> {generationMs != null ? `${generationMs} ms` : '—'}{draftMeta?.modelUsed ? ` · ${draftMeta.modelUsed}` : ''}{typeof draftMeta?.attempts === 'number' ? ` · ${draftMeta.attempts} attempt(s)` : ''}</p>
-              </div>
               <div className="flex gap-2">
                 <Button size="sm" onClick={() => logSend(sentText || draftText, mode)} disabled={sending || generationGate.hardBlocked || !(sentText || draftText).trim() || hasUnfilledValues(sentText || draftText)}>
                   <Send className="size-3" /> {sending ? 'Sending...' : 'Log as sent'}
                 </Button>
                 <Button size="sm" variant="ghost" disabled={hasUnfilledValues(sentText || draftText)} onClick={() => navigator.clipboard.writeText((sentText || draftText).trim())}>
                   <Copy className="size-3" /> Copy
+                </Button>
+                {/* One regeneration path — the same generator, no extra AI call. */}
+                <Button size="sm" variant="ghost" loading={generating} onClick={() => generateDraft(mode)}>
+                  <RefreshCw className="size-3" /> Regenerate
                 </Button>
               </div>
               {draftFailed && generationStatus && (
@@ -1137,6 +1173,11 @@ function StatusPill({ label }: { label: string }) {
         ? 'bg-status-success/10 text-status-success'
         : 'bg-bone-raised text-graphite'
   return <span className={cn('rounded-full px-2.5 py-1 text-[11px] font-medium', tone)}>{label}</span>
+}
+
+function clipProof(text: string | null | undefined, max = 180): string {
+  const t = (text ?? '').replace(/\s+/g, ' ').trim()
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t
 }
 
 function timeAgo(iso: string | null, now: number = Date.now()): string {
