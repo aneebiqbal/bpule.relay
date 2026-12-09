@@ -1,43 +1,47 @@
-# Relay V12.1 — execution backlog
+# Relay V12.2 — execution backlog
 
-Baseline: PR #101 head `7b718f43` (V12). V12.1 integration branch adds 12 commits on top.
+Baseline: PR #101 head `668bb8f1` (V12.1). V12.2 adds the communication-brief, product
+intelligence, marketing mode, objective/mode selector, Upwork scope alignment, a frozen v122
+held-out set and a controlled model comparison.
 Production `/api/version` = `80e874a0` (V7.2, deploy idle). Remote `main` = `754785b6`.
-Production data access: **BLOCKED** — every `DATABASE_URL`/`AIVEN_*` in `.env.local` points at
-`127.0.0.1:5433/relay_local_mac` (10-lead QA fixture); no `VPS_SSH_KEY` / `RELAY_DDL_DATABASE_URL`.
+Production data access: **BLOCKED** (all DB URLs local QA; no VPS SSH / DDL DSN).
 
-## Done (V12.1)
-- [x] Release closure recon: `docs/RELAY_V12_RELEASE_CLOSURE.md` — git reconciliation, 17 local
-  pending migrations, production ledger/backup/Vercel owner-gated, 11-step owner action list.
-- [x] Relationship intelligence: `CommunicationMode` (personal/commercial/auto) with
-  suppression-safe resolution; `recommendedObjective` + `recommendSilence`; `extractAlreadyAskedTopics`.
-- [x] Objective-scoped evidence: `deriveObjectiveFromStrategy` + `selectEvidenceForObjective`
-  (capped at 2) wired into `buildUserPrompt`; dead code now live.
-- [x] Factual-integrity gate: wrong company = `identity` (unsafe) vs missing company = `company`
-  (regeneratable); approved-claims guard for first-person achievements; AI-authenticity honesty;
-  connection notes may not ask a question.
-- [x] Specificity gate: surveillance openers without a leading "I"; connection greeting required;
-  connection overlap claim needs approved sender evidence; one-word answers must use the client's
-  word; client company corrections must be used.
-- [x] `groundingFor` now includes `strategy.relevantProof` / `allowedNow` (fixed a false positive
-  where a sourced dbt/Airflow claim was held as unsupported).
-- [x] `latestInbound` is the client's last turn, not the whole thread (fixes question coverage and
-  the short-answer rule).
-- [x] Deterministic fallback no longer opens with surveillance language.
-- [x] Held-out benchmark: 28 frozen unseen cases, dev/held-out split, consistency sampling,
-  human-review scorecard, abstention taxonomy separating correct abstention / unresolved evidence /
-  quality-held / regenerate.
-- [x] Composer: preparation panel (recipient, sender, objective, intent, best next action, top proof),
-  single Regenerate; Upwork reply route now org-bound + `canActOnUpworkJob` + manager scope.
+## Done (V12.2)
+- [x] Migration verdicts: `0044` SKIP (writes `auth.users`, FK now points at `neon_auth."user"`),
+      `0079` SKIP (safe/conditional), `0080` DO NOT APPLY blindly (`portfolio_projects.profile_id`
+      NOT NULL depends on `0044`). Runner applies each file in its own transaction and continues;
+      `activate.sh` aborts on exit 1. `RELAY_SKIP_MIGRATIONS=0044,0079,0080` still required.
+- [x] Canonical communication brief (`src/lib/ai/brief.ts`, 400-token ceiling) injected into
+      `buildUserPrompt`; scattered lead/profile/history lines removed.
+- [x] Product intelligence on the existing versioned knowledge base (`company_knowledge_entries`
+      + revisions, additive JSONB `product`). Admin CRUD/approve/archive/version + rep read
+      (`GET /api/products`). Migration `20261214000000_v122_company_products.sql`.
+- [x] Marketing mode: objective + mode selector in the composer, product picker in Marketing mode,
+      approved claims + prohibited claims wired into the brief. A product never overrides a
+      decline/opt-out/suppression/closure, and is silent unless mode=commercial + a commercial
+      objective + a warranted message.
+- [x] Upwork `followup` / `message` acting-as aligned with `reply` (manager in scope, rep self,
+      cross-org 404 before scope).
+- [x] Frozen v122 held-out set: 42 cases, disjoint from dev (51) and V12.1 held-out (28); all 18
+      required families. `RELAY_LIVE_BENCH_SET=v122heldout`, `RELAY_LIVE_BENCH_ABLATE=brief|evidence|prompt|none`.
+- [x] Controlled model comparison (4 arms, fixed cross-judge): see `docs/RELAY_V12.2_MODEL_BENCH.md`.
+
+## Key finding (model comparison)
+The free-tier model is **not** the ceiling, but the gap is modest: gpt-4.1 > opencode/glm on
+specific (4.68 vs 4.52), commercial usefulness (4.27 vs 4.13), gate pass rate (21/28 vs 18/28)
+and latency (p50 2.7 s vs 5.9 s). The larger effect was the **judge**: V12.1's same-family judge
+depressed the same drafts by ~1 point. Grounding (3.6–3.7) is model-independent and is the real
+weakness. Groq's JSON mode fails and silently falls back — not a viable arm.
 
 ## Blocked / not done
-- [ ] Production conversation-data audit — no read-only prod DB/SSH. Local aggregate only (10 leads).
-- [ ] Media/transcript integration — no transcript/caption ingestion exists in `src`; extension
-  point documented, not built.
-- [ ] Upwork `followup` / `message` on-behalf routes still admin-only (reply is fixed).
-- [ ] Full Upwork/LinkedIn prompt unification (both now gated, still separate prompts).
-- [ ] Independent judge model (judge is the same provider family).
-- [ ] Deploy: owner-gated (Vercel app, Aiven DDL DSN, VPS SSH, snapshot).
+- [ ] Production conversation-data audit (no read-only prod DB/SSH).
+- [ ] Media/transcript integration (no ingestion exists in `src`).
+- [ ] Product marketing UI acceptance (browser) — backend wired, no E2E yet.
+- [ ] Independent judge model (judge is gpt-4o-mini; opencode fallback).
+- [ ] Deploy (owner-gated: Vercel app, Aiven DDL DSN, VPS SSH, snapshot).
+- [ ] `v122-recruiter-rates` fixture expects no rate-card/pricing mention when declining to a
+      recruiter; both arms mention it. Reported, not tuned.
 
 ## Verification
-- tsc clean · eslint 0 errors · build green · **7077 passed / 0 failed / 48 skipped**.
-- Held-out live benchmark: see `docs/RELAY_V12.1_HELDOUT.md`.
+- tsc clean · eslint 0 errors · build green.
+- Full suite: see release-candidate run.
