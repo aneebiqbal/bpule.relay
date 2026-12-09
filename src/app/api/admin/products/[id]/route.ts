@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getAuthContext, can } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
 import {
+  KnowledgeEntryArchived,
   KnowledgeEntryNotFound,
   archiveEntry,
   editProduct,
@@ -78,7 +79,9 @@ export async function PATCH(request: Request, { params }: RouteParams) {
     const message = error instanceof Error ? error.message : 'Unknown error'
     const status = error instanceof KnowledgeEntryNotFound
       ? 404
-      : message.startsWith('INVALID_') ? 400 : 500
+      : error instanceof KnowledgeEntryArchived
+        ? 409
+        : message.startsWith('INVALID_') ? 400 : 500
     if (status === 500) console.error('product patch failed:', error)
     return NextResponse.json(
       { error: status === 500 ? 'Failed to update product.' : message },

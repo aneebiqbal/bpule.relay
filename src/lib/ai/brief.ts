@@ -28,6 +28,7 @@ import {
   type CommunicationPermission,
 } from '@/lib/sales/relationship-intelligence'
 import { approvedClaimsFromSender } from '@/lib/relay/message-forge'
+import { productRevisionKey } from '@/lib/relay/product-marketing'
 import type { GenerationPermission } from '@/lib/relay/draft-generation-state'
 
 export type CommunicationBriefInput = Partial<DraftInput> & {
@@ -76,8 +77,12 @@ export interface CommunicationBrief {
   messageNeeded: boolean
   messageReason: string | null
   neverClaim: string[]
-  /** The approved product to mention, only when commercial mode + a commercial objective. */
-  product: { name: string; description: string; approvedClaims: string[] } | null
+  /**
+   * The approved product to mention, only when commercial mode + a commercial
+   * objective. `revision` is the selection's revision stamp: it changes when
+   * the product is revised, so a cached prompt/keyed draft cannot outlive it.
+   */
+  product: { name: string; description: string; approvedClaims: string[]; revision: string } | null
 }
 
 /** Objectives where naming an approved product is a legitimate commercial move. */
@@ -358,6 +363,7 @@ export function compileCommunicationBrief(input: CommunicationBriefInput): Commu
         name: selected.name,
         description: clip(selected.description, 160),
         approvedClaims: selected.approvedClaims.slice(0, 3).map((c) => clip(c, 100)),
+        revision: productRevisionKey({ id: selected.id }),
       }
     : null
   if (product && selected) {
@@ -427,7 +433,7 @@ export function buildCommunicationBrief(input: CommunicationBriefInput): string 
       : '',
     `Move: ${brief.bestMove}`,
     brief.product
-      ? `Product: ${brief.product.name} — ${brief.product.description}${brief.product.approvedClaims.length ? ` · Approved claims: ${brief.product.approvedClaims.join('; ')}` : ''} · mention only if it genuinely fits their need`
+      ? `Product: ${brief.product.name} — ${brief.product.description}${brief.product.approvedClaims.length ? ` · Approved claims: ${brief.product.approvedClaims.join('; ')}` : ''} · revision ${brief.product.revision} · mention only if it genuinely fits their need`
       : '',
     `Message: ${brief.messageNeeded ? 'needed' : `NONE${brief.messageReason ? ` — ${brief.messageReason}` : ''}`}`,
     `Never claim: ${[...brief.neverClaim, 'a rate, a call, a calendar slot, a client name, an unapproved number'].join('; ')}`,
