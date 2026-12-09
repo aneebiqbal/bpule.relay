@@ -478,6 +478,30 @@ export interface ResearchProgressResponse {
   progress: ResearchProgress | null
 }
 
+export interface ResearchEvidenceItem {
+  title: string
+  summary: string
+  sourceUrl: string | null
+  score: number
+  /** Null when the finding carries no publication date — unknown, never stale. */
+  ageDays: number | null
+}
+
+/**
+ * Project a run's findings into writer-ready evidence. Pure: the writer gets
+ * verified research findings for the current objective without re-running (or
+ * re-analyzing) the research pipeline.
+ */
+export function findingsToEvidence(run: OrchestratorRun): ResearchEvidenceItem[] {
+  return run.findings.map((finding) => ({
+    title: finding.title,
+    summary: finding.summary,
+    sourceUrl: finding.sourceUrls[0] ?? null,
+    score: finding.score,
+    ageDays: null,
+  }))
+}
+
 /** All runs for a subject plus the newest run's progress. */
 export async function getResearchProgress(
   store: DossierResearchStore,

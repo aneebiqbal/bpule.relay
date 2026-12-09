@@ -12,7 +12,7 @@
 const VIEW_PROFILE = /^view\s+(?:(.+?)(?:['’]s?)\s+)?(?:full\s+)?profile\.?$/i
 
 const CHROME_LINE =
-  /^(?:message|follow|following|connect|pending|more|more actions|save to pdf|send profile in a message|report\s*\/\s*block|contact info|view (?:full )?profile|open to|add profile section|enhance profile|resources|show all|see more|see less|…\s*see more|\.\.\.\s*see more|vernetzen|nachricht|folgen|kontakt|folgen sie uns|profil ansehen)$/i
+  /^(?:message|follow|following|connect|pending|more|more actions|save to pdf|send profile in a message|report\s*\/\s*block|contact info|view (?:full )?profile|open to|add profile section|enhance profile|resources|show all|see more|see less|…\s*see more|\.\.\.\s*see more|vernetzen|nachricht|folgen|kontakt|folgen sie uns|profil ansehen|people\s+also\s+viewed|similar\s+(?:profiles|people)|people\s+you\s+may\s+know|profile\s+language|who\s+viewed\s+(?:your|this)\s+profile|settings\s*(?:&|and)\s*privacy|help\s+center|accessibility|send\s+feedback|recommendations?\s+received|followers?|following|verified|premium)$/i
 
 // LinkedIn renders the connection degree and the action buttons on ONE line
 // ("3rd · Connect", "2. · Vernetzen", "2nd • Message"). Neither half is
@@ -60,10 +60,21 @@ export function stripMarkdownFormatting(rawText: string): string {
 }
 
 export function normalizeProspectPaste(rawText: string): string {
+  const seenLines = new Set<string>()
   const out: string[] = []
   for (const line of stripMarkdownFormatting(rawText).split('\n')) {
     if (isLinkedInChromeLine(line)) continue
-    out.push(line.replace(/\s+$/, ''))
+    const clean = line.replace(/\s+$/, '')
+    const key = clean.trim().toLowerCase()
+    if (!key) {
+      out.push('')
+      continue
+    }
+    // Repeated headings and duplicate posts: a paste that crosses a tab or
+    // post boundary repeats whole lines. A repeat is chrome, not content.
+    if (seenLines.has(key)) continue
+    seenLines.add(key)
+    out.push(clean)
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim()
 }
