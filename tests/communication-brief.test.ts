@@ -150,7 +150,7 @@ describe('buildCommunicationBrief — order', () => {
       'Permission:',
       'Shared:',
       'Objective:',
-      'Sender expertise:',
+      'Sender facts',
       'Evidence points:',
       'Move:',
       'Message:',

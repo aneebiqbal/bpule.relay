@@ -410,9 +410,9 @@ export function buildCommunicationBrief(input: CommunicationBriefInput): string 
     brief.sharedInterests.length > 0 ? `Shared: ${brief.sharedInterests.join(', ')}` : '',
     `Objective: ${COMMERCIAL_OBJECTIVE_LABEL[brief.objective]} (${brief.mode} mode)`,
     brief.expertise.length > 0 ? `Sender facts (your profile, NOT an approved overlap): ${brief.expertise.join('; ')}` : '',
-    brief.sharedInterests.length > 0
-      ? `Approved overlap: ${brief.sharedInterests.join(', ')}`
-      : 'Overlap: none approved — name their specific artifact; do NOT claim experience you cannot support.',
+    brief.sharedInterests.length === 0
+      ? 'Overlap: none approved — name their specific artifact; do NOT claim experience you cannot support.'
+      : '',
     brief.evidence.length > 0
       ? `Evidence points: ${brief.evidence.map((item) => clip(item.text, EVIDENCE_CHARS)).join(' · ')}`
       : '',
