@@ -9,6 +9,9 @@ import type { ProviderModel, JsonCallParams, TextCallParams, ProviderResult } fr
 import { recordSuccess, recordFailure } from '../health'
 import { normalizeJson, coerceNullStrings, extractAssistantText, extractDeltaText } from '../normalize'
 
+/** ProviderResult plus metering fields the runtime reads when present. */
+export type MeteredResult<T> = ProviderResult<T> & { cacheReadTokens?: number; usageReported?: boolean }
+
 
 interface GroqCredential {
   id: string
@@ -69,7 +72,7 @@ export async function callJson<T>(
   model: ProviderModel,
   params: JsonCallParams,
   timeoutMs: number,
-): Promise<ProviderResult<T>> {
+): Promise<MeteredResult<T>> {
   const cred = selectCredential()
   if (!cred) throw new Error('No Groq API key configured')
 
@@ -105,14 +108,27 @@ export async function callJson<T>(
       const failureType = status === 429 ? 'rate_limit' : 'error'
       recordFailure(model.provider, model.model, cred.id, failureType, Date.now() - t0)
 
+      // Groq rejects best-effort JSON mode outright when the model cannot
+      // produce it (`error.code === "json_validate_failed"`). Name it so the
+      // trace classifies it instead of looking like a generic transport error.
+      if (/json_validate_failed/i.test(errorText)) {
+        recordFailure(model.provider, model.model, cred.id, 'malformed', Date.now() - t0)
+        throw new Error(`Groq json_validate_failed (structured output rejected): ${errorText.slice(0, 200)}`)
+      }
       if (status === 429) throw new RateLimitedError()
       throw new Error(`Groq ${status}: ${errorText.slice(0, 200)}`)
     }
 
     const body = await response.json()
+    // A 200 can still carry an error envelope (observed on gpt-oss in JSON mode).
+    if (body?.error) {
+      recordFailure(model.provider, model.model, cred.id, 'malformed', Date.now() - t0)
+      throw new Error(`Groq structured output failed: ${JSON.stringify(body.error).slice(0, 200)}`)
+    }
     const content = extractAssistantText(body.choices?.[0]?.message)
     const inputTokens = body.usage?.prompt_tokens || 0
     const outputTokens = body.usage?.completion_tokens || 0
+    const cacheReadTokens = body.usage?.prompt_tokens_details?.cached_tokens || 0
     const latencyMs = Date.now() - t0
 
     if (!content) {
@@ -133,6 +149,8 @@ export async function callJson<T>(
       ttfbMs: ttfb,
       inputTokens,
       outputTokens,
+      cacheReadTokens,
+      usageReported: true,
       estimatedCostUsd: (inputTokens * model.costPerInputToken + outputTokens * model.costPerOutputToken) / 1_000_000,
       attempt: 1,
       fallback: false,
@@ -151,7 +169,7 @@ export async function callText(
   model: ProviderModel,
   params: TextCallParams,
   timeoutMs: number,
-): Promise<ProviderResult<string>> {
+): Promise<MeteredResult<string>> {
   const cred = selectCredential()
   if (!cred) throw new Error('No Groq API key configured')
 
@@ -239,6 +257,10 @@ export async function callText(
       ttfbMs: ttfb,
       inputTokens: 0,
       outputTokens: 0,
+      // Streaming responses carry no usage here; the runtime estimates and
+      // labels the cost as estimated rather than provider-reported.
+      cacheReadTokens: 0,
+      usageReported: false,
       estimatedCostUsd: 0,
       attempt: 1,
       fallback: false,

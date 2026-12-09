@@ -19,6 +19,9 @@ import type { ProviderModel, JsonCallParams, TextCallParams, ProviderResult } fr
 import { recordSuccess, recordFailure } from '../health'
 import { normalizeJson, coerceNullStrings, extractAssistantText, extractDeltaText } from '../normalize'
 
+/** ProviderResult plus metering fields the runtime reads when present. */
+export type MeteredResult<T> = ProviderResult<T> & { cacheReadTokens?: number; usageReported?: boolean }
+
 
 const DEFAULT_BASE_URL = 'https://opencode.ai/zen/go/v1'
 
@@ -145,7 +148,7 @@ export async function callJson<T>(
   model: ProviderModel,
   params: JsonCallParams,
   timeoutMs: number,
-): Promise<ProviderResult<T>> {
+): Promise<MeteredResult<T>> {
   const cred = selectCredential()
   if (!cred) throw new Error('No OpenCode Go API key configured')
 
@@ -203,9 +206,16 @@ export async function callJson<T>(
       throw new Error(`OpenCode Go error: ${json.error?.message || 'Unknown error'}`)
     }
 
+    // Some OpenCode Go models return a 200 with an error envelope; treat it as
+    // malformed rather than an empty-content fallback.
+    if (!json?.choices && json?.error) {
+      recordFailure(model.provider, model.model, cred.id, 'malformed', Date.now() - t0)
+      throw new Error(`OpenCode Go structured output failed: ${JSON.stringify(json.error).slice(0, 200)}`)
+    }
     const content = extractAssistantText(json.choices?.[0]?.message)
     const inputTokens = json.usage?.prompt_tokens || 0
     const outputTokens = json.usage?.completion_tokens || 0
+    const cacheReadTokens = json.usage?.prompt_tokens_details?.cached_tokens || 0
     const latencyMs = Date.now() - t0
 
     if (!content) {
@@ -226,6 +236,8 @@ export async function callJson<T>(
       ttfbMs: ttfb,
       inputTokens,
       outputTokens,
+      cacheReadTokens,
+      usageReported: true,
       estimatedCostUsd: (inputTokens * model.costPerInputToken + outputTokens * model.costPerOutputToken) / 1_000_000,
       attempt: 1,
       fallback: false,
@@ -244,7 +256,7 @@ export async function callText(
   model: ProviderModel,
   params: TextCallParams,
   timeoutMs: number,
-): Promise<ProviderResult<string>> {
+): Promise<MeteredResult<string>> {
   const cred = selectCredential()
   if (!cred) throw new Error('No OpenCode Go API key configured')
 
@@ -343,6 +355,8 @@ export async function callText(
       ttfbMs: ttfb,
       inputTokens: 0,
       outputTokens,
+      cacheReadTokens: 0,
+      usageReported: false,
       estimatedCostUsd: 0,
       attempt: 1,
       fallback: false,
