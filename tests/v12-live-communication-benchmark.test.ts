@@ -1127,6 +1127,8 @@ async function runJudgeFileMode(file: string) {
     judged: scored.length,
     perCase: byId,
     aggregate: Object.fromEntries(NUMERIC_JUDGE_FIELDS.map((f) => [f, mean(byId.map((c) => c.scores[f]))])),
+    // Emitted so a scored file can feed RELAY_LIVE_BENCH_AB directly.
+    runs,
   }
   writeFileSync(OUT, JSON.stringify(out, null, 2))
   console.log(JSON.stringify(out, null, 2))
