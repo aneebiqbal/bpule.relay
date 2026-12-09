@@ -30,30 +30,39 @@ export async function POST(
   if (!text) return NextResponse.json({ error: 'text is required.' }, { status: 400 })
 
   const store = await createScoutStore()
+  const job = await store.getUpworkJob(id)
+  if (!job) return NextResponse.json({ error: 'Job not found' }, { status: 404 })
+
   const authCtx = await getAuthContext()
   if (!authCtx) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
-
-  const requestedRepId = typeof body.repId === 'string' ? body.repId : null
-  const isAdmin = Boolean(authCtx.isAdmin || authCtx.isOwner)
-  const actingRepId = requestedRepId && isAdmin ? requestedRepId : authCtx.repId
-
-  // Admin on-behalf: the acting rep must belong to the caller's organization.
-  if (requestedRepId && isAdmin && requestedRepId !== authCtx.repId) {
-    const { data: actingRep } = await store
-      .getSupabaseClient()
-      .from('reps').select('id').eq('id', requestedRepId).eq('organization_id', authCtx.orgId).maybeSingle()
-    if (!actingRep) return NextResponse.json({ error: 'That rep is not in your organization.' }, { status: 404 })
-  }
-
-  const job = await store.getUpworkJob(id)
-  if (!job) return NextResponse.json({ error: 'Job not found.' }, { status: 404 })
   if (job.organizationId !== authCtx.orgId) {
     return NextResponse.json({ error: 'Job not found.' }, { status: 404 })
   }
+  // One operational scope decides read AND action authority, matching the
+  // reply route: a manager may act for a managed teammate, a rep only for self.
   const repScope = await store.resolveUpworkRepScope()
   if (!canActOnUpworkJob(repScope, job.ownerRepId)) {
     return NextResponse.json({ error: 'You do not have access to this job.' }, { status: 403 })
   }
+  const requestedRepId = typeof body.repId === 'string' ? body.repId : null
+  const isAdmin = Boolean(authCtx.isAdmin || authCtx.isOwner)
+  let actingRepId = authCtx.repId
+  if (requestedRepId && requestedRepId !== authCtx.repId) {
+    const managerInScope = Boolean(authCtx.isManager) && canActOnUpworkJob(repScope, requestedRepId)
+    if (!isAdmin && !managerInScope) {
+      return NextResponse.json({ error: 'Not authorized to act for another rep.' }, { status: 403 })
+    }
+    if (isAdmin) {
+      const { data: repRow } = await store
+        .getSupabaseClient()
+        .from('reps').select('id').eq('id', requestedRepId).eq('organization_id', authCtx.orgId).maybeSingle()
+      if (!repRow) return NextResponse.json({ error: 'That rep is not in your organization.' }, { status: 404 })
+      actingRepId = repRow.id as string
+    } else {
+      actingRepId = requestedRepId
+    }
+  }
+
   if (job.status === 'CLIENT_REPLIED' || job.status === 'INTERVIEW' || job.status === 'WON' || job.status === 'LOST') {
     return NextResponse.json({ error: 'The client already replied — no further follow-up is needed.' }, { status: 400 })
   }
@@ -92,7 +101,7 @@ export async function POST(
     .in('status', ['OPEN', 'IN_PROGRESS'])
   for (const task of openTasks ?? []) {
     try {
-      if (task.assignee_rep_id === authCtx.repId || isAdmin) {
+      if (task.assignee_rep_id === actingRepId || isAdmin) {
         await completeAssignedTask(client, authCtx, task.id as string)
       }
     } catch { /* a completed task must not block the follow-up */ }
