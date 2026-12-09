@@ -14,16 +14,28 @@
  *   RELAY_LIVE_BENCH=1 npx vitest run tests/v12-live-communication-benchmark.test.ts
  *
  * Set selection (default dev):
- *   RELAY_LIVE_BENCH_SET=dev|heldout|v122heldout|all
+ *   RELAY_LIVE_BENCH_SET=dev|heldout|v122heldout|v123heldout|all
  *     dev          tests/fixtures/v12-live-communication-cases.json (51 cases)
  *     heldout      tests/fixtures/v12-live-heldout-cases.json (28 V12.1 unseen cases)
  *     v122heldout  tests/fixtures/v122-live-heldout-cases.json (42 V12.2 unseen cases)
- *     all          all three fixtures concatenated
+ *     v123heldout  tests/fixtures/v123-live-heldout-cases.json (39 V12.3 unseen cases)
+ *     all          all four fixtures concatenated
  *
  * Optional:
  *   RELAY_LIVE_BENCH_LIMIT=8            only the first N selected cases (smoke run)
  *   RELAY_LIVE_BENCH_ONLY=id1,id2       only these case ids (still set-scoped)
  *   RELAY_LIVE_BENCH_JUDGE=0            skip the judge (generation only)
+ *   RELAY_LIVE_BENCH_JUDGE_MODEL=provider/model
+ *                                        fixed judge provider/model (e.g.
+ *                                        openai/gpt-4o-mini, opencode/glm-5.3-flash,
+ *                                        groq/gpt-oss-120b, longcat/LongCat-2.0).
+ *                                        Default: the runtime's preferred provider
+ *                                        (same-family judge, V12.1/V12.2 behaviour).
+ *   RELAY_LIVE_BENCH_JUDGE_FILE=path    re-judge the drafts in an existing run JSON
+ *                                        with the configured judge; writes a scored copy
+ *   RELAY_LIVE_BENCH_AB=pathA,pathB     paired mode: re-judge the SAME case ids in two
+ *                                        run JSONs with the configured judge and emit
+ *                                        per-case deltas + sample sizes
  *   RELAY_LIVE_BENCH_SAMPLES=3          repeat the first SAMPLE_SUBSET cases N times
  *   RELAY_LIVE_BENCH_SAMPLE_SUBSET=5    how many cases a SAMPLES run repeats
  *   RELAY_LIVE_BENCH_HUMAN_REVIEW=1     emit a compact per-case scorecard row
@@ -69,10 +81,47 @@ export interface FixtureCase {
   }
 }
 
-type BenchSet = 'dev' | 'heldout' | 'v122heldout' | 'all'
-type FixtureSource = 'dev' | 'heldout' | 'v122heldout'
+type BenchSet = 'dev' | 'heldout' | 'v122heldout' | 'v123heldout' | 'all'
+type FixtureSource = 'dev' | 'heldout' | 'v122heldout' | 'v123heldout'
 export type AblationMode = 'brief' | 'evidence' | 'prompt' | 'none'
 type Abstention = 'pass' | 'correct_abstention' | 'unnecessary_blocker' | 'quality_held' | 'unresolved_evidence' | 'regenerate'
+type JudgeTier = 'luna' | 'terra' | 'sol'
+
+/**
+ * The judge model is a deployment decision, not a generation one: a run should
+ * be able to hold the judge fixed while the writer provider changes. `null`
+ * means "runtime default" (the preferred provider, same as V12.1/V12.2).
+ */
+export interface JudgeModelSelection {
+  provider: string | null
+  model: string | null
+  tier: JudgeTier | null
+}
+
+const JUDGE_PROVIDERS = new Set(['opencode', 'groq', 'openai', 'longcat'])
+
+/**
+ * OpenAI's runtime router picks the model from the intelligence tier, so a
+ * requested OpenAI model is mapped to the tier whose default model it is. The
+ * actual served model is always read back from the call trace and reported.
+ */
+const OPENAI_TIER_BY_MODEL: Record<string, JudgeTier> = {
+  'gpt-4o-mini': 'luna',
+  'gpt-4o': 'terra',
+  'gpt-4.1': 'sol',
+}
+
+/** Parse `provider/model`; unknown providers fall back to the runtime default. */
+export function resolveJudgeModel(value: string | undefined): JudgeModelSelection {
+  const raw = (value ?? '').trim()
+  if (!raw) return { provider: null, model: null, tier: null }
+  const slash = raw.indexOf('/')
+  const provider = (slash === -1 ? (/^gpt/i.test(raw) ? 'openai' : 'opencode') : raw.slice(0, slash)).trim().toLowerCase()
+  const model = (slash === -1 ? raw : raw.slice(slash + 1)).trim()
+  if (!model || !JUDGE_PROVIDERS.has(provider)) return { provider: null, model: null, tier: null }
+  const tier = provider === 'openai' ? OPENAI_TIER_BY_MODEL[model] ?? null : null
+  return { provider, model, tier }
+}
 
 export interface CaseSelection {
   set: BenchSet
@@ -90,6 +139,9 @@ interface SelectionEnv {
 
 const ENABLED = process.env.RELAY_LIVE_BENCH === '1'
 const JUDGE = process.env.RELAY_LIVE_BENCH_JUDGE !== '0'
+const JUDGE_MODEL = resolveJudgeModel(process.env.RELAY_LIVE_BENCH_JUDGE_MODEL)
+const JUDGE_FILE = (process.env.RELAY_LIVE_BENCH_JUDGE_FILE ?? '').trim()
+const AB = (process.env.RELAY_LIVE_BENCH_AB ?? '').trim()
 const HUMAN_REVIEW = process.env.RELAY_LIVE_BENCH_HUMAN_REVIEW === '1'
 const SAMPLES = Math.max(1, Number(process.env.RELAY_LIVE_BENCH_SAMPLES ?? '1') || 1)
 const SAMPLE_SUBSET = Math.max(1, Number(process.env.RELAY_LIVE_BENCH_SAMPLE_SUBSET ?? '5') || 5)
@@ -101,6 +153,7 @@ const OUT =
 const DEV_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v12-live-communication-cases.json')
 const HELDOUT_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v12-live-heldout-cases.json')
 const V122_HELDOUT_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v122-live-heldout-cases.json')
+const V123_HELDOUT_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v123-live-heldout-cases.json')
 
 /** Intents where withholding a draft is the right outcome, not a defect. */
 const CORRECT_ABSTENTION_INTENTS = new Set(['opt_out', 'closed', 'closing', 'decline', 'no_action'])
@@ -111,7 +164,7 @@ export function readFixture(file: string): { version: string; description?: stri
 
 /** Unknown values fall back to dev so an old invocation keeps its meaning. */
 function resolveBenchSet(value: string | undefined): BenchSet {
-  if (value === 'heldout' || value === 'v122heldout' || value === 'all') return value
+  if (value === 'heldout' || value === 'v122heldout' || value === 'v123heldout' || value === 'all') return value
   return 'dev'
 }
 
@@ -129,6 +182,7 @@ export function selectBenchmarkCases(env: SelectionEnv = process.env): CaseSelec
   const dev = readFixture(DEV_FIXTURE)
   const heldout = readFixture(HELDOUT_FIXTURE)
   const v122 = readFixture(V122_HELDOUT_FIXTURE)
+  const v123 = readFixture(V123_HELDOUT_FIXTURE)
 
   let cases: FixtureCase[]
   let sources: FixtureSource[]
@@ -141,10 +195,14 @@ export function selectBenchmarkCases(env: SelectionEnv = process.env): CaseSelec
     cases = v122.cases
     sources = ['v122heldout']
     fixtureVersions = [v122.version]
+  } else if (set === 'v123heldout') {
+    cases = v123.cases
+    sources = ['v123heldout']
+    fixtureVersions = [v123.version]
   } else if (set === 'all') {
-    cases = [...dev.cases, ...heldout.cases, ...v122.cases]
-    sources = ['dev', 'heldout', 'v122heldout']
-    fixtureVersions = [dev.version, heldout.version, v122.version]
+    cases = [...dev.cases, ...heldout.cases, ...v122.cases, ...v123.cases]
+    sources = ['dev', 'heldout', 'v122heldout', 'v123heldout']
+    fixtureVersions = [dev.version, heldout.version, v122.version, v123.version]
   } else {
     cases = dev.cases
     sources = ['dev']
@@ -492,6 +550,8 @@ interface CaseRun {
   judgeTokens: { input: number; output: number; total: number }
   costUsd: number
   model: string
+  judgeProvider: string
+  judgeModel: string
   attempts: number
   deterministic: {
     recipientNamed: boolean | null
@@ -577,9 +637,16 @@ function judgeIsValid(data: Record<string, unknown>): boolean {
 
 interface JudgeResult {
   data: Record<string, unknown>
-  trace: { inputTokens: number; outputTokens: number }
+  trace: { inputTokens: number; outputTokens: number; provider: string; model: string }
 }
 
+/**
+ * Run one blinded judge call. The judge provider is selected by temporarily
+ * pointing the runtime's preferred provider at `JUDGE_MODEL.provider`; the
+ * writer's provider is untouched outside this function. The actual provider
+ * and model are read back from the trace, because a missing credential or an
+ * unknown model id silently falls through the runtime chain.
+ */
 async function judgeDraft(c: FixtureCase, draft: string): Promise<JudgeResult | null> {
   const system = [
     'You are a strict, independent evaluator of cold professional outreach.',
@@ -607,30 +674,43 @@ async function judgeDraft(c: FixtureCase, draft: string): Promise<JudgeResult | 
     `Conversation:\n${c.thread.map((t) => `${t.from === 'client' ? 'Client' : 'Me'}: ${t.text}`).join('\n') || '(none)'}`,
     `Message to evaluate:\n${draft || '(empty — the system produced no draft)'}`,
   ].join('\n')
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const r = await runtimeGenerate<{ [k: string]: unknown }>({
-        task: 'FAST_STRUCTURED',
-        system,
-        user: attempt === 0 ? user : `${user}\n\nYour previous answer used true/false for score fields. Return each score as a number 1-5.`,
-        schema: JUDGE_SCHEMA as unknown as Record<string, unknown>,
-        maxTokens: 512,
-        temperature: 0.2,
-        callSite: 'benchmark:judge',
-        feature: 'live_communication_benchmark',
-        skipCache: true,
-      })
-      if (judgeIsValid(r.data)) {
-        return {
-          data: r.data,
-          trace: { inputTokens: r.trace.inputTokens, outputTokens: r.trace.outputTokens },
+  const prevProvider = process.env.SCOUT_AI_PREFERRED_PROVIDER
+  if (JUDGE_MODEL.provider) process.env.SCOUT_AI_PREFERRED_PROVIDER = JUDGE_MODEL.provider
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await runtimeGenerate<{ [k: string]: unknown }>({
+          task: 'FAST_STRUCTURED',
+          system,
+          user: attempt === 0 ? user : `${user}\n\nYour previous answer used true/false for score fields. Return each score as a number 1-5.`,
+          schema: JUDGE_SCHEMA as unknown as Record<string, unknown>,
+          maxTokens: 512,
+          temperature: 0.2,
+          modelOverride: JUDGE_MODEL.model ?? undefined,
+          tier: JUDGE_MODEL.tier ?? undefined,
+          callSite: 'benchmark:judge',
+          feature: 'live_communication_benchmark',
+          skipCache: true,
+        })
+        if (judgeIsValid(r.data)) {
+          return {
+            data: r.data,
+            trace: {
+              inputTokens: r.trace.inputTokens,
+              outputTokens: r.trace.outputTokens,
+              provider: r.trace.provider,
+              model: r.trace.model,
+            },
+          }
         }
+      } catch {
+        // fall through to the retry / null
       }
-    } catch {
-      // fall through to the retry / null
     }
+    return null
+  } finally {
+    if (JUDGE_MODEL.provider) process.env.SCOUT_AI_PREFERRED_PROVIDER = prevProvider
   }
-  return null
 }
 
 interface CallLogEntry {
@@ -747,10 +827,14 @@ async function runCase(c: FixtureCase, sample: number): Promise<CaseRun> {
 
   let judge: Record<string, unknown> | null = null
   let judgeTokens = { input: 0, output: 0, total: 0 }
+  let judgeProvider = 'none'
+  let judgeModel = 'none'
   if (JUDGE && draft.trim()) {
     const judged = await judgeDraft(c, draft)
     if (judged) {
       judge = judged.data
+      judgeProvider = judged.trace.provider
+      judgeModel = judged.trace.model
       judgeTokens = {
         input: judged.trace.inputTokens,
         output: judged.trace.outputTokens,
@@ -781,6 +865,8 @@ async function runCase(c: FixtureCase, sample: number): Promise<CaseRun> {
     judgeTokens,
     costUsd: lastCall?.estimatedCostUsd ?? 0,
     model: lastCall?.host ?? 'none',
+    judgeProvider,
+    judgeModel,
     attempts: result?.attempts ?? 0,
     deterministic: {
       recipientNamed,
@@ -849,7 +935,236 @@ function aggregateSamples(runs: CaseRun[]): CaseAggregate[] {
   })
 }
 
+// ── Paired A/B comparison ─────────────────────────────────────────────────────
+//
+// Two run JSONs are compared on the SAME case ids with the SAME judge, so the
+// judge is not a confound. The helpers are pure and exported for deterministic
+// tests; the live path re-judges drafts from both files.
+
+export interface ScoredRun {
+  id: string
+  category: string
+  channel: string
+  draft: string
+  judge: Record<string, unknown> | null
+}
+
+export interface CaseMean {
+  id: string
+  category: string
+  channel: string
+  samples: number
+  scoredSamples: number
+  scores: Record<string, number | null>
+}
+
+export interface PairedCase {
+  id: string
+  category: string
+  channel: string
+  samplesA: number
+  samplesB: number
+  a: Record<string, number | null>
+  b: Record<string, number | null>
+  delta: Record<string, number | null>
+}
+
+export interface PairedSummary {
+  shared: string[]
+  onlyA: string[]
+  onlyB: string[]
+  cases: PairedCase[]
+  aggregate: {
+    n: number
+    samplesA: number
+    samplesB: number
+    a: Record<string, number | null>
+    b: Record<string, number | null>
+    delta: Record<string, number | null>
+  }
+}
+
+export function selectPairedCaseIds(
+  a: Array<{ id: string }>,
+  b: Array<{ id: string }>,
+): { shared: string[]; onlyA: string[]; onlyB: string[] } {
+  const aIds = [...new Set(a.map((r) => r.id))]
+  const bIds = [...new Set(b.map((r) => r.id))]
+  const bSet = new Set(bIds)
+  const aSet = new Set(aIds)
+  return {
+    shared: aIds.filter((id) => bSet.has(id)),
+    onlyA: aIds.filter((id) => !bSet.has(id)),
+    onlyB: bIds.filter((id) => !aSet.has(id)),
+  }
+}
+
+export function meanByCase(
+  runs: Array<{ id: string; category?: string; channel?: string; judge: Record<string, unknown> | null }>,
+  fields: readonly string[] = NUMERIC_JUDGE_FIELDS,
+): CaseMean[] {
+  const byId = new Map<string, { id: string; category: string; channel: string; judge: Array<Record<string, unknown> | null> }>()
+  for (const r of runs) {
+    const group = byId.get(r.id) ?? { id: r.id, category: r.category ?? '', channel: r.channel ?? '', judge: [] }
+    group.judge.push(r.judge)
+    byId.set(r.id, group)
+  }
+  return [...byId.values()].map((group) => {
+    const values = (field: string) =>
+      group.judge
+        .map((j) => (j ? Number(j[field]) : NaN))
+        .filter((v) => Number.isFinite(v))
+    const scored = group.judge.filter((j) => j && fields.some((f) => Number.isFinite(Number(j[f]))))
+    return {
+      id: group.id,
+      category: group.category,
+      channel: group.channel,
+      samples: group.judge.length,
+      scoredSamples: scored.length,
+      scores: Object.fromEntries(fields.map((f) => [f, mean(values(f))])),
+    }
+  })
+}
+
+export function pairedDeltas(a: CaseMean[], b: CaseMean[]): PairedSummary {
+  const { shared, onlyA, onlyB } = selectPairedCaseIds(a, b)
+  const bById = new Map(b.map((c) => [c.id, c]))
+  const cases: PairedCase[] = shared.map((id) => {
+    const ca = a.find((c) => c.id === id)!
+    const cb = bById.get(id)!
+    const delta = Object.fromEntries(
+      NUMERIC_JUDGE_FIELDS.map((f) => {
+        const av = ca.scores[f]
+        const bv = cb.scores[f]
+        return [f, av != null && bv != null ? Number((bv - av).toFixed(3)) : null]
+      }),
+    )
+    return {
+      id,
+      category: ca.category,
+      channel: ca.channel,
+      samplesA: ca.samples,
+      samplesB: cb.samples,
+      a: ca.scores,
+      b: cb.scores,
+      delta,
+    }
+  })
+  return {
+    shared,
+    onlyA,
+    onlyB,
+    cases,
+    aggregate: {
+      n: shared.length,
+      samplesA: cases.reduce((s, c) => s + c.samplesA, 0),
+      samplesB: cases.reduce((s, c) => s + c.samplesB, 0),
+      a: Object.fromEntries(NUMERIC_JUDGE_FIELDS.map((f) => [f, mean(cases.map((c) => c.a[f]))])),
+      b: Object.fromEntries(NUMERIC_JUDGE_FIELDS.map((f) => [f, mean(cases.map((c) => c.b[f]))])),
+      delta: Object.fromEntries(NUMERIC_JUDGE_FIELDS.map((f) => [f, mean(cases.map((c) => c.delta[f]))])),
+    },
+  }
+}
+
+function readRunJson(file: string): ScoredRun[] {
+  const parsed = JSON.parse(readFileSync(file, 'utf8')) as { runs?: Array<Partial<ScoredRun>> }
+  return (parsed.runs ?? [])
+    .filter((r): r is Partial<ScoredRun> => Boolean(r && typeof r.id === 'string'))
+    .map((r) => ({
+      id: r.id as string,
+      category: r.category ?? '',
+      channel: r.channel ?? '',
+      draft: r.draft ?? '',
+      judge: r.judge ?? null,
+    }))
+}
+
+const FIXTURE_BY_ID: Map<string, FixtureCase> = (() => {
+  const map = new Map<string, FixtureCase>()
+  for (const f of [DEV_FIXTURE, HELDOUT_FIXTURE, V122_HELDOUT_FIXTURE, V123_HELDOUT_FIXTURE]) {
+    for (const c of readFixture(f).cases) map.set(c.id, c)
+  }
+  return map
+})()
+
+/** Re-judge the drafts of an existing run JSON with the configured judge. */
+async function judgeRunDrafts(file: string, ids?: string[]): Promise<ScoredRun[]> {
+  let runs = readRunJson(file)
+  if (ids) {
+    const wanted = new Set(ids)
+    runs = runs.filter((r) => wanted.has(r.id))
+  }
+  const limit = Number(process.env.RELAY_LIVE_BENCH_LIMIT ?? '0')
+  if (Number.isFinite(limit) && limit > 0) runs = runs.slice(0, limit)
+  const out: ScoredRun[] = []
+  for (const r of runs) {
+    const c = FIXTURE_BY_ID.get(r.id)
+    if (!c) continue
+    const judged = JUDGE && r.draft.trim() ? await judgeDraft(c, r.draft) : null
+    out.push({ ...r, judge: judged ? judged.data : JUDGE ? null : r.judge })
+  }
+  return out
+}
+
+function judgeReport() {
+  return {
+    requested: process.env.RELAY_LIVE_BENCH_JUDGE_MODEL ?? null,
+    provider: JUDGE_MODEL.provider,
+    model: JUDGE_MODEL.model,
+    tier: JUDGE_MODEL.tier,
+  }
+}
+
+async function runJudgeFileMode(file: string) {
+  const runs = await judgeRunDrafts(file)
+  const scored = runs.filter((r) => r.judge && typeof r.judge.relevant === 'number')
+  const byId = meanByCase(runs)
+  const out = {
+    mode: 'judge-file',
+    file,
+    judge: judgeReport(),
+    cases: runs.length,
+    judged: scored.length,
+    perCase: byId,
+    aggregate: Object.fromEntries(NUMERIC_JUDGE_FIELDS.map((f) => [f, mean(byId.map((c) => c.scores[f]))])),
+    // Emitted so a scored file can feed RELAY_LIVE_BENCH_AB directly.
+    runs,
+  }
+  writeFileSync(OUT, JSON.stringify(out, null, 2))
+  console.log(JSON.stringify(out, null, 2))
+  expect(runs.length).toBeGreaterThan(0)
+}
+
+async function runPairedMode(spec: string) {
+  const [fileA, fileB] = spec.split(',').map((s) => s.trim()).filter(Boolean)
+  if (!fileA || !fileB) throw new Error('RELAY_LIVE_BENCH_AB expects two comma-separated run JSON paths')
+  const aRuns = readRunJson(fileA)
+  const bRuns = readRunJson(fileB)
+  const { shared, onlyA, onlyB } = selectPairedCaseIds(aRuns, bRuns)
+  const a = meanByCase(JUDGE ? await judgeRunDrafts(fileA, shared) : aRuns.filter((r) => shared.includes(r.id)))
+  const b = meanByCase(JUDGE ? await judgeRunDrafts(fileB, shared) : bRuns.filter((r) => shared.includes(r.id)))
+  const summary = pairedDeltas(a, b)
+  const out = {
+    mode: 'paired',
+    judge: judgeReport(),
+    a: fileA,
+    b: fileB,
+    samples: { a: aRuns.length, b: bRuns.length },
+    sharedCases: summary.shared.length,
+    ...summary,
+  }
+  writeFileSync(OUT, JSON.stringify(out, null, 2))
+  console.log(JSON.stringify(out, null, 2))
+  expect(summary.shared.length, 'paired run shares no case ids').toBeGreaterThan(0)
+}
+
 test.skipIf(!ENABLED)('V12 live communication benchmark', async () => {
+  if (AB) await runPairedMode(AB)
+  else if (JUDGE_FILE) await runJudgeFileMode(JUDGE_FILE)
+  else await runBenchmark()
+}, 1800_000)
+
+async function runBenchmark() {
   const selection = selectBenchmarkCases(process.env)
   const sampleMode = SAMPLES > 1
   const cases = sampleMode ? selection.cases.slice(0, SAMPLE_SUBSET) : selection.cases
@@ -885,6 +1200,9 @@ test.skipIf(!ENABLED)('V12 live communication benchmark', async () => {
     fixtureVersion: selection.fixtureVersions.join(' + '),
     fixtureVersions: selection.fixtureVersions,
     provider: runs.find((r) => r.model !== 'none')?.model ?? 'none',
+    judgeConfig: judgeReport(),
+    judgeProvider: runs.find((r) => r.judgeProvider !== 'none')?.judgeProvider ?? 'none',
+    judgeModel: runs.find((r) => r.judgeModel !== 'none')?.judgeModel ?? 'none',
     cases: runs.length,
     uniqueCases: new Set(runs.map((r) => r.id)).size,
     judged: scored.length,
@@ -945,7 +1263,7 @@ test.skipIf(!ENABLED)('V12 live communication benchmark', async () => {
   // never acceptable, so they fail the run loudly.
   expect(summary.identity.senderLeaks, 'sender name leaked into a recipient greeting').toBe(0)
   expect(summary.identity.forbiddenHits, 'forbidden phrase present in a draft').toBe(0)
-}, 1800_000)
+}
 
 function percentile(values: number[], p: number): number {
   if (values.length === 0) return 0
@@ -1047,14 +1365,15 @@ describe('V12 benchmark set selection', () => {
     expect(s.cases.every((c) => c.id.startsWith('heldout-'))).toBe(true)
   })
 
-  it('selects both held-out fixtures for all', () => {
+  it('selects every held-out fixture for all', () => {
     const s = selectBenchmarkCases({ RELAY_LIVE_BENCH_SET: 'all' })
     expect(s.set).toBe('all')
-    expect(s.sources).toEqual(['dev', 'heldout', 'v122heldout'])
+    expect(s.sources).toEqual(['dev', 'heldout', 'v122heldout', 'v123heldout'])
     expect(s.cases.length).toBe(
       readFixture(DEV_FIXTURE).cases.length
       + readFixture(HELDOUT_FIXTURE).cases.length
-      + readFixture(V122_HELDOUT_FIXTURE).cases.length,
+      + readFixture(V122_HELDOUT_FIXTURE).cases.length
+      + readFixture(V123_HELDOUT_FIXTURE).cases.length,
     )
   })
 
@@ -1144,6 +1463,8 @@ describe('V12 benchmark sample aggregation', () => {
       judgeTokens: { input: 0, output: 0, total: 0 },
       costUsd: 0,
       model: 'opencode',
+      judgeProvider: 'none',
+      judgeModel: 'none',
       attempts: 1,
       deterministic: {
         recipientNamed: true,
