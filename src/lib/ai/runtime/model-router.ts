@@ -80,6 +80,78 @@ export function getTierConfig(tier: IntelligenceTier): TierConfig {
   return TIER_REGISTRY[tier]
 }
 
+// ============================================================================
+// Routing modes — RELAY_AI_ROUTING selects how the provider chain is ordered.
+//
+//   free-first (default)  free providers first; paid only as an approved last resort
+//   balanced              free first, then approved paid, then remaining free
+//   quality-first         approved paid first, free after
+//   explicit              one caller-configured model, nothing else
+//
+// Paid providers never activate without RELAY_AI_PAID_APPROVED=1.
+// ============================================================================
+
+export type RoutingMode = 'free-first' | 'balanced' | 'quality-first' | 'explicit'
+
+export type RoutableProvider = 'opencode' | 'groq' | 'longcat' | 'openai'
+
+/** Providers that cost nothing under a subscription/free tier. */
+export const FREE_PROVIDERS: readonly RoutableProvider[] = ['opencode', 'groq', 'longcat']
+
+export function isPaidProvider(provider: string): boolean {
+  return !FREE_PROVIDERS.includes(provider as RoutableProvider)
+}
+
+export function routingMode(): RoutingMode {
+  const raw = process.env.RELAY_AI_ROUTING
+  if (raw === 'balanced' || raw === 'quality-first' || raw === 'explicit') return raw
+  return 'free-first'
+}
+
+/** Owner opt-in for paid providers. Off by default — no silent paid spend. */
+export function paidProviderApproved(): boolean {
+  return process.env.RELAY_AI_PAID_APPROVED === '1'
+}
+
+function orderFree(configured: RoutableProvider[], preferred?: RoutableProvider | null): RoutableProvider[] {
+  const free = configured.filter((p) => !isPaidProvider(p))
+  if (!preferred) return free
+  const i = free.indexOf(preferred)
+  if (i <= 0) return free
+  return [preferred, ...free.slice(0, i), ...free.slice(i + 1)]
+}
+
+/**
+ * Build the provider order for a mode. `configured` must already be filtered
+ * to providers with credentials. Paid entries are appended/inserted only when
+ * approved; unapproved paid providers are omitted so they can never fire.
+ */
+export function orderProviders(
+  mode: RoutingMode,
+  configured: RoutableProvider[],
+  preferred?: RoutableProvider | null,
+): RoutableProvider[] {
+  const paid = configured.filter((p) => isPaidProvider(p))
+  const approvedPaid = paidProviderApproved() ? paid : []
+  const free = orderFree(configured, preferred)
+
+  switch (mode) {
+    case 'quality-first':
+      return [...approvedPaid, ...free]
+    case 'balanced': {
+      if (approvedPaid.length === 0) return free
+      const head = free.slice(0, 1)
+      const rest = free.slice(1)
+      return [...head, ...approvedPaid, ...rest]
+    }
+    case 'free-first':
+      return [...free, ...approvedPaid]
+    case 'explicit':
+      // Caller resolves the single explicit model; ordering is not used.
+      return []
+  }
+}
+
 // Terra → Sol only when genuinely warranted. Never automatic for every failure.
 
 export interface EscalationContext {
