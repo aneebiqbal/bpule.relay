@@ -5,7 +5,9 @@ import { createScoutStore } from '@/lib/store'
 import { generate } from '@/lib/ai/runtime'
 import { injectStyleCard } from '@/lib/style/inject'
 import { sanitizeDraft } from '@/lib/facts/sanitize'
-import { evaluateCoverLetter, evaluateScreeningAnswers, hasGenericShape, COVER_LETTER_WORDS } from '@/lib/upwork/application-gate'
+import { evaluateCoverLetter, evaluateScreeningAnswers, hasGenericShape, summarizeApplicationGate } from '@/lib/upwork/application-gate'
+import { pickUpworkProfile } from '@/lib/upwork-v2'
+import { resolveRecipientIdentity } from '@/lib/identity/contract'
 import { canActOnUpworkJob } from '@/lib/upwork/scope'
 import { AI_TELL_PHRASES, BANNED_PHRASES } from '@/lib/writing/engine'
 import { checkHumanization, rewriteToHumanize } from '@/lib/ai/humanization'
@@ -45,6 +47,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params
+  const startedAt = Date.now()
   // Demo-mode ids are not UUIDs; the guard protects the real store only.
   if ((!UUID_PATTERN.test(id)) && !isDemoMode()) {
     return NextResponse.json({ error: 'Job id must be a UUID.' }, { status: 400 })
@@ -120,11 +123,12 @@ export async function POST(
   // Never trust a client-selected profile: it must be one of the eligible
   // Upwork-capable profiles assigned to the acting rep. An ineligible id is
   // rejected, not silently replaced — a silent fallback would generate in a
-  // profile the rep never chose and attribute it to them.
+  // profile the rep never chose and attribute it to them. With no explicit
+  // choice the best-ranked identity is used, never list order.
+  const profileMatches = await rankProfilesForOpportunityForUpwork(job, profiles, store)
   const requestedProfileId = typeof body.profileId === 'string' ? body.profileId : null
-  const profile = requestedProfileId
-    ? profiles.find((p) => p.id === requestedProfileId) ?? null
-    : profiles[0] ?? null
+  const pickedProfile = pickUpworkProfile(profiles, profileMatches, requestedProfileId)
+  const profile = pickedProfile.profile
 
   if (requestedProfileId && !profile) {
     return NextResponse.json(
@@ -232,8 +236,8 @@ export async function POST(
   }
   const matchedProof = generationContext.rankedProof[0] ?? null
 
-  // Profile matching: suggest best profile for this job
-  const profileMatches = await rankProfilesForOpportunityForUpwork(job, profiles, store)
+  // Profile matching: the best suggestion travels with the response; the
+  // profile actually used was resolved above.
   const bestProfileSuggestion = profileMatches[0] ?? null
   const currentProfileMatch = profile?.id
     ? profileMatches.find((p: { profileId: string }) => p.profileId === profile.id) ?? null
@@ -304,6 +308,10 @@ export async function POST(
     '- Do not add a formal closing unless it is natural. "Looking forward to',
     '  hearing from you", "I\'d love to discuss" and "Let\'s connect" are not',
     '  required — the proposal is often stronger without them.',
+    '',
+    '### CLIENT INSTRUCTIONS:',
+    '- The job\'s application requirements are the client\'s instructions. Follow them exactly,',
+    '  including any requested format, rate statement, portfolio link or answer length.',
     '',
     '### SCREENING QUESTIONS:',
     '- The proposal body must NOT contain the screening answers. Upwork shows them in separate fields.',
@@ -385,6 +393,13 @@ export async function POST(
     ? `\nSKILL MATCH: ${currentProfileMatch.matchScore}% match. Matched: ${currentProfileMatch.matchingCapabilities.slice(0, 5).join(', ') || 'none'}. Missing: ${currentProfileMatch.missingCapabilities.slice(0, 3).join(', ') || 'none'}.\n`
     : ''
 
+  // Application requirements are the client's instructions; the target block
+  // drops them, so they get their own explicit section.
+  const applicationInstructions = (job.applicationRequirements ?? []).map((r) => r?.trim()).filter(Boolean)
+  const instructionsBlock = applicationInstructions.length > 0
+    ? `\n## CLIENT APPLICATION INSTRUCTIONS (follow exactly)\n${applicationInstructions.map((r, i) => `${i + 1}. ${r}`).join('\n')}\n`
+    : ''
+
   const userPrompt = [
     `Write a world-class Upwork proposal for this job. Make it impossible to ignore.`,
     '',
@@ -392,6 +407,7 @@ export async function POST(
     '',
     skillMatchBlock,
     screeningBlock,
+    instructionsBlock,
     '',
     '## OUTPUT FORMAT',
     'Return JSON:',
@@ -537,6 +553,9 @@ export async function POST(
     status: blockers.length > 0 || reviewWarnings.length > 0 ? 'needs_review' : 'ready',
     reasons: [...blockers, ...reviewWarnings].slice(0, 6),
   }
+  // One private sentence explaining the quality outcome; shared with the reply
+  // route and never written into the customer-facing proposal.
+  const gateExplanation = summarizeApplicationGate(letterGate, answersGate).explanation
 
   return NextResponse.json({
     draft: {
@@ -545,6 +564,7 @@ export async function POST(
       selfCheckPassed: best.self_check_passed,
       selfCheckNote: best.self_check_note,
       readiness,
+      explanation: gateExplanation,
       // The job signals the proposal could legitimately reference — shown so
       // the rep can see what the generator had to work with.
       jobSignals: [...new Set([...(job.requiredSkills ?? []), ...(job.tags ?? [])].filter(Boolean))].slice(0, 8),
@@ -587,6 +607,15 @@ export async function POST(
       reason: bestProfileSuggestion.reason,
     } : null,
     screeningQuestions,
+    // Generation speed + the identity actually used, so the workspace can show
+    // what happened without guessing from list order.
+    latencyMs: Date.now() - startedAt,
+    recipient: resolveRecipientIdentity({ contactName: job.clientName }),
+    profileSelection: {
+      source: pickedProfile.source,
+      matchScore: pickedProfile.matchScore,
+      selectedProfileId: profile.id,
+    },
   })
 }
 

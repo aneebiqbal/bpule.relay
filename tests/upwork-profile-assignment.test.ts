@@ -140,7 +140,7 @@ describe('UPWORK_MULTIPLE_ASSIGNED_PROFILE_SELECTION', () => {
     const ui = read('src/components/upwork-job-actions.tsx')
     expect(ui).toContain('profileId: activeProfileId')
     const api = read('src/app/api/upwork/jobs/[id]/generate/route.ts')
-    expect(api).toContain('profiles.find((p) => p.id === requestedProfileId)')
+    expect(api).toContain('pickUpworkProfile')
     expect(api).toContain('not assigned to you for Upwork')
   })
 })
