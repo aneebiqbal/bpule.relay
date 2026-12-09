@@ -6,7 +6,13 @@ import {
   selectReplyObjective,
   type ReplyContext,
 } from '@/lib/relay/conversation-engine'
-import { classifyClientMessage, extractDeferralHorizon, resolveConversationIntent } from '@/lib/conversation/intent'
+import {
+  classifyClientMessage,
+  extractAlreadyAskedTopics,
+  extractDeferralHorizon,
+  resolveConversationIntent,
+} from '@/lib/conversation/intent'
+import { assessRelationship } from '@/lib/sales/relationship-intelligence'
 import {
   buildRevenueStrategy,
   emptyConversationKnowledge,
@@ -282,5 +288,52 @@ describe('V12 — closure and referral coverage', () => {
     expect(objectiveFromThread(resolveConversationIntent([
       'Not for us, but I can intro you to my brother.',
     ]))).not.toBe('no_action')
+  })
+})
+
+describe('V12.1 — recommended objective and silence', () => {
+  it('a refusal recommends respectful closure and silence', () => {
+    const intent = resolveConversationIntent(['Not interested.'])
+    expect(intent.recommendedObjective).toBe('respectful_closure')
+    expect(intent.recommendSilence).toBe(true)
+  })
+
+  it('a refusal with a referral recommends the referral objective', () => {
+    const intent = resolveConversationIntent(['Not for us, but I can intro you to my brother.'])
+    expect(intent.recommendedObjective).toBe('referral')
+    expect(intent.recommendSilence).toBe(false)
+  })
+
+  it('a deferral keeps the door open on timing (not now)', () => {
+    const intent = resolveConversationIntent(['Not right now, maybe next quarter.'])
+    expect(intent.class).toBe('DEFERRED')
+    expect(intent.recommendedObjective).toBe('future_relationship')
+    expect(intent.recommendSilence).toBe(true)
+
+    const relationship = assessRelationship({
+      leadStatus: 'replied',
+      intent,
+      decidingText: intent.decidingText,
+    })
+    expect(relationship.responseIntent).toBe('not_now')
+  })
+
+  it('a question is discovery, not silence', () => {
+    const intent = resolveConversationIntent(['What does your process look like?'])
+    expect(intent.recommendedObjective).toBe('service_opportunity')
+    expect(intent.recommendSilence).toBe(false)
+  })
+
+  it('an opt-out overrides the objective and stays silent', () => {
+    const intent = resolveConversationIntent(['Please stop messaging me.'])
+    expect(intent.recommendedObjective).toBe('no_action')
+    expect(intent.recommendSilence).toBe(true)
+  })
+
+  it('extracts already-asked topics so next action can skip them', () => {
+    expect(extractAlreadyAskedTopics([
+      "What's your pricing?",
+      'Do you integrate with Salesforce?',
+    ])).toEqual(['pricing', 'tech_stack'])
   })
 })
