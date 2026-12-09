@@ -5,7 +5,7 @@
  * All cases are pure/in-memory: no model calls, no database required.
  */
 import { describe, expect, it } from 'vitest'
-import { classifySignalIntent } from '@/lib/opportunities/intent'
+import { classifySignalIntent, isQualifiedIntent } from '@/lib/opportunities/intent'
 import {
   assembleDossier,
   buildDedupeKey,
@@ -26,6 +26,7 @@ import {
   partitionStaleDossiers,
   rejectDossier,
 } from '@/lib/opportunities/service'
+import { qualifiedYieldFromHealth, type SourceHealthRow } from '@/lib/opportunities/sources'
 import { createFakeSupabase } from './helpers/fake-supabase'
 
 const NOW = new Date('2026-12-12T12:00:00.000Z')
@@ -127,6 +128,74 @@ describe('V10.1 intent classification', () => {
       sourceKind: 'rss' as const,
     }
     expect(classifySignalIntent(input)).toEqual(classifySignalIntent(input))
+  })
+
+  it('does not read funding, self-description, guides or role hires as demand', () => {
+    const notPurchasing = [
+      { title: 'Acme raises $40M Series B', body: 'We raised a Series B to build our AI platform and expand globally.', sourceKind: 'rss' },
+      { title: 'How Acme scales its infrastructure', body: 'We build internal tools for our platform and hire engineers.', sourceKind: 'rss' },
+      { title: 'Choosing a new ERP vendor', body: 'A guide to choosing the right software vendor for your business.', sourceKind: 'rss' },
+      { title: 'Hiring: Content Studio Manager', body: 'We are hiring a Content Studio Manager to lead client work.', sourceKind: 'rss' },
+      { title: 'Notes from our vendor POC', body: 'Our POC with the incumbent went well; the team learned a lot.', sourceKind: 'rss' },
+    ]
+    for (const input of notPurchasing) {
+      expect(classifySignalIntent(input).classification).not.toBe('purchasing_intent')
+    }
+  })
+
+  it('keeps a capacity gap and a first-person provider search as purchasing demand', () => {
+    expect(
+      classifySignalIntent({
+        title: 'Capacity update',
+        body: 'Our backlog is growing and we need a software house to help ship.',
+        sourceKind: 'rss',
+      }).classification,
+    ).toBe('purchasing_intent')
+    expect(
+      classifySignalIntent({
+        title: 'We are looking for a development studio',
+        body: 'Budget approved for a full replatform.',
+        sourceKind: 'rss',
+      }).classification,
+    ).toBe('purchasing_intent')
+  })
+
+  it('does not read a job ad’s agency roster as a partner channel', () => {
+    expect(
+      classifySignalIntent({
+        title: 'Agency Operations Manager',
+        body: 'You will manage our agency partners and vendor contracts. Full-time role.',
+        sourceKind: 'rss',
+      }).classification,
+    ).toBe('hiring')
+  })
+
+  it('keeps an agency partner programme as partner_channel', () => {
+    expect(
+      classifySignalIntent({
+        title: 'Looking for agency partners',
+        body: 'Join our partner programme and resell the platform.',
+        sourceKind: 'rss',
+      }).classification,
+    ).toBe('partner_channel')
+  })
+
+  it('counts only purchasing and partner-channel labels as qualified', () => {
+    expect(isQualifiedIntent('purchasing_intent')).toBe(true)
+    expect(isQualifiedIntent('partner_channel')).toBe(true)
+    expect(isQualifiedIntent('hiring')).toBe(false)
+    expect(isQualifiedIntent('strategic_hypothesis')).toBe(false)
+    expect(isQualifiedIntent(null)).toBe(false)
+  })
+
+  it('derives real qualified yield from stored source counts, never zero for absent data', () => {
+    const health = [
+      { dossiers: 4, conversions: 1 },
+      { dossiers: 2, conversions: 1 },
+    ] as unknown as SourceHealthRow[]
+    expect(qualifiedYieldFromHealth(health)).toBe(0.3333)
+    expect(qualifiedYieldFromHealth([])).toBeNull()
+    expect(qualifiedYieldFromHealth([{ dossiers: 0, conversions: 0 }] as unknown as SourceHealthRow[])).toBeNull()
   })
 })
 
@@ -400,5 +469,28 @@ describe('V10.1 shortlist ranking', () => {
       sourceHealth: [{ id: 'remoteok', name: 'RemoteOK', conversion_rate: 1 }],
     })[0].score
     expect(withYield).toBeGreaterThan(without)
+  })
+
+  it('drops stale dossiers from the daily shortlist', () => {
+    const stale = makeDossier({
+      id: 'stale-purchase',
+      intent: 'purchasing_intent',
+      company_name: 'OldCo',
+      title: 'Old platform rebuild',
+      service_fit: { score: 90, capabilities: ['react'], reasons: [] },
+      evidence: [{ text: 'old evidence', observedAt: new Date(NOW.getTime() - 120 * 86_400_000).toISOString() }],
+    })
+    const items = rankDossiers([stale, purchase], icp, NOW)
+    expect(items.map((item) => item.dossier.id)).toEqual(['a-purchase'])
+  })
+
+  it('discounts a disabled or failing source even when its yield was high', () => {
+    const healthy = rankDossiers([purchase], icp, NOW, {
+      sourceHealth: [{ id: 'remoteok', name: 'RemoteOK', conversion_rate: 1 }],
+    })[0].score
+    const disabled = rankDossiers([purchase], icp, NOW, {
+      sourceHealth: [{ id: 'remoteok', name: 'RemoteOK', conversion_rate: 1, enabled: false }],
+    })[0].score
+    expect(disabled).toBeLessThan(healthy)
   })
 })

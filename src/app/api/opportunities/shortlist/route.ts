@@ -4,7 +4,7 @@ import { createScoutStore } from '@/lib/store'
 import { getDefaultIcpProfile } from '@/lib/opportunities/icp'
 import { listDossiers } from '@/lib/opportunities/service'
 import { rankDossiers } from '@/lib/opportunities/shortlist'
-import { loadSourceHealth } from '@/lib/opportunities/sources'
+import { loadSourceHealth, qualifiedYieldFromHealth } from '@/lib/opportunities/sources'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,6 +38,7 @@ export async function GET(request: Request) {
       generated_at: new Date().toISOString(),
       icp: { id: icp.id, name: icp.name, min_score: icp.min_score },
       counts: { considered: dossiers.length, returned: items.length },
+      qualified_yield: qualifiedYieldFromHealth(sourceHealth),
       items,
       source_health: sourceHealth,
     })

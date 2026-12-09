@@ -31,7 +31,13 @@ export interface RankableDossier {
 }
 
 export interface RankOptions {
-  sourceHealth?: ReadonlyArray<{ id: string; name?: string; conversion_rate?: number | null }> | null
+  sourceHealth?: ReadonlyArray<{
+    id: string
+    name?: string
+    conversion_rate?: number | null
+    enabled?: boolean
+    consecutive_failures?: number | null
+  }> | null
   limit?: number
 }
 
@@ -145,11 +151,17 @@ export function rankDossiers<D extends RankableDossier>(
     if (icpPercent < Number(icp.min_score ?? 0)) continue
 
     const freshness = classifyFreshness(dossier.evidence ?? [], now)
+    // A stale dossier is never today's opportunity; it stays on the board for review.
+    if (freshness.overall === 'STALE') continue
     const intent = dossier.intent ?? 'strategic_hypothesis'
     const fit = fitRatio(dossier, icp as IcpProfile)
     const sourceId = sourceIdOf(dossier)
     const source = sourceId ? (healthById.get(sourceId) ?? null) : null
     const conversionRate = source?.conversion_rate ?? null
+    // A disabled or repeatedly failing source is weak evidence even when its
+    // historical yield was good.
+    const sourceReliability =
+      source && (source.enabled === false || (source.consecutive_failures ?? 0) >= 10) ? 0.5 : 1
 
     const amount = asNumber(dossier.potential_value)
     const basis = dossier.potential_value_basis ?? 'UNKNOWN'
@@ -158,7 +170,7 @@ export function rankDossiers<D extends RankableDossier>(
         0.3 * icpScore +
         0.15 * fit +
         (FRESHNESS_WEIGHT[freshness.overall] ?? 0) +
-        0.08 * (conversionRate ?? 0) +
+        0.08 * (conversionRate ?? 0) * sourceReliability +
         (VALUE_BASIS_WEIGHT[basis] ?? 0.01),
     )
 
@@ -167,7 +179,9 @@ export function rankDossiers<D extends RankableDossier>(
       `icp fit ${icpScore.toFixed(2)}`,
       `service fit ${(fit * 100).toFixed(0)}%`,
       `freshness ${freshness.overall.toLowerCase()}`,
-      source ? `source ${source.name ?? source.id}${conversionRate == null ? ' (no conversions)' : ` ${(conversionRate * 100).toFixed(1)}% yield`}` : null,
+      source
+        ? `source ${source.name ?? source.id}${conversionRate == null ? ' (no conversions)' : ` ${(conversionRate * 100).toFixed(1)}% yield`}${sourceReliability < 1 ? ' · unreliable source' : ''}`
+        : null,
       amount != null ? `${basis.toLowerCase()} value ${amount}` : null,
     ].filter((reason): reason is string => Boolean(reason))
 
