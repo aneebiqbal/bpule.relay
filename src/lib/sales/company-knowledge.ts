@@ -28,6 +28,33 @@ export interface ProductAsset {
   adjacentRoles: RegExp
 }
 
+/** Lifecycle of a user-managed company product. */
+export type CompanyProductStatus = 'active' | 'beta' | 'retired' | 'internal'
+
+/**
+ * Structured, admin-managed product intelligence. This is the vocabulary the
+ * communication layer may use in marketing mode: approvedClaims are the only
+ * statements it may make about the product, prohibitedClaims are enforced by
+ * the claim gate. Everything here must be operator-supplied; nothing is
+ * inferred from PRODUCT_ASSETS or the codebase.
+ */
+export interface CompanyProductProfile {
+  name: string
+  description: string
+  website: string | null
+  status: CompanyProductStatus | null
+  targetCustomerProfiles: string[]
+  problemsSolved: string[]
+  verifiedCapabilities: string[]
+  useCases: string[]
+  pricing: string | null
+  supportingEvidence: string[]
+  approvedClaims: string[]
+  prohibitedClaims: string[]
+  industries: string[]
+  commercialObjectives: string[]
+}
+
 export const COMPANY_CAPABILITIES: readonly CompanyCapability[] = [
   {
     id: 'custom_software',
