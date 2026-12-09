@@ -90,10 +90,13 @@ const STOP = /\b(?:stop (?:messaging|contacting|emailing|sending|reaching out|wr
 // interested" is the opposite of one.
 const NEGATED_INTEREST = /\b(?:not|no longer|isn'?t|aren'?t|am not|i'?m not|we'?re not|we are not)\s+(?:really\s+|that\s+|very\s+|too\s+|currently\s+|actually\s+|at all\s+)?interested\b|\b(?:uninterested|disinterested|no interest)\b/g
 
-const REFUSAL = /\b(no,? thanks?|no thank you|not for (?:me|us)|we'?ll pass|i'?ll pass|pass on (?:this|that)|not a (?:good )?fit|not looking|not in the market|don'?t need|do not need|no need\b(?!\s+to\b)|(?:we'?re|we are|i'?m|all) (?:all )?set\b(?!\s+(?:for|on|with|to|up)\b)|we have (?:a|our own) (?:team|vendor|agency)|already (?:have|working with) (?:a|an|our)|not (?:something|what) we need|went with (?:someone|another|different|other)|not (?:in|within) budget|we'?re going with|decided to go with|(?:we|i)(?:'?ve| have)? handled (?:it |this )?internally|already (?:selected|chosen|decided on|appointed) (?:someone|a (?:team|vendor|agency|partner))|project (?:is )?completed|position (?:is )?filled|we(?:'?ve| have) decided to (?:build|do|handle) (?:it )?internally|we'?re not hiring|not hiring)\b/
+const REFUSAL = /\b(no,? thanks?|no thank you|not for (?:me|us)|we'?ll pass|i'?ll pass|pass on (?:this|that)|not a (?:good )?fit|not looking|not in the market|don'?t need|do not need|no need\b(?!\s+to\b)|(?:we'?re|we are|i'?m|all) (?:all )?set\b(?!\s+(?:for|on|with|to|up)\b)|we have (?:a|our own) (?:team|vendor|agency)|already (?:have|working with) (?:a|an|our)|not (?:something|what) we need|went with (?:someone|another|different|other)|went in a different direction|not (?:in|within) budget|we'?re going with|decided to go with|(?:we|i)(?:'?ve| have)? handled (?:it |this )?internally|already (?:selected|chosen|decided on|appointed) (?:someone|a (?:team|vendor|agency|partner))|project (?:is )?completed|position (?:is )?filled|we(?:'?ve| have) decided to (?:build|do|handle) (?:it )?internally|we'?re not hiring|not hiring|paused? (?:all )?(?:external )?(?:work|projects?|hiring|engagements?)|put (?:it |the |that )?(?:project )?on hold|no follow[- ]?ups?|we'?ll reach out if|reach out if (?:that|this|it|we) changes|not a priority|deprioriti[sz]ed|hold off)\b/
 
 const WRONG_PERSON = /\b(wrong person|not the right person|not my (?:area|department|call)|not responsible for|i don'?t handle|not involved in|not my decision)\b/
 const REFERRAL_CUE = /\b(talk to|reach out to|contact|speak (?:to|with)|ask|try|loop in|cc'?d?)\s+(?:my |our |the )?(?:[A-Z]?\w+)/
+// "Not for us, but I can intro you to my co-founder" is a referral, not a
+// rejection: the relationship is worth keeping and the next move is the intro.
+const REFERRAL_OFFER = /\b(?:intro(?:duce)?|refer(?:ral)?|connect (?:you|us)|pass (?:this|it) (?:along|on)|loop in)\b/i
 
 // Long horizons only: "a call next week" is interest, "next quarter" is a deferral.
 const DEFERRED = /\b(not (?:right )?now|not at the moment|not at this time|maybe later|later this (?:year|quarter)|next (?:quarter|year)|in a (?:few|couple of) months|circle back|check back|reach out (?:again )?(?:later|next|in)|follow up (?:later|next|in)|bad timing|not the right time|too busy|no budget (?:right now|this year|at the moment)|after (?:q[1-4]|the holidays|the new year)|need to think (?:about it|more)|let me think|i'?ll think about it|give me some time|need more time|we'?ll revisit|we'?ll come back|not urgent|low priority)/
@@ -189,6 +192,9 @@ export function classifyClientMessage(raw: string): MessageIntent {
     // cue or a deferral. Courtesy, sign-offs and names change nothing, so new
     // ways of saying "thanks anyway" never reopen the thread.
     if (tail && !isNegative(tail)) {
+      if (REFERRAL_OFFER.test(tail)) {
+        return { class: 'NEUTRAL', explicit: true, intent: 'referral', reason: 'declined but offered a referral' }
+      }
       if (DEFERRED.test(tail) || KEEP_POSTED.test(tail)) {
         return { class: 'DEFERRED', explicit: true, intent: 'not_now', reason: 'declined for now, asked to talk later' }
       }

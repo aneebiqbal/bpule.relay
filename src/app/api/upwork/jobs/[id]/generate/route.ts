@@ -8,6 +8,7 @@ import { sanitizeDraft } from '@/lib/facts/sanitize'
 import { evaluateCoverLetter, evaluateScreeningAnswers, hasGenericShape, summarizeApplicationGate } from '@/lib/upwork/application-gate'
 import { pickUpworkProfile } from '@/lib/upwork-v2'
 import { resolveRecipientIdentity } from '@/lib/identity/contract'
+import { evaluateCommunication } from '@/lib/relay/message-forge'
 import { canActOnUpworkJob } from '@/lib/upwork/scope'
 import { AI_TELL_PHRASES, BANNED_PHRASES } from '@/lib/writing/engine'
 import { checkHumanization, rewriteToHumanize } from '@/lib/ai/humanization'
@@ -556,6 +557,18 @@ export async function POST(
   // One private sentence explaining the quality outcome; shared with the reply
   // route and never written into the customer-facing proposal.
   const gateExplanation = summarizeApplicationGate(letterGate, answersGate).explanation
+  // The canonical communication gate runs here too, so identity/permission/
+  // grounding parity with the LinkedIn draft path does not depend on which
+  // generator produced the text.
+  const communicationGate = evaluateCommunication({
+    text: letterGate.text,
+    channel: 'upwork',
+    identity: { expectedRecipientName: job.clientName ?? null, expectedCompany: null },
+    permission: 'permitted',
+    threadStatus: 'VERIFIED',
+    priorMessages: [],
+    grounding: [job.title ?? '', job.description ?? ''],
+  })
 
   return NextResponse.json({
     draft: {
@@ -564,6 +577,7 @@ export async function POST(
       selfCheckPassed: best.self_check_passed,
       selfCheckNote: best.self_check_note,
       readiness,
+      qualityState: communicationGate,
       explanation: gateExplanation,
       // The job signals the proposal could legitimately reference — shown so
       // the rep can see what the generator had to work with.

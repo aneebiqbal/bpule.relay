@@ -317,12 +317,16 @@ export function evaluateMessage(
   }
 
   // 2. Unsupported budget inference — any mention of budget linked to
-  //    funding context, or assuming budget from company state
+  //    funding context, or assuming budget from company state. A budget the
+  //    client themselves stated (present in the strategy's safe context) is a
+  //    fact, not an assumption.
+  const budgetStated =
+    /\bbudget\b/i.test(strategy?.safeTrigger ?? '') || /\bbudget\b/i.test(strategy?.leadContext ?? '')
   if (/\b(budget|spend|afford)\b.*\b(raised|funding|series|seed|investment|round|backed|closed)\b|\b(raised|funding|series|round|builders round).*\b(budget|spend|afford)\b/i.test(lower)) {
     add('unsupported_claim', 'Assumes funding = available budget')
     score -= 40
   }
-  else if (/\b(gives? you|have|has|with).*\b(some\s+)?budget\b/i.test(lower)) {
+  else if (!budgetStated && /\b(gives? you|have|has|with).*\b(some\s+)?budget\b/i.test(lower)) {
     add('unsupported_claim', 'Assumes prospect has budget to spend')
     score -= 40
   }
@@ -383,7 +387,7 @@ export function evaluateMessage(
 
   // 9. Could be sent to 100 other leads?
   const genericPatterns = [
-    /\b(i help teams|i help companies|i work with|businesses like yours)\b/i,
+    /\b(i help teams|i help companies|i work with (?:teams|companies|businesses)|businesses like yours)\b/i,
     /\b(as a (software|senior|experienced|full[- ]stack))\b/i,
     /\b(i am reaching out because|i wanted to reach out because)\b/i,
   ]
@@ -437,6 +441,9 @@ export function evaluateMessage(
     { pattern: /\bwould that be useful\??\b/i, reason: 'Soft fake CTA', kind: 'tone' },
     { pattern: /\bjust following up\b|\bchecking in\b|\bbumping this\b/i, reason: 'Empty follow-up', kind: 'repetition' },
     { pattern: /\bwe(?:'re| are) hiring\b|\bi(?:'m| am) hiring\b/i, reason: 'Echoes prospect hiring voice as if the sender is hiring', kind: 'tone' },
+    { pattern: /\b(?:great|solid|excellent|fantastic|amazing|brilliant|awesome)\s+(?:post|article|thread|write[- ]?up|content|work|profile)\b/i, reason: 'Empty praise opener', kind: 'tone' },
+    { pattern: /\b(enjoyed (?:reading|your)|love (?:your|the) (?:post|article|work|content)|well said|really interesting|great to see)\b/i, reason: 'Empty praise', kind: 'tone' },
+    { pattern: /\bi work on similar (?:problems|things|stuff)\b/i, reason: 'Vague shared-work claim', kind: 'generic' },
     // Shared-space / peer claims without verified sender proof — the sender's
     // Revenue Identity/proof must support "I work in this space" claims.
     { pattern: /\bi\s+work\s+in\s+(?:this|the\s+(?:same|that))\s+space\b/i, reason: 'Unsupported shared-space claim — no verified sender proof', kind: 'unsupported_claim' },
@@ -472,18 +479,38 @@ export function evaluateMessage(
   const hasPersonalizationMaterial = Boolean(
     strategy?.leadContext || strategy?.safeTrigger || (strategy?.relevantProof ?? []).length,
   )
-  if (strategy && hasPersonalizationMaterial && wordCount > 20) {
+  let hasSomeSpecificity = false
+  if (
+    strategy &&
+    hasPersonalizationMaterial &&
+    wordCount > 20 &&
+    // Only proactive outreach must carry lead-specific evidence. A reply answers
+    // the prospect's own words; a referral or closure earns a short human note,
+    // not a re-reading of their profile.
+    (channel.toLowerCase() === 'dm' ||
+      channel.toLowerCase() === 'connection' ||
+      channel.toLowerCase() === 'upwork')
+  ) {
     const textLower = lower
+    // Normalize separators so "event-sourcing" matches "event sourcing".
+    const normText = textLower.replace(/[^a-z0-9]+/g, ' ')
+    const norm = (w: string) => w.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
     const companyReferenced = (strategy.leadContext ?? '').split('.').some((s) => {
       const match = s.match(/company:\s*(.+)/i)
       return match?.[1] && textLower.includes(match[1].trim().toLowerCase())
     })
     const triggerContent = (strategy.safeTrigger ?? '').replace(/^Their own words: "?/, '').replace(/"$/, '').toLowerCase()
     const triggerWords = triggerContent.split(/\s+/).filter((w) => w.length >= 4)
-    const triggerReferenced = triggerWords.length > 0 && triggerWords.some((w) => textLower.includes(w))
+    const triggerReferenced = triggerWords.length > 0 && triggerWords.some((w) => {
+      const n = norm(w)
+      return n.length >= 4 && normText.includes(n)
+    })
     const proofWords = (strategy.relevantProof ?? []).flatMap((p) => p.toLowerCase().split(/\s+/).filter((w) => w.length >= 5))
-    const proofReferenced = proofWords.length > 0 && proofWords.some((w) => textLower.includes(w))
-    const hasSomeSpecificity = companyReferenced || triggerReferenced || proofReferenced
+    const proofReferenced = proofWords.length > 0 && proofWords.some((w) => {
+      const n = norm(w)
+      return n.length >= 5 && normText.includes(n)
+    })
+    hasSomeSpecificity = companyReferenced || triggerReferenced || proofReferenced
     if (!hasSomeSpecificity) {
       add('grounding', 'No specific personalization carried through')
       score -= 20
@@ -505,12 +532,27 @@ export function evaluateMessage(
     }
   }
 
-  // 17. Company grounding: a proactive message (DM/upwork/follow-up) must name
-  //     the lead's company. Connection notes earn access and replies are
-  //     conversational, so neither is required to. Cross-lead company leaks are
-  //     already caught by the engine's stage gate as `identity`.
+  // 16b. Repeated recipient name — "Hi Okba, fair question, Okba" reads as a
+  //      template. The name belongs once, in the greeting.
+  if (identity?.expectedRecipientName) {
+    const first = identity.expectedRecipientName.split(/\s+/)[0].toLowerCase()
+    if (first.length >= 3) {
+      const occurrences = lower.split(first).length - 1
+      if (occurrences > 1) {
+        add('tone', `Repeats the recipient's name (${occurrences} times)`)
+        score -= 15
+      }
+    }
+  }
+
+  // 17. Company grounding: a proactive FIRST-CONTACT message (DM/upwork) must
+  //     name the lead's company so the recipient knows why this is relevant.
+  //     Connection notes earn access, replies and follow-ups are conversational,
+  //     so none of those is required to. Cross-lead company leaks are caught by
+  //     the engine's stage gate as `identity`. Not naming the company is a
+  //     quality failure, never an unsafe one — the rep still gets the text.
   const channelName = channel.toLowerCase()
-  if (identity?.expectedCompany && channelName !== 'connection' && channelName !== 'reply') {
+  if (identity?.expectedCompany && channelName === 'dm' && !hasSomeSpecificity) {
     const company = identity.expectedCompany.toLowerCase()
     const tokens = company.split(/\s+/).filter((t) => t.length > 2)
     const mentioned = lower.includes(company) || tokens.some((t) => lower.includes(t))
@@ -581,7 +623,7 @@ function ungroundedClaim(text: string, grounding: string[] | null | undefined): 
 
 /** Kinds that make a draft unsafe to show, even for editing. */
 const UNSAFE_KINDS: ReadonlySet<QualityFailureKind> = new Set([
-  'identity', 'permission', 'grounding', 'unsupported_claim', 'name', 'company',
+  'identity', 'permission', 'grounding', 'unsupported_claim', 'name',
 ])
 
 function buildQualityState(failures: Failure[], attempts: number): CommunicationQualityState {
