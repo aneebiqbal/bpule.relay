@@ -244,6 +244,218 @@ export function pendingReviewDrafts(
     .sort((a, b) => (parseInstant(a.createdAt) ?? 0) - (parseInstant(b.createdAt) ?? 0))
 }
 
+// ── Communication audit (message_feedback) ───────────────────────────────────
+
+export interface DraftFlagMetrics {
+  /** Outbound messages carrying generated or sent copy — the flaggable population. */
+  generatedMessages: number
+  /** Distinct flagged messages, human preference only. */
+  flaggedMessages: number
+  flagRate: number | null
+  basis: MetricBasis
+}
+
+/**
+ * Share of generated outbound messages a rep/manager flagged as weak.
+ * Denominator is flaggable messages, not every row: inbound replies cannot be
+ * flagged. A flag is a human judgement, never a business outcome.
+ */
+export function draftFlagRate(
+  messages: ReadonlyArray<{ id?: string | null; direction?: string | null; draftText?: string | null; sentText?: string | null }>,
+  feedback: ReadonlyArray<{ messageId?: string | null; signalType?: string | null }>,
+): DraftFlagMetrics {
+  const generated = messages.filter(
+    (message) => message.direction !== 'inbound' && Boolean(message.draftText || message.sentText),
+  )
+  const flaggedIds = new Set(
+    feedback
+      .filter((row) => row.signalType === 'HUMAN_PREFERENCE' && row.messageId)
+      .map((row) => row.messageId as string),
+  )
+  const flaggedMessages = generated.filter((message) => message.id && flaggedIds.has(message.id)).length
+  return {
+    generatedMessages: generated.length,
+    flaggedMessages,
+    flagRate: generated.length > 0 ? flaggedMessages / generated.length : null,
+    basis: generated.length > 0 ? 'ACTUAL' : 'MISSING',
+  }
+}
+
+export interface ManagerApprovalMetrics {
+  flags: number
+  approved: number
+  dismissed: number
+  open: number
+  /** Flags with a manager decision (approved + dismissed). */
+  decided: number
+  approvalRate: number | null
+  basis: MetricBasis
+  reason: string | null
+}
+
+/**
+ * Manager approval over decided flags. OPEN flags are excluded from the
+ * denominator: they are awaiting a decision, not a negative one.
+ */
+export function managerApprovalRate(
+  feedback: ReadonlyArray<{ signalType?: string | null; status?: string | null }>,
+): ManagerApprovalMetrics {
+  const flags = feedback.filter((row) => row.signalType === 'HUMAN_PREFERENCE')
+  const approved = flags.filter((row) => row.status === 'APPROVED').length
+  const dismissed = flags.filter((row) => row.status === 'DISMISSED').length
+  const open = flags.filter((row) => row.status === 'OPEN').length
+  const decided = approved + dismissed
+  return {
+    flags: flags.length,
+    approved,
+    dismissed,
+    open,
+    decided,
+    approvalRate: decided > 0 ? approved / decided : null,
+    basis: decided > 0 ? 'ACTUAL' : 'MISSING',
+    reason: decided > 0
+      ? null
+      : flags.length > 0
+        ? 'No flag has a manager decision yet.'
+        : 'No human-preference flags recorded.',
+  }
+}
+
+export interface RecurringProblem {
+  reason: string
+  count: number
+}
+
+export interface RecurringProblems {
+  totalFlags: number
+  /** Free-text reasons at or above the recurrence threshold, most frequent first. */
+  recurring: RecurringProblem[]
+  threshold: number
+  basis: MetricBasis
+  reason: string | null
+}
+
+function normalizeReason(reason: string): string {
+  return reason.trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+/**
+ * Repeated weak-message reasons. `message_feedback` has no category column, so
+ * recurrence clusters on the normalised free-text reason — no category is
+ * inferred. Threshold 2 means "raised at least twice".
+ */
+export function recurringCommunicationProblems(
+  feedback: ReadonlyArray<{ signalType?: string | null; reason?: string | null }>,
+  threshold = 2,
+): RecurringProblems {
+  const counts = new Map<string, { reason: string; count: number }>()
+  for (const row of feedback) {
+    if (row.signalType !== 'HUMAN_PREFERENCE') continue
+    const key = normalizeReason(row.reason ?? '')
+    if (!key) continue
+    const entry = counts.get(key) ?? { reason: (row.reason ?? '').trim(), count: 0 }
+    entry.count += 1
+    counts.set(key, entry)
+  }
+  const recurring = [...counts.values()]
+    .filter((entry) => entry.count >= threshold)
+    .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason))
+  const totalFlags = feedback.filter((row) => row.signalType === 'HUMAN_PREFERENCE').length
+  return {
+    totalFlags,
+    recurring,
+    threshold,
+    basis: totalFlags > 0 ? 'ACTUAL' : 'MISSING',
+    reason: totalFlags > 0 ? null : 'No human-preference flags recorded.',
+  }
+}
+
+export interface CoachingCompletion {
+  /** REVIEW tasks are the coaching tasks a manager's coaching note opens. */
+  tasks: number
+  completed: number
+  cancelled: number
+  open: number
+  completionRate: number | null
+  basis: MetricBasis
+  reason: string | null
+}
+
+/**
+ * Coaching completion over REVIEW tasks. DONE / all REVIEW tasks; cancelled
+ * tasks stay in the denominator and are reported separately so a cancelled
+ * task is never counted as coaching done.
+ */
+export function coachingCompletion(
+  tasks: ReadonlyArray<{ kind?: string | null; status?: string | null }>,
+): CoachingCompletion {
+  const coaching = tasks.filter((task) => task.kind === 'REVIEW')
+  const completed = coaching.filter((task) => task.status === 'DONE').length
+  const cancelled = coaching.filter((task) => task.status === 'CANCELLED').length
+  const open = coaching.length - completed - cancelled
+  return {
+    tasks: coaching.length,
+    completed,
+    cancelled,
+    open,
+    completionRate: coaching.length > 0 ? completed / coaching.length : null,
+    basis: coaching.length > 0 ? 'ACTUAL' : 'MISSING',
+    reason: coaching.length > 0 ? null : 'No coaching (REVIEW) tasks recorded.',
+  }
+}
+
+// ── Late-funnel progression ──────────────────────────────────────────────────
+
+export interface CommercialProgression {
+  qualifiedConversations: number
+  meetings: number
+  opportunities: number
+  /** Lead-linked client_contracts rows that are not written off. */
+  wonContracts: number
+  writtenOff: number
+  agreedValue: number
+  collectedValue: number
+  basis: MetricBasis
+  gap: string | null
+}
+
+/**
+ * Late-funnel counts from their canonical authorities:
+ * - qualified conversations: relay_events INTENT_DETECTED / CONVERSATION_ADVANCED
+ * - meetings: action_events MEETING_BOOKED (never lead status)
+ * - opportunities: action_events OPPORTUNITY_CREATED
+ * - won contracts: client_contracts, agreed value separate from collected
+ * Lead status is not used as a meeting or opportunity signal.
+ */
+export function commercialProgression(input: {
+  qualifiedConversations: number
+  actionEvents: ReadonlyArray<{ actionType?: string | null; executionStatus?: string | null }>
+  contracts: ReadonlyArray<{ status?: string | null; contractValue?: number | null; collectedValue?: number | null }>
+}): CommercialProgression {
+  const actionable = input.actionEvents.filter((event) => event.executionStatus !== 'failed')
+  const meetings = actionable.filter((event) => event.actionType === 'MEETING_BOOKED').length
+  const opportunities = actionable.filter((event) => event.actionType === 'OPPORTUNITY_CREATED').length
+  const won = input.contracts.filter((row) => row.status !== 'written_off')
+  const writtenOff = input.contracts.length - won.length
+  const agreedValue = round2(won.reduce((sum, row) => sum + (row.contractValue ?? 0), 0))
+  const collectedValue = round2(won.reduce((sum, row) => sum + (row.collectedValue ?? 0), 0))
+  const hasTelemetry = input.actionEvents.length > 0 || input.contracts.length > 0 || input.qualifiedConversations > 0
+  const gap = input.actionEvents.length === 0
+    ? 'No action_events in this window; meetings and opportunities are unassessed, not zero.'
+    : null
+  return {
+    qualifiedConversations: input.qualifiedConversations,
+    meetings,
+    opportunities,
+    wonContracts: won.length,
+    writtenOff,
+    agreedValue,
+    collectedValue,
+    basis: hasTelemetry ? 'ACTUAL' : 'MISSING',
+    gap,
+  }
+}
+
 // ── Product / capability interest ────────────────────────────────────────────
 
 export interface CapabilityInterest {
