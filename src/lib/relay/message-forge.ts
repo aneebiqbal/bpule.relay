@@ -342,7 +342,7 @@ export function evaluateMessage(
   }
 
   // 4. Excessive praise
-  if (/\b(amazing|incredible|impressive|fantastic|brilliant|love what you|great work)\b/i.test(lower)) {
+  if (/\b(amazing|incredible|impressive|fantastic|brilliant|love what you|great work|regular read|good read|great read|solid read)\b/i.test(lower)) {
     add('tone', 'Excessive praise')
     score -= 20
   }
@@ -448,6 +448,13 @@ export function evaluateMessage(
     { pattern: /\b(?:great|solid|excellent|fantastic|amazing|brilliant|awesome)\s+(?:post|article|thread|write[- ]?up|content|work|profile)\b/i, reason: 'Empty praise opener', kind: 'tone' },
     { pattern: /\b(enjoyed (?:reading|your)|love (?:your|the) (?:post|article|work|content)|well said|really interesting|great to see)\b/i, reason: 'Empty praise', kind: 'tone' },
     { pattern: /\bi work on similar (?:problems|things|stuff)\b/i, reason: 'Vague shared-work claim', kind: 'generic' },
+    // Surveillance openers without a leading "I": "Hi Rina, noticed your focus
+    // on...", "saw the platform engineer roles you're hiring for". The existing
+    // opener rules require "I noticed", so these slipped through.
+    { pattern: /\b(?:noticed|saw|came across|was looking at|found)\s+your\s+(?:focus|attention|role|roles|hire|hiring|recent|latest|new|post|article|thread|profile|work|company)\b/i, reason: 'Surveillance opener ("noticed/saw your ...")', kind: 'grounding' },
+    { pattern: /\b(?:noticed|saw|came across|found)\s+(?:the\s+)?[\w-]+\s+(?:roles?|hiring|hire|post|article|thread|update|launch|funding|raise|series)\b/i, reason: 'Surveillance opener ("saw the ... roles/post")', kind: 'grounding' },
+    { pattern: /\b(?:saw|noticed|seen)\s+(?:that\s+)?[A-Z][\w&' -]{2,40}\s+(?:is|are)\s+(?:hiring|building|shipping|launching|raising|growing)\b/i, reason: 'Surveillance opener ("saw <company> is hiring")', kind: 'grounding' },
+    { pattern: /\byour focus on\b/i, reason: 'Vague surveillance framing ("your focus on ...")', kind: 'generic' },
     // Shared-space / peer claims without verified sender proof — the sender's
     // Revenue Identity/proof must support "I work in this space" claims.
     { pattern: /\bi\s+work\s+in\s+(?:this|the\s+(?:same|that))\s+space\b/i, reason: 'Unsupported shared-space claim — no verified sender proof', kind: 'unsupported_claim' },
@@ -484,16 +491,21 @@ export function evaluateMessage(
     strategy?.leadContext || strategy?.safeTrigger || (strategy?.relevantProof ?? []).length,
   )
   let hasSomeSpecificity = false
+  // Connection notes are short by design, so the old `wordCount > 20` skipped
+  // them entirely and generic notes passed. They must still name a concrete
+  // artifact; a DM keeps the longer threshold.
+  const proactiveChannel = channel.toLowerCase() === 'dm'
+    || channel.toLowerCase() === 'connection'
+    || channel.toLowerCase() === 'upwork'
+  const specificityThreshold = channel.toLowerCase() === 'connection' ? 8 : 20
   if (
     strategy &&
     hasPersonalizationMaterial &&
-    wordCount > 20 &&
+    wordCount >= specificityThreshold &&
     // Only proactive outreach must carry lead-specific evidence. A reply answers
     // the prospect's own words; a referral or closure earns a short human note,
     // not a re-reading of their profile.
-    (channel.toLowerCase() === 'dm' ||
-      channel.toLowerCase() === 'connection' ||
-      channel.toLowerCase() === 'upwork')
+    proactiveChannel
   ) {
     const textLower = lower
     // Normalize separators so "event-sourcing" matches "event sourcing".
@@ -881,6 +893,29 @@ export function evaluateCommunication(input: CommunicationGateInput): Communicat
         reason: `Greeting does not name the recipient ${input.identity.expectedRecipientName}`,
       })
     }
+    // A proactive note with a known recipient name must greet them; a missing
+    // salutation is a quality failure, not something to withhold.
+    const channelName = input.channel.toLowerCase()
+    if (validation.reason === 'no_salutation' && (channelName === 'connection' || channelName === 'dm')) {
+      failures.push({ kind: 'tone', reason: `No greeting naming the recipient ${input.identity.expectedRecipientName}` })
+    }
+  }
+  // A client who corrects the company ("Meridian is not us. We are Blue Harbor
+  // Ferries") must be answered with the corrected name, not a generic recovery.
+  if (input.channel.toLowerCase() === 'reply' && input.latestInbound) {
+    const inbound = input.latestInbound
+    if (/\b(?:not us|is not us|that'?s not us|wrong company|mixed up|you (?:got|have) the wrong)\b/i.test(inbound)) {
+      const corrected = inbound.match(/\b(?:[Ww]e are|[Ww]e'?re|[Tt]his is|[Ii]t is|[Ii] am|[Ii]'?m)\s+([A-Z][\w&.'-]+(?:\s+[A-Z][\w&.'-]+){0,3})/)
+      if (corrected) {
+        const token = corrected[1].split(/\s+/)[0].toLowerCase()
+        if (token.length >= 3 && !input.text.toLowerCase().includes(token)) {
+          failures.push({
+            kind: 'grounding',
+            reason: `Client corrected the company to "${corrected[1]}"; the reply does not use it.`,
+          })
+        }
+      }
+    }
   }
   if (input.threadStatus === 'UNVERIFIED' || input.threadStatus === 'DISMISSED') {
     failures.push({
@@ -950,6 +985,54 @@ export function evaluateCommunication(input: CommunicationGateInput): Communicat
   // an observation with no question, so no rule forces one anywhere.
   if (input.channel.toLowerCase() === 'connection' && input.text.includes('?')) {
     failures.push({ kind: 'tone', reason: 'Connection notes must not ask a question.' })
+  }
+  // A connection note that claims personal overlap ("I've built and scaled
+  // hiring-adjacent platforms") is an achievement claim: it needs approved
+  // sender evidence. With none supplied the gate abstains rather than inventing
+  // a violation.
+  const overlapPattern = /\bi(?:'ve| have)?\s+(?:also\s+)?(?:built|worked on|scaled|shipped|delivered|launched)\b/i
+  const overlapSentence = input.channel.toLowerCase() === 'connection'
+    ? (input.text.split(/[.!?]/).find((s) => overlapPattern.test(s)) ?? null)
+    : null
+  if (overlapSentence && (input.approvedClaims ?? []).length > 0) {
+    const allowed = input.approvedClaims!.join(' \n ').toLowerCase()
+    const claimWords = overlapSentence.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/[\s-]+/)
+      .filter((w) => w.length >= 4 && !['have', 'also', 'built', 'worked', 'scaled', 'shipped', 'delivered', 'launched', 'myself'].includes(w))
+    if (claimWords.length > 0 && !claimWords.some((w) => allowed.includes(w))) {
+      failures.push({
+        kind: 'unsupported_claim',
+        reason: `Claims personal overlap ("${overlapSentence.slice(0, 60).trim()}") with no approved sender evidence`,
+      })
+    }
+  }
+  // A one-word factual answer ("Vault.") must be used; dropping the client's
+  // own word and writing around it reads as a non-answer. Common adverbs and
+  // politeness tokens are exempt so "Possibly." / "Thanks." are not flagged.
+  if (input.channel.toLowerCase() === 'reply' && input.latestInbound) {
+    const inbound = input.latestInbound.trim()
+    const tokens = inbound.replace(/[^A-Za-z0-9\s-]/g, ' ').split(/\s+/).filter(Boolean)
+    const SHORT_ANSWER_STOPWORDS = new Set([
+      'possibly', 'yes', 'no', 'maybe', 'sure', 'ok', 'okay', 'thanks', 'thank',
+      'cheers', 'indeed', 'exactly', 'correct', 'right', 'sounds', 'great',
+      'good', 'nice', 'perfect', 'absolutely', 'certainly', 'definitely',
+      'probably', 'perhaps', 'unfortunately', 'frankly', 'honestly', 'simply',
+      'just', 'also', 'then', 'now', 'later', 'today', 'tomorrow', 'yesterday',
+    ])
+    const contentTokens = tokens.filter((t) => (
+      t.length >= 3
+      && !SHORT_ANSWER_STOPWORDS.has(t.toLowerCase())
+      // A named thing ("Vault", "HCP-Consul", "dbt"), not a function word.
+      && (/^[A-Z]/.test(t) || /\d/.test(t) || t.includes('-'))
+    ))
+    if (tokens.length <= 3 && contentTokens.length > 0) {
+      const used = contentTokens.some((t) => input.text.toLowerCase().includes(t.toLowerCase()))
+      if (!used) {
+        failures.push({
+          kind: 'grounding',
+          reason: `Does not use the client's own word "${contentTokens[0]}" in the reply.`,
+        })
+      }
+    }
   }
 
   return buildQualityState(failures, 0)
