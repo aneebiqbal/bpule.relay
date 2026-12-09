@@ -41,6 +41,7 @@ import {
   COMMERCIAL_OBJECTIVE_LABEL,
   recommendedActionForObjective,
   type CommercialObjective,
+  type CommunicationMode,
 } from '@/lib/sales/relationship-intelligence'
 import {
   contactPermission,
@@ -125,6 +126,10 @@ export function LeadWorkspace({
   const [reopening, setReopening] = useState(false)
   const [reopenOpen, setReopenOpen] = useState(false)
   const [reopenObjective, setReopenObjective] = useState<CommercialObjective>('technical_collaboration')
+  // Draft objective/mode selection. Automatic is the default and lets the
+  // server derive both from the trusted thread.
+  const [objective, setObjective] = useState<CommercialObjective | 'automatic'>('automatic')
+  const [commMode, setCommMode] = useState<CommunicationMode>('auto')
   const [reopenEvidence, setReopenEvidence] = useState('')
   const [reopenNextAction, setReopenNextAction] = useState('')
 
@@ -263,7 +268,15 @@ export function LeadWorkspace({
       const replyToMessageId = type === 'reply' ? (lastTrustedInbound?.id || undefined) : undefined
       const res = await fetch(`/api/leads/${lead.id}/draft`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type, replyText, replyToMessageId }),
+        body: JSON.stringify({
+          type,
+          replyText,
+          replyToMessageId,
+          // 'automatic' is omitted so the server derives the objective; the mode
+          // is always sent and defaults to 'auto'.
+          objective: objective === 'automatic' ? undefined : objective,
+          mode: commMode,
+        }),
       })
       if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error || `Generation failed (${res.status})`) }
       let buffer = ''
@@ -323,7 +336,7 @@ export function LeadWorkspace({
       setDraftFailed(true)
       setGenerationStatus(err instanceof Error ? err.message : 'Generation failed. Retry.')
     } finally { setGenerating(false) }
-  }, [lead.id, lastInbound, lastTrustedInbound, contact.allowed, contact.reason])
+  }, [lead.id, lastInbound, lastTrustedInbound, contact.allowed, contact.reason, objective, commMode])
 
   // "Send without note" logs a connection with no text. It must surface
   // server refusals (daily ceiling, lock, ownership) instead of failing
@@ -949,6 +962,47 @@ export function LeadWorkspace({
 
           {!generating && !(mode && draftText) && (
             <div className="px-5 py-4 space-y-3">
+              {/* Objective + communication mode. Selection is passed to the draft
+                  request; Automatic lets the server derive it. A blocked lead
+                  cannot be drafted, so both controls are disabled. */}
+              <div className="space-y-2 border-b border-line/30 pb-3" aria-label="Objective and mode">
+                <label className="block text-[11px] text-stone">
+                  Objective
+                  <select
+                    value={objective}
+                    disabled={!contact.allowed}
+                    onChange={(e) => setObjective(e.target.value === 'automatic' ? 'automatic' : e.target.value as CommercialObjective)}
+                    className="mt-1 w-full rounded-md border border-line bg-bone px-2 py-1.5 text-[12px] text-ink disabled:opacity-50"
+                  >
+                    <option value="automatic">Automatic</option>
+                    {(Object.keys(COMMERCIAL_OBJECTIVE_LABEL) as CommercialObjective[]).map((key) => (
+                      <option key={key} value={key}>{COMMERCIAL_OBJECTIVE_LABEL[key]}</option>
+                    ))}
+                  </select>
+                </label>
+                <div className="flex items-center gap-1" role="group" aria-label="Communication mode">
+                  <span className="mr-1 text-[11px] text-stone">Mode</span>
+                  {([
+                    ['personal', 'Personal'],
+                    ['commercial', 'Marketing'],
+                    ['auto', 'Automatic'],
+                  ] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      disabled={!contact.allowed}
+                      aria-pressed={commMode === value}
+                      onClick={() => setCommMode(value)}
+                      className={cn(
+                        'rounded-md px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-50',
+                        commMode === value ? 'bg-solid text-on-solid' : 'bg-bone-raised/60 text-graphite hover:text-ink',
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               {phase === 'connection_due' && !lead.connectionAcceptedAt && !leadLocked && (
                 <div className="space-y-2">
                   {draftState === 'SKIPPED_BY_POLICY' && (

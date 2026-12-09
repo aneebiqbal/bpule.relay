@@ -35,7 +35,7 @@ import {
   selectEvidenceForObjective,
   type SelectedEvidence,
 } from '@/lib/relay/routing-context'
-import { COMMERCIAL_OBJECTIVE_LABEL, type CommercialObjective } from '@/lib/sales/relationship-intelligence'
+import { COMMERCIAL_OBJECTIVE_LABEL, type CommercialObjective, type CommunicationMode } from '@/lib/sales/relationship-intelligence'
 import {
   assessQuestionCoverage,
   buildQuestionPlanBlock,
@@ -143,6 +143,10 @@ export interface DraftInput {
   generationContext?: SalesGenerationContext | null
   /** Conversation context for replies. */
   conversationContext?: string | null
+  /** Rep-selected commercial objective; null lets the server-derived strategy stand. */
+  objective?: CommercialObjective | null
+  /** Rep-selected communication mode; 'auto' lets the server derive it. */
+  communicationMode?: CommunicationMode | null
 }
 
 interface DraftModelOutput {
