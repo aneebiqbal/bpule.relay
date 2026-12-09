@@ -14,10 +14,11 @@
  *   RELAY_LIVE_BENCH=1 npx vitest run tests/v12-live-communication-benchmark.test.ts
  *
  * Set selection (default dev):
- *   RELAY_LIVE_BENCH_SET=dev|heldout|all
- *     dev      tests/fixtures/v12-live-communication-cases.json (51 cases)
- *     heldout  tests/fixtures/v12-live-heldout-cases.json (28 unseen cases)
- *     all      both fixtures concatenated
+ *   RELAY_LIVE_BENCH_SET=dev|heldout|v122heldout|all
+ *     dev          tests/fixtures/v12-live-communication-cases.json (51 cases)
+ *     heldout      tests/fixtures/v12-live-heldout-cases.json (28 V12.1 unseen cases)
+ *     v122heldout  tests/fixtures/v122-live-heldout-cases.json (42 V12.2 unseen cases)
+ *     all          all three fixtures concatenated
  *
  * Optional:
  *   RELAY_LIVE_BENCH_LIMIT=8            only the first N selected cases (smoke run)
@@ -26,19 +27,31 @@
  *   RELAY_LIVE_BENCH_SAMPLES=3          repeat the first SAMPLE_SUBSET cases N times
  *   RELAY_LIVE_BENCH_SAMPLE_SUBSET=5    how many cases a SAMPLES run repeats
  *   RELAY_LIVE_BENCH_HUMAN_REVIEW=1     emit a compact per-case scorecard row
+ *   RELAY_LIVE_BENCH_ABLATE=mode        controlled prompt ablation (see below)
  *   RELAY_LIVE_BENCH_OUT=path           report path (default docs/live-communication-benchmark.json)
+ *
+ * Ablation (RELAY_LIVE_BENCH_ABLATE):
+ *   none      the full production prompt (default)
+ *   evidence  omit the recipient-evidence block
+ *   brief     omit the outreach-strategy (objective) brief
+ *   prompt    stripped prompt: no strategy, evidence, proof, few-shot, history,
+ *             sender identity, play or role block
+ * `streamDraft` builds its prompt internally and exposes no override seam, so
+ * the live path applies `ablateInput` (input-level omissions that produce the
+ * same prompt) and `ablatePrompt` is the pure reference transform the
+ * deterministic tests validate. See docs/RELAY_V12.2_EVAL.md.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, test } from 'vitest'
 import type { DraftInput } from '@/lib/ai/draft'
-import { streamDraft } from '@/lib/ai/draft-stream'
+import { buildUserPrompt, streamDraft } from '@/lib/ai/draft-stream'
 import { generate as runtimeGenerate } from '@/lib/ai/runtime'
 import { getUsageSummary } from '@/lib/ai/budget'
 import { SCORING_VERSION } from '@/lib/intelligence-v3/versions'
 import type { Lead, Message, OutreachStrategy, Profile } from '@/lib/domain/types'
 
-interface FixtureCase {
+export interface FixtureCase {
   id: string
   category: string
   channel: string
@@ -56,12 +69,14 @@ interface FixtureCase {
   }
 }
 
-type BenchSet = 'dev' | 'heldout' | 'all'
+type BenchSet = 'dev' | 'heldout' | 'v122heldout' | 'all'
+type FixtureSource = 'dev' | 'heldout' | 'v122heldout'
+export type AblationMode = 'brief' | 'evidence' | 'prompt' | 'none'
 type Abstention = 'pass' | 'correct_abstention' | 'unnecessary_blocker' | 'quality_held' | 'unresolved_evidence' | 'regenerate'
 
-interface CaseSelection {
+export interface CaseSelection {
   set: BenchSet
-  sources: Array<'dev' | 'heldout'>
+  sources: FixtureSource[]
   fixtureVersions: string[]
   cases: FixtureCase[]
 }
@@ -70,6 +85,7 @@ interface SelectionEnv {
   RELAY_LIVE_BENCH_SET?: string
   RELAY_LIVE_BENCH_LIMIT?: string
   RELAY_LIVE_BENCH_ONLY?: string
+  RELAY_LIVE_BENCH_ABLATE?: string
 }
 
 const ENABLED = process.env.RELAY_LIVE_BENCH === '1'
@@ -77,47 +93,58 @@ const JUDGE = process.env.RELAY_LIVE_BENCH_JUDGE !== '0'
 const HUMAN_REVIEW = process.env.RELAY_LIVE_BENCH_HUMAN_REVIEW === '1'
 const SAMPLES = Math.max(1, Number(process.env.RELAY_LIVE_BENCH_SAMPLES ?? '1') || 1)
 const SAMPLE_SUBSET = Math.max(1, Number(process.env.RELAY_LIVE_BENCH_SAMPLE_SUBSET ?? '5') || 5)
+const ABLATE = resolveAblation(process.env.RELAY_LIVE_BENCH_ABLATE)
 const OUT =
   process.env.RELAY_LIVE_BENCH_OUT ??
   path.resolve(process.cwd(), 'docs/live-communication-benchmark.json')
 
 const DEV_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v12-live-communication-cases.json')
 const HELDOUT_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v12-live-heldout-cases.json')
+const V122_HELDOUT_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v122-live-heldout-cases.json')
 
 /** Intents where withholding a draft is the right outcome, not a defect. */
 const CORRECT_ABSTENTION_INTENTS = new Set(['opt_out', 'closed', 'closing', 'decline', 'no_action'])
 
-function readFixture(file: string): { version: string; description?: string; cases: FixtureCase[] } {
+export function readFixture(file: string): { version: string; description?: string; cases: FixtureCase[] } {
   return JSON.parse(readFileSync(file, 'utf8')) as { version: string; description?: string; cases: FixtureCase[] }
 }
 
 /** Unknown values fall back to dev so an old invocation keeps its meaning. */
 function resolveBenchSet(value: string | undefined): BenchSet {
-  if (value === 'heldout' || value === 'all') return value
+  if (value === 'heldout' || value === 'v122heldout' || value === 'all') return value
   return 'dev'
+}
+
+/** Unknown values fall back to none so an old invocation keeps its meaning. */
+export function resolveAblation(value: string | undefined): AblationMode {
+  return value === 'brief' || value === 'evidence' || value === 'prompt' ? value : 'none'
 }
 
 /**
  * Resolve which fixture(s) to run. Kept pure and exported-by-scope so the
  * deterministic tests can prove the selection for every RELAY_LIVE_BENCH_SET.
  */
-function selectBenchmarkCases(env: SelectionEnv = process.env): CaseSelection {
+export function selectBenchmarkCases(env: SelectionEnv = process.env): CaseSelection {
   const set = resolveBenchSet(env.RELAY_LIVE_BENCH_SET)
   const dev = readFixture(DEV_FIXTURE)
+  const heldout = readFixture(HELDOUT_FIXTURE)
+  const v122 = readFixture(V122_HELDOUT_FIXTURE)
 
   let cases: FixtureCase[]
-  let sources: Array<'dev' | 'heldout'>
+  let sources: FixtureSource[]
   let fixtureVersions: string[]
   if (set === 'heldout') {
-    const heldout = readFixture(HELDOUT_FIXTURE)
     cases = heldout.cases
     sources = ['heldout']
     fixtureVersions = [heldout.version]
+  } else if (set === 'v122heldout') {
+    cases = v122.cases
+    sources = ['v122heldout']
+    fixtureVersions = [v122.version]
   } else if (set === 'all') {
-    const heldout = readFixture(HELDOUT_FIXTURE)
-    cases = [...dev.cases, ...heldout.cases]
-    sources = ['dev', 'heldout']
-    fixtureVersions = [dev.version, heldout.version]
+    cases = [...dev.cases, ...heldout.cases, ...v122.cases]
+    sources = ['dev', 'heldout', 'v122heldout']
+    fixtureVersions = [dev.version, heldout.version, v122.version]
   } else {
     cases = dev.cases
     sources = ['dev']
@@ -135,6 +162,107 @@ function selectBenchmarkCases(env: SelectionEnv = process.env): CaseSelection {
 
   return { set, sources, fixtureVersions, cases }
 }
+
+// ── Prompt ablation ─────────────────────────────────────────────────────────
+//
+// `streamDraft` builds its user prompt from the DraftInput and exposes no
+// override seam. `ablatePrompt` is the pure reference transform (string in,
+// string out) the deterministic tests assert on; `ablateInput` reproduces the
+// same omissions on the input so the real generation path sees the ablated
+// prompt. Keep the two in sync when the prompt layout changes.
+
+const PROMPT_SECTIONS: RegExp[] = [
+  /^Message kind:/m,
+  /^## Outreach Strategy/m,
+  /^APPROVED FACTS FOR THIS CALL/m,
+  /^(?:MATCHED PLAY TEMPLATE|No matched play)/m,
+  /^CONTACT ROLE:/m,
+  /^(?:MATCHED PAST PROJECT|No relevant past project|No matched past project)/m,
+  /^## RECIPIENT EVIDENCE/m,
+  /^Conversation so far/m,
+  /^THE SENDER IDENTITY/m,
+  /^THE LEAD/m,
+  /^Return the JSON object/m,
+]
+
+function sectionStarts(prompt: string): number[] {
+  const indexes: number[] = []
+  for (const re of PROMPT_SECTIONS) {
+    const m = re.exec(prompt)
+    if (m) indexes.push(m.index)
+  }
+  return indexes.sort((a, b) => a - b)
+}
+
+/** Remove one prompt section: from its start marker to the next section marker. */
+function removePromptSection(prompt: string, startRe: RegExp): string {
+  const starts = sectionStarts(prompt)
+  const target = PROMPT_SECTIONS.find((re) => re.source === startRe.source)
+  const match = target ? target.exec(prompt) : null
+  if (!match) return prompt
+  const i = starts.indexOf(match.index)
+  const end = i + 1 < starts.length ? starts[i + 1] : prompt.length
+  return `${prompt.slice(0, match.index)}${prompt.slice(end)}`
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/** Pure prompt transform for one ablation mode. Exported for the deterministic tests. */
+export function ablatePrompt(prompt: string, mode: AblationMode): string {
+  switch (mode) {
+    case 'evidence':
+      return removePromptSection(prompt, /^## RECIPIENT EVIDENCE/m)
+    case 'brief':
+      return removePromptSection(prompt, /^## Outreach Strategy/m)
+    case 'prompt':
+      return [
+        /^## Outreach Strategy/m,
+        /^## RECIPIENT EVIDENCE/m,
+        /^(?:MATCHED PAST PROJECT|No relevant past project|No matched past project)/m,
+        /^Conversation so far/m,
+        /^THE SENDER IDENTITY/m,
+        /^(?:MATCHED PLAY TEMPLATE|No matched play)/m,
+        /^CONTACT ROLE:/m,
+      ].reduce((p, re) => removePromptSection(p, re), prompt)
+    default:
+      return prompt
+  }
+}
+
+/**
+ * Input-level equivalent of `ablatePrompt`, used by the live path. `prompt`
+ * keeps the sender profile because `streamDraft` hard-blocks a draft with no
+ * profile and no message job; the stripped prompt is therefore the full strip
+ * minus that identity block.
+ */
+export function ablateInput<T extends DraftInput>(input: T, mode: AblationMode): T {
+  switch (mode) {
+    case 'evidence':
+      return { ...input, lead: { ...input.lead, canonicalIntelligence: null } }
+    case 'brief':
+      return { ...input, strategy: null }
+    case 'prompt':
+      return {
+        ...input,
+        strategy: null,
+        matchedProof: null,
+        matchedProofCards: null,
+        fewShotExamples: [],
+        history: [],
+        plays: [],
+        lead: { ...input.lead, canonicalIntelligence: null, tags: [] },
+        extracted: { ...input.extracted, signalEvidence: '', verbatimQuote: null },
+      }
+    default:
+      return input
+  }
+}
+
+/** The user prompt `streamDraft` would build for this input — used by tests only. */
+export function promptFor(input: DraftInput): string {
+  return buildUserPrompt(input)
+}
+
 
 const FORMULAIC_OPENERS = [
   /^hi\s+\w+,?\s+i (noticed|saw|came across)/i,
@@ -308,8 +436,8 @@ function strategyFor(c: FixtureCase): OutreachStrategy {
   } as unknown as OutreachStrategy
 }
 
-function buildInput(c: FixtureCase): DraftInput {
-  return {
+export function buildInput(c: FixtureCase, ablation: AblationMode = 'none'): DraftInput {
+  return ablateInput({
     leadId: `bench-${c.id}`,
     lead: leadFor(c),
     extracted: {
@@ -344,7 +472,7 @@ function buildInput(c: FixtureCase): DraftInput {
     profile: profileFor(c),
     strategy: strategyFor(c),
     conversationContext: conversationContextFor(c),
-  }
+  }, ablation)
 }
 
 interface CaseRun {
@@ -575,7 +703,7 @@ function humanReviewRow(run: CaseRun): HumanReviewRow {
 }
 
 async function runCase(c: FixtureCase, sample: number): Promise<CaseRun> {
-  const input = buildInput(c)
+  const input = buildInput(c, ABLATE)
   const events: Array<Record<string, unknown>> = []
   const start = Date.now()
   const ledgerBefore = ledgerTokenTotal()
@@ -751,6 +879,7 @@ test.skipIf(!ENABLED)('V12 live communication benchmark', async () => {
   const summary = {
     set: selection.set,
     sources: selection.sources,
+    ablation: ABLATE,
     fixtureVersion: selection.fixtureVersions.join(' + '),
     fixtureVersions: selection.fixtureVersions,
     provider: runs.find((r) => r.model !== 'none')?.model ?? 'none',
@@ -916,11 +1045,24 @@ describe('V12 benchmark set selection', () => {
     expect(s.cases.every((c) => c.id.startsWith('heldout-'))).toBe(true)
   })
 
-  it('selects both fixtures for all', () => {
+  it('selects both held-out fixtures for all', () => {
     const s = selectBenchmarkCases({ RELAY_LIVE_BENCH_SET: 'all' })
     expect(s.set).toBe('all')
-    expect(s.sources).toEqual(['dev', 'heldout'])
-    expect(s.cases.length).toBe(readFixture(DEV_FIXTURE).cases.length + readFixture(HELDOUT_FIXTURE).cases.length)
+    expect(s.sources).toEqual(['dev', 'heldout', 'v122heldout'])
+    expect(s.cases.length).toBe(
+      readFixture(DEV_FIXTURE).cases.length
+      + readFixture(HELDOUT_FIXTURE).cases.length
+      + readFixture(V122_HELDOUT_FIXTURE).cases.length,
+    )
+  })
+
+  it('selects the v12.2 held-out fixture', () => {
+    const s = selectBenchmarkCases({ RELAY_LIVE_BENCH_SET: 'v122heldout' })
+    expect(s.set).toBe('v122heldout')
+    expect(s.sources).toEqual(['v122heldout'])
+    expect(s.cases).toEqual(readFixture(V122_HELDOUT_FIXTURE).cases)
+    expect(s.cases.every((c) => c.id.startsWith('v122-'))).toBe(true)
+    expect(s.cases.length).toBeGreaterThanOrEqual(30)
   })
 
   it('falls back to dev for an unknown set value', () => {
