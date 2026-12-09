@@ -60,6 +60,7 @@ const LOCAL_PENDING = [
   '20261212010000_v101_discovery_quality.sql',
   '20261212030000_v101_outcomes_stage_taxonomy.sql',
   '20261212040000_v101_revision_org_created_idx.sql',
+  '20261214000000_v122_company_products.sql',
 ]
 
 const NEW_TABLES = [

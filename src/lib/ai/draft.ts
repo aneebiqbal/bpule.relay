@@ -31,6 +31,12 @@ import { sanitizeDraft, siteIsLive } from '@/lib/facts/sanitize'
 import { classifyRoleFromTitle, rolePromptGuidance } from '@/lib/leads/targeting'
 import { strategyToPromptBlock } from '@/lib/relay/outreach-strategy'
 import {
+  deriveObjectiveFromStrategy,
+  selectEvidenceForObjective,
+  type SelectedEvidence,
+} from '@/lib/relay/routing-context'
+import { COMMERCIAL_OBJECTIVE_LABEL, type CommercialObjective, type CommunicationMode } from '@/lib/sales/relationship-intelligence'
+import {
   assessQuestionCoverage,
   buildQuestionPlanBlock,
   extractExplicitBuyerQuestions,
@@ -43,15 +49,16 @@ import {
   SURVEILLANCE_RULES,
   CTA_RULES,
   SPECIFICITY_RULES,
+  AUTHENTICITY_RULES,
   VOICE_RULES,
   FORMATTING_RULES,
 } from '@/lib/ai/prompts'
 import {
   formatConversationBlock,
   formatEvidenceBlock,
-  formatProfileBlock,
   type SalesGenerationContext,
 } from '@/lib/generation/sales-context'
+import { buildCommunicationBrief } from '@/lib/ai/brief'
 
 /** One entry per model call made while producing one draft, for cost/tier reporting on the route. */
 export interface DraftCallLog {
@@ -136,6 +143,22 @@ export interface DraftInput {
   generationContext?: SalesGenerationContext | null
   /** Conversation context for replies. */
   conversationContext?: string | null
+  /** Rep-selected commercial objective; null lets the server-derived strategy stand. */
+  objective?: CommercialObjective | null
+  /** Rep-selected communication mode; 'auto' lets the server derive it. */
+  communicationMode?: CommunicationMode | null
+  /**
+   * Rep-selected approved product for marketing mode. Only consumed when the
+   * resolved mode is commercial and the objective is a commercial one; a
+   * product never overrides a decline, opt-out, suppression or closure.
+   */
+  selectedProduct?: {
+    id: string
+    name: string
+    description: string
+    approvedClaims: string[]
+    prohibitedClaims: string[]
+  } | null
 }
 
 interface DraftModelOutput {
@@ -178,9 +201,9 @@ function messageKind(input: DraftInput): string {
   const ceiling = budget ? `${budget.min}–${budget.max} words` : null
   switch (input.type) {
     case 'dm':
-      return `LinkedIn DM. One job${job ? ` (${job})` : ''}. ${ceiling ?? '20–55 words'}. One observation, one question.`
+      return `LinkedIn DM. One job${job ? ` (${job})` : ''}. ${ceiling ?? '20–55 words'}. Open by naming the specific thing they wrote, built or shipped — never a praise adjective. One observation, one question. Never "I work on similar problems".`
     case 'connection':
-      return `LinkedIn connection note. Earn access only. ${ceiling ?? '14-20 words'}. Hard cap 120 characters. Specific observation plus a genuine overlap and a simple reason to connect. Plain sentences only: no question marks, no slashes, no dashes. No pitch. No praise. No service description. Sounds natural spoken aloud.`
+      return `LinkedIn connection note. Earn access only. ${ceiling ?? '14-20 words'}. Hard cap 120 characters. First line names the specific thing they wrote, built or shipped (a post, project, technology or decision) — never a praise adjective. Then one sentence on a concrete overlap: a technology, a problem or a decision you have actually worked on. No pitch. No praise. No service description. Sounds natural spoken aloud. Plain sentences only: no question marks, no slashes, no dashes.`
     case 'upwork':
       return `Upwork cover letter. Specific to the job. No biography dump. ${ceiling ?? '50-150 words'}. One relevant project shape, one specific need from the job, one easy next step.`
     case 'followup':
@@ -218,6 +241,7 @@ Write the draft first, then honestly run the tests on it, then the marker and th
     FORMATTING_RULES,
     CTA_RULES,
     SPECIFICITY_RULES,
+    AUTHENTICITY_RULES,
     ANTI_AI_RULES,
     'CRITICAL: Do NOT echo back the prospect\'s profile data as the message. The message must be ORIGINAL — a short, specific observation about them + why connecting. Never copy their title, company, location, or bio text into the draft.',
     'NEVER start any message with "Building AI...", "Building [product]...", "Building anything...", "Creating AI...", "Developing AI..." or any construction-progress opener. These are generic first-contact tells that ignore the specific prospect. Start with something specific about THEM — their work, their challenge, their situation.',
@@ -255,12 +279,51 @@ function buildFewShotBlock(
   return lines.join('\n')
 }
 
-const HISTORY_TURNS = 8
-const HISTORY_CHARS = 600
-
 function clip(text: string, max: number): string {
   const t = text.replace(/\s+/g, ' ').trim()
   return t.length > max ? `${t.slice(0, max - 1)}…` : t
+}
+
+/** The writer never gets more than two recipient evidence points. */
+const OBJECTIVE_EVIDENCE_LIMIT = 2
+
+/**
+ * Compact recipient evidence for ONE objective. This is not the sender proof
+ * block: it is what the writer may name about the prospect, capped so a rich
+ * profile never becomes a research dump.
+ */
+export function formatObjectiveEvidenceBlock(
+  selected: SelectedEvidence[],
+  objective: CommercialObjective,
+): string {
+  const items = selected.slice(0, OBJECTIVE_EVIDENCE_LIMIT)
+  if (items.length === 0) return ''
+  const label = COMMERCIAL_OBJECTIVE_LABEL[objective] ?? objective.replace(/_/g, ' ')
+  const lines = items.map((item) => {
+    const source = item.sourceLine ? ` [source: ${clip(item.sourceLine, 120)}]` : ''
+    return `• ${clip(item.text, 220)}${source}`
+  })
+  return [
+    `## RECIPIENT EVIDENCE — ${label}`,
+    ...lines,
+    'Use at most two of these. Name the specific artifact (a product, technology, initiative or post) — never a praise adjective, never "I work on similar problems".',
+  ].join('\n')
+}
+
+/**
+ * Terms the objective evidence should speak to: the live thread first, then
+ * the strategy's allowed evidence. Pure — same input, same terms.
+ */
+function threadTermsFor(input: DraftInput): string[] {
+  const terms: string[] = []
+  const latestInbound = (input.history ?? [])
+    .filter((m) => m.direction === 'inbound' && (m.sentText ?? '').trim())
+    .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))[0]?.sentText
+  if (latestInbound) terms.push(clip(latestInbound, 400))
+  if (input.conversationContext) terms.push(clip(input.conversationContext, 400))
+  if (input.extracted.signalEvidence) terms.push(clip(input.extracted.signalEvidence, 200))
+  if (input.strategy?.allowedNow?.length) terms.push(...input.strategy.allowedNow.slice(0, 2))
+  return terms
 }
 
 export function buildUserPrompt(
@@ -303,46 +366,22 @@ export function buildUserPrompt(
           .join('\n')
       : 'No matched past project. Do not invent one.'
 
-  const profile = input.profile
-  const profileBlock = canonical
-    ? formatProfileBlock(canonical)
-    : profile
-      ? [
-          'THE SENDER IDENTITY (the profile this is sent from, do not contradict it):',
-          profile.label ? `- Label: ${profile.label}` : null,
-          `- Platform: ${profile.platform}`,
-          profile.headline ? `- Headline: ${profile.headline}` : null,
-          profile.profileUrl ? `- Profile URL: ${profile.profileUrl}` : null,
-        ]
-          .filter(Boolean)
-          .join('\n')
-      : ''
+  // Recipient evidence for THIS objective, selected from the stored canonical
+  // profile. Capped at two items — the writer names one artifact, not the dump.
+  const objective = deriveObjectiveFromStrategy(input.strategy)
+  const objectiveEvidenceBlock = formatObjectiveEvidenceBlock(
+    selectEvidenceForObjective(
+      input.lead.canonicalIntelligence,
+      objective,
+      { terms: threadTermsFor(input) },
+      OBJECTIVE_EVIDENCE_LIMIT,
+    ),
+    objective,
+  )
 
-  // Writer receives ONLY strategy-scoped facts. Raw scraped text is NEVER passed.
-  const leadBlock = [
-    'THE LEAD (factual only, from strategy scope):',
-    `Company: ${input.lead.company}`,
-    `Contact: ${input.extracted.name ?? 'unknown'}${input.extracted.title ? `, ${input.extracted.title}` : ''}`,
-    `Source URL: ${input.extracted.url ?? 'none'}`,
-    input.extracted.signalEvidence ? `Signal: ${input.extracted.signalEvidence.slice(0, 500)}${input.extracted.signalEvidence.length > 500 ? '...' : ''}` : '',
-    input.strategy?.allowedNow?.length ? `Allowed evidence: ${input.strategy.allowedNow.slice(0, 2).join('; ')}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n')
-
-  const historyBlock = (() => {
-    // Both sides, labeled by who wrote them, oldest first. The old block
-    // called the client's messages "what the sender already wrote" and
-    // listed them newest-first under a "newest last" heading.
-    const sent = (input.history ?? [])
-      .filter((m) => m.sentText && m.sentAt)
-      .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))
-      .slice(-HISTORY_TURNS)
-    if (sent.length === 0) return ''
-    return `Conversation so far (oldest first; "Me" is the sender, "Client" is the prospect):\n${sent
-      .map((m) => `- ${m.direction === 'inbound' ? 'Client' : 'Me'} [${m.type}]: ${clip(m.sentText ?? '', HISTORY_CHARS)}`)
-      .join('\n')}`
-  })()
+  // One canonical brief replaces the old scattered lead/profile/history lines.
+  // Raw scraped text is NEVER passed; the brief is clipped and ordered.
+  const briefBlock = buildCommunicationBrief(input)
 
   const fewShotBlock = buildFewShotBlock(input.fewShotExamples ?? [])
 
@@ -364,6 +403,8 @@ export function buildUserPrompt(
     '',
     (isReply || isFollowup) && ctxBlock ? ctxBlock : null,
     (isReply || isFollowup) && ctxBlock ? '' : null,
+    briefBlock,
+    '',
     strategyBlock,
     strategyBlock ? '' : null,
     factsBlock,
@@ -374,14 +415,11 @@ export function buildUserPrompt(
     '',
     proofBlock,
     '',
+    ...(objectiveEvidenceBlock ? [objectiveEvidenceBlock, ''] : []),
     fewShotBlock,
     '',
-    canonical ? formatConversationBlock(canonical) : historyBlock,
-    '',
-    profileBlock,
-    '',
-    leadBlock,
-    '',
+    canonical ? formatConversationBlock(canonical) : null,
+    canonical ? '' : null,
     !isReply && ctxBlock ? ctxBlock : null,
     !isReply && ctxBlock ? '' : null,
     opts?.asPlainText

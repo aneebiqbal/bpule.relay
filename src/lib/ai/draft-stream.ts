@@ -1,6 +1,7 @@
 import type { Message, Profile, ProofItem } from '@/lib/domain/types'
 import type { SelfCheck, DraftResult, DraftInput, DraftVariant, DraftCallLog } from '@/lib/ai/draft'
 import { baseDraftSystem, buildUserPrompt, generateDraft, normalizeClientGreeting } from '@/lib/ai/draft'
+import { resolveCommunicationPermission } from '@/lib/ai/brief'
 import type { CostTierName } from '@/lib/ai/routing'
 import { hasProvider } from '@/lib/ai/config'
 import { sanitizeDraft } from '@/lib/facts/sanitize'
@@ -12,14 +13,12 @@ import {
 import {
   resolveGenerationOutcome,
   type GenerationBlock,
-  type GenerationPermission,
   type GenerationPrerequisites,
   type GenerationThreadStatus,
 } from '@/lib/relay/draft-generation-state'
-import { resolveConversationIntent } from '@/lib/conversation/intent'
-import { isExplicitOptOut } from '@/lib/sales/relationship-intelligence'
 import {
   evaluateCommunication,
+  approvedClaimsFromSender,
   type CommunicationQualityState,
 } from '@/lib/relay/message-forge'
 import type { MessageStageContext } from '@/lib/writing/engine'
@@ -144,8 +143,11 @@ export async function streamDraft(
   const identity = {
     expectedRecipientName: input.extracted.name ?? input.lead.contactName,
     expectedCompany: input.lead.company,
+    senderCompany: profile?.company ?? null,
   }
   const grounding = groundingFor(input)
+  // Approved first-person evidence: without it, an achievement claim is unsupported.
+  const approvedClaims = approvedClaimsFromSender({ proof: matchedProof, profile })
 
   // Contextual status messages based on message type (no model/tier details)
   const statusMessage = input.type === 'connection' ? 'Writing connection note...'
@@ -201,8 +203,9 @@ export async function streamDraft(
       permission: prerequisites.permission,
       threadStatus: prerequisites.threadStatus,
       priorMessages: stageContext.priorMessages ?? [],
-      latestInbound: input.type === 'reply' ? (input.conversationContext ?? null) : null,
+      latestInbound: input.type === 'reply' ? latestInboundFor(input) : null,
       grounding,
+      approvedClaims,
     })
 
     if (gate.status === 'PASS') {
@@ -263,6 +266,7 @@ export async function streamDraft(
     priorMessages: stageContext.priorMessages ?? [],
     latestInbound: input.type === 'reply' ? (input.conversationContext ?? null) : null,
     grounding,
+    approvedClaims,
   })
   if (fallbackGate.status === 'REVIEW') {
     return reviewDraftResult(input, emit, matchedProof, fallbackGate, callLog)
@@ -277,6 +281,24 @@ export async function streamDraft(
   emit({ type: 'selfcheck', pass: fallbackResult.passed, selfCheck: fallbackResult.selfCheck })
   emit({ type: 'done', draft: fallbackResult, matchedProof })
   return fallbackResult
+}
+
+/**
+ * The client's latest turn only — not the whole thread. Question coverage and
+ * the one-word-answer check must read the last inbound message, so a short
+ * answer ("Vault.") is judged as a short answer rather than as a long context.
+ */
+function latestInboundFor(input: DraftInput): string | null {
+  const fromHistory = [...(input.history ?? [])]
+    .reverse()
+    .find((m) => m.direction === 'inbound' && (m.sentText ?? '').trim())
+  if (fromHistory?.sentText) return fromHistory.sentText
+  const lines = (input.conversationContext ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const match = lines[i].match(/^client\s*:\s*(.*)$/i)
+    if (match) return match[1]
+  }
+  return input.conversationContext || null
 }
 
 function buildStageContext(input: DraftInput): MessageStageContext {
@@ -300,6 +322,10 @@ function groundingFor(input: DraftInput): string[] {
     input.lead.verbatimQuote,
     input.lead.company,
     input.extracted.name,
+    // Strategy-scoped research and allowed-now facts are approved evidence too;
+    // without them a true, sourced claim reads as unsupported.
+    ...(input.strategy?.relevantProof ?? []),
+    ...(input.strategy?.allowedNow ?? []),
     ...(input.lead.tags ?? []),
   ].filter((v): v is string => Boolean(v && v.trim()))
 }
@@ -488,7 +514,7 @@ function generationPrerequisitesFrom(input: DraftInput): GenerationPrerequisites
   const inboundTexts = history
     .filter((m) => m.direction === 'inbound' && (m.sentText ?? '').trim())
     .map((m) => (m.sentText ?? '').trim())
-  const permission = deriveGenerationPermission(input, inboundTexts)
+  const permission = resolveCommunicationPermission(input, inboundTexts)
 
   return {
     type: input.type,
@@ -509,45 +535,6 @@ function generationPrerequisitesFrom(input: DraftInput): GenerationPrerequisites
     sendingReason: null,
     messageJob: input.strategy?.messageJob ?? null,
   }
-}
-
-function deriveGenerationPermission(
-  input: DraftInput,
-  inboundTexts: string[],
-): { permission: GenerationPermission; reason: string | null } {
-  if (input.lead.status === 'dead') {
-    return { permission: 'blocked', reason: 'This lead is marked do-not-contact. Outreach and sending are blocked.' }
-  }
-  if (input.lead.status === 'no') {
-    return { permission: 'blocked', reason: 'This lead is closed as not interested. Outreach and sending are blocked.' }
-  }
-  const remote = input.lead.remoteEligibility as { eligibility?: string; reason?: string } | null | undefined
-  if (remote?.eligibility === 'INELIGIBLE') {
-    return { permission: 'blocked', reason: `Remote barrier: ${remote.reason ?? 'not compatible with remote work'}.` }
-  }
-  const intent = resolveConversationIntent(inboundTexts)
-  if (intent.class === 'NEGATIVE' && isExplicitOptOut(intent.decidingText)) {
-    return {
-      permission: 'opted_out',
-      reason: `They asked not to be contacted ("${intent.decidingText}"). All outreach is blocked.`,
-    }
-  }
-  // A decline or a closed thread is not a sendable conversation. It is not an
-  // opt-out (the relationship layer keeps it reviewable), but no draft may be
-  // presented as ready: the quality gate turns this into a review state.
-  if (intent.class === 'NEGATIVE') {
-    return {
-      permission: 'requires_review',
-      reason: `They declined ("${intent.decidingText ?? 'not interested'}"). Review before any further outreach.`,
-    }
-  }
-  if (intent.class === 'CLOSED') {
-    return {
-      permission: 'requires_review',
-      reason: 'This conversation is closed. Review before drafting anything further.',
-    }
-  }
-  return { permission: 'permitted', reason: null }
 }
 
 /**
@@ -655,9 +642,9 @@ function fallbackText(input: DraftInput): string {
 
   // DM: varied, specific openers
   const dmOpeners = [
-    `Hi ${firstName}, ${observation} One thing that caught my attention — would be curious how you are approaching it at ${company}.`,
-    `Hi ${firstName}, ${observation} Quick question — what is the one thing ${company} is prioritizing right now?`,
-    `Hi ${firstName}, ${observation} I have one specific idea that might be relevant for ${company}. Worth a share?`,
+    `Hi ${firstName}, ${observation} What is the hardest part of that at ${company} right now?`,
+    `Hi ${firstName}, ${observation} Quick question — how are you approaching it at ${company}?`,
+    `Hi ${firstName}, ${observation} I have one specific idea that may be relevant for ${company}.`,
   ]
   return dmOpeners[Math.abs(hashCode(company + title)) % dmOpeners.length]
 }
@@ -682,27 +669,27 @@ function buildSpecificObservation(input: DraftInput, title: string, company: str
 
   // Extract a concrete initiative/tech mention from evidence
   const techMatches = evidence.match(/\b(ai|machine learning|llm|genai|react|python|rust|kubernetes|aws|cloud|automation|cybersecurity|zero trust|iam|data|analytics|scaling|hiring|building|launching)\b/g)
+  // Never open with surveillance ("saw/noticed/came across your ..."): the
+  // deterministic fallback must satisfy the same gate as a model draft.
+  const overlap = (subject: string) => `${subject} is relevant to the work I do.`
   if (techMatches && techMatches.length > 0) {
     const unique = [...new Set(techMatches)].slice(0, 3)
-    if (unique.length >= 2) {
-      return `saw you are working on ${unique.join(', ')} at ${company}.`
-    }
-    return `noticed your focus on ${unique[0]} at ${company}.`
+    return overlap(`the ${unique.join(', ')} work at ${company}`)
   }
 
   // Use tags (lead-specific)
   if (tags.length > 0) {
-    return `noticed your work on ${tags.slice(0, 2).join(' and ')} at ${company}.`
+    return overlap(`the ${tags.slice(0, 2).join(' and ')} work at ${company}`)
   }
 
   // Role-based specificity
   if (role && role !== 'other' && role !== 'hiring_manager_recruiter') {
-    return `came across your work leading ${role.replace(/_/g, ' ')} at ${company}.`
+    return overlap(`the ${role.replace(/_/g, ' ')} work at ${company}`)
   }
 
   // Fallback to title+company
   if (title) {
-    return `came across your work as ${title.toLowerCase()} at ${company}.`
+    return overlap(`your work as ${title.toLowerCase()} at ${company}`)
   }
 
   return `came across ${company}.`

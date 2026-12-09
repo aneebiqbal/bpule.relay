@@ -20,6 +20,8 @@ import {
 } from '@/lib/profiles/assigned-profiles'
 import { classifyClientMessage } from '@/lib/conversation/intent'
 import { resolveRecipientIdentity } from '@/lib/identity/contract'
+import { evaluateCommunication } from '@/lib/relay/message-forge'
+import { canActOnUpworkJob } from '@/lib/upwork/scope'
 
 /**
  * POST /api/upwork/jobs/[id]/reply
@@ -57,27 +59,42 @@ export async function POST(
 
   const authCtx = await getAuthContext()
   if (!authCtx) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
+  if (job.organizationId !== authCtx.orgId) {
+    return NextResponse.json({ error: 'Job not found' }, { status: 404 })
+  }
+  // One operational scope decides read AND action authority, so a manager may
+  // prepare a reply for a managed teammate while a rep only reaches their own.
+  const repScope = await store.resolveUpworkRepScope()
+  if (!canActOnUpworkJob(repScope, job.ownerRepId)) {
+    return NextResponse.json({ error: 'You do not have access to this job.' }, { status: 403 })
+  }
 
-  // Admin/owner on-behalf: the acting rep must belong to the caller's org.
-  // A client-supplied repId is never trusted on its own.
+  // On-behalf: an admin/owner may act for any org rep; a manager only for a
+  // rep inside their managed scope. A client-supplied repId is never trusted
+  // on its own.
   const requestedRepId = typeof body.repId === 'string' ? body.repId : null
   const isAdmin = Boolean(authCtx.isAdmin || authCtx.isOwner)
   let actingRepId = user.rep.id
   if (requestedRepId && requestedRepId !== user.rep.id) {
-    if (!isAdmin) {
+    const managerInScope = Boolean(authCtx.isManager) && canActOnUpworkJob(repScope, requestedRepId)
+    if (!isAdmin && !managerInScope) {
       return NextResponse.json({ error: 'Not authorized to generate for another rep.' }, { status: 403 })
     }
-    const { data: repRow } = await store
-      .getSupabaseClient()
-      .from('reps')
-      .select('id')
-      .eq('id', requestedRepId)
-      .eq('organization_id', authCtx.orgId)
-      .maybeSingle()
-    if (!repRow) {
-      return NextResponse.json({ error: 'That rep is not in your organization.' }, { status: 403 })
+    if (isAdmin) {
+      const { data: repRow } = await store
+        .getSupabaseClient()
+        .from('reps')
+        .select('id')
+        .eq('id', requestedRepId)
+        .eq('organization_id', authCtx.orgId)
+        .maybeSingle()
+      if (!repRow) {
+        return NextResponse.json({ error: 'That rep is not in your organization.' }, { status: 403 })
+      }
+      actingRepId = repRow.id as string
+    } else {
+      actingRepId = requestedRepId
     }
-    actingRepId = repRow.id as string
   }
 
   const assigned = actingRepId === authCtx.repId
@@ -216,10 +233,27 @@ export async function POST(
       reply = reply.replace(re, '')
     }
 
+    // One deterministic gate for every generation path. This route has its own
+    // prompt, so without this the canonical identity/grounding/permission checks
+    // would only run on the LinkedIn draft path.
+    const gate = evaluateCommunication({
+      text: reply,
+      channel: 'reply',
+      identity: { expectedRecipientName: job.clientName ?? null, expectedCompany: null },
+      permission: 'permitted',
+      threadStatus: 'VERIFIED',
+      priorMessages: (job.messages ?? [])
+        .filter((m) => m.sentText && m.type === 'cover')
+        .map((m) => m.sentText as string),
+      latestInbound: body.clientMessage,
+      grounding: [job.title ?? '', job.description ?? ''],
+    })
+
     return NextResponse.json({
       reply: reply.replace(/\s{2,}/g, ' ').trim(),
       selfCheckPassed: result.data.self_check_passed,
       selfCheckNote: result.data.self_check_note,
+      qualityState: gate,
       profileId: senderProfile.profile.id,
       evidenceUsed: generationContext.rankedProof.map((p) => ({ id: p.id, kind: p.kind, title: p.title, url: p.url })),
       // Workspace context: who the client is, what they last asked for, why this

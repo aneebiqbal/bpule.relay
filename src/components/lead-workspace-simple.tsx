@@ -18,7 +18,7 @@ import type { LeadDetail } from '@/lib/store/types'
 import { computeRelationshipState } from '@/lib/relay/relationship-state'
 import { deriveNextLeadAction } from '@/lib/relay/lead-state-machine'
 import { deriveLeadOperatingState } from '@/lib/leads/lead-operating-state'
-import type { Message } from '@/lib/domain/types'
+import type { Message, ProofItem } from '@/lib/domain/types'
 import { getLeadDisplayScore, normalizeScoreDimensions, scoreExplanation } from '@/lib/scoring/display-score'
 import { calendarDaysBetween, followupDueInDays } from '@/lib/leads/followup'
 import { formatRoleLine, stripEmployerFromTitle } from '@/lib/leads/role-line'
@@ -41,6 +41,7 @@ import {
   COMMERCIAL_OBJECTIVE_LABEL,
   recommendedActionForObjective,
   type CommercialObjective,
+  type CommunicationMode,
 } from '@/lib/sales/relationship-intelligence'
 import {
   contactPermission,
@@ -59,6 +60,14 @@ interface DraftMeta {
   attempts?: number
   pickReason?: string
   selfCheck?: { qualityGateReasons?: string[]; test1Note?: string; test2Note?: string }
+  qualityState?: {
+    status?: 'PASS' | 'REGENERATE' | 'REVIEW'
+    passed?: boolean
+    unsafe?: boolean
+    action?: string | null
+    actionHint?: string | null
+    reasons?: string[]
+  } | null
 }
 
 interface Props {
@@ -100,6 +109,10 @@ export function LeadWorkspace({
   // measured speed. Kept separate from the draft text.
   const [draftMeta, setDraftMeta] = useState<DraftMeta | null>(null)
   const [generationMs, setGenerationMs] = useState<number | null>(null)
+  // The proof the generator actually matched, so the preparation surface can
+  // show what evidence the draft may cite (top 1-2). No extra fetch: these come
+  // from the same draft stream.
+  const [proofItems, setProofItems] = useState<ProofItem[] | null>(null)
   // The explicit draft lifecycle: a policy skip and a generator failure must
   // never look the same (QA BUG-012).
   const [needsRescoring, setNeedsRescoring] = useState(false)
@@ -113,6 +126,13 @@ export function LeadWorkspace({
   const [reopening, setReopening] = useState(false)
   const [reopenOpen, setReopenOpen] = useState(false)
   const [reopenObjective, setReopenObjective] = useState<CommercialObjective>('technical_collaboration')
+  // Draft objective/mode selection. Automatic is the default and lets the
+  // server derive both from the trusted thread.
+  const [objective, setObjective] = useState<CommercialObjective | 'automatic'>('automatic')
+  const [commMode, setCommMode] = useState<CommunicationMode>('auto')
+  // Marketing mode product selection. Empty = no product, so no pitch is made.
+  const [productId, setProductId] = useState('')
+  const [products, setProducts] = useState<Array<{ id: string; name: string }>>([])
   const [reopenEvidence, setReopenEvidence] = useState('')
   const [reopenNextAction, setReopenNextAction] = useState('')
 
@@ -121,6 +141,20 @@ export function LeadWorkspace({
   const messages = lead.messages ?? []
   const lastInbound = messages.filter((m) => m.direction === 'inbound').at(0) ?? null
   const [decisionCtx, setDecisionCtx] = useState<DecisionContext | null>(null)
+
+  // Published products for marketing mode. A failure leaves the list empty,
+  // which means no product pitch — never a broken composer.
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/products')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data || !Array.isArray(data.products)) return
+        setProducts(data.products.map((p: { id: string; name: string }) => ({ id: p.id, name: p.name })))
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -239,9 +273,11 @@ export function LeadWorkspace({
       )
     }
     const streamStartedAt = Date.now()
-    setMode(type); setGenerating(true); setDraftText(''); setGenerationStatus(null)
+    // A fresh generation replaces the editable buffer; otherwise the old edit
+    // would mask the new draft (`sentText || draftText`).
+    setMode(type); setGenerating(true); setDraftText(''); setSentText(''); setGenerationStatus(null)
     setNeedsRescoring(false); setDraftFailed(false); setServerBlock(null); setServerNotice(null)
-    setDraftMeta(null); setGenerationMs(null)
+    setDraftMeta(null); setGenerationMs(null); setProofItems(null)
     try {
       // Only a verified inbound turn may drive a reply. An unverified sender is
       // not conversation history, so its text never reaches the generator.
@@ -249,7 +285,16 @@ export function LeadWorkspace({
       const replyToMessageId = type === 'reply' ? (lastTrustedInbound?.id || undefined) : undefined
       const res = await fetch(`/api/leads/${lead.id}/draft`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type, replyText, replyToMessageId }),
+        body: JSON.stringify({
+          type,
+          replyText,
+          replyToMessageId,
+          // 'automatic' is omitted so the server derives the objective; the mode
+          // is always sent and defaults to 'auto'.
+          objective: objective === 'automatic' ? undefined : objective,
+          mode: commMode,
+          productId: commMode === 'commercial' && productId ? productId : undefined,
+        }),
       })
       if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error || `Generation failed (${res.status})`) }
       let buffer = ''
@@ -265,11 +310,17 @@ export function LeadWorkspace({
           try {
             const json = JSON.parse(line.slice(6))
             if (json.type === 'draft') { buffer += json.chunk ?? ''; setDraftText(buffer) }
+            else if (json.type === 'proof') {
+              const items = Array.isArray(json.items) ? (json.items as ProofItem[]) : []
+              if (items.length > 0) setProofItems(items.slice(0, 2))
+            }
             else if (json.type === 'done' && json.draft) {
               sawTerminal = true
               setDraftText(json.draft.draftText)
               setDraftMeta(json.draft as DraftMeta)
               setGenerationMs(Date.now() - streamStartedAt)
+              const matched = (json as { matchedProof?: ProofItem | null }).matchedProof
+              if (matched) setProofItems((prev) => prev?.length ? prev : [matched])
             }
             else if (json.type === 'generation_block') {
               // Hard prerequisite block: terminal, no silent blank (QA RQA-012).
@@ -303,7 +354,7 @@ export function LeadWorkspace({
       setDraftFailed(true)
       setGenerationStatus(err instanceof Error ? err.message : 'Generation failed. Retry.')
     } finally { setGenerating(false) }
-  }, [lead.id, lastInbound, lastTrustedInbound, contact.allowed, contact.reason])
+  }, [lead.id, lastInbound, lastTrustedInbound, contact.allowed, contact.reason, objective, commMode])
 
   // "Send without note" logs a connection with no text. It must surface
   // server refusals (daily ceiling, lock, ownership) instead of failing
@@ -456,6 +507,12 @@ export function LeadWorkspace({
     || (draftMeta?.selfCheck?.qualityGateReasons?.filter(Boolean).join('; ') ?? '')
     || draftMeta?.selfCheck?.test2Note
     || null
+  // The preparation surface reads stored lead state only; a proof row arrives
+  // from the draft stream and is never re-derived here. Extension point for
+  // media context: a captioned transcript would enter as another evidence row
+  // here — no ingestion function exists yet, so none is invented.
+  const selectedEvidence = (proofItems ?? []).slice(0, 2)
+  const senderLine = senderProfileName ?? 'No sending profile assigned'
 
   return (
     <div className="space-y-6">
@@ -839,6 +896,27 @@ export function LeadWorkspace({
             </p>
           )}
 
+          {/* Conversation preparation: recipient, sending profile, latest client
+              intent, recommended objective, best next action and the top evidence
+              a draft may cite. All stored/streamed state — never a second call. */}
+          <div className="border-t border-line/40 px-5 py-3" aria-label="Conversation preparation">
+            <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Preparation</p>
+            <div className="mt-2 grid gap-x-4 gap-y-1 text-[12px] text-graphite sm:grid-cols-2">
+              <p><span className="font-medium text-ink">Recipient:</span> {recipient.fullName ?? 'Unknown'}{recipient.role ? ` · ${recipient.role}` : ''}{recipient.company ? ` · ${recipient.company}` : ''}</p>
+              <p><span className="font-medium text-ink">Sending profile:</span> {senderLine}</p>
+              {objectiveLabel && <p><span className="font-medium text-ink">Objective:</span> {objectiveLabel}</p>}
+              {latestIntent && <p className="sm:col-span-2"><span className="font-medium text-ink">Latest intent:</span> {latestIntent}</p>}
+              <p><span className="font-medium text-ink">Best next action:</span> {nextAction.primaryLabel}</p>
+              {selectedEvidence.map((item) => (
+                <p key={item.id} className="sm:col-span-2"><span className="font-medium text-ink">Evidence:</span> {clipProof(item.projectSummary)}</p>
+              ))}
+              {draftExplanation && <p className="sm:col-span-2"><span className="font-medium text-ink">Why:</span> {draftExplanation}</p>}
+              {(generationMs != null || draftMeta) && (
+                <p><span className="font-medium text-ink">Speed:</span> {generationMs != null ? `${generationMs} ms` : '—'}{draftMeta?.modelUsed ? ` · ${draftMeta.modelUsed}` : ''}{typeof draftMeta?.attempts === 'number' ? ` · ${draftMeta.attempts} attempt(s)` : ''}</p>
+              )}
+            </div>
+          </div>
+
           {generating && !draftText && (
             <div className="px-5 py-4 flex items-center gap-3">
               <div className="size-5 animate-spin rounded-full border-2 border-orange/30 border-t-orange" />
@@ -860,19 +938,34 @@ export function LeadWorkspace({
                   <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {UNFILLED_VALUES_MESSAGE}
                 </p>
               )}
-              <div className="rounded-lg border border-line/70 bg-bone-raised/40 p-2 text-[11px] text-graphite" aria-label="Generation context">
-                <p><span className="font-medium text-ink">Recipient:</span> {recipient.fullName ?? 'Unknown'}{recipient.role ? ` · ${recipient.role}` : ''}{recipient.company ? ` · ${recipient.company}` : ''}</p>
-                {objectiveLabel && <p><span className="font-medium text-ink">Objective:</span> {objectiveLabel}</p>}
-                {latestIntent && <p><span className="font-medium text-ink">Latest intent:</span> {latestIntent}</p>}
-                {draftExplanation && <p><span className="font-medium text-ink">Why:</span> {draftExplanation}</p>}
-                <p><span className="font-medium text-ink">Speed:</span> {generationMs != null ? `${generationMs} ms` : '—'}{draftMeta?.modelUsed ? ` · ${draftMeta.modelUsed}` : ''}{typeof draftMeta?.attempts === 'number' ? ` · ${draftMeta.attempts} attempt(s)` : ''}</p>
-              </div>
+              {draftMeta?.qualityState && draftMeta.qualityState.status !== 'PASS' && (
+                <div
+                  role="status"
+                  className={`flex items-start gap-2 rounded-lg px-3 py-2 text-[11px] ${
+                    draftMeta.qualityState.unsafe
+                      ? 'bg-status-danger/5 text-status-danger'
+                      : 'bg-status-warning/5 text-graphite'
+                  }`}
+                >
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {draftMeta.qualityState.action || 'Review this draft before sending.'}
+                    {draftMeta.qualityState.reasons?.length ? (
+                      <span className="block text-graphite">{draftMeta.qualityState.reasons.slice(0, 2).join(' · ')}</span>
+                    ) : null}
+                  </span>
+                </div>
+              )}
               <div className="flex gap-2">
                 <Button size="sm" onClick={() => logSend(sentText || draftText, mode)} disabled={sending || generationGate.hardBlocked || !(sentText || draftText).trim() || hasUnfilledValues(sentText || draftText)}>
                   <Send className="size-3" /> {sending ? 'Sending...' : 'Log as sent'}
                 </Button>
                 <Button size="sm" variant="ghost" disabled={hasUnfilledValues(sentText || draftText)} onClick={() => navigator.clipboard.writeText((sentText || draftText).trim())}>
                   <Copy className="size-3" /> Copy
+                </Button>
+                {/* One regeneration path — the same generator, no extra AI call. */}
+                <Button size="sm" variant="ghost" loading={generating} onClick={() => generateDraft(mode)}>
+                  <RefreshCw className="size-3" /> Regenerate
                 </Button>
               </div>
               {draftFailed && generationStatus && (
@@ -887,6 +980,63 @@ export function LeadWorkspace({
 
           {!generating && !(mode && draftText) && (
             <div className="px-5 py-4 space-y-3">
+              {/* Objective + communication mode. Selection is passed to the draft
+                  request; Automatic lets the server derive it. A blocked lead
+                  cannot be drafted, so both controls are disabled. */}
+              <div className="space-y-2 border-b border-line/30 pb-3" aria-label="Objective and mode">
+                <label className="block text-[11px] text-stone">
+                  Objective
+                  <select
+                    value={objective}
+                    disabled={!contact.allowed}
+                    onChange={(e) => setObjective(e.target.value === 'automatic' ? 'automatic' : e.target.value as CommercialObjective)}
+                    className="mt-1 w-full rounded-md border border-line bg-bone px-2 py-1.5 text-[12px] text-ink disabled:opacity-50"
+                  >
+                    <option value="automatic">Automatic</option>
+                    {(Object.keys(COMMERCIAL_OBJECTIVE_LABEL) as CommercialObjective[]).map((key) => (
+                      <option key={key} value={key}>{COMMERCIAL_OBJECTIVE_LABEL[key]}</option>
+                    ))}
+                  </select>
+                </label>
+                <div className="flex items-center gap-1" role="group" aria-label="Communication mode">
+                  <span className="mr-1 text-[11px] text-stone">Mode</span>
+                  {([
+                    ['personal', 'Personal'],
+                    ['commercial', 'Marketing'],
+                    ['auto', 'Automatic'],
+                  ] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      disabled={!contact.allowed}
+                      aria-pressed={commMode === value}
+                      onClick={() => setCommMode(value)}
+                      className={cn(
+                        'rounded-md px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-50',
+                        commMode === value ? 'bg-solid text-on-solid' : 'bg-bone-raised/60 text-graphite hover:text-ink',
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {commMode === 'commercial' && (
+                  <label className="block text-[11px] text-stone">
+                    Product
+                    <select
+                      value={productId}
+                      disabled={!contact.allowed}
+                      onChange={(e) => setProductId(e.target.value)}
+                      className="mt-1 w-full rounded-md border border-line bg-bone px-2 py-1.5 text-[12px] text-ink disabled:opacity-50"
+                    >
+                      <option value="">No product (no pitch)</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
               {phase === 'connection_due' && !lead.connectionAcceptedAt && !leadLocked && (
                 <div className="space-y-2">
                   {draftState === 'SKIPPED_BY_POLICY' && (
@@ -1111,6 +1261,11 @@ function StatusPill({ label }: { label: string }) {
         ? 'bg-status-success/10 text-status-success'
         : 'bg-bone-raised text-graphite'
   return <span className={cn('rounded-full px-2.5 py-1 text-[11px] font-medium', tone)}>{label}</span>
+}
+
+function clipProof(text: string | null | undefined, max = 180): string {
+  const t = (text ?? '').replace(/\s+/g, ' ').trim()
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t
 }
 
 function timeAgo(iso: string | null, now: number = Date.now()): string {
