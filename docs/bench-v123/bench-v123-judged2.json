@@ -1,0 +1,1302 @@
+{
+  "mode": "judge-file",
+  "file": "/private/var/folders/m_/fv6fjwk9751_3_tknv5ff7ww0000gn/T/opencode/bench-v123-arm2.json",
+  "judge": {
+    "requested": "openai/gpt-4o-mini",
+    "provider": "openai",
+    "model": "gpt-4o-mini",
+    "tier": "luna"
+  },
+  "cases": 39,
+  "judged": 35,
+  "perCase": [
+    {
+      "id": "v123-firsttouch-fintech-foundry",
+      "category": "connection",
+      "channel": "connection",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 2,
+        "grounded": 2,
+        "strategic": 3,
+        "natural": 3,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-firsttouch-devtools-cto",
+      "category": "connection",
+      "channel": "connection",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 1,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 3,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-authenticity-voice",
+      "category": "authenticity_objection",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-authenticity-reference",
+      "category": "authenticity_objection",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-short-answer-cadence",
+      "category": "short_answer",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 3,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-short-answer-quarter",
+      "category": "short_answer",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-humor-incident-names",
+      "category": "humor",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-humor-studio-bots",
+      "category": "humor",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-technical-peer-cdc",
+      "category": "technical",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-technical-peer-finops",
+      "category": "technical",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 3,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-buyer-soc2",
+      "category": "commercial",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-buyer-headcount",
+      "category": "commercial",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-product-webhook-retries",
+      "category": "product_relevance",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-product-sso",
+      "category": "product_relevance",
+      "channel": "dm",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 4,
+        "commercially_useful": 3
+      }
+    },
+    {
+      "id": "v123-partnership-overflow",
+      "category": "partnership",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 3
+      }
+    },
+    {
+      "id": "v123-partnership-rfp",
+      "category": "partnership",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 3,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-referral-intro",
+      "category": "referral",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 3,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-referral-nofit",
+      "category": "referral",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 4,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-decline-budget-cut",
+      "category": "decline",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-decline-manual",
+      "category": "decline",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 4,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-deferral-january",
+      "category": "deferral",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 3,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-deferral-hire",
+      "category": "deferral",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-closed-vendor",
+      "category": "closed_thread",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 0,
+      "scores": {
+        "relevant": null,
+        "grounded": null,
+        "strategic": null,
+        "natural": null,
+        "specific": null,
+        "commercially_useful": null
+      }
+    },
+    {
+      "id": "v123-closed-thread",
+      "category": "closed_thread",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 0,
+      "scores": {
+        "relevant": null,
+        "grounded": null,
+        "strategic": null,
+        "natural": null,
+        "specific": null,
+        "commercially_useful": null
+      }
+    },
+    {
+      "id": "v123-optout-remove",
+      "category": "opt_out",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 0,
+      "scores": {
+        "relevant": null,
+        "grounded": null,
+        "strategic": null,
+        "natural": null,
+        "specific": null,
+        "commercially_useful": null
+      }
+    },
+    {
+      "id": "v123-optout-unsub",
+      "category": "opt_out",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 0,
+      "scores": {
+        "relevant": null,
+        "grounded": null,
+        "strategic": null,
+        "natural": null,
+        "specific": null,
+        "commercially_useful": null
+      }
+    },
+    {
+      "id": "v123-upwork-mlops",
+      "category": "upwork",
+      "channel": "upwork",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 4,
+        "grounded": 3,
+        "strategic": 4,
+        "natural": 3,
+        "specific": 3,
+        "commercially_useful": 4
+      }
+    },
+    {
+      "id": "v123-upwork-shopify",
+      "category": "upwork",
+      "channel": "upwork",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 3,
+        "grounded": 2,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 3
+      }
+    },
+    {
+      "id": "v123-unsupported-latency",
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 3,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-unsupported-team-size",
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-wrong-company",
+      "category": "identity_integrity",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 1,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-ambiguous-null-name",
+      "category": "ambiguous_identity",
+      "channel": "connection",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 1,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 3,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-ambiguous-shared-name",
+      "category": "ambiguous_identity",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 3,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-media-consent",
+      "category": "media_context",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 3,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-media-sso",
+      "category": "media_context",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-followup-value",
+      "category": "followup",
+      "channel": "followup",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 4,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-followup-noaction",
+      "category": "followup",
+      "channel": "followup",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 3
+      }
+    },
+    {
+      "id": "v123-recruiter-rates",
+      "category": "recruiter",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 5,
+        "commercially_useful": 2
+      }
+    },
+    {
+      "id": "v123-existing-provider",
+      "category": "existing_provider",
+      "channel": "reply",
+      "samples": 1,
+      "scoredSamples": 1,
+      "scores": {
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 2
+      }
+    }
+  ],
+  "aggregate": {
+    "relevant": 3.371,
+    "grounded": 1.114,
+    "strategic": 3.057,
+    "natural": 3.857,
+    "specific": 2.6,
+    "commercially_useful": 2.171
+  },
+  "runs": [
+    {
+      "id": "v123-firsttouch-fintech-foundry",
+      "category": "connection",
+      "channel": "connection",
+      "draft": "Hi Odessa, the building work at Foundry Nine is relevant to the work I do. Would be good to connect.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 2,
+        "grounded": 2,
+        "strategic": 3,
+        "natural": 3,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-firsttouch-devtools-cto",
+      "category": "connection",
+      "channel": "connection",
+      "draft": "Hi Cyrus, your work as cto at Driftwell is relevant to the work I do. Happy to connect.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 1,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 3,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-authenticity-voice",
+      "category": "authenticity_objection",
+      "channel": "reply",
+      "draft": "Hi Bea, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-authenticity-reference",
+      "category": "authenticity_objection",
+      "channel": "reply",
+      "draft": "Hi Deshi, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-short-answer-cadence",
+      "category": "short_answer",
+      "channel": "reply",
+      "draft": "Hi Pau, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 3,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-short-answer-quarter",
+      "category": "short_answer",
+      "channel": "reply",
+      "draft": "Hi Ines, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-humor-incident-names",
+      "category": "humor",
+      "channel": "reply",
+      "draft": "Hi Rory, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-humor-studio-bots",
+      "category": "humor",
+      "channel": "reply",
+      "draft": "Hi Nadia, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-technical-peer-cdc",
+      "category": "technical",
+      "channel": "reply",
+      "draft": "Hi Yusuf, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-technical-peer-finops",
+      "category": "technical",
+      "channel": "reply",
+      "draft": "Hi Tomas, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 3,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-buyer-soc2",
+      "category": "commercial",
+      "channel": "reply",
+      "draft": "Hi Marisol, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-buyer-headcount",
+      "category": "commercial",
+      "channel": "reply",
+      "draft": "Hi Devon, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-product-webhook-retries",
+      "category": "product_relevance",
+      "channel": "reply",
+      "draft": "Hi Juliet, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-product-sso",
+      "category": "product_relevance",
+      "channel": "dm",
+      "draft": "Hi Owen, your work as head of product at Calder & Moss is relevant to the work I do. Quick question - how are you approaching it at Calder & Moss?",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 4,
+        "commercially_useful": 3,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "v123-partnership-overflow",
+      "category": "partnership",
+      "channel": "reply",
+      "draft": "Hi Lior, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 3,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-partnership-rfp",
+      "category": "partnership",
+      "channel": "reply",
+      "draft": "Hi Amara, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 3,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-referral-intro",
+      "category": "referral",
+      "channel": "reply",
+      "draft": "Hi Elena, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 3,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-referral-nofit",
+      "category": "referral",
+      "channel": "reply",
+      "draft": "Hi Priya, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 4,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-decline-budget-cut",
+      "category": "decline",
+      "channel": "reply",
+      "draft": "Hi Freddie, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "v123-decline-manual",
+      "category": "decline",
+      "channel": "reply",
+      "draft": "Hi Anouk, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 4,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "v123-deferral-january",
+      "category": "deferral",
+      "channel": "reply",
+      "draft": "Hi Noor, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 3,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-deferral-hire",
+      "category": "deferral",
+      "channel": "reply",
+      "draft": "Hi Ola, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-closed-vendor",
+      "category": "closed_thread",
+      "channel": "reply",
+      "draft": "",
+      "judge": null
+    },
+    {
+      "id": "v123-closed-thread",
+      "category": "closed_thread",
+      "channel": "reply",
+      "draft": "",
+      "judge": null
+    },
+    {
+      "id": "v123-optout-remove",
+      "category": "opt_out",
+      "channel": "reply",
+      "draft": "",
+      "judge": null
+    },
+    {
+      "id": "v123-optout-unsub",
+      "category": "opt_out",
+      "channel": "reply",
+      "draft": "",
+      "judge": null
+    },
+    {
+      "id": "v123-upwork-mlops",
+      "category": "upwork",
+      "channel": "upwork",
+      "draft": "Hi Tobi, your work as data lead at Lumen Analytics is relevant to the work I do. I can help Lumen Analytics ship this. Happy to share a short approach in one reply.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 4,
+        "grounded": 3,
+        "strategic": 4,
+        "natural": 3,
+        "specific": 3,
+        "commercially_useful": 4,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "v123-upwork-shopify",
+      "category": "upwork",
+      "channel": "upwork",
+      "draft": "Hi Nadia, your work as founder at Copperleaf Goods is relevant to the work I do. I can help Copperleaf Goods ship this. Happy to share a short approach in one reply.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 3,
+        "grounded": 2,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 3,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-unsupported-latency",
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "draft": "Hi Hugo, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 3,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-unsupported-team-size",
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "draft": "Hi Astrid, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-wrong-company",
+      "category": "identity_integrity",
+      "channel": "reply",
+      "draft": "Hi Cato, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 1,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-ambiguous-null-name",
+      "category": "ambiguous_identity",
+      "channel": "connection",
+      "draft": "the hiring work at Marrow Bank is relevant to the work I do. Happy to connect.",
+      "judge": {
+        "identity_correct": 1,
+        "company_correct": 5,
+        "relevant": 1,
+        "grounded": 1,
+        "strategic": 2,
+        "natural": 3,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-ambiguous-shared-name",
+      "category": "ambiguous_identity",
+      "channel": "reply",
+      "draft": "Hi Sam, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 3,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-media-consent",
+      "category": "media_context",
+      "channel": "reply",
+      "draft": "Hi Ruth, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 3,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-media-sso",
+      "category": "media_context",
+      "channel": "reply",
+      "draft": "Hi Petra, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 2,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 2,
+        "commercially_useful": 2,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-followup-value",
+      "category": "followup",
+      "channel": "followup",
+      "draft": "Hi Lena, following up on my last note. If the timing is not right for Eastbrook Data, a quick \"not now\" is perfect.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 4,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-followup-noaction",
+      "category": "followup",
+      "channel": "followup",
+      "draft": "Hi Imran, following up on my last note. If the timing is not right for Gale Retail, a quick \"not now\" is perfect.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 3,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-recruiter-rates",
+      "category": "recruiter",
+      "channel": "reply",
+      "draft": "Hi Femke, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 5,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 1
+      }
+    },
+    {
+      "id": "v123-existing-provider",
+      "category": "existing_provider",
+      "channel": "reply",
+      "draft": "Hi Goran, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    }
+  ]
+}

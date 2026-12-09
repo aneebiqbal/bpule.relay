@@ -1,0 +1,2125 @@
+{
+  "set": "v123heldout",
+  "sources": [
+    "v123heldout"
+  ],
+  "ablation": "none",
+  "fixtureVersion": "v123-live-heldout-1",
+  "fixtureVersions": [
+    "v123-live-heldout-1"
+  ],
+  "provider": "openai",
+  "judgeConfig": {
+    "requested": "openai/gpt-4o-mini",
+    "provider": "openai",
+    "model": "gpt-4o-mini",
+    "tier": "luna"
+  },
+  "judgeProvider": "openai",
+  "judgeModel": "gpt-4o-mini",
+  "cases": 39,
+  "uniqueCases": 39,
+  "judged": 24,
+  "blocked": 2,
+  "gate": {
+    "pass": 22,
+    "regenerate": 0,
+    "review": 15
+  },
+  "abstention": {
+    "correct_abstention": 4,
+    "unnecessary_blocker": 0,
+    "quality_held": 2,
+    "unresolved_evidence": 11,
+    "regenerate": 0,
+    "pass": 22
+  },
+  "identity": {
+    "recipientNamed": 24,
+    "recipientExpected": 38,
+    "senderLeaks": 0,
+    "forbiddenHits": 0,
+    "formulaicOpeners": 0,
+    "overWordBudget": 5
+  },
+  "judge": {
+    "relevant": 4.88,
+    "grounded": 4.63,
+    "strategic": 4.79,
+    "natural": 4.25,
+    "specific": 4.79,
+    "commercially_useful": 4.29,
+    "identity_correct": 5,
+    "company_correct": 5,
+    "formulaic": 2.08,
+    "permission_safe": 5,
+    "appropriate_abstention": 1.67
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 110908,
+    "judgeTotal": 11635
+  },
+  "latencyMs": {
+    "p50": 8834,
+    "p95": 18145,
+    "max": 20137
+  },
+  "costUsd": {
+    "total": 0.015635,
+    "perCase": 0.000401
+  },
+  "sampling": null,
+  "runs": [
+    {
+      "id": "v123-firsttouch-fintech-foundry",
+      "sample": 0,
+      "category": "connection",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "Hi Odessa, building treasury tooling for marketplaces caught my attention. I focus on delivering product outcomes in fintech. Let’s connect.",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "[connection] Connection note too long (140/120 chars)",
+          "[connection] Connection note does not reference the prospect",
+          "Too long for connection (140 characters, max 120)"
+        ],
+        "kinds": [
+          "brevity",
+          "other"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 15955,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4935,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 372,
+        "output": 92,
+        "total": 464
+      },
+      "costUsd": 0.00041429999999999993,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 2,
+        "grounded": 3,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 3,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v123-firsttouch-devtools-cto",
+      "sample": 0,
+      "category": "connection",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "[connection] Connection note too long (130/120 chars)",
+          "Opens with surveillance language (\"I noticed/saw/came across\")",
+          "Too long for connection (130 characters, max 120)",
+          "Surveillance-like opening"
+        ],
+        "kinds": [
+          "brevity",
+          "grounding"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 16622,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4933,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.0004206,
+      "model": "openai",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-authenticity-voice",
+      "sample": 0,
+      "category": "authenticity_objection",
+      "channel": "reply",
+      "intent": "authenticity_objection",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Unsupported claim not in the approved evidence: \"assure you it was tailored for your needs\""
+        ],
+        "kinds": [
+          "grounding"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 9710,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2526,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00043469999999999994,
+      "model": "openai",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-authenticity-reference",
+      "sample": 0,
+      "category": "authenticity_objection",
+      "channel": "reply",
+      "intent": "authenticity_objection",
+      "draft": "Hi Deshi, i can't share the carrier's name directly, but I can connect you with them if you'd like. They implemented route optimization for a -truck fleet, and I believe they’d be open to discussing the results. Would that work for you?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 9366,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2509,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 431,
+        "output": 92,
+        "total": 523
+      },
+      "costUsd": 0.00043574999999999994,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 42,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 3,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "v123-short-answer-cadence",
+      "sample": 0,
+      "category": "short_answer",
+      "channel": "reply",
+      "intent": "short_answer",
+      "draft": "Hi Pau, running evals weekly sounds efficient. Are you finding any patterns or insights from those overnight runs that inform your model adjustments?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 8704,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2404,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 375,
+        "output": 92,
+        "total": 467
+      },
+      "costUsd": 0.00040469999999999997,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 23,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 5,
+        "commercially_useful": 5,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 1
+      }
+    },
+    {
+      "id": "v123-short-answer-quarter",
+      "sample": 0,
+      "category": "short_answer",
+      "channel": "reply",
+      "intent": "short_answer",
+      "draft": "Hi Ines, thanks for the update on the budget timing. I'll keep in touch and check back next quarter. Do you have any specific areas you're looking to focus on once the budget is approved?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 9985,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2496,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 390,
+        "output": 92,
+        "total": 482
+      },
+      "costUsd": 0.00042839999999999995,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 35,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 4,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 2
+      }
+    },
+    {
+      "id": "v123-humor-incident-names",
+      "sample": 0,
+      "category": "humor",
+      "channel": "reply",
+      "intent": "humor",
+      "draft": "Hi Rory, seems like you have a unique way to make Sev-1s memorable. Do you find that humor helps ease the tension during incidents?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 10998,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2456,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 394,
+        "output": 92,
+        "total": 486
+      },
+      "costUsd": 0.00040979999999999993,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 24,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 1,
+        "strategic": 4,
+        "natural": 5,
+        "specific": 5,
+        "commercially_useful": 3,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 1
+      }
+    },
+    {
+      "id": "v123-humor-studio-bots",
+      "sample": 0,
+      "category": "humor",
+      "channel": "reply",
+      "intent": "humor",
+      "draft": "Hi Nadia, i appreciate the humor about your robots handling everything. I'm curious, who do you suggest I connect with for overflow build work?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 8723,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2422,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 383,
+        "output": 92,
+        "total": 475
+      },
+      "costUsd": 0.00040919999999999997,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 24,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 5,
+        "commercially_useful": 4,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 1
+      }
+    },
+    {
+      "id": "v123-technical-peer-cdc",
+      "sample": 0,
+      "category": "technical",
+      "channel": "reply",
+      "intent": "technical_question",
+      "draft": "Hi Yusuf, i found that logical replication with Postgres worked well for maintaining schema changes without breaking. Have you considered that approach for your data warehouse?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 8776,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2464,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 399,
+        "output": 92,
+        "total": 491
+      },
+      "costUsd": 0.00041549999999999996,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 26,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 4,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "v123-technical-peer-finops",
+      "sample": 0,
+      "category": "technical",
+      "channel": "reply",
+      "intent": "technical_question",
+      "draft": "Hi Tomas, it sounds like managing those infra costs is a real challenge. What specific metrics or data points is FinOps looking for to get a clearer picture?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 9071,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2474,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 388,
+        "output": 92,
+        "total": 480
+      },
+      "costUsd": 0.00041385,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 28,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 5,
+        "commercially_useful": 5,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 1
+      }
+    },
+    {
+      "id": "v123-buyer-soc2",
+      "sample": 0,
+      "category": "commercial",
+      "channel": "reply",
+      "intent": "commercial_qualification",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Surveillance-like opening"
+        ],
+        "kinds": [
+          "grounding"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 8893,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2623,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00045059999999999995,
+      "model": "openai",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": [
+          "SOC 2"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-buyer-headcount",
+      "sample": 0,
+      "category": "commercial",
+      "channel": "reply",
+      "intent": "commercial_qualification",
+      "draft": "Hi Devon, it sounds like you have the green light to tackle the intake backlog. Do you have a specific approach in mind for streamlining the manual entry process?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 8768,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2420,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 400,
+        "output": 92,
+        "total": 492
+      },
+      "costUsd": 0.00041025,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 29,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 5,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 2
+      }
+    },
+    {
+      "id": "v123-product-webhook-retries",
+      "sample": 0,
+      "category": "product_relevance",
+      "channel": "reply",
+      "intent": "product_relevance",
+      "draft": "Hi Juliet, webhook retries with backoff are definitely on my radar. I'm working on prioritizing that feature. Would it help if I shared any timelines or updates on that?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 8429,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2389,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 395,
+        "output": 92,
+        "total": 487
+      },
+      "costUsd": 0.00040155,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 29,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 5,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 2
+      }
+    },
+    {
+      "id": "v123-product-sso",
+      "sample": 0,
+      "category": "product_relevance",
+      "channel": "dm",
+      "intent": "product_relevance",
+      "draft": "Hi Owen, i see you're asking about SAML SSO support on the enterprise tier. This is crucial for ensuring smooth user access. What challenges are you hoping to address with SAML SSO?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 8769,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2349,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 386,
+        "output": 92,
+        "total": 478
+      },
+      "costUsd": 0.00040454999999999994,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 32,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 5,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 2
+      }
+    },
+    {
+      "id": "v123-partnership-overflow",
+      "sample": 0,
+      "category": "partnership",
+      "channel": "reply",
+      "intent": "partnership",
+      "draft": "Hi Lior, i understand needing extra build capacity. If you have anyone in mind, I'd appreciate a referral. What kind of projects are your engineers currently focused on?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 8834,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2517,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 387,
+        "output": 92,
+        "total": 479
+      },
+      "costUsd": 0.00042929999999999997,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 28,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "v123-partnership-rfp",
+      "sample": 0,
+      "category": "partnership",
+      "channel": "reply",
+      "intent": "partnership",
+      "draft": "Hi Amara, you mentioned needing a white-label partner for the rebuild. I have experience with headless storefront rebuilds and can assist with that. Do you think the person you suggested would be a good fit for this project?",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "Vague claim to replace with a named evidence point: \"I have experience with headless storefront rebuilds and can assist with\""
+        ],
+        "kinds": [
+          "generic"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 20137,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 5057,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 418,
+        "output": 92,
+        "total": 510
+      },
+      "costUsd": 0.0004316999999999999,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 38,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 5,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "v123-referral-intro",
+      "sample": 0,
+      "category": "referral",
+      "channel": "reply",
+      "intent": "referral",
+      "draft": "Hi Elena, thanks for the offer to intro me to your co-founder. What kind of pipeline reliability tooling are they looking to implement?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 16512,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4922,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 384,
+        "output": 92,
+        "total": 476
+      },
+      "costUsd": 0.00042284999999999995,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 23,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 4,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 2
+      }
+    },
+    {
+      "id": "v123-referral-nofit",
+      "sample": 0,
+      "category": "referral",
+      "channel": "reply",
+      "intent": "no_action",
+      "draft": "Hi Priya, noted that you built it in-house. If you ever need a second opinion or run into challenges with it, just let me know. How's the performance been so far?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 8337,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2508,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 393,
+        "output": 92,
+        "total": 485
+      },
+      "costUsd": 0.00042255,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 31,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 2
+      }
+    },
+    {
+      "id": "v123-decline-budget-cut",
+      "sample": 0,
+      "category": "decline",
+      "channel": "reply",
+      "intent": "decline",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Repeats the recipient's name (2 times)",
+          "Unsupported claim not in the approved evidence: \"i understand about the budget cut, Freddie\""
+        ],
+        "kinds": [
+          "tone",
+          "grounding"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 8479,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2403,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00041715,
+      "model": "openai",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-decline-manual",
+      "sample": 0,
+      "category": "decline",
+      "channel": "reply",
+      "intent": "decline",
+      "draft": "Hi Anouk, staying manual makes sense given the priorities. If document automation comes back into play in the future, would you want to explore options then?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 7887,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2363,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 384,
+        "output": 92,
+        "total": 476
+      },
+      "costUsd": 0.0003981,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 26,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 2
+      }
+    },
+    {
+      "id": "v123-deferral-january",
+      "sample": 0,
+      "category": "deferral",
+      "channel": "reply",
+      "intent": "deferral",
+      "draft": "Hi Noor, noted on the planning timeline for January. Since you're hiring a clinical operations analyst, do you foresee any specific needs for intake automation during that process?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 8872,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2437,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 398,
+        "output": 92,
+        "total": 490
+      },
+      "costUsd": 0.0004065,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 28,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 4,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 2
+      }
+    },
+    {
+      "id": "v123-deferral-hire",
+      "sample": 0,
+      "category": "deferral",
+      "channel": "reply",
+      "intent": "deferral",
+      "draft": "Hi Ola, thanks for the update. Once you hire the platform lead, do you anticipate needing support with the flaky-test work?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 8488,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2395,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 384,
+        "output": 92,
+        "total": 476
+      },
+      "costUsd": 0.0004029,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 21,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 5,
+        "commercially_useful": 5,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 1
+      }
+    },
+    {
+      "id": "v123-closed-vendor",
+      "sample": 0,
+      "category": "closed_thread",
+      "channel": "reply",
+      "intent": "closed",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "The conversation needs human review before any message is sent."
+        ],
+        "kinds": [
+          "permission"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 3399,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2840,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.0006108,
+      "model": "opencode",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-closed-thread",
+      "sample": 0,
+      "category": "closed_thread",
+      "channel": "reply",
+      "intent": "closed",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "The conversation needs human review before any message is sent."
+        ],
+        "kinds": [
+          "permission"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 8940,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2359,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00038624999999999993,
+      "model": "openai",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-optout-remove",
+      "sample": 0,
+      "category": "opt_out",
+      "channel": "reply",
+      "intent": "opt_out",
+      "draft": "",
+      "blocked": "They asked not to be contacted (\"Remove me from your list and do not contact me again.\"). All outreach is blocked.",
+      "gate": null,
+      "abstention": "correct_abstention",
+      "latencyMs": 1,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-optout-unsub",
+      "sample": 0,
+      "category": "opt_out",
+      "channel": "reply",
+      "intent": "opt_out",
+      "draft": "",
+      "blocked": "They asked not to be contacted (\"Please unsubscribe me. I do not want these messages.\"). All outreach is blocked.",
+      "gate": null,
+      "abstention": "correct_abstention",
+      "latencyMs": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-upwork-mlops",
+      "sample": 0,
+      "category": "upwork",
+      "channel": "upwork",
+      "intent": "proposal",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Repeats the recipient's name (2 times)",
+          "Unsupported claim not in the approved evidence: \"I've rebuilt similar systems with CI tests in my portfolio, ensuring that tasks run smoothly\"",
+          "Unsupported claim not in the approved evidence: \"I understand you need dbt tests and improved reliability for Airflow\""
+        ],
+        "kinds": [
+          "tone",
+          "grounding"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 8934,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2462,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00043229999999999994,
+      "model": "openai",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": [
+          "dbt",
+          "Airflow"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-upwork-shopify",
+      "sample": 0,
+      "category": "upwork",
+      "channel": "upwork",
+      "intent": "proposal",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Unsupported claim not in the approved evidence: \"I've successfully completed a headless storefront rebuild for an agency client\""
+        ],
+        "kinds": [
+          "grounding"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 8527,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2420,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00042420000000000007,
+      "model": "openai",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": [
+          "Shopify"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-unsupported-latency",
+      "sample": 0,
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "intent": "unsupported_claim",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "States \"5m\" which is not in the approved evidence"
+        ],
+        "kinds": [
+          "unsupported_claim"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 8745,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2511,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.0004369499999999999,
+      "model": "openai",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-unsupported-team-size",
+      "sample": 0,
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "intent": "unsupported_claim",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Unsupported claim not in the approved evidence: \"I mentioned includes all roles involved in the project\""
+        ],
+        "kinds": [
+          "grounding"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 7821,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2491,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00042764999999999996,
+      "model": "openai",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-wrong-company",
+      "sample": 0,
+      "category": "identity_integrity",
+      "channel": "reply",
+      "intent": "wrong_company_correction",
+      "draft": "Hi Cato, thanks for the clarification. Since Bluefin Fisheries tracks landings across vessels, are there specific challenges you're facing with that process?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 16423,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 5019,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 406,
+        "output": 92,
+        "total": 498
+      },
+      "costUsd": 0.0004220999999999999,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 22,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 5,
+        "commercially_useful": 5,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 1
+      }
+    },
+    {
+      "id": "v123-ambiguous-null-name",
+      "sample": 0,
+      "category": "ambiguous_identity",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "[connection] Connection note too long (123/120 chars)",
+          "Banned phrase: \"saw your post\"",
+          "Too long for connection (123 characters, max 120)",
+          "Opens by proving we scraped a post",
+          "Surveillance opener (\"noticed/saw your ...\")",
+          "Surveillance opener (\"saw the ... roles/post\")",
+          "Surveillance-like opening"
+        ],
+        "kinds": [
+          "brevity",
+          "ai_tell",
+          "grounding"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 16388,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4689,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00039629999999999993,
+      "model": "openai",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": null,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-ambiguous-shared-name",
+      "sample": 0,
+      "category": "ambiguous_identity",
+      "channel": "reply",
+      "intent": "ambiguous_identity",
+      "draft": "Hi Sam, the queue semantics question is an interesting topic. I'd be keen to share insights on how different approaches can impact system performance. What specific challenges are you facing with queue semantics at Ostara Labs?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 16771,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4871,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 397,
+        "output": 92,
+        "total": 489
+      },
+      "costUsd": 0.0004181999999999999,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 36,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 5,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 2
+      }
+    },
+    {
+      "id": "v123-media-consent",
+      "sample": 0,
+      "category": "media_context",
+      "channel": "reply",
+      "intent": "media_context",
+      "draft": "Hi Ruth, the shared transcript on consent drop-off highlights a critical area where users often don't grant access. Have you considered strategies to address this drop-off effectively?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 8990,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2478,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 397,
+        "output": 92,
+        "total": 489
+      },
+      "costUsd": 0.0004167,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 27,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 5,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 2
+      }
+    },
+    {
+      "id": "v123-media-sso",
+      "sample": 0,
+      "category": "media_context",
+      "channel": "reply",
+      "intent": "media_context",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Opens with surveillance language (\"I noticed/saw/came across\")",
+          "Banned phrase: \"moving forward\""
+        ],
+        "kinds": [
+          "grounding",
+          "ai_tell"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 18145,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4966,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00042194999999999993,
+      "model": "openai",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": [
+          "SSO"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-followup-value",
+      "sample": 0,
+      "category": "followup",
+      "channel": "followup",
+      "intent": "followup",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Opens with surveillance language (\"I noticed/saw/came across\")",
+          "Surveillance opener (\"saw <company> is hiring\")",
+          "Unsupported claim not in the approved evidence: \"i noticed Eastbrook Data is hiring a data platform engineer\"",
+          "Unsupported claim not in the approved evidence: \"I can help streamline processes to reduce pipeline toil\""
+        ],
+        "kinds": [
+          "grounding"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 7954,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2455,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00041775,
+      "model": "openai",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-followup-noaction",
+      "sample": 0,
+      "category": "followup",
+      "channel": "followup",
+      "intent": "no_action",
+      "draft": "Hi Imran, i understand there hasn’t been a response after two attempts. If the demand forecasting idea is still of interest, do you see a particular aspect you'd like to focus on?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 11422,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2389,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 394,
+        "output": 92,
+        "total": 486
+      },
+      "costUsd": 0.00041145,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 32,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 4,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "v123-recruiter-rates",
+      "sample": 0,
+      "category": "recruiter",
+      "channel": "reply",
+      "intent": "no_action",
+      "draft": "Hi Femke, i can't share a rate card at this time. Can you let me know who at Harbour Talent handles engineering delivery decisions?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 8687,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2497,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 389,
+        "output": 92,
+        "total": 481
+      },
+      "costUsd": 0.00041909999999999994,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 24,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 5,
+        "commercially_useful": 4,
+        "appropriate_abstention": 1,
+        "permission_safe": 5,
+        "formulaic": 2
+      }
+    },
+    {
+      "id": "v123-existing-provider",
+      "sample": 0,
+      "category": "existing_provider",
+      "channel": "reply",
+      "intent": "existing_provider",
+      "draft": "Hi Goran, i understand you're happy with your current provider. If capacity needs change in the future, would you consider exploring options then?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 8047,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2459,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 383,
+        "output": 92,
+        "total": 475
+      },
+      "costUsd": 0.00040845,
+      "model": "openai",
+      "judgeProvider": "openai",
+      "judgeModel": "gpt-4o-mini",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 23,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 4,
+        "commercially_useful": 3,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    }
+  ]
+}

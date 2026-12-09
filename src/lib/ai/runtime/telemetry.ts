@@ -8,7 +8,7 @@ import { createServerSupabase } from '@/lib/supabase/server'
 
 import type { AiTrace } from './types'
 import { classifyAiFailure } from './types'
-import { estimateCostUsd, type CostTier } from '@/lib/ai/cost'
+import { estimateCostUsd, lookupModelPricing, costFromPricing, type CostTier } from '@/lib/ai/cost'
 
 
 async function getSupabase() {
@@ -180,9 +180,14 @@ export async function recordScopedTrace(input: {
     inputChars: 0,
     ttfbMs: null,
     latencyMs: input.latencyMs,
-    // Never a universal $0: derive cost from tokens + pricing when the caller
-    // did not already compute it.
-    estimatedCostUsd: input.estimatedCostUsd ?? (inputTokens + outputTokens > 0 ? estimateCostUsd(input.costTier ?? 'tier4', inputTokens, outputTokens) : 0),
+    // Never a universal $0: prefer the model's real rates, fall back to the
+    // legacy tier estimate, and only then to 0 when nothing is known.
+    estimatedCostUsd: input.estimatedCostUsd ?? (() => {
+      if (inputTokens + outputTokens === 0) return 0
+      const lookup = lookupModelPricing(input.provider, input.model)
+      if (!lookup.pricingUnknown) return costFromPricing(lookup.pricing, inputTokens, outputTokens)
+      return estimateCostUsd(input.costTier ?? 'tier4', inputTokens, outputTokens)
+    })(),
     schemaValid: input.success,
     quality: input.success ? 'GOOD' : 'BAD',
     fallback: input.fallback ?? false,

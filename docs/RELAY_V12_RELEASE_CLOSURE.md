@@ -317,3 +317,174 @@ scripts/apply-migrations.mjs` → exit 1, **17 pending**:
 **Still BLOCKED:** production ledger/pending set; `neon_auth."user"` contents; production profile
 `60000000-…` existence; Aiven pgcrypto schema; Aiven PITR window.
 
+---
+
+## V12.3 addendum (2026-12-09)
+
+Read-only closure pass on the three long-pending demo seeds plus the new V12.2 migration. No merge,
+push, deploy, SSH, or production write. Only `docs/RELAY_V12_RELEASE_CLOSURE.md` changed.
+
+### V12.3.1 Release / PR state
+
+- **PR #101:** `OPEN`, `mergeable: MERGEABLE`, `mergeStateStatus: UNSTABLE`, `reviewDecision: ""`.
+- **Head SHA:** `f230772a089d7a35f2072ee38ca89559394d43b4` (short `f230772a`) — equals this worktree
+  HEAD and `origin/feat/relay-v103-release-stabilization`. Base `main` = `754785b67612296a1bb26434576659783ada8379`.
+- **CI:** 4 green (run `48349262498`) — `lint-typecheck-build`, `test`, `rls-adversarial`, `release-gate`.
+  Two `Vercel – …` status contexts `FAILURE` (blocked external account; not a merge blocker).
+- **61 files changed.** V12.2.4's "0 migrations" is **superseded**: the branch now carries
+  `supabase/migrations/20261214000000_v122_company_products.sql`. **Migration delta = 1.**
+
+### V12.3.2 New migration — `20261214000000_v122_company_products.sql`
+
+**Verdict: SAFE TO APPLY.** Additive only: `add column if not exists product jsonb` on
+`company_knowledge_entries` and `company_knowledge_revisions`, plus two `comment on column` statements.
+No new table, no policy change, no seed, no data write. If the column already exists it is a no-op.
+
+Owner evidence (read-only):
+
+```sql
+select table_name, column_name, data_type, is_nullable
+from information_schema.columns
+where table_schema='public'
+  and table_name in ('company_knowledge_entries','company_knowledge_revisions')
+  and column_name='product';
+select version from supabase_migrations.schema_migrations where version like '20261210%' order by version;
+```
+
+- Column present → no-op. Column absent + both tables present → safe to apply.
+- Tables absent → the runner applies the earlier v9 migrations first (sorted order), so still safe;
+  confirm the v9 versions are recorded (or pending) rather than missing.
+- **Do not add this version to `RELAY_SKIP_MIGRATIONS`.**
+
+### V12.3.3 Per-migration evidence checklist (0044 / 0079 / 0080)
+
+Run the ledger check first (read-only, owner DSN). The runner keys on the numeric prefix.
+
+```sql
+select version, name, applied_at
+from supabase_migrations.schema_migrations
+where version in ('0044','0078','0079','0080','0081','20261119150000','20261212000000','20261214000000')
+order by version;
+```
+
+Recorded → the runner skips it; no action. Absent → pending; the runner will attempt it and a failure
+aborts the deploy at `activate.sh:84`.
+
+#### `0044_seed_revenue_identities.sql` — MUST HAND-RUN (skip as-is)
+
+Evidence needed (all read-only):
+
+```sql
+-- (a) auth users the seed would create
+select email, id from auth.users
+where email in ('fizza@scout.dev','zaira@scout.dev','mehak@scout.dev','aneeb@scout.dev') order by email;
+-- (b) neon_auth rows — the actual FK target since 20261119150000
+select id, email from neon_auth."user"
+where email in ('fizza@scout.dev','zaira@scout.dev','mehak@scout.dev','aneeb@scout.dev') order by email;
+-- (c) reps.auth_user_id FK target
+select conname, pg_get_constraintdef(oid) from pg_constraint
+where conrelid='reps'::regclass and contype='f' and pg_get_constraintdef(oid) like '%auth_user_id%';
+-- (d) pgcrypto in the extensions schema (0044:4)
+select n.nspname as schema, e.extname from pg_extension e
+join pg_namespace n on n.oid=e.extnamespace where e.extname='pgcrypto';
+-- (e) Aneeb/Hassan reps + identity_assignments.rep_id nullability
+select id, name from reps where name in ('Aneeb','Hassan');
+select column_name, is_nullable from information_schema.columns
+where table_schema='public' and table_name='identity_assignments' and column_name='rep_id';
+```
+
+Decision:
+- Recorded → skip (already applied).
+- Absent and **any** of: (b) missing an id, (c) FK still targets `auth.users`, (d) pgcrypto not in
+  `extensions`, (e) Aneeb/Hassan rep missing or `rep_id` NOT NULL → **SKIP**. `0044:35-39` still sets
+  `reps.auth_user_id` from `auth.users.id`, which no longer satisfies the `neon_auth."user"` FK.
+- Absent and all satisfied → still **hand-run only** (writes platform-managed `auth.users`); correct
+  `0044:35-39` to reference `neon_auth."user"(id)` first. Never apply as-is via the release runner.
+
+#### `0079_seed_client_contracts.sql` — SAFE TO SKIP (conditional apply)
+
+```sql
+select column_name, is_nullable from information_schema.columns
+where table_schema='public' and table_name='client_contracts'
+  and column_name in ('profile_id','organization_id');
+select count(*) as orgs from organizations;
+select id from profiles where id in (
+  '60000000-0000-0000-0000-000000000010','60000000-0000-0000-0000-000000000011',
+  '60000000-0000-0000-0000-000000000012','60000000-0000-0000-0000-000000000013',
+  '60000000-0000-0000-0000-000000000014');
+```
+
+Decision:
+- Recorded → skip.
+- Absent + `profile_id` nullable (V10.1 `20261212000000` applied) → **safe to skip**; applying only
+  inserts junk demo rows with NULL profile. Also safe to apply.
+- Absent + `profile_id` NOT NULL + any profile missing → **must skip** (not-null violation).
+- No dependency on 0044/0078; `organization_id` needs ≥1 org.
+
+#### `0080_seed_portfolio_projects.sql` — MUST HAND-RUN (hard dependency)
+
+```sql
+select column_name, is_nullable from information_schema.columns
+where table_schema='public' and table_name='portfolio_projects'
+  and column_name in ('profile_id','organization_id');
+select id from profiles where id in (
+  '60000000-0000-0000-0000-000000000010','60000000-0000-0000-0000-000000000011',
+  '60000000-0000-0000-0000-000000000012','60000000-0000-0000-0000-000000000013',
+  '60000000-0000-0000-0000-000000000014');
+select version from supabase_migrations.schema_migrations where version='0078';
+select id from reps where name='Hassan';
+```
+
+Decision:
+- Recorded → skip.
+- Absent + all five profiles exist → **safe to apply** (29 rows).
+- Absent + any profile missing → **must skip** (`portfolio_projects.profile_id` is NOT NULL + FK and no
+  later migration relaxes it). Profiles `…-10..13` come only from `0044:41-50`; `…-14` only from
+  `0078` (needs a `Hassan` rep). Hand-run only after 0044 is corrected and applied.
+- Never apply blindly.
+
+**Default until the owner runs the checks:** `RELAY_SKIP_MIGRATIONS=0044,0079,0080`. This is not a
+blanket skip — 0079 is safe to skip in every case, 0044/0080 are skip-by-default and hand-run only
+after their checks pass, and `20261214000000` must never be skipped. Do not set
+`RELAY_SKIP_MIGRATIONS=1`.
+
+### V12.3.4 Production truth (live, read-only)
+
+`GET /api/version`:
+```json
+{"sha":"80e874a044aa7d5b94e01dc1bb1ca8e7c120e7c0","shortSha":"80e874a","ref":null,"deploymentId":null,"env":"production","buildTime":"2026-12-07T02:15:07.775Z","appVersion":"0.8.0","scoringVersion":"relay_decision_v3.3.0","buyerIntentVersion":"buyer_intent_v5","databaseProvider":"postgres","authProvider":"aiven"}
+```
+`GET /api/deploy-status`:
+```json
+{"state":"idle","sha":null,"startedAt":null,"finishedAt":null,"error":null}
+```
+`/` = 200. Production is still **V7.2** (`80e874a0`), not the candidate; deploy idle.
+
+### V12.3.5 Access blocker (stated once)
+
+`VPS_SSH_KEY`, `VPS_HOST`, `RELAY_DDL_DATABASE_URL` are **absent** from `.env.local` (presence-only
+check). `CRON_SECRET`, `SERVICE_DATABASE_URL`, `DATABASE_URL` are present. Production ledger/pending
+set, `neon_auth."user"` contents, profile `60000000-…` existence, Aiven pgcrypto schema, and the Aiven
+PITR window are therefore **BLOCKED** from this session.
+
+### V12.3.6 Exact authorized release steps
+
+1. Confirm repo secrets `VPS_SSH_KEY`, `VPS_HOST`, `RELAY_DDL_DATABASE_URL` (owner-gated).
+2. Run the V12.3.3 read-only ledger + schema checks against production (or a staging clone) with the
+   owner DSN; record the results.
+3. Set `RELAY_SKIP_MIGRATIONS=0044,0079,0080` in `/home/deploy/apps/relay/.env.production` (activate.sh
+   sources it with `set -a`, `:53-55`). Omit 0079/0080 only if their checks pass and demo rows are wanted.
+   Never skip `20261214000000`; never set `=1`.
+4. Confirm `DATABASE_SSL_CA` (or `/home/deploy/apps/relay/aiven-ca.pem`).
+5. Merge PR #101 (`f230772a`) into `main`; confirm `release-gate` green on `main`.
+6. Snapshot / confirm the Aiven PITR window.
+7. `pnpm qa:release && pnpm qa:manifest`; confirm `gitSha` == merged `main` tip and
+   `migrationVersion` == `20261214000000`.
+8. Dispatch "Deploy Relay" with `confirm_production_release = I APPROVE`, `release_sha` = merged `main` tip.
+9. Verify `/api/version.sha` == deployed commit; `/api/deploy-status` = `live`; `/login` 200; job timers.
+10. Rollback (if needed): dispatch with `release_sha` = `80e874a044aa7d5b94e01dc1bb1ca8e7c120e7c0`;
+    for data, restore the Aiven snapshot.
+
+**BLOCKED here:** production ledger/pending set; `neon_auth."user"` contents; profile `60000000-…`
+existence; Aiven pgcrypto schema; Aiven PITR window; VPS/DB access.
+
