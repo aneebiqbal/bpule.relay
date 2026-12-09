@@ -59,6 +59,7 @@ import {
   formatProfileBlock,
   type SalesGenerationContext,
 } from '@/lib/generation/sales-context'
+import { buildCommunicationBrief } from '@/lib/ai/brief'
 
 /** One entry per model call made while producing one draft, for cost/tier reporting on the route. */
 export interface DraftCallLog {
@@ -381,17 +382,9 @@ export function buildUserPrompt(
           .join('\n')
       : ''
 
-  // Writer receives ONLY strategy-scoped facts. Raw scraped text is NEVER passed.
-  const leadBlock = [
-    'THE LEAD (factual only, from strategy scope):',
-    `Company: ${input.lead.company}`,
-    `Contact: ${input.extracted.name ?? 'unknown'}${input.extracted.title ? `, ${input.extracted.title}` : ''}`,
-    `Source URL: ${input.extracted.url ?? 'none'}`,
-    input.extracted.signalEvidence ? `Signal: ${input.extracted.signalEvidence.slice(0, 500)}${input.extracted.signalEvidence.length > 500 ? '...' : ''}` : '',
-    input.strategy?.allowedNow?.length ? `Allowed evidence: ${input.strategy.allowedNow.slice(0, 2).join('; ')}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n')
+  // One canonical brief replaces the old scattered lead/signal/allowed-evidence
+  // lines. Raw scraped text is NEVER passed; the brief is clipped and ordered.
+  const briefBlock = buildCommunicationBrief(input)
 
   const historyBlock = (() => {
     // Both sides, labeled by who wrote them, oldest first. The old block
@@ -427,6 +420,8 @@ export function buildUserPrompt(
     '',
     (isReply || isFollowup) && ctxBlock ? ctxBlock : null,
     (isReply || isFollowup) && ctxBlock ? '' : null,
+    briefBlock,
+    '',
     strategyBlock,
     strategyBlock ? '' : null,
     factsBlock,
@@ -443,8 +438,6 @@ export function buildUserPrompt(
     canonical ? formatConversationBlock(canonical) : historyBlock,
     '',
     profileBlock,
-    '',
-    leadBlock,
     '',
     !isReply && ctxBlock ? ctxBlock : null,
     !isReply && ctxBlock ? '' : null,
