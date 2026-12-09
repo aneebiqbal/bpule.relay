@@ -1,87 +1,93 @@
 /**
- * Communication brief — the canonical, deterministic summary assembled before
- * generation.
+ * Canonical communication brief.
  *
- * The writer used to receive large, scattered lead/signal blocks. This compiles
- * the same stored data into ONE compact, ordered block: who is being written to,
- * who is writing, where the conversation stands, whether contact is allowed, the
- * objective, the approved proof, the best move and the claims that must never be
- * invented. Pure and total: no AI calls, no raw profile text, same input → same
- * brief.
+ * One deterministic block assembled before generation from stored data only.
+ * It resolves who is being written to, who is writing, where the conversation
+ * stands, what may be claimed, and whether a message is warranted — so the
+ * writer prompt stops scattering those facts across unstructured lead/profile
+ * lines. Pure and total: no AI call, no raw scraped text, never throws.
  */
 import type { DraftInput } from '@/lib/ai/draft'
 import { resolveRecipientIdentity } from '@/lib/identity/contract'
-import { resolveConversationIntent, type IntentClass } from '@/lib/conversation/intent'
-import {
-  COMMERCIAL_OBJECTIVE_LABEL,
-  isExplicitOptOut,
-  isSilentObjective,
-  recommendCommunicationMode,
-  recommendedActionForObjective,
-  type CommercialObjective,
-  type CommunicationModeRecommendation,
-  type CommunicationPermission,
-} from '@/lib/sales/relationship-intelligence'
+import { resolveConversationIntent, type ConversationIntent } from '@/lib/conversation/intent'
 import {
   deriveObjectiveFromStrategy,
   selectEvidenceForObjective,
+  type SelectedEvidence,
 } from '@/lib/relay/routing-context'
-import { partitionTrustedMessages } from '@/components/leads/draft-gating'
+import {
+  COMMERCIAL_OBJECTIVE_LABEL,
+  isExplicitOptOut,
+  recommendCommunicationMode,
+  recommendedActionForObjective,
+  type CommercialObjective,
+  type CommunicationMode,
+  type CommunicationPermission,
+} from '@/lib/sales/relationship-intelligence'
+import { approvedClaimsFromSender } from '@/lib/relay/message-forge'
+import type { GenerationPermission } from '@/lib/relay/draft-generation-state'
 
-/** The resolved communication brief, in the order the writer reads it. */
+export type CommunicationBriefInput = Partial<DraftInput>
+
+/** Approximate token ceiling for the rendered brief. */
+export const BRIEF_TOKEN_BUDGET = 400
+
+const HISTORY_TURNS = 4
+const HISTORY_CHARS = 110
+const EVIDENCE_LIMIT = 2
+const EVIDENCE_CHARS = 130
+const EXPERTISE_LIMIT = 3
+const SHARED_LIMIT = 3
+const NEVER_CLAIM_LIMIT = 3
+
+export interface CommunicationBriefRecipient {
+  name: string | null
+  role: string | null
+  company: string | null
+}
+
 export interface CommunicationBrief {
-  recipient: { name: string | null; role: string | null; company: string | null }
-  sender: { profile: string | null; operator: string | null }
-  intent: {
-    class: IntentClass
-    reason: string
-    deferralHorizon: string | null
-    recommendSilence: boolean
-  }
+  recipient: CommunicationBriefRecipient
+  sender: { profile: string; platform: string | null; operator: string | null }
+  intent: ConversationIntent
   history: string[]
-  interest: string | null
+  interest: string
   permission: CommunicationPermission
   permissionReason: string | null
   sharedInterests: string[]
   objective: CommercialObjective
-  objectiveLabel: string
-  mode: CommunicationModeRecommendation['mode']
-  modeRationale: string
+  mode: CommunicationMode
+  outreachAllowed: boolean
   expertise: string[]
-  evidence: string[]
-  move: string
+  evidence: SelectedEvidence[]
+  bestMove: string
   messageNeeded: boolean
   messageReason: string | null
   neverClaim: string[]
 }
 
-const HISTORY_TURNS = 4
-const HISTORY_CHARS = 140
-const EVIDENCE_LIMIT = 2
-const EXPERTISE_LIMIT = 2
-const SHARED_LIMIT = 3
-const NEVER_CLAIM_LIMIT = 4
-
 function clip(text: string, max: number): string {
-  const t = text.replace(/\s+/g, ' ').trim()
+  const t = String(text ?? '').replace(/\s+/g, ' ').trim()
   return t.length > max ? `${t.slice(0, max - 1)}…` : t
 }
 
-function clientMessages(input: DraftInput): string[] {
-  return (input.history ?? [])
-    .filter((m) => m.direction === 'inbound' && (m.sentText ?? '').trim())
-    .map((m) => (m.sentText ?? '').trim())
+function tokens(text: string): string[] {
+  return String(text ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9+#\s]/g, ' ')
+    .split(/\s+/)
+    .filter((word) => word.length >= 3)
 }
 
 /**
- * Communication permission, from the same stored facts the generation gate reads
- * (lead status, remote eligibility, the client's own intent). Shared so the
- * brief and the gate can never disagree.
+ * The one permission authority shared by the brief and the generation gate.
+ * Kept byte-for-byte compatible with the draft path's original derivation so
+ * the gate's behavior does not change.
  */
 export function resolveCommunicationPermission(
-  input: DraftInput,
-  clientMsgs: string[],
-): { permission: CommunicationPermission; reason: string | null } {
+  input: CommunicationBriefInput,
+  inboundTexts: string[],
+): { permission: GenerationPermission; reason: string | null } {
   if (input.lead?.status === 'dead') {
     return { permission: 'blocked', reason: 'This lead is marked do-not-contact. Outreach and sending are blocked.' }
   }
@@ -92,13 +98,16 @@ export function resolveCommunicationPermission(
   if (remote?.eligibility === 'INELIGIBLE') {
     return { permission: 'blocked', reason: `Remote barrier: ${remote.reason ?? 'not compatible with remote work'}.` }
   }
-  const intent = resolveConversationIntent(clientMsgs)
+  const intent = resolveConversationIntent(inboundTexts)
   if (intent.class === 'NEGATIVE' && isExplicitOptOut(intent.decidingText)) {
     return {
       permission: 'opted_out',
       reason: `They asked not to be contacted ("${intent.decidingText}"). All outreach is blocked.`,
     }
   }
+  // A decline or a closed thread is not a sendable conversation. It is not an
+  // opt-out (the relationship layer keeps it reviewable), but no draft may be
+  // presented as ready: the quality gate turns this into a review state.
   if (intent.class === 'NEGATIVE') {
     return {
       permission: 'requires_review',
@@ -106,246 +115,237 @@ export function resolveCommunicationPermission(
     }
   }
   if (intent.class === 'CLOSED') {
-    return { permission: 'requires_review', reason: 'This conversation is closed. Review before drafting anything further.' }
+    return {
+      permission: 'requires_review',
+      reason: 'This conversation is closed. Review before drafting anything further.',
+    }
   }
   return { permission: 'permitted', reason: null }
 }
 
-/** Terms the objective evidence should speak to — mirrors the writer's selector. */
-function threadTerms(input: DraftInput): string[] {
+/** Only identity-verified inbound turns are trusted history. */
+function trustedInbound(input: CommunicationBriefInput): string[] {
+  return (input.history ?? [])
+    .filter((m) => m.direction === 'inbound' && (m.sentText ?? '').trim() && m.threadStatus === 'VERIFIED')
+    .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))
+    .map((m) => (m.sentText ?? '').trim())
+}
+
+function allInbound(input: CommunicationBriefInput): string[] {
+  return (input.history ?? [])
+    .filter((m) => m.direction === 'inbound' && (m.sentText ?? '').trim())
+    .map((m) => (m.sentText ?? '').trim())
+}
+
+function interestFrom(intent: ConversationIntent, safeTrigger: string | null | undefined): string {
+  const base =
+    intent.class === 'POSITIVE' || intent.class === 'QUESTION'
+      ? `established — ${intent.reason}`
+      : intent.class === 'NEGATIVE'
+        ? 'none — they declined'
+        : intent.class === 'DEFERRED'
+          ? `deferred — ${intent.reason}`
+          : intent.class === 'CLOSED'
+            ? 'none — conversation closed'
+            : 'not established from the client conversation'
+  const signal = safeTrigger?.trim()
+  return signal ? `${base} · signal: ${clip(signal, 90)}` : base
+}
+
+function sharedInterestsFrom(
+  lead: CommunicationBriefInput['lead'],
+  extracted: CommunicationBriefInput['extracted'],
+  profile: CommunicationBriefInput['profile'],
+  generationContext: CommunicationBriefInput['generationContext'],
+): string[] {
+  const recipientTerms = new Set<string>()
+  for (const tag of [...(lead?.tags ?? []), ...(extracted?.tags ?? [])]) {
+    for (const token of tokens(tag)) recipientTerms.add(token)
+  }
+  for (const token of tokens(`${extracted?.signalEvidence ?? ''} ${lead?.signalEvidence ?? ''}`)) {
+    recipientTerms.add(token)
+  }
+  if (recipientTerms.size === 0) return []
+
+  const senderTerms = new Set<string>()
+  const addSender = (values: Array<string | null | undefined>) => {
+    for (const value of values) for (const token of tokens(value ?? '')) senderTerms.add(token)
+  }
+  if (profile) {
+    addSender([
+      ...(profile.primarySkills ?? []),
+      ...(profile.secondarySkills ?? []),
+      ...(profile.technologies ?? []),
+      ...(profile.industries ?? []),
+      ...(profile.serviceCapabilities ?? []),
+    ])
+  } else if (generationContext) {
+    addSender([
+      ...generationContext.profile.skills,
+      ...generationContext.profile.technologies,
+      ...generationContext.profile.industries,
+      ...generationContext.profile.serviceCapabilities,
+    ])
+  }
+  return [...recipientTerms].filter((term) => senderTerms.has(term)).slice(0, SHARED_LIMIT)
+}
+
+function threadTermsFrom(input: CommunicationBriefInput): string[] {
   const terms: string[] = []
   const latestInbound = (input.history ?? [])
     .filter((m) => m.direction === 'inbound' && (m.sentText ?? '').trim())
     .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))[0]?.sentText
-  if (latestInbound) terms.push(clip(latestInbound, 400))
-  if (input.conversationContext) terms.push(clip(input.conversationContext, 400))
-  if (input.extracted?.signalEvidence) terms.push(clip(input.extracted.signalEvidence, 200))
+  if (latestInbound) terms.push(clip(latestInbound, 300))
+  if (input.conversationContext) terms.push(clip(input.conversationContext, 300))
+  if (input.extracted?.signalEvidence) terms.push(clip(input.extracted.signalEvidence, 160))
   if (input.strategy?.allowedNow?.length) terms.push(...input.strategy.allowedNow.slice(0, 2))
   return terms
 }
 
-function trustedHistory(input: DraftInput): string[] {
-  return partitionTrustedMessages(input.history ?? [])
-    .trusted.filter((m) => (m.sentText ?? '').trim())
-    .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))
-    .slice(-HISTORY_TURNS)
-    .map((m) => `- ${m.direction === 'inbound' ? 'Client' : 'Me'}: ${clip(m.sentText ?? '', HISTORY_CHARS)}`)
-}
-
-function establishedInterest(input: DraftInput, intent: ReturnType<typeof resolveConversationIntent>): string | null {
-  if (intent.class === 'POSITIVE' || intent.class === 'QUESTION') {
-    return `Engaged — ${clip(intent.reason, 120)}`
-  }
-  const need = input.strategy?.probableNeed?.trim()
-  if (need) return clip(need, 140)
-  const signal = (input.extracted?.signalEvidence ?? input.lead?.signalEvidence ?? '').trim()
-  if (signal) return clip(signal, 140)
-  const level = input.strategy?.assessment?.intent
-  if (level && level !== 'UNKNOWN') return `Assessed ${level.toLowerCase()} buyer intent`
-  return null
-}
-
-/** Generic words that cannot make two lists "share an interest". */
-const SHARED_STOP = new Set([
-  'hiring', 'build', 'built', 'building', 'work', 'working', 'project', 'projects',
-  'team', 'teams', 'company', 'companies', 'product', 'products', 'platform',
-  'platforms', 'system', 'systems', 'service', 'services', 'solution', 'solutions',
-  'business', 'client', 'clients', 'customer', 'customers', 'user', 'users', 'data',
-  'software', 'development', 'engineer', 'engineering', 'manager', 'management',
-  'senior', 'junior', 'lead', 'leading', 'experience', 'years', 'time', 'remote',
-  'contract', 'full', 'stack', 'part', 'people', 'person', 'organization',
-  'department', 'office', 'staff', 'member', 'members', 'across', 'within',
-  'between', 'around', 'market', 'markets', 'industry', 'industries', 'online',
-  'digital', 'mobile', 'cloud', 'technical', 'technology', 'technologies',
-  'internal', 'external', 'enterprise', 'consumer', 'website', 'store', 'shop',
-  'marketplace', 'dashboard', 'tool', 'tools', 'similar', 'multiple', 'several',
-  'various',
-])
-
-function tokens(text: string): Set<string> {
-  return new Set(
-    text
-      .toLowerCase()
-      .replace(/[^a-z0-9+#\s]/g, ' ')
-      .split(/\s+/)
-      .filter((word) => word.length >= 4),
-  )
-}
-
-function sharedInterests(input: DraftInput): string[] {
-  const canonical = input.generationContext?.profile ?? null
-  const senderText = [
-    ...(canonical
-      ? [...canonical.skills, ...canonical.technologies, ...canonical.industries, ...canonical.serviceCapabilities]
-      : []),
-    ...(input.profile
-      ? [
-          ...(input.profile.primarySkills ?? []),
-          ...(input.profile.secondarySkills ?? []),
-          ...(input.profile.technologies ?? []),
-          ...(input.profile.industries ?? []),
-          ...(input.profile.serviceCapabilities ?? []),
-        ]
-      : []),
-  ].join(' ')
-  const recipientText = [
-    ...(input.lead?.tags ?? []),
-    ...(input.extracted?.tags ?? []),
-    input.extracted?.signalEvidence ?? '',
-  ].join(' ')
-  const senderTokens = tokens(senderText)
-  const shared = [...tokens(recipientText)].filter((t) => senderTokens.has(t) && !SHARED_STOP.has(t))
-  return [...new Set(shared)].slice(0, SHARED_LIMIT)
-}
-
-function senderExpertise(input: DraftInput): string[] {
-  const cards = (input.matchedProofCards ?? [])
-    .slice(0, EXPERTISE_LIMIT)
-    .map((card) => card.safeClaim?.trim() || card.proofCard?.capability?.trim() || '')
-    .filter(Boolean)
-  if (cards.length > 0) return cards.map((claim) => clip(claim, 140))
-  if (input.matchedProof?.projectSummary?.trim()) {
-    return [clip(input.matchedProof.projectSummary, 140)]
-  }
-  return (input.generationContext?.rankedProof ?? [])
-    .slice(0, EXPERTISE_LIMIT)
-    .map((proof) => clip(proof.title, 140))
-    .filter(Boolean)
-}
-
-function objectiveEvidence(input: DraftInput, objective: CommercialObjective): string[] {
-  return selectEvidenceForObjective(
-    input.lead?.canonicalIntelligence ?? null,
-    objective,
-    { terms: threadTerms(input) },
-    EVIDENCE_LIMIT,
-  ).map((item) => clip(item.text, 160))
-}
-
-function neverClaim(input: DraftInput): string[] {
-  const canonical = input.lead?.canonicalIntelligence as Record<string, unknown> | null | undefined
-  const outreach = canonical?.outreachContext as { thingsNotToClaim?: unknown } | null | undefined
-  const fromCanonical = Array.isArray(outreach?.thingsNotToClaim)
-    ? outreach.thingsNotToClaim.map((value) => String(value)).filter(Boolean)
-    : []
-  const forbidden = (input.generationContext?.evidence?.proofCards ?? [])
-    .flatMap((card) => card.forbiddenClaims ?? [])
-    .filter(Boolean)
-  return [...new Set([...(input.strategy?.neverClaim ?? []), ...fromCanonical, ...forbidden]
-    .map((claim) => claim.trim())
-    .filter(Boolean))]
-    .slice(0, NEVER_CLAIM_LIMIT)
-    .map((claim) => clip(claim, 80))
-}
-
-function messageDecision(
-  input: DraftInput,
-  intent: ReturnType<typeof resolveConversationIntent>,
-  objective: CommercialObjective,
-  mode: CommunicationModeRecommendation,
+function messageNecessity(
+  input: CommunicationBriefInput,
+  intent: ConversationIntent,
+  permission: CommunicationPermission,
+  outreachAllowed: boolean,
 ): { needed: boolean; reason: string | null } {
   const contact = input.strategy?.contact
   if (contact?.messageRecommended === false) {
-    return { needed: false, reason: contact.noMessageReason?.trim() || 'Strategy recommends no message.' }
+    return { needed: false, reason: contact.noMessageReason ?? 'Strategy recommends no message.' }
   }
-  if (intent.recommendSilence) return { needed: false, reason: intent.reason }
-  if (isSilentObjective(objective)) {
-    return { needed: false, reason: `${COMMERCIAL_OBJECTIVE_LABEL[objective]} — no pitch.` }
+  if (permission === 'opted_out' || permission === 'blocked') {
+    return { needed: false, reason: 'Outreach is blocked for this lead.' }
   }
-  if (!mode.outreachAllowed) return { needed: false, reason: mode.rationale }
+  if (intent.recommendSilence) {
+    return { needed: false, reason: intent.reason }
+  }
+  if (!outreachAllowed) {
+    return { needed: false, reason: 'Communication mode forbids outreach here.' }
+  }
   return { needed: true, reason: null }
 }
 
-/** Compile the structured brief. Exported for tests and callers that need the parts. */
-export function compileCommunicationBrief(input: DraftInput): CommunicationBrief {
-  const recipient = resolveRecipientIdentity({
-    extractedName: input.extracted?.name,
-    contactName: input.lead?.contactName,
-    extractedTitle: input.extracted?.title,
-    contactTitle: input.lead?.contactTitle,
-    extractedCompany: input.extracted?.company,
-    company: input.lead?.company,
-  })
-  const canonicalSender = input.generationContext?.profile ?? null
-  const senderProfile =
-    canonicalSender?.displayName
-    ?? input.profile?.displayName
-    ?? input.profile?.fullName
-    ?? input.profile?.label
-    ?? null
-  const operator = input.lead?.ownerRepId ?? input.profile?.repId ?? null
+/** Resolve the canonical brief. Deterministic and total on partial input. */
+export function compileCommunicationBrief(input: CommunicationBriefInput): CommunicationBrief {
+  const lead = input.lead
+  const extracted = input.extracted
+  const profile = input.profile ?? null
+  const generationContext = input.generationContext ?? null
+  const strategy = input.strategy ?? null
 
-  const messages = clientMessages(input)
-  const intent = resolveConversationIntent(messages)
-  const permission = resolveCommunicationPermission(input, messages)
-  const objective = deriveObjectiveFromStrategy(input.strategy ?? null)
-  const mode = recommendCommunicationMode({
+  const recipientIdentity = resolveRecipientIdentity({
+    extractedName: extracted?.name,
+    contactName: lead?.contactName,
+    company: lead?.company ?? extracted?.company,
+    contactTitle: extracted?.title ?? lead?.contactTitle,
+  })
+  const recipient: CommunicationBriefRecipient = {
+    name: recipientIdentity.fullName,
+    role: recipientIdentity.role,
+    company: recipientIdentity.company,
+  }
+
+  const sender = {
+    profile:
+      profile?.displayName ?? profile?.fullName ?? profile?.label
+      ?? generationContext?.profile.displayName ?? 'Unspecified sender',
+    platform: profile?.platform ?? generationContext?.profile.platform ?? null,
+    operator: lead?.ownerRepId ?? profile?.repId ?? null,
+  }
+
+  const trusted = trustedInbound(input)
+  const intent = resolveConversationIntent(trusted.length > 0 ? trusted : allInbound(input))
+
+  const history = (input.history ?? [])
+    .filter((m) => {
+      if (!(m.sentText ?? '').trim() || !m.sentAt) return false
+      if (m.direction === 'inbound') return m.threadStatus === 'VERIFIED'
+      return true
+    })
+    .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))
+    .slice(-HISTORY_TURNS)
+    .map((m) => `- ${m.direction === 'inbound' ? 'Client' : 'Me'}: ${clip(m.sentText ?? '', HISTORY_CHARS)}`)
+
+  const permissionState = resolveCommunicationPermission(input, allInbound(input))
+  const objective = intent.recommendedObjective ?? deriveObjectiveFromStrategy(strategy)
+  const modeRecommendation = recommendCommunicationMode({
     objective,
     intent,
-    communicationPermission: permission.permission,
+    communicationPermission: permissionState.permission,
   })
-  const decision = messageDecision(input, intent, objective, mode)
+
+  // The matched proof card's safeClaim is the approved expertise; the raw
+  // proof item is only a fallback when no card was ranked.
+  const expertise = (
+    (input.matchedProofCards ?? []).length > 0
+      ? (input.matchedProofCards ?? []).map((card) => card.safeClaim)
+      : approvedClaimsFromSender({ proof: input.matchedProof ?? null, profile })
+  )
+    .filter((claim) => claim.trim())
+    .slice(0, EXPERTISE_LIMIT)
+    .map((claim) => clip(claim, 120))
+
+  const evidence = selectEvidenceForObjective(
+    lead?.canonicalIntelligence,
+    objective,
+    { terms: threadTermsFrom(input) },
+    EVIDENCE_LIMIT,
+  )
+
+  const neverClaim = (strategy?.neverClaim ?? [])
+    .filter((claim) => claim.trim())
+    .slice(0, NEVER_CLAIM_LIMIT)
+    .map((claim) => clip(claim, 80))
+
+  const message = messageNecessity(input, intent, permissionState.permission, modeRecommendation.outreachAllowed)
 
   return {
-    recipient: { name: recipient.fullName, role: recipient.role, company: recipient.company },
-    sender: { profile: senderProfile, operator },
-    intent: {
-      class: intent.class,
-      reason: intent.reason,
-      deferralHorizon: intent.deferralHorizon,
-      recommendSilence: intent.recommendSilence,
-    },
-    history: trustedHistory(input),
-    interest: establishedInterest(input, intent),
-    permission: permission.permission,
-    permissionReason: permission.reason,
-    sharedInterests: sharedInterests(input),
+    recipient,
+    sender,
+    intent,
+    history,
+    interest: interestFrom(intent, strategy?.safeTrigger ?? extracted?.signalEvidence ?? lead?.signalEvidence),
+    permission: permissionState.permission,
+    permissionReason: permissionState.reason,
+    sharedInterests: sharedInterestsFrom(lead, extracted, profile, generationContext),
     objective,
-    objectiveLabel: COMMERCIAL_OBJECTIVE_LABEL[objective],
-    mode: mode.mode,
-    modeRationale: mode.rationale,
-    expertise: senderExpertise(input),
-    evidence: objectiveEvidence(input, objective),
-    move: recommendedActionForObjective(objective),
-    messageNeeded: decision.needed,
-    messageReason: decision.reason,
-    neverClaim: neverClaim(input),
+    mode: modeRecommendation.mode,
+    outreachAllowed: modeRecommendation.outreachAllowed,
+    expertise,
+    evidence,
+    bestMove: recommendedActionForObjective(objective),
+    messageNeeded: message.needed,
+    messageReason: message.reason,
+    neverClaim,
   }
 }
 
-/** The compact, ordered block injected into the writer prompt. */
-export function buildCommunicationBrief(input: DraftInput): string {
-  return formatCommunicationBrief(compileCommunicationBrief(input))
+/** Render the canonical brief as the compact block injected into the writer prompt. */
+export function buildCommunicationBrief(input: CommunicationBriefInput): string {
+  const brief = compileCommunicationBrief(input)
+  const lines = [
+    '## COMMUNICATION BRIEF',
+    `Recipient: ${brief.recipient.name ?? 'Unknown recipient'}${brief.recipient.role ? ` — ${brief.recipient.role}` : ''}`,
+    brief.recipient.company ? `Company: ${brief.recipient.company}` : '',
+    `Sender: ${brief.sender.profile}${brief.sender.platform ? ` (${brief.sender.platform})` : ''}${brief.sender.operator ? ` · operator ${brief.sender.operator}` : ''}`,
+    `Intent: ${brief.intent.class}${brief.intent.reason ? ` — ${brief.intent.reason}` : ''}`,
+    brief.history.length > 0 ? 'Trusted history:' : '',
+    ...brief.history,
+    `Interest: ${brief.interest}`,
+    `Permission: ${brief.permission}${brief.permissionReason ? ` — ${brief.permissionReason}` : ''}`,
+    brief.sharedInterests.length > 0 ? `Shared: ${brief.sharedInterests.join(', ')}` : '',
+    `Objective: ${COMMERCIAL_OBJECTIVE_LABEL[brief.objective]} (${brief.mode} mode)`,
+    brief.expertise.length > 0 ? `Sender expertise: ${brief.expertise.join('; ')}` : '',
+    brief.evidence.length > 0
+      ? `Evidence points: ${brief.evidence.map((item) => clip(item.text, EVIDENCE_CHARS)).join(' · ')}`
+      : '',
+    `Move: ${brief.bestMove}`,
+    `Message: ${brief.messageNeeded ? 'needed' : `NONE${brief.messageReason ? ` — ${brief.messageReason}` : ''}`}`,
+    `Never claim: ${[...brief.neverClaim, 'a rate, a call, a calendar slot, a client name, an unapproved number'].join('; ')}`,
+  ]
+  return lines.filter(Boolean).join('\n')
 }
 
-export function formatCommunicationBrief(brief: CommunicationBrief): string {
-  const lines: string[] = ['## COMMUNICATION BRIEF']
-  const recipient = [brief.recipient.name ?? 'Unknown recipient', brief.recipient.role ? `(${brief.recipient.role})` : '']
-    .filter(Boolean)
-    .join(' ')
-  lines.push(`Recipient: ${recipient}`)
-  if (brief.recipient.company) lines.push(`Company: ${brief.recipient.company}`)
-  const sender = [brief.sender.profile, brief.sender.operator ? `operator ${brief.sender.operator}` : '']
-    .filter(Boolean)
-    .join(' — ')
-  lines.push(`Sender: ${sender || 'unknown'}`)
-  const intent = [`${brief.intent.class}`, clip(brief.intent.reason, 120)]
-  if (brief.intent.deferralHorizon) intent.push(`defer: ${brief.intent.deferralHorizon}`)
-  lines.push(`Intent: ${intent.join(' — ')}`)
-  if (brief.history.length > 0) {
-    lines.push(`Trusted history (last ${brief.history.length}, oldest first):`)
-    lines.push(...brief.history)
-  }
-  if (brief.interest) lines.push(`Interest: ${brief.interest}`)
-  lines.push(`Permission: ${brief.permission}${brief.permissionReason ? ` — ${clip(brief.permissionReason, 100)}` : ''}`)
-  if (brief.sharedInterests.length > 0) lines.push(`Shared: ${brief.sharedInterests.join(', ')}`)
-  lines.push(`Objective: ${brief.objectiveLabel} (${brief.mode} mode)`)
-  if (brief.expertise.length > 0) lines.push(`Sender expertise: ${brief.expertise.join('; ')}`)
-  if (brief.evidence.length > 0) lines.push(`Evidence points: ${brief.evidence.join(' | ')}`)
-  lines.push(`Move: ${brief.move}`)
-  lines.push(brief.messageNeeded
-    ? 'Message: needed'
-    : `Message: NONE — ${clip(brief.messageReason ?? 'no outreach', 100)}`)
-  if (brief.neverClaim.length > 0) lines.push(`Never claim: ${brief.neverClaim.join('; ')}`)
-  return lines.join('\n')
+/** Rough token estimate (4 chars/token) so the ceiling is testable without a tokenizer. */
+export function estimateBriefTokens(brief: string): number {
+  return Math.ceil(brief.length / 4)
 }

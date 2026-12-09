@@ -56,7 +56,6 @@ import {
 import {
   formatConversationBlock,
   formatEvidenceBlock,
-  formatProfileBlock,
   type SalesGenerationContext,
 } from '@/lib/generation/sales-context'
 import { buildCommunicationBrief } from '@/lib/ai/brief'
@@ -264,9 +263,6 @@ function buildFewShotBlock(
   return lines.join('\n')
 }
 
-const HISTORY_TURNS = 8
-const HISTORY_CHARS = 600
-
 function clip(text: string, max: number): string {
   const t = text.replace(/\s+/g, ' ').trim()
   return t.length > max ? `${t.slice(0, max - 1)}…` : t
@@ -367,38 +363,9 @@ export function buildUserPrompt(
     objective,
   )
 
-  const profile = input.profile
-  const profileBlock = canonical
-    ? formatProfileBlock(canonical)
-    : profile
-      ? [
-          'THE SENDER IDENTITY (the profile this is sent from, do not contradict it):',
-          profile.label ? `- Label: ${profile.label}` : null,
-          `- Platform: ${profile.platform}`,
-          profile.headline ? `- Headline: ${profile.headline}` : null,
-          profile.profileUrl ? `- Profile URL: ${profile.profileUrl}` : null,
-        ]
-          .filter(Boolean)
-          .join('\n')
-      : ''
-
-  // One canonical brief replaces the old scattered lead/signal/allowed-evidence
-  // lines. Raw scraped text is NEVER passed; the brief is clipped and ordered.
+  // One canonical brief replaces the old scattered lead/profile/history lines.
+  // Raw scraped text is NEVER passed; the brief is clipped and ordered.
   const briefBlock = buildCommunicationBrief(input)
-
-  const historyBlock = (() => {
-    // Both sides, labeled by who wrote them, oldest first. The old block
-    // called the client's messages "what the sender already wrote" and
-    // listed them newest-first under a "newest last" heading.
-    const sent = (input.history ?? [])
-      .filter((m) => m.sentText && m.sentAt)
-      .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))
-      .slice(-HISTORY_TURNS)
-    if (sent.length === 0) return ''
-    return `Conversation so far (oldest first; "Me" is the sender, "Client" is the prospect):\n${sent
-      .map((m) => `- ${m.direction === 'inbound' ? 'Client' : 'Me'} [${m.type}]: ${clip(m.sentText ?? '', HISTORY_CHARS)}`)
-      .join('\n')}`
-  })()
 
   const fewShotBlock = buildFewShotBlock(input.fewShotExamples ?? [])
 
@@ -435,10 +402,8 @@ export function buildUserPrompt(
     ...(objectiveEvidenceBlock ? [objectiveEvidenceBlock, ''] : []),
     fewShotBlock,
     '',
-    canonical ? formatConversationBlock(canonical) : historyBlock,
-    '',
-    profileBlock,
-    '',
+    canonical ? formatConversationBlock(canonical) : null,
+    canonical ? '' : null,
     !isReply && ctxBlock ? ctxBlock : null,
     !isReply && ctxBlock ? '' : null,
     opts?.asPlainText
