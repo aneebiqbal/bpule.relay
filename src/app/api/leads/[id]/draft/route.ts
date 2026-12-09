@@ -37,6 +37,10 @@ import {
   type CommercialObjective,
   type CommunicationMode,
 } from '@/lib/sales/relationship-intelligence'
+import {
+  formatTranscriptContextForDraft,
+  readTranscriptContext,
+} from '@/lib/relay/transcript-context'
 
 export const maxDuration = 120
 
@@ -95,6 +99,9 @@ export async function POST(
       headers: { 'Content-Type': 'application/json' },
     })
   }
+  // Rep-supplied transcript/document context. Read once; injected below as
+  // labelled context only (never safeFacts/matchedProof/approved evidence).
+  const storedTranscriptContext = readTranscriptContext(detail)
   // BUG-15: Allow draft generation on locked leads. Drafts don't modify data;
   // the actual send action goes through /contact which handles locking.
 
@@ -505,6 +512,16 @@ export async function POST(
       }
     }
 
+    // User-provided context is injected as a clearly-labelled block so the
+    // writer treats it as background, never as a verified claim. It is appended
+    // after the thread context so a reply still leads with the client's words.
+    const userContextBlock = formatTranscriptContextForDraft(storedTranscriptContext)
+    if (userContextBlock) {
+      conversationContext = conversationContext
+        ? `${conversationContext}\n\n${userContextBlock}`
+        : userContextBlock
+    }
+
     // The revenue contact is authoritative here: a reply that decided on a
     // silence objective never reaches this point (shouldSuppressDraft above).
     const draftStrategy: OutreachStrategy | null = strategy
@@ -540,6 +557,9 @@ export async function POST(
           safeFacts,
           generationContext: generationContext ?? undefined,
           conversationContext: conversationContext ?? undefined,
+          // Type-only DraftInput field (see transcript-context.ts): records the
+          // stored excerpt on the generation input without making it evidence.
+          userContext: storedTranscriptContext,
         },
         emit,
         matched[0] ?? null,
