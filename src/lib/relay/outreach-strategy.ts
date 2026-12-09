@@ -5,6 +5,7 @@ import type {
   MatchedProof,
   SafeFact,
 } from '@/lib/domain/types'
+import { COMMERCIAL_OBJECTIVE_LABEL, type CommercialObjective } from '@/lib/sales/relationship-intelligence'
 import { revenueStrategyToPromptBlock, deriveMessagingPolicy, type RevenueStrategy } from '@/lib/relay/revenue-strategy'
 
 /**
@@ -35,6 +36,8 @@ export interface StrategyInput {
   relationshipStage: 'first_touch' | 'followup' | 'reply' | 'warming'
   priorMessages?: { type: string; sentText: string; sentAt: string }[]
   conversationStage?: string
+  /** Selected commercial objective for this message, when one is known. */
+  objective?: CommercialObjective | null
 }
 
 /**
@@ -133,6 +136,10 @@ function buildLeadContext(input: StrategyInput): string {
   const safe = input.safeFacts.filter((f) => f.safeToMention)
   if (safe.length > 0) {
     parts.push(`Safe context: ${safe.map((f) => f.fact).join('; ')}`)
+  }
+
+  if (input.objective) {
+    parts.push(`Commercial objective: ${input.objective} (${COMMERCIAL_OBJECTIVE_LABEL[input.objective]})`)
   }
 
   return parts.join('. ')
@@ -308,6 +315,7 @@ export function strategyToPromptBlock(strategy: OutreachStrategy, revenue?: Reve
       primaryUncertainty: null,
       nextMove: 'ASK',
       messageJob: (strategy.messageJob as RevenueStrategy['messageJob']) ?? null,
+      objective: null,
       allowedNow: strategy.allowedNow ?? [],
       evidenceToHold: strategy.hold ?? [],
       unsupportedClaims: strategy.neverClaim ?? [],

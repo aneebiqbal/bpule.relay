@@ -2,6 +2,7 @@ import { hasProvider } from '@/lib/ai/config'
 import { scanForSecrets } from '@/lib/ai/secrets'
 import { deduplicated } from '@/lib/ai/dedup'
 import { createScoutStore } from '@/lib/store'
+import type { DbClient } from '@/lib/db/types'
 import { sseStream } from '@/lib/sse/sse'
 import { buildProfileIntelligence, matchProofToLead } from '@/lib/relay/profile-intelligence'
 import type { SenderSuggestion } from '@/lib/relay/sender-suggestion'
@@ -37,6 +38,7 @@ import { V3_CANONICAL } from '@/lib/intelligence-v3/config'
 import type { V3LeadDecisionPacket } from '@/lib/intelligence-v3/types'
 import { resolveBuyerIntentFromSource, type VerifiedBuyerIntent } from '@/lib/intelligence-v3/buyer-intent'
 import { resolveCurrentOrgContext } from '@/lib/intelligence-v3/current-org'
+import { buildCommercialProfile, COMMERCIAL_PROFILE_VERSION, readSourceFacts, type CommercialProfile } from '@/lib/intelligence-v3/source-facts-model'
 import { resolveTimezoneFromLocation } from '@/lib/timezone/resolve'
 import {
   applyRevenueStrategyToOutreach,
@@ -125,6 +127,26 @@ function contactActionFor(action: RecommendedAction): 'CONTACT_NOW' | 'CONNECT_O
     default:
       return 'SKIP'
   }
+}
+
+/**
+ * The organization's capability set, from its active sender profiles. Fit is
+ * org-scoped, so the V3 reuse key must reflect it — otherwise two orgs with
+ * different capabilities would share one decision packet.
+ */
+async function loadOrgCapabilities(client: DbClient, orgId: string): Promise<string[]> {
+  const { data } = await client
+    .from('profiles')
+    .select('service_capabilities, primary_skills, technologies')
+    .eq('organization_id', orgId)
+    .is('archived_at', null)
+  const capabilities = new Set<string>()
+  for (const row of (data ?? []) as Array<{ service_capabilities?: string[] | null; primary_skills?: string[] | null; technologies?: string[] | null }>) {
+    for (const value of [...(row.service_capabilities ?? []), ...(row.primary_skills ?? []), ...(row.technologies ?? [])]) {
+      if (typeof value === 'string' && value.trim()) capabilities.add(value.trim())
+    }
+  }
+  return [...capabilities]
 }
 
 function fitLabelFor(level: string | null | undefined): 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN' {
@@ -374,8 +396,12 @@ async function handlePost(request: Request) {
           // V3 is canonical: V3 bridge runs its own extraction + decision pipeline
           const senderCaps: string[] = []
           const profileId = typeof body.profileId === 'string' ? body.profileId : null
+          const orgCapabilities = store && orgId
+            ? await loadOrgCapabilities(store.getSupabaseClient(), orgId).catch(() => [])
+            : []
           const v3Result = await produceWithRetry(() => produceV3Intelligence(rawText, {
             senderCapabilities: senderCaps,
+            orgCapabilities,
             onStatus: (msg) => emit({ type: 'status', message: msg }),
             profileId,
             reuseIfUnchanged: store
@@ -420,6 +446,24 @@ async function handlePost(request: Request) {
     }
 
     const canonical = canonicalResult.intelligence
+    // Persist the commercial reading (positioning, products/services, stack,
+    // initiatives, business model, posts, problems, providers, interests) with
+    // its evidence refs and uncertainty. Deterministic, so a cached/reused
+    // profile never triggers re-analysis. Existing fields are only replaced
+    // when the source actually supports a value.
+    const canonicalRecord = canonical as unknown as Record<string, unknown>
+    const existingProfile = canonicalRecord.profile
+    const commercialProfile: CommercialProfile =
+      existingProfile && typeof existingProfile === 'object' && (existingProfile as { version?: string }).version === COMMERCIAL_PROFILE_VERSION
+        ? existingProfile as CommercialProfile
+        : buildCommercialProfile(readSourceFacts(rawText), rawText)
+    canonicalRecord.profile = commercialProfile
+    if (commercialProfile.businessModel.value !== 'UNKNOWN') {
+      canonical.intelligence.businessModel = commercialProfile.businessModel.value
+    }
+    if (commercialProfile.relationship.value !== 'UNKNOWN') {
+      canonical.intelligence.relationship = commercialProfile.relationship.value
+    }
     const v3Packet = (canonical as CanonicalProspectIntelligence & { v3DecisionPacket?: unknown }).v3DecisionPacket ?? null
     // Current-organization context: the industry is the CURRENT company's,
     // never a past role's — it replaces whatever extraction stored.

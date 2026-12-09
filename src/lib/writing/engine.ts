@@ -592,6 +592,55 @@ export interface StageQualityResult {
 }
 
 /**
+ * Context the stage gates read. `prospectName`/`company` are the recipient
+ * identity: without them the name gates cannot run, which is how a draft used
+ * to be judged without ever checking who it was greeting.
+ */
+export interface MessageStageContext {
+  prospectName?: string | null
+  company?: string | null
+  /** Other leads on the same BD's book — a greeting naming one is cross-lead. */
+  otherRecipientNames?: string[]
+  otherCompanies?: string[]
+  priorMessages?: string[]
+  connectionNote?: string | null
+  firstDm?: string | null
+  followupCount?: number
+}
+
+const GENERIC_GREETING_NAMES = new Set([
+  'there', 'team', 'everyone', 'all', 'folks', 'people', 'sir', 'madam',
+  'first', 'name', 'hello', 'hey', 'friend', 'folks', 'guys',
+])
+
+/**
+ * The personal name in a greeting, or null for a generic opener ("Hi there,"
+ * "Hi team,") / no greeting at all. Exported so the message gate and the
+ * benchmark classify a wrong-name draft identically.
+ */
+export function extractGreetingName(text: string): string | null {
+  const match = text.trim().match(/^(?:hey|hi|hello|dear)\s+([A-Za-z][A-Za-z'’.-]*)/i)
+  if (!match) return null
+  const name = match[1]
+  if (!name || GENERIC_GREETING_NAMES.has(name.toLowerCase())) return null
+  return name
+}
+
+/**
+ * True when the greeting name is the recipient: an exact token of their full
+ * name, so "Muhammad Ahmed" may be greeted as "Ahmed" but never as "Dawood".
+ */
+export function nameMatchesExpected(greetingName: string, expectedFullName: string | null | undefined): boolean {
+  if (!expectedFullName) return true
+  const greeting = greetingName.toLowerCase()
+  return expectedFullName
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .some((token) => token === greeting)
+}
+
+/**
  * Stage-specific quality gates.
  *
  * Connection notes and DMs fail on different things.
@@ -602,16 +651,33 @@ export interface StageQualityResult {
 export function evaluateMessageStage(
   text: string,
   stage: MessageStage,
-  context: {
-    prospectName?: string | null
-    priorMessages?: string[]
-    connectionNote?: string | null
-    firstDm?: string | null
-    followupCount?: number
-  } = {},
+  context: MessageStageContext = {},
 ): StageQualityResult {
   const issues: string[] = []
   const lower = text.toLowerCase().trim()
+
+  // Recipient identity. A greeting that names a different person is a hard
+  // failure — the draft would land in the wrong inbox. Greeting a lead by a
+  // token of their full name ("Ahmed" for "Muhammad Ahmed") is correct.
+  const greetingName = extractGreetingName(text)
+  if (greetingName && context.prospectName && !nameMatchesExpected(greetingName, context.prospectName)) {
+    const otherLead = (context.otherRecipientNames ?? []).some((n) => nameMatchesExpected(greetingName, n))
+    issues.push(
+      otherLead
+        ? `Greeting names "${greetingName}", who is a different lead on this book`
+        : `Greeting names "${greetingName}" but this message is for ${context.prospectName}`,
+    )
+  } else if (greetingName && (context.otherRecipientNames ?? []).some((n) => nameMatchesExpected(greetingName, n))) {
+    issues.push(`Greeting names "${greetingName}", who is a different lead on this book`)
+  }
+  if (context.otherCompanies?.length) {
+    for (const company of context.otherCompanies) {
+      if (new RegExp(`\\b${company.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text)) {
+        issues.push(`Mentions "${company}", which belongs to a different lead`)
+        break
+      }
+    }
+  }
 
   // "Hi John — ..." or "John — ..." is a common AI pattern
   if (context.prospectName) {

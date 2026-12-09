@@ -62,3 +62,19 @@ export function resolveUpworkScope(input: UpworkScopeInput): UpworkScope {
     profileIds: executable.map((i) => i.profileId).filter((p): p is string => Boolean(p)),
   }
 }
+
+/**
+ * The job-level decision over a resolved Upwork scope.
+ *
+ * `scopeRepIds === null` means organization-wide (admin/owner). Otherwise only
+ * jobs owned by one of the scoped reps are actionable. Routes derive the scope
+ * from `ScoutStore.resolveUpworkRepScope()` so read authority and action
+ * authority can never diverge.
+ */
+export function canActOnUpworkJob(
+  scopeRepIds: readonly string[] | null,
+  ownerRepId: string | null | undefined,
+): boolean {
+  if (scopeRepIds === null) return true
+  return typeof ownerRepId === 'string' && scopeRepIds.includes(ownerRepId)
+}

@@ -42,6 +42,7 @@ export async function GET(request: Request) {
   let archived = 0
   let failed = 0
   let skipped = 0
+  let actionLedgerFailures = 0
 
   try {
     // Candidate leads: active, not already archived, not terminal (no/dead).
@@ -160,20 +161,26 @@ export async function GET(request: Request) {
         failed += toArchive.length
       } else {
         archived = updatedRows?.length ?? 0
-        try {
-          for (const lead of leads) {
-            if (toArchive.includes(lead.id as string)) {
-              await emitAction({
-                orgId: lead.organization_id as string,
-                actionType: 'LEAD_ARCHIVED',
-                actorType: 'system',
-                actorId: null,
-                leadId: lead.id as string,
-                metadata: { source: 'auto_archive', reason: 'stale_lead' },
-              }).catch(() => {})
-            }
+        for (const lead of leads) {
+          if (!toArchive.includes(lead.id as string)) continue
+          try {
+            await emitAction({
+              orgId: lead.organization_id as string,
+              actionType: 'LEAD_ARCHIVED',
+              actorType: 'system',
+              actorId: null,
+              leadId: lead.id as string,
+              metadata: { source: 'auto_archive', reason: 'stale_lead' },
+            })
+          } catch (err) {
+            // The archival itself succeeded; a failed ledger write must still be
+            // visible, not swallowed, or the accountability trail silently gaps.
+            actionLedgerFailures += 1
+            diagnostics.push(
+              `Lead ${lead.id}: action ledger write failed - ${err instanceof Error ? err.message : 'unknown'}`,
+            )
           }
-        } catch { }
+        }
       }
     }
 
@@ -187,6 +194,7 @@ export async function GET(request: Request) {
       archived,
       skipped,
       failed,
+      actionLedgerFailures,
       diagnostics,
     })
   } catch (err) {

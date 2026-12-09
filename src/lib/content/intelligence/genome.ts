@@ -26,6 +26,19 @@ export interface GenomeInput {
   memories: ContentMemory[]
   opportunity?: ContentOpportunity | null
   interviewAnswers?: string[]
+  /** Organization scope: the same idea material in two orgs is not the same genome. */
+  orgId?: string | null
+}
+
+/** Cache key for the idea genome. Exported so the org scope is testable. */
+export function genomeCacheKey(input: GenomeInput): string {
+  return [
+    input.orgId ?? '',
+    input.sourceMaterial.slice(0, 500),
+    input.topic,
+    input.profile?.role ?? '',
+    input.interviewAnswers?.join('|') ?? '',
+  ].join('|')
 }
 
 export interface GenomeConstructionResult {
@@ -59,7 +72,7 @@ export interface GenomeConstructionResult {
  * to enable AI-assisted genome construction for ambiguous material.
  */
 export async function constructIdeaGenome(input: GenomeInput): Promise<GenomeConstructionResult> {
-  const cacheKey = `${input.sourceMaterial.slice(0, 500)}|${input.topic}|${input.profile?.role ?? ''}|${input.interviewAnswers?.join('|') ?? ''}`
+  const cacheKey = genomeCacheKey(input)
   const cached = genomeCache.get(cacheKey)
   if (cached) return cached
 
@@ -182,7 +195,7 @@ Construct the genome and qualify this idea.`,
       rejectionReason: d.rejection_reason ?? '',
     },
   }
-  genomeCache.set(`${input.sourceMaterial.slice(0, 500)}|${input.topic}|${input.profile?.role ?? ''}|${input.interviewAnswers?.join('|') ?? ''}`, output)
+  genomeCache.set(genomeCacheKey(input), output)
   return output
 }
 

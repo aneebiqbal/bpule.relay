@@ -52,6 +52,16 @@ function callRoute(jobId: string, body: Record<string, unknown> = {}) {
   return applyRoute(makeRequest(jobId, body), { params: Promise.resolve({ id: jobId }) })
 }
 
+/** Store double with the acting rep's own scope by default. */
+function storeWith(job: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+  return {
+    getUpworkJob: vi.fn().mockResolvedValue(job),
+    getSupabaseClient: vi.fn().mockReturnValue({}),
+    resolveUpworkRepScope: vi.fn().mockResolvedValue(['rep-1']),
+    ...extra,
+  }
+}
+
 beforeEach(() => {
   createScoutStoreMock.mockReset()
   listAssignedProfilesMock.mockResolvedValue([
@@ -67,11 +77,10 @@ beforeEach(() => {
 describe('POST /api/upwork/jobs/[id]/apply — score >= 6 hard gate', () => {
   it('allows the apply to succeed when the stored score is exactly 6 (the apply threshold)', async () => {
     const submitUpworkApplication = vi.fn().mockResolvedValue({ id: 'app-1', status: 'submitted' })
-    createScoutStoreMock.mockResolvedValue({
-      getUpworkJob: vi.fn().mockResolvedValue({ id: 'job-1', score: 6, verdict: 'apply', organizationId: 'org-1', ownerRepId: 'rep-1', title: 'Job' }),
-      getSupabaseClient: vi.fn().mockReturnValue({}),
-      submitUpworkApplication,
-    })
+    createScoutStoreMock.mockResolvedValue(storeWith(
+      { id: 'job-1', score: 6, verdict: 'apply', organizationId: 'org-1', ownerRepId: 'rep-1', title: 'Job' },
+      { submitUpworkApplication },
+    ))
 
     const res = await callRoute('job-1')
     const data = await res.json()
@@ -90,11 +99,10 @@ describe('POST /api/upwork/jobs/[id]/apply — score >= 6 hard gate', () => {
 
   it('allows the apply to succeed for a high score', async () => {
     const submitUpworkApplication = vi.fn().mockResolvedValue({ id: 'app-1', status: 'submitted' })
-    createScoutStoreMock.mockResolvedValue({
-      getUpworkJob: vi.fn().mockResolvedValue({ id: 'job-1', score: 9, verdict: 'apply', organizationId: 'org-1', ownerRepId: 'rep-1', title: 'Job' }),
-      getSupabaseClient: vi.fn().mockReturnValue({}),
-      submitUpworkApplication,
-    })
+    createScoutStoreMock.mockResolvedValue(storeWith(
+      { id: 'job-1', score: 9, verdict: 'apply', organizationId: 'org-1', ownerRepId: 'rep-1', title: 'Job' },
+      { submitUpworkApplication },
+    ))
 
     const res = await callRoute('job-1')
     expect(res.status).toBe(200)
@@ -103,10 +111,10 @@ describe('POST /api/upwork/jobs/[id]/apply — score >= 6 hard gate', () => {
 
   it('rejects with a 4xx and does NOT submit when the stored score is below 6', async () => {
     const submitUpworkApplication = vi.fn().mockResolvedValue(undefined)
-    createScoutStoreMock.mockResolvedValue({
-      getUpworkJob: vi.fn().mockResolvedValue({ id: 'job-1', score: 5, verdict: 'apply_if_connects', organizationId: 'org-1', ownerRepId: 'rep-1', title: 'Job' }),
-      submitUpworkApplication,
-    })
+    createScoutStoreMock.mockResolvedValue(storeWith(
+      { id: 'job-1', score: 5, verdict: 'apply_if_connects', organizationId: 'org-1', ownerRepId: 'rep-1', title: 'Job' },
+      { submitUpworkApplication },
+    ))
 
     const res = await callRoute('job-1')
     const data = await res.json()
@@ -119,10 +127,10 @@ describe('POST /api/upwork/jobs/[id]/apply — score >= 6 hard gate', () => {
 
   it('rejects a score of 0 (skip verdict) the same way', async () => {
     const submitUpworkApplication = vi.fn().mockResolvedValue(undefined)
-    createScoutStoreMock.mockResolvedValue({
-      getUpworkJob: vi.fn().mockResolvedValue({ id: 'job-1', score: 0, verdict: 'skip', organizationId: 'org-1', ownerRepId: 'rep-1', title: 'Job' }),
-      submitUpworkApplication,
-    })
+    createScoutStoreMock.mockResolvedValue(storeWith(
+      { id: 'job-1', score: 0, verdict: 'skip', organizationId: 'org-1', ownerRepId: 'rep-1', title: 'Job' },
+      { submitUpworkApplication },
+    ))
 
     const res = await callRoute('job-1')
     expect(res.status).toBe(400)
@@ -131,10 +139,10 @@ describe('POST /api/upwork/jobs/[id]/apply — score >= 6 hard gate', () => {
 
   it('rejects a job with no score yet (null) rather than treating it as passing', async () => {
     const submitUpworkApplication = vi.fn().mockResolvedValue(undefined)
-    createScoutStoreMock.mockResolvedValue({
-      getUpworkJob: vi.fn().mockResolvedValue({ id: 'job-1', score: null, verdict: null, organizationId: 'org-1', ownerRepId: 'rep-1', title: 'Job' }),
-      submitUpworkApplication,
-    })
+    createScoutStoreMock.mockResolvedValue(storeWith(
+      { id: 'job-1', score: null, verdict: null, organizationId: 'org-1', ownerRepId: 'rep-1', title: 'Job' },
+      { submitUpworkApplication },
+    ))
 
     const res = await callRoute('job-1')
     expect(res.status).toBe(400)
@@ -143,10 +151,7 @@ describe('POST /api/upwork/jobs/[id]/apply — score >= 6 hard gate', () => {
 
   it('returns 404 and never submits when the job does not exist', async () => {
     const submitUpworkApplication = vi.fn().mockResolvedValue(undefined)
-    createScoutStoreMock.mockResolvedValue({
-      getUpworkJob: vi.fn().mockResolvedValue(null),
-      submitUpworkApplication,
-    })
+    createScoutStoreMock.mockResolvedValue(storeWith(null, { submitUpworkApplication }))
 
     const res = await callRoute('job-missing')
     expect(res.status).toBe(404)
@@ -165,10 +170,10 @@ describe('POST /api/upwork/jobs/[id]/apply — score >= 6 hard gate', () => {
 
   it('rejects a job owned by another rep', async () => {
     const submitUpworkApplication = vi.fn().mockResolvedValue(undefined)
-    createScoutStoreMock.mockResolvedValue({
-      getUpworkJob: vi.fn().mockResolvedValue({ id: 'job-1', score: 9, organizationId: 'org-1', ownerRepId: 'rep-2', title: 'Job' }),
-      submitUpworkApplication,
-    })
+    createScoutStoreMock.mockResolvedValue(storeWith(
+      { id: 'job-1', score: 9, organizationId: 'org-1', ownerRepId: 'rep-2', title: 'Job' },
+      { submitUpworkApplication },
+    ))
 
     const res = await callRoute('job-1')
     expect(res.status).toBe(403)

@@ -6,6 +6,7 @@ import { cn } from "cn";
 import type { RepRole } from "@/lib/domain/types";
 import type { QuizAnswers } from "@/lib/style/quiz";
 import { DEFAULT_QUIZ } from "@/lib/style/quiz";
+import { normalizeGreetingWord } from "@/lib/identity/greeting";
 import { AnalyticsEvents } from "@/lib/analytics/events";
 import { track } from "@/lib/analytics/track";
 import {
@@ -98,13 +99,8 @@ const ASSEMBLY_STAGES = [
 
 const STORAGE_VERSION = 1;
 
-function firstWord(value: string): string {
-  return value.trim().split(/\s+/).filter(Boolean)[0] ?? "there";
-}
-
 function makeDraft(bootstrap: OnboardingBootstrap): Draft {
   const displayName = bootstrap.repName.replace(/\(.*\)$/g, "").trim() || bootstrap.repName;
-  const baseGreeting = firstWord(displayName) === "there" ? DEFAULT_QUIZ.greeting : `Hi ${firstWord(displayName)}`;
 
   return {
     step: "you",
@@ -122,7 +118,7 @@ function makeDraft(bootstrap: OnboardingBootstrap): Draft {
     openers: DEFAULT_QUIZ.openers,
     contractions: DEFAULT_QUIZ.contractions,
     punctuation: DEFAULT_QUIZ.punctuation,
-    greeting: baseGreeting,
+    greeting: normalizeGreetingWord(DEFAULT_QUIZ.greeting),
     signOff: DEFAULT_QUIZ.signOff,
     preferredWords: DEFAULT_QUIZ.preferredWords,
     neverWords: DEFAULT_QUIZ.neverWords,
@@ -171,7 +167,7 @@ function sanitizeDraft(raw: unknown, fallback: Draft): Draft {
     punctuation: typeof input.punctuation === "string" && ["relaxed", "standard", "heavy"].includes(input.punctuation)
       ? (input.punctuation as QuizAnswers["punctuation"])
       : fallback.punctuation,
-    greeting: typeof input.greeting === "string" ? input.greeting : fallback.greeting,
+    greeting: normalizeGreetingWord(typeof input.greeting === "string" ? input.greeting : fallback.greeting),
     signOff: typeof input.signOff === "string" ? input.signOff : fallback.signOff,
     preferredWords: typeof input.preferredWords === "string" ? input.preferredWords : fallback.preferredWords,
     neverWords: typeof input.neverWords === "string" ? input.neverWords : fallback.neverWords,
@@ -204,7 +200,7 @@ function draftToQuiz(draft: Draft): QuizAnswers {
     punctuation: draft.punctuation,
     openers: draft.openers,
     emoji: draft.channel === "linkedin" ? "light" : "none",
-    greeting: draft.greeting.trim() || DEFAULT_QUIZ.greeting,
+    greeting: normalizeGreetingWord(draft.greeting.trim() || DEFAULT_QUIZ.greeting),
     signOff: draft.signOff.trim() || DEFAULT_QUIZ.signOff,
     neverWords: draft.neverWords,
     preferredWords: draft.preferredWords,
@@ -916,7 +912,7 @@ export function RelayOnboardingExperience({ bootstrap }: { bootstrap: Onboarding
               columns={1}
             />
 
-            <RelayField label="Greeting" htmlFor="onboard-greeting" hint="Example: Hi Sarah">
+            <RelayField label="Greeting" htmlFor="onboard-greeting" hint="Example: Hi">
               <input
                 id="onboard-greeting"
                 className="auth-input"

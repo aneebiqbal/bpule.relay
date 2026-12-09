@@ -9,6 +9,10 @@ import { REPLY_STRATEGY_META } from './types'
 import { awaitingOurReply, clip, renderTurnsSecure } from './thread'
 import { DEAL_STAGE_LABEL, goalFor, type StageGoal } from './stage'
 import { VERBATIM_WINDOW } from './memory'
+import {
+  resolveRecipientIdentity as resolveCanonicalRecipient,
+  type RecipientIdentity,
+} from '@/lib/identity/contract'
 
 /**
  * One writer for every LinkedIn message: connection note, first DM,
@@ -87,6 +91,24 @@ export interface ComposeResult {
   model: string | null
   repaired: boolean
   fallback: boolean
+  /** Who the message is for, from the canonical identity contract. */
+  recipient: RecipientIdentity
+  /** Current commercial objective (reopen/pursuit), when one is recorded. */
+  objective: string | null
+  /** Latest client-turn intent from canonical memory, when analysed. */
+  latestIntent: string | null
+  /** One private sentence for the rep. Never part of the customer-facing text. */
+  explanation: string
+  latencyMs: number
+  /** Set when generation degraded to a deterministic template; safe to retry. */
+  error: string | null
+  recoverable: boolean
+}
+
+function objectiveFromLead(lead: LeadDetail): string | null {
+  const state = lead.commercialState as Record<string, unknown> | null | undefined
+  const objective = state?.objective
+  return typeof objective === 'string' && objective.trim() ? objective : null
 }
 
 interface RawCompose {
@@ -424,6 +446,7 @@ function fallbackMessage(ctx: ComposeContext, intent: ComposeIntent): string {
  * remaining issues (if any) are returned so the rep sees them, never hidden.
  */
 export async function composeMessage(ctx: ComposeContext, input: ComposeInput): Promise<ComposeResult> {
+  const startedAt = Date.now()
   const goal = goalFor(ctx.memory.stage, input.intent, ctx.memory)
   const user = buildComposeUserPrompt(ctx, input, goal)
   // Live conversations get the stronger model; openers stay on the cheap tier.
@@ -500,6 +523,18 @@ export async function composeMessage(ctx: ComposeContext, input: ComposeInput): 
   // sendable; the reasons travel with it so the rep can fix and regenerate.
   const quality = assessMessageQuality({ text, issues, claimable, intent: input.intent })
 
+  const fallbackError = fallback
+    ? 'AI provider unavailable; a deterministic template was used. Edit or retry.'
+    : null
+  // Private rationale: model reasoning plus any review notes. This never goes
+  // into `text`, which is the customer-facing message.
+  const explanationParts = [raw?.why?.trim()].filter(Boolean)
+  if (quality.blocked && quality.reasons.length > 0) {
+    explanationParts.push(`Blocked: ${quality.reasons.slice(0, 2).join(' ')}`)
+  } else if (issues.length > 0) {
+    explanationParts.push(`Needs review: ${issues.slice(0, 2).join('; ')}`)
+  }
+
   return {
     text,
     rationale: {
@@ -516,5 +551,16 @@ export async function composeMessage(ctx: ComposeContext, input: ComposeInput): 
     model,
     repaired,
     fallback,
+    recipient: resolveCanonicalRecipient({
+      contactName: ctx.lead.contactName,
+      contactTitle: ctx.lead.contactTitle,
+      company: ctx.lead.company,
+    }),
+    objective: objectiveFromLead(ctx.lead),
+    latestIntent: ctx.memory.lastClientAnalysis?.intent ?? null,
+    explanation: explanationParts.join(' ') || 'Generated from the conversation context and what you can claim.',
+    latencyMs: Date.now() - startedAt,
+    error: fallbackError,
+    recoverable: fallback,
   }
 }

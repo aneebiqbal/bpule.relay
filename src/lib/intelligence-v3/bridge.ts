@@ -442,10 +442,36 @@ function labeledField(lines: string[], ...labels: string[]): string | null {
 /** A line that reads as a person's name: 2-4 capitalized words, no role words or punctuation. */
 function cleanPersonNameLine(line: string): string {
   // "Oliver Haines – CertRP" is a name plus a credential, not a four-word name.
+  // "Erika Schmidt — Founder & CEO" is a name plus a role: the suffix is not
+  // part of the name, and leaving it in makes the whole line unreadable as one.
   return line
     .replace(/\s*[,|·]\s*(?:CertRP|CIPD|MCIPD|MBA|PhD|MSc|BSc|BA|MA|CPA|CFA|PMP|ACCA|FREC|CIM|PRINCE2)\b\.?\s*$/i, '')
     .replace(/\s*[–—-]\s*(?:CertRP|CIPD|MCIPD|MBA|PhD|MSc|BSc|BA|MA|CPA|CFA|PMP|ACCA|FREC|CIM|PRINCE2)\b\.?\s*$/i, '')
+    .replace(/\s+[–—|]\s+.*$/, '')
     .trim()
+}
+
+/** The role/credential suffix after an em-dash or pipe, when there is one. */
+function roleSuffixFromLine(line: string): string | null {
+  const match = line.match(/\s+[–—|]\s+(.+)$/)
+  return match?.[1]?.trim() || null
+}
+
+/**
+ * The current role from the first Experience entry. A profile lists the current
+ * job first; older entries below it are never used as the current title.
+ */
+function titleFromExperience(lines: string[]): string | null {
+  const start = lines.findIndex((line) => /^experience$/i.test(line))
+  if (start < 0) return null
+  for (const line of lines.slice(start + 1, start + 12)) {
+    const trimmed = line.trim()
+    if (SECTION_HEADER.test(trimmed)) break
+    if (!trimmed || /^[·•]/.test(trimmed)) continue
+    const role = trimmed.split(/\s*[·|]\s*/)[0]?.trim() ?? ''
+    if (role && ROLE_WORDS.test(role) && !looksLikePersonName(role)) return role.slice(0, 120)
+  }
+  return null
 }
 
 function looksLikePersonName(line: string): boolean {
@@ -499,9 +525,20 @@ export function buildMinimalV2Canonical(rawText: string, facts?: SourceFacts): C
 
   const name = pickPersonName(identityLines, lines)
 
-  // Title: a labeled role, else the identity line with role keywords.
+  // Title: a labeled role, else the identity line that carries one (a name
+  // line with an em-dash role suffix contributes only the role), else the
+  // current Experience entry, else the verified source fact.
+  const identityTitle = identityLines
+    .map((line) => {
+      const suffix = roleSuffixFromLine(line)
+      if (suffix && looksLikePersonName(line)) return suffix
+      return ROLE_WORDS.test(line) && !looksLikePersonName(line) ? line : null
+    })
+    .find(Boolean) ?? null
   const titleLine = labeledField(lines, 'role', 'title', 'position', 'headline')
-    ?? identityLines.find((line) => ROLE_WORDS.test(line))
+    ?? identityTitle
+    ?? facts?.person.title
+    ?? titleFromExperience(lines)
   const title = titleLine
     ? titleLine.split(/\s*\|\s*/)[0].replace(/·/g, '').trim().slice(0, 120) || null
     : null

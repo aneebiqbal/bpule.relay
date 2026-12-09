@@ -17,6 +17,10 @@ export async function GET(request: Request) {
     `select distinct organization_id from profiles where organization_id is not null limit 50`,
     [],
   )
+  // An unreadable org list must fail the tick, not report a clean zero sweep.
+  if (orgs.error) {
+    return NextResponse.json({ ok: false, error: orgs.error.message }, { status: 500 })
+  }
   const totals = { organizations: 0, newMatches: 0, savedReminders: 0, applicationActions: 0, followups: 0 }
   for (const row of orgs.data ?? []) {
     const counts = await runJobNotifications(db, row.organization_id, now, since)

@@ -46,9 +46,10 @@ describe('BUG-47 greeting consistency', () => {
       .toMatch(/^Hi Aneeb/)
   })
 
-  it('never leaves an empty name', () => {
+  it('omits the salutation when the recipient name is unknown', () => {
+    // V11 identity integrity: an uncertain name must never become "there".
     expect(normalizeClientGreeting('Hey  — noted.', draftInput({ extracted: { name: '' }, lead: { id: 'l', contactName: null } })))
-      .toMatch(/^Hey there/)
+      .toBe('noted.')
   })
 })
 
