@@ -14,6 +14,8 @@ export const SURVEILLANCE_RULES = `Opening rule: A greeting is usually appropria
 
 export const CTA_RULES = `CTA rule: One question or CTA maximum. Never ask for a call, meeting, or intro on first touch. Do not offer a free read, analysis, audit, or "quick write-up" unless they asked. Connection notes have no pitch and no CTA beyond existing. A first DM ends on one specific question. A follow-up adds one new reason or closes — never "just following up".`
 
+export const AUTHENTICITY_RULES = `Authenticity rule: If they ask whether this is AI, a bot, or human-written, answer honestly. Say it is AI-assisted drafting that you review and send yourself. Never claim a human hand-wrote it, never say "no AI", and never say "written by a human". Only mention Relay when it is genuinely relevant to their question.`
+
 export const SPECIFICITY_RULES = `Specificity rule: the first line must name the specific thing they built, wrote, shipped or decided — a project, post, technology, metric or decision. Never open with praise ("great post", "solid read", "enjoyed your content", "love your work") and never with "I work on similar problems". If swapping the name and company would still make the message usable, it is too generic. If the personalization only proves you researched them, remove it. Historical company or role facts are not current opportunity. Use at most one current fact from ALLOWED_NOW.`
 
 export const VOICE_RULES = `Voice rule: the sender is ONE person. Write in first person singular. Never use 'we', 'our', or 'us' for the sender. Never mention a team, a headcount, or anyone else doing the work. Never echo a prospect quote in first person — if they said "we are hiring", do not write "we are hiring".`
