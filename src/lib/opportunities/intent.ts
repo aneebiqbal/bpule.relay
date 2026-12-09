@@ -15,11 +15,25 @@
  * Procurement Specialist") from being read as an RFP. Purchasing demand is only
  * recorded when a concrete matched phrase exists (`reasons`).
  *
+ * Demand rules are first-person-scoped: funding/launch announcements
+ * ("we raised $40M to rebuild our platform"), vendor guides ("choosing a new
+ * ERP vendor"), role hires ("hiring a content studio manager") and third-party
+ * customer stories never become `purchasing_intent`.
+ *
  * Scoring is keyword + context only. Two runs over the same text always produce
  * the same answer.
  */
 
 export type IntentLabel = 'purchasing_intent' | 'hiring' | 'strategic_hypothesis' | 'partner_channel'
+
+/**
+ * Labels that carry commercial demand: a purchasing ask or a channel/agency
+ * partnership. Hiring and strategic news are intelligence, not a qualified
+ * opportunity, so they never count toward qualified yield.
+ */
+export function isQualifiedIntent(label: IntentLabel | string | null | undefined): boolean {
+  return label === 'purchasing_intent' || label === 'partner_channel'
+}
 
 export interface SignalIntentInput {
   title?: string | null
@@ -53,25 +67,44 @@ interface KeywordRule {
 const MAX_REASONS = 4
 
 // Buyer language that survives job-board noise: formal sourcing, engaging a
-// provider, an approved budget, or an explicit product-build scope.
+// provider, an approved budget, an explicit product-change scope, or a stated
+// capacity gap. Each rule is first-person-scoped so company news ("we raised
+// $40M to build our platform"), vendor guides ("choosing a new ERP vendor") and
+// role hires ("hiring a content studio manager") never read as demand.
 const PURCHASING_STRONG: readonly KeywordRule[] = [
   { pattern: /\brf[pq]\b/i, weight: 3, reason: 'formal sourcing (RFP/RFQ)' },
   { pattern: /\brfi\b/i, weight: 3, reason: 'formal sourcing (RFI)' },
   { pattern: /\brequest for (?:proposal|quotation|information|tender|bids?)\b/i, weight: 3, reason: 'formal sourcing request' },
-  { pattern: /\b(?:looking for|seeking|searching for|want to|need to|evaluating|selecting|choosing)\b[^.\n]{0,80}\b(?:vendor|agency|partner|provider|supplier|consultants?|firm|studio|development team|software house)\b/i, weight: 3, reason: 'explicitly seeking a service provider' },
-  { pattern: /\b(?:hire|hiring|engage|contracting with|outsource|outsourcing|partner(?:ing)? with)\b[^.\n]{0,60}\b(?:an?|the)?\s*(?:agency|vendor|partner|provider|supplier|consultants?|studio|development team|software house|firm)\b/i, weight: 3, reason: 'asks to engage a provider' },
+  // First-person + sourcing verb + provider noun. "Choosing a new ERP vendor"
+  // (a guide) has no poster, so it is not demand.
+  { pattern: /\b(?:we['’]?re|we\s+are|we|i\s+am|i|us|our)\b[^.\n]{0,80}\b(?:looking for|seeking|searching for|want to|need to|needs?|evaluating|selecting|choosing)\b[^.\n]{0,80}\b(?:vendor|agency|agencies|partner|provider|supplier|consultants?|firm|studio|development team|engineering team|software house|external team)\b/i, weight: 3, reason: 'explicitly seeking a service provider' },
+  // "Hiring a content studio manager" is a role, not engaging a studio. The
+  // lookahead drops a provider noun immediately followed by a role title.
+  { pattern: /\b(?:hire|hiring|engage|contracting with|outsource|outsourcing|partner(?:ing)? with)\b[^.\n]{0,60}\b(?:an?|the)?\s*(?:agency|vendor|partner|provider|supplier|consultants?|studio|development team|software house|firm)(?![^.\n]{0,30}\b(?:manager|director|lead|head of|specialist|coordinator|officer|executive|assistant|associate|recruiter|designer|engineer|developer|analyst|marketer)\b)/i, weight: 3, reason: 'asks to engage a provider' },
   { pattern: /\bpurchase order\b/i, weight: 3, reason: 'purchase order' },
   { pattern: /\b(?:book|schedule) a demo\b/i, weight: 3, reason: 'requests a demo' },
   { pattern: /\bstart (?:a )?(?:free )?trial\b/i, weight: 3, reason: 'asks to start a trial' },
-  { pattern: /\bproof.of.concept\b|\bpoc\b/i, weight: 3, reason: 'proof-of-concept request' },
+  { pattern: /\bproof.of.concept\b|\b(?:need|needs|seeking|looking for|request(?:ing)?|want|start|starting|run(?:ning)?)\b[^.\n]{0,40}\bpoc\b|\bpoc\b[^.\n]{0,40}\b(?:request|needed|required|engagement|project|proposal)\b/i, weight: 3, reason: 'proof-of-concept request' },
   { pattern: /\bbudget\b[^.\n]{0,60}\b(?:approved|allocated|available|confirmed|committed|set aside)\b/i, weight: 3, reason: 'approved budget' },
   { pattern: /\b(?:approved|allocated|available|confirmed|committed|set aside)\b[^.\n]{0,40}\bbudget\b/i, weight: 3, reason: 'approved budget' },
-  // A build scope only counts as demand when the poster owns it ("we rebuild
-  // our checkout"). Third-party customer stories ("Sierra rebuilt an internal
-  // platform") describe someone else's work.
-  { pattern: /\b(?:we|our|us|i|need to|looking to|want to|planning to|seeking|evaluating|selecting)\b[^.\n]{0,100}\b(?:build|develop|create|launch|migrat\w+|integrat\w+|replatform\w*|rebuild)\b[^.\n]{0,80}\b(?:an?|the)?\s*(?:app|application|platform|website|product|system|tool|marketplace|checkout|dashboard|api|integration)\b/i, weight: 3, reason: 'states a product build scope' },
-  { pattern: /\b(?:build|develop|create|launch|migrat\w+|integrat\w+|replatform\w*|rebuild)\b[^.\n]{0,40}\b(?:our|we)\b/i, weight: 3, reason: 'states a product build scope' },
+  // A stated capacity gap is demand in its own right ("our backlog is growing,
+  // we need a software house"), independent of the provider wording.
+  { pattern: /\b(?:can'?t keep up|understaffed|backlog is (?:growing|killing)|need more (?:engineers|developers|capacity)|overwhelming demand)\b/i, weight: 3, reason: 'states a capacity gap' },
+  // Change/outsourcing scope ("we rebuild our checkout", "replatform our stack").
+  // First-person + change verb + owned asset; funding announcements reuse the
+  // change verb, so the announcement guard below still removes them.
+  { pattern: /\b(?:we|our|us|i|need to|needs?|looking to|want to|planning to|seeking|evaluating|selecting)\b[^.\n]{0,100}\b(?:rebuild|replatform\w*|migrat\w+|integrat\w+)\b[^.\n]{0,80}\b(?:an?|the)?\s*(?:app|application|platform|website|product|system|tool|marketplace|checkout|dashboard|api|integration)\b/i, weight: 3, reason: 'states a product change scope' },
+  // Net-new build scope only counts with an explicit need/sourcing verb BEFORE
+  // the build verb: "we need to build a checkout" is demand, "we build internal
+  // tools" is a self-description and "we raised $40M to build our platform" is
+  // a funding announcement.
+  { pattern: /\b(?:need to|needs? to|looking to|want to|planning to|seeking|evaluating|selecting|hire|hiring|engage|outsource|outsourcing)\b[^.\n]{0,100}\b(?:build|develop|create|launch)\b[^.\n]{0,80}\b(?:an?|the)?\s*(?:app|application|platform|website|product|system|tool|marketplace|checkout|dashboard|api|integration)\b/i, weight: 3, reason: 'states a product build scope' },
+  { pattern: /\b(?:rebuild|replatform\w*|migrat\w+|integrat\w+)\b[^.\n]{0,40}\b(?:our|we)\b/i, weight: 3, reason: 'states a product change scope' },
 ]
+
+/** Funding/launch language: an announcement, not a request to buy. */
+const ANNOUNCEMENT =
+  /\b(?:rais(?:e|ed|es|ing)|funding|series [a-z]|seed round|investment|pre-seed)\b/i
 
 const PURCHASING_MODERATE: readonly KeywordRule[] = [
   { pattern: /\bpricing\b/i, weight: 1, reason: 'asks about pricing' },
@@ -116,9 +149,12 @@ const STRATEGIC: readonly KeywordRule[] = [
 ]
 
 const PARTNER: readonly KeywordRule[] = [
-  { pattern: /\b(?:become|join|find|our)\b[^.\n]{0,40}\b(?:a\s+)?(?:channel\s+|integration\s+|technology\s+|agency\s+|referral\s+|affiliate\s+)?partners?\b/i, weight: 3, reason: 'partner programme call' },
+  // "Become a channel partner" / "find an integration partner". Bare "our
+  // agency partners" is a roster in a job ad, not a partner programme, so
+  // `our` is not a subject here — the programme rules below own that wording.
+  { pattern: /\b(?:become|join|find|looking for|seeking)\b[^.\n]{0,40}\b(?:a\s+)?(?:channel\s+|integration\s+|technology\s+|agency\s+|referral\s+|affiliate\s+)?partners?\b/i, weight: 3, reason: 'partner programme call' },
   { pattern: /\bpartner(?:ship)?\s+(?:program|programme)\b/i, weight: 3, reason: 'partner programme' },
-  { pattern: /\bchannel partners?\b|\bresellers?\b|\bagency partners?\b/i, weight: 3, reason: 'channel/reseller partner' },
+  { pattern: /\bchannel partners?\b|\bresellers?\b/i, weight: 3, reason: 'channel/reseller partner' },
   { pattern: /\b(?:referral|affiliate|co-marketing|co-branding)\b/i, weight: 2, reason: 'referral/affiliate channel' },
 ]
 
@@ -214,6 +250,18 @@ export function classifySignalIntent(input: SignalIntentInput): IntentClassifica
     }
   }
 
+  // Funding/launch copy ("we raised $40M to rebuild our platform") is company
+  // news, not a request to buy. Drop the build/change evidence it would borrow;
+  // a headline imperative ("Rebuild checkout") keeps its own evidence.
+  if (ANNOUNCEMENT.test(text)) {
+    const isBuildScope = (reason: string) =>
+      reason === 'states a product build scope' || reason === 'states a product change scope'
+    strongPurchase.matches = strongPurchase.matches.filter((match) => !isBuildScope(match.reason))
+    strongPurchase.score = strongPurchase.matches.reduce((sum, match) => sum + match.weight, 0)
+    purchase.matches = purchase.matches.filter((match) => !isBuildScope(match.reason))
+    purchase.score = purchase.matches.reduce((sum, match) => sum + match.weight, 0)
+  }
+
   const jobBoard = JOB_BOARD_KINDS.has(kind)
   const buyerMarketplace = kind === 'upwork'
   const roleLikeTitle = ROLE_TITLE.test(title)
@@ -257,6 +305,10 @@ export function classifySignalIntent(input: SignalIntentInput): IntentClassifica
   } else if (partner.score >= 3) {
     classification = 'partner_channel'
   } else if (hiring.score >= 2 && !titleBuyer) {
+    classification = 'hiring'
+  } else if (employmentSignal) {
+    // Employment-type wording without buyer evidence is hiring intelligence,
+    // not a strategic hypothesis.
     classification = 'hiring'
   } else {
     classification = 'strategic_hypothesis'
