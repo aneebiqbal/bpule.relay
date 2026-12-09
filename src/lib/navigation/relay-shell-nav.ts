@@ -136,6 +136,8 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       { id: 'training', label: 'Training', href: '/training', group: 'Views' },
       // Qualified opportunity pipeline — dossiers with evidence, fit and next action.
       { id: 'opportunities', label: 'Opportunities', href: '/opportunities', group: 'Views' },
+      // Manager review of flagged messages and coaching feedback.
+      { id: 'feedback', label: 'Feedback', href: '/manager/feedback', visible: managerUp, group: 'Coaching' },
       // Managers see team-assigned work on the same /tasks surface; a second
       // "Team Tasks" item pointing at the identical href could never highlight
       // and read as a separate view that does not exist.
@@ -253,6 +255,7 @@ export function domainForPathname(pathname: string): RelayNavDomain | null {
   // /manage-profiles URLs resolve there too.
   if (
     pathname.startsWith('/team') ||
+    pathname.startsWith('/manager') ||
     pathname.startsWith('/accountability') ||
     pathname.startsWith('/profile-intelligence') ||
     pathname.startsWith('/profiles') ||
