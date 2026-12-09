@@ -56,9 +56,9 @@ import {
 import {
   formatConversationBlock,
   formatEvidenceBlock,
-  formatProfileBlock,
   type SalesGenerationContext,
 } from '@/lib/generation/sales-context'
+import { buildCommunicationBrief } from '@/lib/ai/brief'
 
 /** One entry per model call made while producing one draft, for cost/tier reporting on the route. */
 export interface DraftCallLog {
@@ -267,9 +267,6 @@ function buildFewShotBlock(
   return lines.join('\n')
 }
 
-const HISTORY_TURNS = 8
-const HISTORY_CHARS = 600
-
 function clip(text: string, max: number): string {
   const t = text.replace(/\s+/g, ' ').trim()
   return t.length > max ? `${t.slice(0, max - 1)}…` : t
@@ -370,46 +367,9 @@ export function buildUserPrompt(
     objective,
   )
 
-  const profile = input.profile
-  const profileBlock = canonical
-    ? formatProfileBlock(canonical)
-    : profile
-      ? [
-          'THE SENDER IDENTITY (the profile this is sent from, do not contradict it):',
-          profile.label ? `- Label: ${profile.label}` : null,
-          `- Platform: ${profile.platform}`,
-          profile.headline ? `- Headline: ${profile.headline}` : null,
-          profile.profileUrl ? `- Profile URL: ${profile.profileUrl}` : null,
-        ]
-          .filter(Boolean)
-          .join('\n')
-      : ''
-
-  // Writer receives ONLY strategy-scoped facts. Raw scraped text is NEVER passed.
-  const leadBlock = [
-    'THE LEAD (factual only, from strategy scope):',
-    `Company: ${input.lead.company}`,
-    `Contact: ${input.extracted.name ?? 'unknown'}${input.extracted.title ? `, ${input.extracted.title}` : ''}`,
-    `Source URL: ${input.extracted.url ?? 'none'}`,
-    input.extracted.signalEvidence ? `Signal: ${input.extracted.signalEvidence.slice(0, 500)}${input.extracted.signalEvidence.length > 500 ? '...' : ''}` : '',
-    input.strategy?.allowedNow?.length ? `Allowed evidence: ${input.strategy.allowedNow.slice(0, 2).join('; ')}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n')
-
-  const historyBlock = (() => {
-    // Both sides, labeled by who wrote them, oldest first. The old block
-    // called the client's messages "what the sender already wrote" and
-    // listed them newest-first under a "newest last" heading.
-    const sent = (input.history ?? [])
-      .filter((m) => m.sentText && m.sentAt)
-      .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))
-      .slice(-HISTORY_TURNS)
-    if (sent.length === 0) return ''
-    return `Conversation so far (oldest first; "Me" is the sender, "Client" is the prospect):\n${sent
-      .map((m) => `- ${m.direction === 'inbound' ? 'Client' : 'Me'} [${m.type}]: ${clip(m.sentText ?? '', HISTORY_CHARS)}`)
-      .join('\n')}`
-  })()
+  // One canonical brief replaces the old scattered lead/profile/history lines.
+  // Raw scraped text is NEVER passed; the brief is clipped and ordered.
+  const briefBlock = buildCommunicationBrief(input)
 
   const fewShotBlock = buildFewShotBlock(input.fewShotExamples ?? [])
 
@@ -431,6 +391,8 @@ export function buildUserPrompt(
     '',
     (isReply || isFollowup) && ctxBlock ? ctxBlock : null,
     (isReply || isFollowup) && ctxBlock ? '' : null,
+    briefBlock,
+    '',
     strategyBlock,
     strategyBlock ? '' : null,
     factsBlock,
@@ -444,12 +406,8 @@ export function buildUserPrompt(
     ...(objectiveEvidenceBlock ? [objectiveEvidenceBlock, ''] : []),
     fewShotBlock,
     '',
-    canonical ? formatConversationBlock(canonical) : historyBlock,
-    '',
-    profileBlock,
-    '',
-    leadBlock,
-    '',
+    canonical ? formatConversationBlock(canonical) : null,
+    canonical ? '' : null,
     !isReply && ctxBlock ? ctxBlock : null,
     !isReply && ctxBlock ? '' : null,
     opts?.asPlainText
