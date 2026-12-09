@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { hasUnfilledValues, UNFILLED_VALUES_MESSAGE } from '@/lib/relay/unfilled-values'
 import { useRouter } from 'next/navigation'
 import {
@@ -23,6 +23,7 @@ import { getLeadDisplayScore, normalizeScoreDimensions, scoreExplanation } from 
 import { calendarDaysBetween, followupDueInDays } from '@/lib/leads/followup'
 import { formatRoleLine, stripEmployerFromTitle } from '@/lib/leads/role-line'
 import { hasCanonicalOpeningMessage } from '@/lib/conversation/canonical-message'
+import { resolveRecipientIdentity } from '@/lib/identity/contract'
 import {
   resolveDraftGenerationState,
   canGenerateDraft,
@@ -51,6 +52,14 @@ import {
 } from '@/components/leads/draft-gating'
 
 type Mode = 'connection' | 'dm' | 'reply' | 'followup' | null
+
+/** The parts of the streamed draft result the workspace surfaces to the rep. */
+interface DraftMeta {
+  modelUsed?: string
+  attempts?: number
+  pickReason?: string
+  selfCheck?: { qualityGateReasons?: string[]; test1Note?: string; test2Note?: string }
+}
 
 interface Props {
   lead: LeadDetail
@@ -87,6 +96,10 @@ export function LeadWorkspace({
   const [generating, setGenerating] = useState(false)
   const [sending, setSending] = useState(false)
   const [generationStatus, setGenerationStatus] = useState<string | null>(null)
+  // Stream metadata for the generation-context panel: explanation, model and
+  // measured speed. Kept separate from the draft text.
+  const [draftMeta, setDraftMeta] = useState<DraftMeta | null>(null)
+  const [generationMs, setGenerationMs] = useState<number | null>(null)
   // The explicit draft lifecycle: a policy skip and a generator failure must
   // never look the same (QA BUG-012).
   const [needsRescoring, setNeedsRescoring] = useState(false)
@@ -225,8 +238,10 @@ export function LeadWorkspace({
         'lead_detail',
       )
     }
+    const streamStartedAt = Date.now()
     setMode(type); setGenerating(true); setDraftText(''); setGenerationStatus(null)
     setNeedsRescoring(false); setDraftFailed(false); setServerBlock(null); setServerNotice(null)
+    setDraftMeta(null); setGenerationMs(null)
     try {
       // Only a verified inbound turn may drive a reply. An unverified sender is
       // not conversation history, so its text never reaches the generator.
@@ -250,7 +265,12 @@ export function LeadWorkspace({
           try {
             const json = JSON.parse(line.slice(6))
             if (json.type === 'draft') { buffer += json.chunk ?? ''; setDraftText(buffer) }
-            else if (json.type === 'done' && json.draft) { sawTerminal = true; setDraftText(json.draft.draftText) }
+            else if (json.type === 'done' && json.draft) {
+              sawTerminal = true
+              setDraftText(json.draft.draftText)
+              setDraftMeta(json.draft as DraftMeta)
+              setGenerationMs(Date.now() - streamStartedAt)
+            }
             else if (json.type === 'generation_block') {
               // Hard prerequisite block: terminal, no silent blank (QA RQA-012).
               sawTerminal = true
@@ -417,6 +437,25 @@ export function LeadWorkspace({
   const followupDueLabel = followupDueOn
     ? followupDueOn.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
     : null
+
+  // Generation context for the composer panel: recipient, current objective and
+  // latest client intent come from stored lead state, never guesses.
+  const recipient = resolveRecipientIdentity({
+    contactName: lead.contactName,
+    contactTitle: lead.contactTitle,
+    company: lead.company,
+  })
+  const commercialState = lead.commercialState ?? null
+  const objectiveKey = typeof commercialState?.objective === 'string' ? commercialState.objective : null
+  const objectiveLabel = objectiveKey && objectiveKey in COMMERCIAL_OBJECTIVE_LABEL
+    ? COMMERCIAL_OBJECTIVE_LABEL[objectiveKey as CommercialObjective]
+    : null
+  const latestIntentRaw = typeof commercialState?.lastAngle === 'string' ? commercialState.lastAngle.trim() : ''
+  const latestIntent = latestIntentRaw ? latestIntentRaw.replace(/_/g, ' ') : null
+  const draftExplanation = draftMeta?.pickReason
+    || (draftMeta?.selfCheck?.qualityGateReasons?.filter(Boolean).join('; ') ?? '')
+    || draftMeta?.selfCheck?.test2Note
+    || null
 
   return (
     <div className="space-y-6">
@@ -821,6 +860,13 @@ export function LeadWorkspace({
                   <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {UNFILLED_VALUES_MESSAGE}
                 </p>
               )}
+              <div className="rounded-lg border border-line/70 bg-bone-raised/40 p-2 text-[11px] text-graphite" aria-label="Generation context">
+                <p><span className="font-medium text-ink">Recipient:</span> {recipient.fullName ?? 'Unknown'}{recipient.role ? ` · ${recipient.role}` : ''}{recipient.company ? ` · ${recipient.company}` : ''}</p>
+                {objectiveLabel && <p><span className="font-medium text-ink">Objective:</span> {objectiveLabel}</p>}
+                {latestIntent && <p><span className="font-medium text-ink">Latest intent:</span> {latestIntent}</p>}
+                {draftExplanation && <p><span className="font-medium text-ink">Why:</span> {draftExplanation}</p>}
+                <p><span className="font-medium text-ink">Speed:</span> {generationMs != null ? `${generationMs} ms` : '—'}{draftMeta?.modelUsed ? ` · ${draftMeta.modelUsed}` : ''}{typeof draftMeta?.attempts === 'number' ? ` · ${draftMeta.attempts} attempt(s)` : ''}</p>
+              </div>
               <div className="flex gap-2">
                 <Button size="sm" onClick={() => logSend(sentText || draftText, mode)} disabled={sending || generationGate.hardBlocked || !(sentText || draftText).trim() || hasUnfilledValues(sentText || draftText)}>
                   <Send className="size-3" /> {sending ? 'Sending...' : 'Log as sent'}
@@ -829,7 +875,7 @@ export function LeadWorkspace({
                   <Copy className="size-3" /> Copy
                 </Button>
               </div>
-              {generationStatus && generationStatus.toLowerCase().includes('fail') && (
+              {draftFailed && generationStatus && (
                 <div className="flex items-center gap-2 rounded-lg bg-status-danger/5 px-3 py-2 text-[11px] text-status-danger">
                   <AlertTriangle className="size-3" /> {generationStatus}
                   <button onClick={() => generateDraft(mode)} className="ml-auto font-medium underline">Retry</button>
