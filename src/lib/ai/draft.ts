@@ -31,6 +31,12 @@ import { sanitizeDraft, siteIsLive } from '@/lib/facts/sanitize'
 import { classifyRoleFromTitle, rolePromptGuidance } from '@/lib/leads/targeting'
 import { strategyToPromptBlock } from '@/lib/relay/outreach-strategy'
 import {
+  deriveObjectiveFromStrategy,
+  selectEvidenceForObjective,
+  type SelectedEvidence,
+} from '@/lib/relay/routing-context'
+import { COMMERCIAL_OBJECTIVE_LABEL, type CommercialObjective } from '@/lib/sales/relationship-intelligence'
+import {
   assessQuestionCoverage,
   buildQuestionPlanBlock,
   extractExplicitBuyerQuestions,
@@ -263,6 +269,48 @@ function clip(text: string, max: number): string {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t
 }
 
+/** The writer never gets more than two recipient evidence points. */
+const OBJECTIVE_EVIDENCE_LIMIT = 2
+
+/**
+ * Compact recipient evidence for ONE objective. This is not the sender proof
+ * block: it is what the writer may name about the prospect, capped so a rich
+ * profile never becomes a research dump.
+ */
+export function formatObjectiveEvidenceBlock(
+  selected: SelectedEvidence[],
+  objective: CommercialObjective,
+): string {
+  const items = selected.slice(0, OBJECTIVE_EVIDENCE_LIMIT)
+  if (items.length === 0) return ''
+  const label = COMMERCIAL_OBJECTIVE_LABEL[objective] ?? objective.replace(/_/g, ' ')
+  const lines = items.map((item) => {
+    const source = item.sourceLine ? ` [source: ${clip(item.sourceLine, 120)}]` : ''
+    return `• ${clip(item.text, 220)}${source}`
+  })
+  return [
+    `## RECIPIENT EVIDENCE — ${label}`,
+    ...lines,
+    'Use at most two of these. Name the specific artifact (a product, technology, initiative or post) — never a praise adjective, never "I work on similar problems".',
+  ].join('\n')
+}
+
+/**
+ * Terms the objective evidence should speak to: the live thread first, then
+ * the strategy's allowed evidence. Pure — same input, same terms.
+ */
+function threadTermsFor(input: DraftInput): string[] {
+  const terms: string[] = []
+  const latestInbound = (input.history ?? [])
+    .filter((m) => m.direction === 'inbound' && (m.sentText ?? '').trim())
+    .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))[0]?.sentText
+  if (latestInbound) terms.push(clip(latestInbound, 400))
+  if (input.conversationContext) terms.push(clip(input.conversationContext, 400))
+  if (input.extracted.signalEvidence) terms.push(clip(input.extracted.signalEvidence, 200))
+  if (input.strategy?.allowedNow?.length) terms.push(...input.strategy.allowedNow.slice(0, 2))
+  return terms
+}
+
 export function buildUserPrompt(
   input: DraftInput,
   opts?: { asPlainText?: boolean },
@@ -302,6 +350,19 @@ export function buildUserPrompt(
           .filter(Boolean)
           .join('\n')
       : 'No matched past project. Do not invent one.'
+
+  // Recipient evidence for THIS objective, selected from the stored canonical
+  // profile. Capped at two items — the writer names one artifact, not the dump.
+  const objective = deriveObjectiveFromStrategy(input.strategy)
+  const objectiveEvidenceBlock = formatObjectiveEvidenceBlock(
+    selectEvidenceForObjective(
+      input.lead.canonicalIntelligence,
+      objective,
+      { terms: threadTermsFor(input) },
+      OBJECTIVE_EVIDENCE_LIMIT,
+    ),
+    objective,
+  )
 
   const profile = input.profile
   const profileBlock = canonical
@@ -374,6 +435,7 @@ export function buildUserPrompt(
     '',
     proofBlock,
     '',
+    ...(objectiveEvidenceBlock ? [objectiveEvidenceBlock, ''] : []),
     fewShotBlock,
     '',
     canonical ? formatConversationBlock(canonical) : historyBlock,
