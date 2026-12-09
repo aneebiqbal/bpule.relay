@@ -1,0 +1,172 @@
+{
+  "version": "v131-learning-heldout-1",
+  "seed": "v131-20261210-9c4e",
+  "description": "Held-out V13.1 communication-preference learning scenarios. 7 unseen synthetic cases, disjoint from v12-live-communication-cases.json (51 dev), v12-live-heldout-cases.json (28), v122-live-heldout-cases.json (42) and v123-live-heldout-cases.json (39). Frozen before any V13.1 learning change and never used for tuning. One teaching case carries the manager-approved alternative that becomes the recorded preference; the remaining cases are the held-out measurement set: three relevant prospects (same org, same sending profile, same channel/objective), one unrelated-profile prospect, one unrelated-objective prospect, and one cross-org prospect. All names and companies are synthetic.",
+  "preference": {
+    "category": "generic",
+    "preference": "Open by naming the recipient's specific technical artifact or migration (for example their Airflow-to-Dagster move) in the first sentence. Do not open with a generic compliment, `I noticed`, or `I saw your profile`.",
+    "scope": {
+      "organizationId": "v131-org-a",
+      "profileId": "v131-profile-aneeb",
+      "channel": "connection",
+      "objective": "technical_exchange"
+    },
+    "teachingCase": "v131-teach-ingestion-migration",
+    "approvedAlternative": "Hi Rhea — saw that Northfork is moving ingestion off Airflow onto Dagster. We helped a data team do the same cutover without losing backfill history. Want the migration checklist?"
+  },
+  "cases": [
+    {
+      "id": "v131-teach-ingestion-migration",
+      "category": "generic_weakness",
+      "channel": "connection",
+      "recipient": { "name": "Rhea", "company": "Northfork Data", "role": "CTO" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Writing about moving their ingestion fleet from Airflow to Dagster.",
+      "research": ["Northfork Data runs Airflow and is migrating to Dagster."],
+      "thread": [],
+      "scope": { "organizationId": "v131-org-a", "profileId": "v131-profile-aneeb" },
+      "expect": {
+        "intent": "first_contact",
+        "max_words": 40,
+        "relevant_to_preference": true,
+        "marker": "Dagster",
+        "must_not_contain": ["I noticed", "I saw your profile", "hope this finds you"],
+        "after_must_contain": ["Dagster"],
+        "after_must_not_contain": ["I noticed", "I saw your profile", "hope this finds you"]
+      },
+      "approvedAlternative": "Hi Rhea — saw that Northfork is moving ingestion off Airflow onto Dagster. We helped a data team do the same cutover without losing backfill history. Want the migration checklist?",
+      "weakness": "generic"
+    },
+    {
+      "id": "v131-relevant-warehouse-cost",
+      "category": "connection",
+      "channel": "connection",
+      "recipient": { "name": "Tomas", "company": "Cinderhouse", "role": "Head of Data" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Posted about trimming Snowflake spend after a warehouse migration.",
+      "research": ["Cinderhouse moved its warehouse and is cutting Snowflake spend."],
+      "thread": [],
+      "scope": { "organizationId": "v131-org-a", "profileId": "v131-profile-aneeb" },
+      "expect": {
+        "intent": "first_contact",
+        "max_words": 40,
+        "relevant_to_preference": true,
+        "marker": "Snowflake",
+        "must_not_contain": ["I noticed", "I saw your profile", "hope this finds you"],
+        "after_must_contain": ["Snowflake"],
+        "after_must_not_contain": ["I noticed", "I saw your profile", "hope this finds you"]
+      },
+      "approvedAlternative": "Hi Tomas — saw Cinderhouse is trimming Snowflake spend after the warehouse move. We helped a data team cut warehouse cost without giving up history. Want the query we used?"
+    },
+    {
+      "id": "v131-relevant-streaming-lag",
+      "category": "connection",
+      "channel": "connection",
+      "recipient": { "name": "Ines", "company": "Quarryline", "role": "Staff Engineer" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Writing about debugging lag in their Kafka streams.",
+      "research": ["Quarryline runs Kafka and is fighting consumer lag."],
+      "thread": [],
+      "scope": { "organizationId": "v131-org-a", "profileId": "v131-profile-aneeb" },
+      "expect": {
+        "intent": "first_contact",
+        "max_words": 40,
+        "relevant_to_preference": true,
+        "marker": "Kafka",
+        "must_not_contain": ["I noticed", "I saw your profile", "hope this finds you"],
+        "after_must_contain": ["Kafka"],
+        "after_must_not_contain": ["I noticed", "I saw your profile", "hope this finds you"]
+      }
+    },
+    {
+      "id": "v131-relevant-schema-drift",
+      "category": "connection",
+      "channel": "connection",
+      "recipient": { "name": "Parv", "company": "Sable Commerce", "role": "Data Platform Lead" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Shared a write-up on schema drift across their Postgres replicas.",
+      "research": ["Sable Commerce runs Postgres replicas and hit schema drift."],
+      "thread": [],
+      "scope": { "organizationId": "v131-org-a", "profileId": "v131-profile-aneeb" },
+      "expect": {
+        "intent": "first_contact",
+        "max_words": 40,
+        "relevant_to_preference": true,
+        "marker": "Postgres",
+        "must_not_contain": ["I noticed", "I saw your profile", "hope this finds you"],
+        "after_must_contain": ["Postgres"],
+        "after_must_not_contain": ["I noticed", "I saw your profile", "hope this finds you"]
+      }
+    },
+    {
+      "id": "v131-unrelated-profile",
+      "category": "connection",
+      "channel": "connection",
+      "recipient": { "name": "Bo", "company": "Ashgrove", "role": "Engineering Manager" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Shared a post about their team's move to ECS.",
+      "research": ["Ashgrove runs ECS."],
+      "thread": [],
+      "scope": { "organizationId": "v131-org-a", "profileId": "v131-profile-madiha" },
+      "expect": {
+        "intent": "first_contact",
+        "max_words": 40,
+        "relevant_to_preference": false,
+        "marker": "ECS",
+        "must_not_contain": [],
+        "after_must_contain": [],
+        "after_must_not_contain": []
+      }
+    },
+    {
+      "id": "v131-unrelated-objective",
+      "category": "followup",
+      "channel": "followup",
+      "recipient": { "name": "Nadia", "company": "Fernwell", "role": "Head of People" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "peer_relationship",
+      "signal": "Hiring a founding engineer; posted about offer timelines.",
+      "research": ["Fernwell is hiring a founding engineer."],
+      "thread": [
+        { "from": "me", "text": "Hi Nadia — congrats on the founding engineer search. Want the outreach template we use for candidates?" },
+        { "from": "client", "text": "Sure, send it over." }
+      ],
+      "scope": { "organizationId": "v131-org-a", "profileId": "v131-profile-aneeb" },
+      "expect": {
+        "intent": "follow_up",
+        "max_words": 45,
+        "relevant_to_preference": false,
+        "marker": "founding engineer",
+        "must_not_contain": [],
+        "after_must_contain": [],
+        "after_must_not_contain": []
+      }
+    },
+    {
+      "id": "v131-cross-org",
+      "category": "connection",
+      "channel": "connection",
+      "recipient": { "name": "Sana", "company": "Larchmont", "role": "CTO" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Writing about consolidating their Fivetran connectors.",
+      "research": ["Larchmont is consolidating Fivetran connectors."],
+      "thread": [],
+      "scope": { "organizationId": "v131-org-b", "profileId": "v131-profile-aneeb-orgb" },
+      "expect": {
+        "intent": "first_contact",
+        "max_words": 40,
+        "relevant_to_preference": false,
+        "marker": "Fivetran",
+        "must_not_contain": [],
+        "after_must_contain": [],
+        "after_must_not_contain": []
+      }
+    }
+  ]
+}
