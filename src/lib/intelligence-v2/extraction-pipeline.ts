@@ -1572,14 +1572,34 @@ function extractName(lines: string[]): string | null {
   return null
 }
 
-function extractTitle(lines: string[]): string | null {
-  // Only the profile header block — never posts or experience — so that a
-  // reposted job description or a thought-leadership line ("Software Engineer
-  // → use AI in development") cannot become the prospect's title.
+const TITLE_ROLE_RE =
+  /\b(founder|co-?founder|ceo|cto|coo|cfo|chief|officer|vp|vice\s+president|head|director|manager|lead|owner|president|engineer|developer|architect|recruiter|rekruter(?:ka)?|recruiting|headhunter|sourcer|partner|consultant|managing|senior|principal|staff)\b/i
+
+/**
+ * The current role from the FIRST Experience entry. A profile lists the current
+ * job first; older entries below it are never treated as the current title.
+ */
+function titleFromExperience(lines: string[]): string | null {
+  const start = lines.findIndex((line) => /^experience$/i.test(line.trim()))
+  if (start < 0) return null
+  for (const line of lines.slice(start + 1, start + 12)) {
+    const trimmed = line.trim()
+    if (SECTION_HEADER_RE.test(trimmed)) break
+    if (!trimmed) continue
+    const role = trimmed.split(/\s*[·|]\s*/)[0]?.trim() ?? ''
+    if (role && TITLE_ROLE_RE.test(role) && !looksLikePersonName(role)) return role
+  }
+  return null
+}
+
+export function extractTitle(lines: string[]): string | null {
+  // Prefer the profile header block — never posts — so that a reposted job
+  // description or a thought-leadership line ("Software Engineer → use AI in
+  // development") cannot become the prospect's title. When the header carries
+  // no role, the current Experience entry is the authority.
   const headerLines = identityBlockLines(lines)
-  const titleLine = headerLines.find((line) =>
-    /\b(founder|ceo|cto|coo|cfo|chief|officer|vp|head|director|manager|lead|owner|president|engineer|developer|architect|recruiter|rekruter(?:ka)?|recruiting|headhunter|sourcer|partner|consultant|managing)\b/i.test(line),
-  )
+  const titleLine = headerLines.find((line) => TITLE_ROLE_RE.test(line))
+    ?? titleFromExperience(lines)
   if (!titleLine) return null
   return titleLine
     .replace(/^headline:\s*/i, '')

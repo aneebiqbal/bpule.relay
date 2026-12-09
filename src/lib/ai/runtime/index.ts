@@ -230,8 +230,9 @@ export interface GenerateResult<T> {
 
 const resultCache = new ContentCache<unknown>({ maxSize: 500, ttlMs: 15 * 60 * 1000, version: 'ai-runtime-v3' })
 
-function cacheKey(opts: Pick<GenerateOptions, 'task' | 'system' | 'user' | 'promptVersion' | 'schemaName'>): string {
-  const parts = [opts.task, opts.promptVersion || 'unversioned', opts.schemaName || 'none', opts.system, opts.user]
+/** Cache key for a generation. Exported so the org scope is testable. */
+export function cacheKey(opts: Pick<GenerateOptions, 'task' | 'system' | 'user' | 'promptVersion' | 'schemaName' | 'organizationId'>): string {
+  const parts = [opts.task, opts.promptVersion || 'unversioned', opts.schemaName || 'none', opts.organizationId || 'no-org', opts.system, opts.user]
   return parts.join('::')
 }
 
@@ -298,7 +299,7 @@ async function generateOnce<T>(
   const useJson = Boolean(options.schema || options.outputSchema) && !options.onChunk && !options.stream
 
   if (!options.skipCache) {
-    const key = cacheKey({ task: options.task, system: options.system, user: options.user, promptVersion: options.promptVersion, schemaName: options.schemaName })
+    const key = cacheKey({ task: options.task, system: options.system, user: options.user, promptVersion: options.promptVersion, schemaName: options.schemaName, organizationId: options.organizationId ?? scope.organizationId })
     const cached = resultCache.get(key)
     if (cached !== null) {
       const trace: AiTrace = {
@@ -482,7 +483,7 @@ async function generateOnce<T>(
       })
 
       if (!options.skipCache && schemaValid) {
-        const key = cacheKey({ task: options.task, system: options.system, user: options.user, promptVersion: options.promptVersion, schemaName: options.schemaName })
+        const key = cacheKey({ task: options.task, system: options.system, user: options.user, promptVersion: options.promptVersion, schemaName: options.schemaName, organizationId: options.organizationId ?? scope.organizationId })
         resultCache.set(key, result.data)
       }
 

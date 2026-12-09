@@ -13,6 +13,7 @@
  */
 import type { Profile, ProofCard, ProofItem, StyleCard } from '@/lib/domain/types'
 import { isProductionSafeProof } from '@/lib/relay/profile-intelligence'
+import { resolveRecipientIdentity, type RecipientIdentity } from '@/lib/identity/contract'
 
 export type GenerationChannel = 'linkedin' | 'upwork' | 'email'
 
@@ -153,6 +154,8 @@ export interface SalesGenerationContext {
   voice: StyleCard | null
   channel: GenerationChannel
   target: GenerationTarget
+  /** Canonical recipient identity, resolved from target fields only. */
+  recipient: RecipientIdentity
   conversation: GenerationConversation
   rankedProof: RankedProof[]
   /** Approved company knowledge, when the caller loaded it. Optional by design. */
@@ -594,7 +597,9 @@ export function formatTargetBlock(context: SalesGenerationContext): string {
       ? `- Approved company knowledge: version ${context.knowledge.version}`
       : null,
     t.company ? `- Company: ${t.company}` : null,
-    t.contactName ? `- Contact: ${t.contactName}${t.contactTitle ? `, ${t.contactTitle}` : ''}` : null,
+    (context.recipient.fullName ?? t.contactName)
+      ? `- Contact: ${context.recipient.fullName ?? t.contactName}${t.contactTitle ? `, ${t.contactTitle}` : ''}`
+      : null,
     t.title ? `- Title: ${t.title}` : null,
     t.requiredSkills && t.requiredSkills.length > 0 ? `- Required skills: ${t.requiredSkills.join(', ')}` : null,
     t.budget ? `- Budget: ${t.budget}` : null,
@@ -689,6 +694,7 @@ export function buildSalesGenerationContext(input: {
     voice: input.voice ?? null,
     channel: input.channel,
     target: input.target,
+    recipient: resolveRecipientIdentity(input.target),
     conversation,
     rankedProof: [],
     knowledge: input.knowledge ?? null,
