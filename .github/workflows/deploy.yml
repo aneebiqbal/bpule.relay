@@ -113,8 +113,12 @@ jobs:
           # Migrations, the migration runner and the systemd units must ship
           # with the release: a standalone build alone cannot apply schema or
           # start the scheduled workers.
-          tar -czf /tmp/relay-ops.tar.gz \
-            supabase/migrations scripts/apply-migrations.mjs deploy
+          # scripts/release carries the V13.1 pre-flight; a pinned rollback to a
+          # commit that predates it has no such directory, so add it only when
+          # the checkout actually contains it.
+          OPS_FILES=(supabase/migrations scripts/apply-migrations.mjs deploy)
+          if [ -d scripts/release ]; then OPS_FILES+=(scripts/release); fi
+          tar -czf /tmp/relay-ops.tar.gz "${OPS_FILES[@]}"
 
       - name: Upload release
         env:
@@ -140,5 +144,18 @@ jobs:
           cd "/home/deploy/apps/relay-releases/$SHA"
           tar -xzf release.tar.gz
           tar -xzf ops.tar.gz
+          # Pre-flight: the runner skips 0044 by policy. Load the VPS env so the
+          # check sees the same skip list and DSN activation will use, then fail
+          # loudly if the hand-run correction is absent — before the app switch.
+          # The dispatcher DDL URL still wins over the ambient file.
+          if [ -f /home/deploy/apps/relay/.env.production ]; then
+            set -a
+            . /home/deploy/apps/relay/.env.production
+            set +a
+            export RELAY_DDL_DATABASE_URL="${2:-$RELAY_DDL_DATABASE_URL:-}"
+          fi
+          if [ -f scripts/release/v13-preflight-0044.mjs ]; then
+            node scripts/release/v13-preflight-0044.mjs
+          fi
           bash deploy/activate.sh "$SHA"
           REMOTE
