@@ -224,6 +224,7 @@ Write the draft first, then honestly run the tests on it, then the marker and th
     FORMATTING_RULES,
     CTA_RULES,
     SPECIFICITY_RULES,
+    AUTHENTICITY_RULES,
     ANTI_AI_RULES,
     'CRITICAL: Do NOT echo back the prospect\'s profile data as the message. The message must be ORIGINAL — a short, specific observation about them + why connecting. Never copy their title, company, location, or bio text into the draft.',
     'NEVER start any message with "Building AI...", "Building [product]...", "Building anything...", "Creating AI...", "Developing AI..." or any construction-progress opener. These are generic first-contact tells that ignore the specific prospect. Start with something specific about THEM — their work, their challenge, their situation.',

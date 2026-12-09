@@ -20,6 +20,7 @@ import { resolveConversationIntent } from '@/lib/conversation/intent'
 import { isExplicitOptOut } from '@/lib/sales/relationship-intelligence'
 import {
   evaluateCommunication,
+  approvedClaimsFromSender,
   type CommunicationQualityState,
 } from '@/lib/relay/message-forge'
 import type { MessageStageContext } from '@/lib/writing/engine'
@@ -144,8 +145,11 @@ export async function streamDraft(
   const identity = {
     expectedRecipientName: input.extracted.name ?? input.lead.contactName,
     expectedCompany: input.lead.company,
+    senderCompany: profile?.company ?? null,
   }
   const grounding = groundingFor(input)
+  // Approved first-person evidence: without it, an achievement claim is unsupported.
+  const approvedClaims = approvedClaimsFromSender({ proof: matchedProof, profile })
 
   // Contextual status messages based on message type (no model/tier details)
   const statusMessage = input.type === 'connection' ? 'Writing connection note...'
@@ -203,6 +207,7 @@ export async function streamDraft(
       priorMessages: stageContext.priorMessages ?? [],
       latestInbound: input.type === 'reply' ? (input.conversationContext ?? null) : null,
       grounding,
+      approvedClaims,
     })
 
     if (gate.status === 'PASS') {
@@ -263,6 +268,7 @@ export async function streamDraft(
     priorMessages: stageContext.priorMessages ?? [],
     latestInbound: input.type === 'reply' ? (input.conversationContext ?? null) : null,
     grounding,
+    approvedClaims,
   })
   if (fallbackGate.status === 'REVIEW') {
     return reviewDraftResult(input, emit, matchedProof, fallbackGate, callLog)
