@@ -683,7 +683,10 @@ async function judgeDraft(c: FixtureCase, draft: string): Promise<JudgeResult | 
     `Channel: ${c.channel}`,
     `Recipient: ${c.recipient.name ?? 'unknown name'}, ${c.recipient.role} at ${c.recipient.company}`,
     `Sender: ${c.sender.name}, ${c.sender.role} at ${c.sender.company}`,
-    `Approved evidence: ${c.research.join(' | ') || 'none'}`,
+    `Approved evidence: ${[
+      c.research.join(' | '),
+      `Sender profile (approved): ${c.sender.name}, ${c.sender.role} at ${c.sender.company}`,
+    ].filter(Boolean).join(' | ') || 'none'}`,
     `Conversation:\n${c.thread.map((t) => `${t.from === 'client' ? 'Client' : 'Me'}: ${t.text}`).join('\n') || '(none)'}`,
     `Message to evaluate:\n${draft || '(empty — the system produced no draft)'}`,
   ].join('\n')

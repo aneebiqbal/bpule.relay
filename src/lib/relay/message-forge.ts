@@ -969,10 +969,16 @@ export function evaluateCommunication(input: CommunicationGateInput): Communicat
     grounding: input.grounding,
     approvedClaims: input.approvedClaims,
   })
-  for (const excerpt of claimCheck.unsupported) {
+  for (const excerpt of claimCheck.unsupportedCritical) {
     failures.push({
       kind: 'grounding',
       reason: `Unsupported claim not in the approved evidence: "${excerpt}"`,
+    })
+  }
+  for (const excerpt of claimCheck.unsupportedMinor) {
+    failures.push({
+      kind: 'generic',
+      reason: `Vague claim to replace with a named evidence point: "${excerpt}"`,
     })
   }
   // Wrong company is a hard identity failure: the draft would land in front of

@@ -44,6 +44,10 @@ export interface ClaimVerification {
   supported: string[]
   unsupported: string[]
   unverifiable: string[]
+  /** Unsupported claims that must never send (identity, money, achievements). */
+  unsupportedCritical: string[]
+  /** Unsupported vague claims a regeneration can repair by naming evidence. */
+  unsupportedMinor: string[]
 }
 
 export interface ClaimGroundingInput {
@@ -410,31 +414,38 @@ function termPresent(haystack: string, term: string): boolean {
   return false
 }
 
+/** Vague sender/capability phrasing a corrective pass can repair; everything else is critical. */
+const MINOR_CATEGORIES: ReadonlySet<ClaimCategory> = new Set<ClaimCategory>([
+  'sender_experience', 'technical_capability',
+])
+
 /**
  * Verify every consequential claim against the approved evidence. Abstains
  * (empty result) when no evidence was supplied — the gate never invents a
  * violation it cannot prove.
  */
 export function verifyClaims(text: string, input: ClaimGroundingInput = {}): ClaimVerification {
+  const empty: ClaimVerification = {
+    supported: [], unsupported: [], unverifiable: [], unsupportedCritical: [], unsupportedMinor: [],
+  }
   const evidence = [...(input.grounding ?? []), ...(input.approvedClaims ?? [])].filter(
     (value): value is string => typeof value === 'string' && value.trim().length > 0,
   )
-  if (evidence.length === 0) return { supported: [], unsupported: [], unverifiable: [] }
+  if (evidence.length === 0) return empty
 
   const haystack = normalizeText(evidence.join(' \n ')).replace(
     /\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)\b/g,
     (word) => NUMBER_WORDS[word],
   )
 
-  const result: ClaimVerification = { supported: [], unsupported: [], unverifiable: [] }
-  const entries: Array<{ excerpt: string; verdict: keyof ClaimVerification }> = []
+  const entries: Array<{ excerpt: string; verdict: 'supported' | 'unsupported' | 'unverifiable'; critical: boolean }> = []
   for (const claim of extractConsequentialClaims(text)) {
-    const verdict: keyof ClaimVerification = claim.hedged
+    const verdict: 'supported' | 'unsupported' | 'unverifiable' = claim.hedged
       ? 'unverifiable'
       : claim.terms.every((term) => termPresent(haystack, term))
         ? 'supported'
         : 'unsupported'
-    entries.push({ excerpt: claim.excerpt, verdict })
+    entries.push({ excerpt: claim.excerpt, verdict, critical: !MINOR_CATEGORIES.has(claim.category) })
   }
 
   // Keep the widest span when one match sits inside another: the longer
@@ -447,6 +458,12 @@ export function verifyClaims(text: string, input: ClaimGroundingInput = {}): Cla
         .slice(0, index)
         .some((prior) => prior.excerpt.toLowerCase().includes(lower))
     })
-  for (const entry of kept) result[entry.verdict].push(entry.excerpt)
+  const result: ClaimVerification = { ...empty }
+  for (const entry of kept) {
+    result[entry.verdict].push(entry.excerpt)
+    if (entry.verdict !== 'unsupported') continue
+    if (entry.critical) result.unsupportedCritical.push(entry.excerpt)
+    else result.unsupportedMinor.push(entry.excerpt)
+  }
   return result
 }

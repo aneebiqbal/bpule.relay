@@ -104,7 +104,7 @@ describe('V12.3 — support rule', () => {
     const result = verifyClaims('Happy to connect. Thanks! Sounds good.', {
       grounding: ['hiring a senior engineer'],
     })
-    expect(result).toEqual({ supported: [], unsupported: [], unverifiable: [] })
+    expect(result).toEqual({ supported: [], unsupported: [], unverifiable: [], unsupportedCritical: [], unsupportedMinor: [] })
   })
 
   it('a portfolio claim without evidence fails', () => {
@@ -141,7 +141,7 @@ describe('V12.3 — support rule', () => {
 
   it('abstains when no evidence is supplied', () => {
     const result = verifyClaims('I cut checkout failures by 40%.', {})
-    expect(result).toEqual({ supported: [], unsupported: [], unverifiable: [] })
+    expect(result).toEqual({ supported: [], unsupported: [], unverifiable: [], unsupportedCritical: [], unsupportedMinor: [] })
   })
 })
 
@@ -212,5 +212,30 @@ describe('V12.3 — gate wiring', () => {
     })
     expect(state.kinds).toContain('identity')
     expect(state.status).toBe('REVIEW')
+  })
+})
+
+describe('V12.3 — claim severity', () => {
+  it('a vague sender-experience claim is minor (regeneratable), not a hard failure', () => {
+    const result = verifyClaims('I work with energy software teams on delivery.', {
+      grounding: ['Building a fleet booking platform.'],
+    })
+    expect(result.unsupportedMinor.length).toBe(1)
+    expect(result.unsupportedCritical).toEqual([])
+    const state = gate({
+      text: 'Hi Dana, I work with energy software teams on delivery.',
+      channel: 'dm',
+      identity: SARAH_AT_ACME,
+      grounding: ['Building a fleet booking platform.'],
+    })
+    expect(state.kinds).toContain('generic')
+    expect(state.status).toBe('REGENERATE')
+  })
+
+  it('a fabricated portfolio achievement stays critical', () => {
+    const result = verifyClaims('I rebuilt two dbt pipelines for a retail client.', {
+      grounding: ['Building a fleet booking platform.'],
+    })
+    expect(result.unsupportedCritical.length).toBe(1)
   })
 })
