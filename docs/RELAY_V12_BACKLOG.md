@@ -45,3 +45,46 @@ weakness. Groq's JSON mode fails and silently falls back — not a viable arm.
 ## Verification
 - tsc clean · eslint 0 errors · build green.
 - Full suite: see release-candidate run.
+
+---
+
+# V12.3 — evidence intelligence, cost-aware brain & release
+
+Baseline `f230772a`; V12.3 head `e1986160`. Production `/api/version` = `80e874a0` (V7.2, idle).
+
+## Done
+- [x] **Cost metering** — real per-model pricing indexed from the provider registries;
+      `costPerToken=0` removed; usage + estimated cost captured; atomic budget
+      reserve/settle/release across retries and regeneration; unknown pricing fails closed
+      (`RELAY_AI_ALLOW_UNKNOWN_PRICING`); six classified provider failures; actual model
+      recorded separately from the selected model.
+- [x] **Cost-aware routing** — `RELAY_AI_ROUTING=free-first|balanced|quality-first|explicit`;
+      paid providers require `RELAY_AI_PAID_APPROVED=1`; default free-first.
+- [x] **Claim-level grounding** — deterministic claim extraction + verification with exact
+      excerpts; critical claims (identity/money/achievements) hard-fail, vague sender/
+      capability claims get one regeneration.
+- [x] **Evidence intelligence** — stable refs, source authority, freshness, verification,
+      exact excerpts, contradictions, facts-vs-hypotheses in the brief; approved knowledge
+      added to claimable text/numbers.
+- [x] **Brief fix** — objective now honors the strategy plan (was defaulting every case to a
+      service pitch, contradicting the strategy); explicit "no approved overlap" instruction.
+- [x] **Transcript/document context** — bounded (4000 chars), attributed, cached, labelled
+      "USER-PROVIDED CONTEXT — NOT VERIFIED EVIDENCE"; `/api/leads/[id]/context` GET/POST.
+- [x] **Preparation Details** — collapsed disclosure for evidence attribution, routing, cost.
+- [x] **Evaluation reliability** — v123 frozen set (39), `RELAY_LIVE_BENCH_JUDGE_MODEL`,
+      `RELAY_LIVE_BENCH_JUDGE_FILE`, `RELAY_LIVE_BENCH_AB` paired mode; judge-bias measured;
+      recruiter fixture retargeted; judge given the sender's approved profile.
+- [x] **Production evidence** — per-migration read-only SQL checklists; V12.2 migration is
+      safe to apply, 0044/0080 must hand-run, 0079 safe to skip.
+
+## Results (v123 frozen, fixed judge)
+Specific **4.79** · Grounded **4.63** · Relevant **4.88** · Strategic **4.79** · Commercial
+**4.29** · Identity/permission **5.00** · 0 leaks / 0 forbidden / 0 unnecessary blockers.
+Latency p50 8.8 s / p95 18.1 s on this run (target missed; judge ran inline).
+
+## Blocked / not done
+- [ ] Production data audit + deploy (no prod DB/SSH credentials).
+- [ ] Streaming token usage (estimated and labelled).
+- [ ] Redis/DB-backed budget persistence (in-memory seam).
+- [ ] Product marketing browser E2E (backend wired; controls verified).
+- [ ] Independent judge model beyond gpt-4o-mini.

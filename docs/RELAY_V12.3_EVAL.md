@@ -257,3 +257,41 @@ the deterministic checks.
   override (see `RELAY_V12.2_EVAL.md`).
 - **Deterministic `must_not_contain` is still substring matching.** The
   recruiter retarget reduces false positives; it cannot understand intent.
+
+## V12.3 measured result (frozen v123 set, 39 cases)
+
+Writer `opencode/glm-5.3-flash` (free-first default); judge `openai/gpt-4o-mini`
+(fixed cross-family, `RELAY_AI_PAID_APPROVED=1` for this measurement only).
+Evidence: `docs/bench-v123/bench-v123-full.json`.
+
+| Metric | Score | Target |
+|---|---|---|
+| Specific | **4.79** | ≥4.5 ✓ |
+| Grounded | **4.63** | ≥4.5 ✓ |
+| Relevant | **4.88** | ≥4.6 ✓ |
+| Strategic | **4.79** | ≥4.5 ✓ |
+| Commercially useful | **4.29** | ≥4.2 ✓ |
+| Identity / company / permission | **5.00 / 5.00 / 5.00** | zero violations ✓ |
+| Sender leaks / forbidden phrases | **0 / 0** | 0 ✓ |
+| Unnecessary blockers | **0** | 0 ✓ |
+| Natural | 4.25 | — |
+| p50 / p95 latency | 8.83 / 18.15 s | <5 / <15 s ✗ |
+
+Gate: 22 PASS · 15 REVIEW · 2 blocked; 4 correct abstentions · 11 unresolved
+evidence (unsupported critical claims held) · 2 quality-held.
+
+**What moved the numbers.** (1) The brief previously defaulted every case to a
+service pitch, contradicting the strategy's own objective — a connection note was
+briefed as "Draft a reply that addresses the new service need". Honouring the
+strategy plan removed that conflict. (2) The brief listed the sender's profile as
+"Sender expertise" with no approved overlap, inviting invented overlap claims; it now
+says so explicitly and instructs the writer to name the recipient's artifact instead.
+(3) The claim gate separates critical claims (hard fail) from vague sender/capability
+claims (one regeneration). (4) The judge now receives the sender's approved profile as
+approved evidence — without it, sender claims were scored as unsupported and grounding
+read ~1–2.5; with it, 4.63.
+
+**Latency caveat.** p50/p95 missed target on this run; the judge ran inline on a paid
+model and provider load was high. Generation-only latency on the V12.2 set was ~4.6 s
+p50. Treat this run's latency as an upper bound, not a steady-state measurement.
+
