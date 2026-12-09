@@ -49,6 +49,20 @@ targets a different host/database than the app. Production is Aiven Postgres
 
 Re-running is safe: recorded prefixes are skipped, so a partial run resumes.
 
+### Demo-seed abort risk (V12)
+
+`0044_seed_revenue_identities.sql`, `0079_seed_client_contracts.sql` and
+`0080_seed_portfolio_projects.sql` are fixture seeds bound to production-era
+profiles (`60000000-…`) and `auth.users` rows. They are pending in a clean
+ledger and can fail on Aiven/Postgres 18; a failure makes the runner exit
+non-zero, which makes `deploy/activate.sh` abort **before** the app switch.
+If they are pending in production, set `RELAY_SKIP_MIGRATIONS=0044,0079,0080`
+in `/home/deploy/apps/relay/.env.production` (activate.sh sources it with
+`set -a`); `deploy.yml` does not set this variable. Do not use
+`RELAY_SKIP_MIGRATIONS=1` for a release that still needs additive migrations.
+Local scratch `relay_local_mac`: 230 recorded, 17 pending (the three seeds are
+always in that pending set).
+
 ## Rollback
 
 There is no automatic down-migration. To roll back:
