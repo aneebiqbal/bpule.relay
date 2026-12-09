@@ -3,7 +3,8 @@ import type { AuthContext } from '@/lib/auth/organization'
 import { canOpenLead, repInScope, resolveOperationalScope } from '@/lib/operations/scope'
 import { createAssignedTask } from '@/lib/tasks/assigned-tasks'
 import { notifyOnce } from '@/lib/notifications/deliver'
-import { recordCommunicationPreference } from '@/lib/relay/learning-bridge'
+import { recordFeedbackReview } from '@/lib/relay/feedback-audit'
+import { recordCommunicationPreference } from '@/lib/relay/learning'
 import {
   FEEDBACK_CATEGORIES,
   FEEDBACK_CATEGORY_LABELS,
@@ -181,6 +182,7 @@ export async function flagWeakMessage(
     .select(FEEDBACK_COLUMNS)
     .eq('organization_id', auth.orgId)
     .eq('message_id', input.messageId)
+    .eq('signal_type', 'HUMAN_PREFERENCE')
     .maybeSingle()
   if (existingRes.error) return { ok: false, status: 404, error: 'Message not found.' }
   if (existingRes.data) {
@@ -201,7 +203,23 @@ export async function flagWeakMessage(
     })
     .select(FEEDBACK_COLUMNS)
     .single()
-  if (insertRes.error || !insertRes.data) return { ok: false, status: 400, error: 'Could not record the flag.' }
+  if (insertRes.error || !insertRes.data) {
+    // Lost a race against a concurrent identical flag: return the stored row
+    // rather than surfacing a spurious 400.
+    if ((insertRes.error as { code?: string } | null)?.code === '23505') {
+      const raced = await client
+        .from('message_feedback')
+        .select(FEEDBACK_COLUMNS)
+        .eq('organization_id', auth.orgId)
+        .eq('message_id', input.messageId)
+        .eq('signal_type', 'HUMAN_PREFERENCE')
+        .maybeSingle()
+      if (raced.data) {
+        return { ok: true, created: false, feedback: rowToFeedback(raced.data as Record<string, unknown>), coaching: null }
+      }
+    }
+    return { ok: false, status: 400, error: 'Could not record the flag.' }
+  }
   return { ok: true, created: true, feedback: rowToFeedback(insertRes.data as Record<string, unknown>), coaching: null }
 }
 
@@ -265,6 +283,17 @@ export async function reviewFeedback(
     return { ok: false, status: 400, error: 'An approved alternative is required.' }
   }
   const coachingNote = input.coachingNote ? clip(input.coachingNote, COACHING_NOTE_MAX) : null
+
+  // History first: a review without an audit event must not be possible. The
+  // audit row is append-only; a crash after it leaves an extra event
+  // (reconcilable), whereas update-first could leave an unaudited decision.
+  const audited = await recordFeedbackReview(client, auth, {
+    feedbackId: input.feedbackId,
+    action: input.action === 'approve' ? 'APPROVED' : 'DISMISSED',
+    approvedText,
+    coachingNote,
+  })
+  if (!audited) return { ok: false, status: 400, error: 'Could not record the review.' }
 
   const updateRes = await client
     .from('message_feedback')

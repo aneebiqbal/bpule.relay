@@ -21,7 +21,7 @@ const serverMock = vi.hoisted(() => ({ auth: vi.fn(), client: null as unknown })
 
 vi.mock('@/lib/operations/scope', () => scopeMock)
 vi.mock('@/lib/tasks/assigned-tasks', () => tasksMock)
-vi.mock('@/lib/relay/learning-bridge', () => learningMock)
+vi.mock('@/lib/relay/learning', () => learningMock)
 vi.mock('@/lib/notifications/deliver', () => notifyMock)
 vi.mock('@/lib/supabase/server', () => ({
   createServerSupabase: async () => serverMock.client,
