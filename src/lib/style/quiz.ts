@@ -1,4 +1,5 @@
 import type { StyleCard } from '@/lib/domain/types'
+import { normalizeGreetingWord } from '@/lib/identity/greeting'
 
 export interface QuizAnswers {
   contractions: 'mostly_yes' | 'sometimes' | 'mostly_no'
@@ -136,7 +137,7 @@ export function styleCardFromQuiz(q: QuizAnswers): StyleCard {
     punctuation: q.punctuation,
     openers: q.openers,
     emoji_use: q.emoji === 'light' ? 'light' : 'none',
-    greeting: q.greeting.trim() || 'Hey',
+    greeting: normalizeGreetingWord(q.greeting.trim() || 'Hey'),
     sign_off: q.signOff.trim() || 'Best',
     never_words: listFromCsv(q.neverWords),
     preferred_words: listFromCsv(q.preferredWords),

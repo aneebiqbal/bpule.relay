@@ -1,4 +1,5 @@
 import type { StyleCard } from '@/lib/domain/types'
+import { normalizeGreetingWord } from '@/lib/identity/greeting'
 
 /**
  * The single place that turns a style card into prompt directives.
@@ -19,7 +20,7 @@ export function injectStyleCard(card: StyleCard | null | undefined): string {
   )
   lines.push(`Open cold messages with ${card.openers === 'question' ? 'a question' : 'a statement'}.`)
   if (card.emoji_use === 'light') lines.push('An emoji is acceptable occasionally. Otherwise none.')
-  if (card.greeting) lines.push(`Greeting: ${card.greeting}`)
+  if (card.greeting) lines.push(`Greeting: ${normalizeGreetingWord(card.greeting)}`)
   if (card.sign_off) lines.push(`Sign off with: ${card.sign_off}`)
   if (card.never_words?.length) {
     lines.push(`Never use these words or phrases: ${card.never_words.join(', ')}.`)
