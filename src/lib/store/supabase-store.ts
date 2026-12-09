@@ -3498,8 +3498,9 @@ export class SupabaseStore implements ScoutStore {
   }
 
   /**
-   * Canonical Upwork scope. One resolver for every role:
-   * rep → own jobs, manager → managed team, admin/owner → organization.
+   * Canonical Upwork scope, used for both reading and acting. One resolver for
+   * every role: rep → own jobs, manager → managed team (+ self), admin/owner →
+   * organization (null).
    */
   async resolveUpworkRepScope(): Promise<string[] | null> {
     const auth = await getAuthContext()
@@ -3580,11 +3581,18 @@ export class SupabaseStore implements ScoutStore {
     throw error
   }
 
+  /**
+   * Status transition on a job. `actorScopeRepIds` is the caller's resolved
+   * operational scope: null = whole org (admin/owner), otherwise the owners in
+   * scope. Omitted keeps the legacy owner-only default for existing callers;
+   * the tenant predicate is always present.
+   */
   async updateUpworkJob(
     id: string,
     updates: {
       status?: UpworkJob['status']
     },
+    actorScopeRepIds?: string[] | null,
   ): Promise<void> {
     const payload: Record<string, unknown> = { updated_at: new Date().toISOString() }
     if (updates.status !== undefined) payload.status = updates.status
@@ -3593,7 +3601,11 @@ export class SupabaseStore implements ScoutStore {
       .update(payload)
       .eq('id', id)
       .eq('organization_id', this.orgId)
-    if (this.rep.role !== 'admin') query = query.eq('owner_rep_id', this.rep.id)
+    if (actorScopeRepIds === undefined) {
+      if (this.rep.role !== 'admin') query = query.eq('owner_rep_id', this.rep.id)
+    } else if (actorScopeRepIds !== null) {
+      query = query.in('owner_rep_id', actorScopeRepIds)
+    }
     const { data, error } = await query.select('id')
     if (error) throw error
     if (!data?.length) throw new Error('Could not update this job.')

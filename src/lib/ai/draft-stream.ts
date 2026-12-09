@@ -1,15 +1,13 @@
 import type { Message, Profile, ProofItem } from '@/lib/domain/types'
 import type { SelfCheck, DraftResult, DraftInput, DraftVariant, DraftCallLog } from '@/lib/ai/draft'
-import { baseDraftSystem, buildCorrectiveFeedback, buildUserPrompt, generateDraft, normalizeClientGreeting } from '@/lib/ai/draft'
+import { baseDraftSystem, buildUserPrompt, generateDraft, normalizeClientGreeting } from '@/lib/ai/draft'
 import type { CostTierName } from '@/lib/ai/routing'
 import { hasProvider } from '@/lib/ai/config'
 import { sanitizeDraft } from '@/lib/facts/sanitize'
 import { generate as runtimeGenerate } from '@/lib/ai/runtime'
 import {
-  assessQuestionCoverage,
   buildQuestionPlanBlock,
   extractExplicitBuyerQuestions,
-  hasInventedAvailability,
 } from '@/lib/relay/buyer-questions'
 import {
   resolveGenerationOutcome,
@@ -20,6 +18,14 @@ import {
 } from '@/lib/relay/draft-generation-state'
 import { resolveConversationIntent } from '@/lib/conversation/intent'
 import { isExplicitOptOut } from '@/lib/sales/relationship-intelligence'
+import {
+  evaluateCommunication,
+  type CommunicationQualityState,
+} from '@/lib/relay/message-forge'
+import type { MessageStageContext } from '@/lib/writing/engine'
+
+/** The draft plus the quality state the composer must render. */
+export type StreamDraftResult = DraftResult & { qualityState?: CommunicationQualityState }
 
 export type DraftStreamEvent =
   | { type: 'status'; message: string }
@@ -29,6 +35,7 @@ export type DraftStreamEvent =
   | { type: 'draft'; chunk: string }
   | { type: 'variant'; draft: DraftVariant }
   | { type: 'selfcheck'; pass: boolean; selfCheck: SelfCheck }
+  | { type: 'quality'; state: CommunicationQualityState }
   | { type: 'done'; draft: DraftResult; matchedProof: ProofItem | null }
   | { type: 'error'; message: string }
   | { type: 'generation_block'; block: GenerationBlock; leadId: string }
@@ -80,7 +87,7 @@ export async function streamDraft(
   matchedProof: ProofItem | null,
   profile: Profile | null,
   generationMode: 'standard' | 'premium' = 'standard',
-): Promise<DraftResult> {
+): Promise<StreamDraftResult> {
   const streamStart = Date.now()
   const msRemaining = () => STREAM_BUDGET_MS - (Date.now() - streamStart)
   const hasTimeForAttempt = (minMs: number) => msRemaining() > minMs
@@ -110,7 +117,8 @@ export async function streamDraft(
   // block (permission/identity/sending, or score/research on a cold lead) stops
   // the draft; a stale score on a reply with a verified inbound turn only
   // produces a visible notice and drafting continues.
-  const outcome = resolveGenerationOutcome(generationPrerequisitesFrom(input))
+  const prerequisites = generationPrerequisitesFrom(input)
+  const outcome = resolveGenerationOutcome(prerequisites)
   if (outcome.block) {
     const empty = emptyDraftResult(input, outcome.block)
     emit({ type: 'generation_block', block: outcome.block, leadId: input.leadId })
@@ -132,6 +140,12 @@ export async function streamDraft(
   )
   if (questionBlock) user = `${user}\n\n${questionBlock}`
   const callLog: DraftCallLog[] = []
+  const stageContext = buildStageContext(input)
+  const identity = {
+    expectedRecipientName: input.extracted.name ?? input.lead.contactName,
+    expectedCompany: input.lead.company,
+  }
+  const grounding = groundingFor(input)
 
   // Contextual status messages based on message type (no model/tier details)
   const statusMessage = input.type === 'connection' ? 'Writing connection note...'
@@ -140,44 +154,225 @@ export async function streamDraft(
     : 'Writing message...'
   emit({ type: 'status', message: statusMessage })
 
-  // Single generation with FAST_STRUCTURED (native JSON from OpenAI).
-  // No quality-gate rejection: if the model returns text, we use it.
-  // Fallback ONLY if every provider fails or returns empty.
-  const raw = await runtimeGenerate<RawVariant>({
-    task: 'FAST_STRUCTURED',
-    system,
-    user,
-    schema: DRAFT_SCHEMA as unknown as Record<string, unknown>,
-    maxTokens: 1024,
-    temperature: 0.7,
-    callSite: 'draft-stream:generate',
-    feature: input.type === 'connection' ? 'connection_note' : input.type === 'followup' ? 'follow_up' : input.type === 'reply' ? 'reply' : 'dm',
-    leadId: input.leadId,
-    skipCache: true,
-  })
-    .then((r) => {
-      callLog.push({ costTier: (r.trace.costTier || 'tier1') as CostTierName, host: r.trace.provider, estimatedCostUsd: r.trace.estimatedCostUsd })
-      return r.data
+  // Up to two attempts. The first is a normal generation; the second carries
+  // the gate's failure reasons, and only when every failure is correctable.
+  // A hard failure (identity/permission/grounding/unsupported claim) never
+  // gets a second roll — it goes straight to an actionable review state.
+  const MAX_ATTEMPTS = 2
+  let correctiveReasons: string[] = []
+  let lastGate: CommunicationQualityState | null = null
+  let lastVariant: ReturnType<typeof normalizeVariant> | null = null
+
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const userPrompt = correctiveReasons.length > 0
+      ? `${user}\n\n${buildQualityFeedback(correctiveReasons)}`
+      : user
+    const raw = await runtimeGenerate<RawVariant>({
+      task: 'FAST_STRUCTURED',
+      system,
+      user: userPrompt,
+      schema: DRAFT_SCHEMA as unknown as Record<string, unknown>,
+      maxTokens: 1024,
+      temperature: 0.7,
+      callSite: 'draft-stream:generate',
+      feature: input.type === 'connection' ? 'connection_note' : input.type === 'followup' ? 'follow_up' : input.type === 'reply' ? 'reply' : 'dm',
+      leadId: input.leadId,
+      skipCache: true,
     })
-    .catch((err) => {
-      console.error('[draft-stream] Generation failed:', err instanceof Error ? err.message : String(err))
-      return null
+      .then((r) => {
+        callLog.push({ costTier: (r.trace.costTier || 'tier1') as CostTierName, host: r.trace.provider, estimatedCostUsd: r.trace.estimatedCostUsd })
+        return r.data
+      })
+      .catch((err) => {
+        console.error('[draft-stream] Generation failed:', err instanceof Error ? err.message : String(err))
+        return null
+      })
+
+    const variant = raw ? normalizeVariant(raw, input) : null
+    if (!variant || variant.draftText.trim().length === 0) break
+    lastVariant = variant
+
+    const gate = safeEvaluateCommunication({
+      text: variant.draftText,
+      channel: input.type,
+      strategy: input.strategy ?? null,
+      stageContext,
+      identity,
+      permission: prerequisites.permission,
+      threadStatus: prerequisites.threadStatus,
+      priorMessages: stageContext.priorMessages ?? [],
+      latestInbound: input.type === 'reply' ? (input.conversationContext ?? null) : null,
+      grounding,
     })
 
-  const variant = raw ? normalizeVariant(raw, input) : null
+    if (gate.status === 'PASS') {
+      return await streamFinalDraft(
+        input,
+        emit,
+        matchedProof,
+        variant,
+        null,
+        attempt === 1 ? 'Generated.' : 'Regenerated after quality feedback.',
+        callLog,
+        undefined,
+        gate,
+      )
+    }
 
-  // Use model output if non-empty after sanitization
-  if (variant && variant.draftText.trim().length > 0) {
-    return await streamFinalDraft(input, emit, matchedProof, variant, null, 'Generated.', callLog)
+    lastGate = gate
+    if (gate.status === 'REVIEW') {
+      return reviewDraftResult(input, emit, matchedProof, gate, callLog)
+    }
+    correctiveReasons = gate.reasons
   }
 
-  // All providers failed or returned empty — use fallback
+  // Exhausted attempts, or the provider failed / returned empty on the last try.
+  if (lastGate && lastGate.status !== 'PASS') {
+    // A quality-only failure (too long / generic / AI tell) is not unsafe: the
+    // rep gets the text back, flagged for review. An unsafe failure (wrong
+    // name or company, cross-lead leak, permission, invented claim) withholds
+    // the text entirely.
+    if (lastGate.status === 'REGENERATE' && lastVariant && !lastGate.unsafe) {
+      const reviewState: CommunicationQualityState = {
+        ...lastGate,
+        status: 'REVIEW',
+        passed: false,
+        action: `Needs review before sending: ${lastGate.reasons[0] ?? 'quality check failed'}`,
+        actionHint: 'quality',
+      }
+      return await streamFinalDraft(
+        input, emit, matchedProof, lastVariant, null,
+        'Needs review after regeneration.', callLog, undefined, reviewState,
+      )
+    }
+    return reviewDraftResult(input, emit, matchedProof, lastGate, callLog)
+  }
+
+  // All providers failed or returned empty — use the deterministic fallback,
+  // but still run it through the same gate: a fallback is not a bypass.
   emit({ type: 'status', message: 'Using fallback draft' })
   const fallback = buildDeterministicFallback(input, callLog)
-  emit({ type: 'draft', chunk: fallback.draftText })
-  emit({ type: 'selfcheck', pass: true, selfCheck: fallback.selfCheck })
-  emit({ type: 'done', draft: fallback, matchedProof })
-  return fallback
+  const fallbackGate = safeEvaluateCommunication({
+    text: fallback.draftText,
+    channel: input.type,
+    strategy: input.strategy ?? null,
+    stageContext,
+    identity,
+    permission: prerequisites.permission,
+    threadStatus: prerequisites.threadStatus,
+    priorMessages: stageContext.priorMessages ?? [],
+    latestInbound: input.type === 'reply' ? (input.conversationContext ?? null) : null,
+    grounding,
+  })
+  if (fallbackGate.status === 'REVIEW') {
+    return reviewDraftResult(input, emit, matchedProof, fallbackGate, callLog)
+  }
+  const fallbackResult: StreamDraftResult = {
+    ...fallback,
+    selfCheck: { ...fallback.selfCheck, qualityGateReasons: fallbackGate.reasons },
+    passed: fallback.passed && fallbackGate.passed,
+    qualityState: fallbackGate,
+  }
+  emit({ type: 'draft', chunk: fallbackResult.draftText })
+  emit({ type: 'selfcheck', pass: fallbackResult.passed, selfCheck: fallbackResult.selfCheck })
+  emit({ type: 'done', draft: fallbackResult, matchedProof })
+  return fallbackResult
+}
+
+function buildStageContext(input: DraftInput): MessageStageContext {
+  const history = input.history ?? []
+  const outbound = history
+    .filter((m) => m.direction === 'outbound' && (m.sentText ?? '').trim())
+    .map((m) => m.sentText!.trim())
+  return {
+    prospectName: input.extracted.name ?? input.lead.contactName,
+    company: input.lead.company,
+    priorMessages: outbound,
+    connectionNote: history.find((m) => m.direction === 'outbound' && m.type === 'connection')?.sentText ?? null,
+    firstDm: history.find((m) => m.direction === 'outbound' && (m.type === 'dm' || m.type === 'upwork'))?.sentText ?? null,
+  }
+}
+
+function groundingFor(input: DraftInput): string[] {
+  return [
+    input.extracted.signalEvidence,
+    input.lead.signalEvidence,
+    input.lead.verbatimQuote,
+    input.lead.company,
+    input.extracted.name,
+    ...(input.lead.tags ?? []),
+  ].filter((v): v is string => Boolean(v && v.trim()))
+}
+
+function buildQualityFeedback(reasons: string[]): string {
+  return [
+    'QUALITY FEEDBACK — your previous draft failed the hard quality gate. Fix every point below and return a new draft:',
+    ...reasons.map((r) => `- ${r}`),
+    'Return only the corrected draft.',
+  ].join('\n')
+}
+
+function safeEvaluateCommunication(input: Parameters<typeof evaluateCommunication>[0]): CommunicationQualityState {
+  try {
+    return evaluateCommunication(input)
+  } catch (err) {
+    // A gate bug must not silently pass unsafe text, but it must also not
+    // dead-end the composer: surface the error and let the rep review.
+    console.error('[draft-stream] Quality gate failed:', err instanceof Error ? err.message : String(err))
+    return {
+      status: 'REVIEW',
+      passed: false,
+      hardBlock: true,
+      unsafe: true,
+      reasons: ['The quality gate could not run. Review this draft before sending.'],
+      kinds: ['other'],
+      blocking: ['The quality gate could not run.'],
+      correctable: false,
+      action: 'The quality gate could not run. Review this draft before sending.',
+      actionHint: 'quality',
+      attempts: 0,
+    }
+  }
+}
+
+function reviewDraftResult(
+  input: DraftInput,
+  emit: (e: DraftStreamEvent) => void,
+  matchedProof: ProofItem | null,
+  gate: CommunicationQualityState,
+  callLog: DraftCallLog[],
+): StreamDraftResult {
+  const state: CommunicationQualityState = { ...gate, attempts: callLog.length }
+  emit({ type: 'quality', state })
+  const lastCall = callLog.length > 0 ? callLog[callLog.length - 1] : null
+  const modelUsed = lastCall
+    ? `${lastCall.host}${lastCall.costTier ? ` (${lastCall.costTier})` : ''}`
+    : 'unknown'
+  const draft: StreamDraftResult = {
+    leadId: input.leadId,
+    type: input.type,
+    // Never expose the unsafe text: the composer renders the review state.
+    draftText: '',
+    selfCheck: {
+      test1ReplyOrDelete: false,
+      test1Note: state.action,
+      test2NotGeneric: false,
+      test2Note: state.action,
+      codeChecks: { companyMentioned: false, specificEvidenceMentioned: false },
+      qualityGateReasons: state.reasons,
+    },
+    passed: false,
+    modelUsed,
+    attempts: callLog.length,
+    strippedNumbers: [],
+    hadEmDash: false,
+    hadExclamation: false,
+    requestedCall: false,
+    callLog,
+    qualityState: state,
+  }
+  emit({ type: 'done', draft, matchedProof })
+  return draft
 }
 
 async function streamFinalDraft(
@@ -188,8 +383,9 @@ async function streamFinalDraft(
   secondary: ReturnType<typeof normalizeVariant> | null,
   pickReason: string,
   callLog: DraftCallLog[],
-  escalationReason?: string,
-): Promise<DraftResult> {
+  escalationReason: string | undefined,
+  gate: CommunicationQualityState,
+): Promise<StreamDraftResult> {
   // Stream the primary draft in chunks so the UI feels alive.
   const text = primary.draftText
   const chunkSize = 4
@@ -201,40 +397,10 @@ async function streamFinalDraft(
     }
   }
 
-  let qualityGatePassed = primary.passed
-  let qualityGateReasons: string[] = []
-  try {
-    const { evaluateMessage, feelsSurveillance, isGeneric } = await import('@/lib/relay/message-forge')
-    // Forward the draft type as-is: evaluateMessage derives the stage gates
-    // (connection / first_dm / follow_up / reply) from the channel.
-    const channel = input.type
-    const evaluation = evaluateMessage(primary.draftText, input.strategy ?? null, channel)
-    const surveillance = feelsSurveillance(primary.draftText)
-    const generic = isGeneric(primary.draftText, input.lead.company)
-    qualityGatePassed = primary.passed && evaluation.passed && !surveillance && !generic
-    qualityGateReasons = [...evaluation.reasons]
-    if (surveillance) qualityGateReasons.push('Surveillance-like opening')
-    if (generic) qualityGateReasons.push('Too generic')
-  } catch { /* quality gate import failed — self-check result only */ }
+  const qualityGatePassed = primary.passed && gate.passed
+  const qualityGateReasons = gate.reasons
 
-  // Reply completeness gate (REL-QA-009): every explicit buyer question must be
-  // addressed, and no calendar slot may be invented.
-  if (input.type === 'reply') {
-    const questions = extractExplicitBuyerQuestions(input.conversationContext ?? '')
-    if (questions.length > 0) {
-      const coverage = assessQuestionCoverage(questions, primary.draftText)
-      if (!coverage.complete) {
-        qualityGatePassed = false
-        const missing = coverage.questions.filter((q) => q.status === 'NEEDS_VERIFICATION').map((q) => q.topic)
-        qualityGateReasons.push(`Unanswered buyer question(s): ${missing.join(', ')}`)
-      }
-    }
-    if (hasInventedAvailability(primary.draftText)) {
-      qualityGatePassed = false
-      qualityGateReasons.push('Proposed a specific calendar slot without a calendar source')
-    }
-  }
-
+  if (gate.status !== 'PASS') emit({ type: 'quality', state: gate })
   emit({ type: 'selfcheck', pass: qualityGatePassed, selfCheck: { ...primary.selfCheck, qualityGateReasons } })
 
   if (secondary) {
@@ -255,12 +421,13 @@ async function streamFinalDraft(
     ? `${winningCall.host}${winningCall.costTier ? ` (${winningCall.costTier})` : ''}`
     : 'unknown'
 
-  const draft: DraftResult = {
+  const draft: StreamDraftResult = {
     leadId: input.leadId,
     type: input.type,
     draftText: primary.draftText,
     selfCheck: { ...primary.selfCheck, qualityGateReasons },
     passed: qualityGatePassed,
+    qualityState: gate,
     modelUsed,
     attempts: callLog.length,
     strippedNumbers: primary.strippedNumbers,
@@ -363,6 +530,21 @@ function deriveGenerationPermission(
     return {
       permission: 'opted_out',
       reason: `They asked not to be contacted ("${intent.decidingText}"). All outreach is blocked.`,
+    }
+  }
+  // A decline or a closed thread is not a sendable conversation. It is not an
+  // opt-out (the relationship layer keeps it reviewable), but no draft may be
+  // presented as ready: the quality gate turns this into a review state.
+  if (intent.class === 'NEGATIVE') {
+    return {
+      permission: 'requires_review',
+      reason: `They declined ("${intent.decidingText ?? 'not interested'}"). Review before any further outreach.`,
+    }
+  }
+  if (intent.class === 'CLOSED') {
+    return {
+      permission: 'requires_review',
+      reason: 'This conversation is closed. Review before drafting anything further.',
     }
   }
   return { permission: 'permitted', reason: null }

@@ -10,7 +10,13 @@ import { loadSenderCandidates } from './sender-suggestion'
 import { computeHistoricalOutcomes, toRoutingFormat } from './historical-outcomes'
 import { rankSendersForLead, type RoutingLeadContext, type RoutingResult, type SenderProfile } from './sender-routing-engine'
 import type { V3LeadDecisionPacket } from '@/lib/intelligence-v3/types'
-import type { SourceFactsSummary } from '@/lib/intelligence-v3/source-facts-model'
+import {
+  buildCommercialProfile,
+  type CommercialProfile,
+  type EvidenceUncertainty,
+  type SourceFactsSummary,
+} from '@/lib/intelligence-v3/source-facts-model'
+import type { CommercialObjective } from '@/lib/sales/relationship-intelligence'
 
 export interface RoutingLeadLike {
   company?: string | null
@@ -117,4 +123,203 @@ export async function loadSenderProfiles(
 /** Rank the org's senders for a stored lead. The one call every surface makes. */
 export function routeLead(lead: RoutingLeadLike, packet: V3LeadDecisionPacket | null, senders: SenderProfile[], platform: string | null = null): RoutingResult {
   return rankSendersForLead(buildRoutingLeadContext(lead, packet, platform), senders, lead.senderProfileId ?? null)
+}
+
+// ── Objective-scoped evidence selection ─────────────────────────────────────
+//
+// The writer must retrieve a few relevant, fresh, sourced facts for ONE
+// objective — never the whole history. This is the pure selector; the caller
+// passes the stored canonical blob (profile included) and the live thread
+// context, and gets back ranked evidence with a reason for each item.
+
+export interface EvidenceThreadContext {
+  /** Terms from the current thread/objective the evidence should speak to. */
+  terms?: string[]
+  stage?: string | null
+  /** Research findings for the subject, already loaded (no re-analysis here). */
+  researchFindings?: Array<{
+    title?: string | null
+    summary?: string | null
+    sourceUrl?: string | null
+    score?: number | null
+    publishedAt?: string | null
+    ageDays?: number | null
+  }>
+}
+
+export interface SelectedEvidence {
+  kind: string
+  text: string
+  reason: string
+  score: number
+  ageDays: number | null
+  uncertainty: EvidenceUncertainty
+  sourceLine: string | null
+}
+
+const OBJECTIVE_KIND_WEIGHTS: Partial<Record<CommercialObjective, Record<string, number>>> = {
+  service_opportunity: { problem: 5, provider: 4, capability: 3, initiative: 3, recent_post: 2, technical: 3, positioning: 1, service: 1 },
+  sales_distribution_partnership: { positioning: 4, product: 4, provider: 3, inHouse: 3, service: 2, achievement: 2, businessModel: 3, relationship: 2 },
+  referral_relationship: { positioning: 3, achievement: 3, interest: 3, recent_post: 2, relationship: 2 },
+  referral: { positioning: 3, achievement: 3, interest: 3, recent_post: 2, relationship: 2 },
+  product_collaboration: { product: 5, initiative: 4, positioning: 3, technical: 2, recent_post: 2 },
+  technical_exchange: { technical: 5, capability: 4, initiative: 3, problem: 2, product: 2 },
+  technical_collaboration: { technical: 5, capability: 4, initiative: 3, problem: 2, product: 2 },
+  peer_partnership: { positioning: 3, interest: 3, product: 2, provider: 2, recent_post: 2 },
+  product_feedback: { product: 4, recent_post: 4, problem: 2, interest: 2, initiative: 2 },
+  future_opportunity: { initiative: 4, recent_post: 3, interest: 3, positioning: 2, achievement: 2 },
+  future_relationship: { initiative: 3, recent_post: 2, interest: 3, positioning: 2 },
+  respectful_closure: {},
+  no_action: {},
+}
+
+const OBJECTIVE_LABEL: Partial<Record<CommercialObjective, string>> = {
+  service_opportunity: 'service opportunity',
+  sales_distribution_partnership: 'sales / distribution partnership',
+  referral_relationship: 'referral relationship',
+  referral: 'referral',
+  product_collaboration: 'product collaboration',
+  technical_exchange: 'technical exchange',
+  technical_collaboration: 'technical collaboration',
+  peer_partnership: 'peer partnership',
+  product_feedback: 'product feedback',
+  future_opportunity: 'future opportunity',
+  future_relationship: 'future relationship',
+  respectful_closure: 'respectful closure',
+  no_action: 'no action',
+}
+
+const STALE_EVIDENCE_DAYS = 180
+
+function evidenceTokens(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9+#\s]/g, ' ')
+      .split(/\s+/)
+      .filter((word) => word.length >= 3),
+  )
+}
+
+function profileFromCanonical(canonical: unknown): CommercialProfile | null {
+  if (!canonical || typeof canonical !== 'object') return null
+  const record = canonical as Record<string, unknown>
+  const profile = record.profile
+  if (profile && typeof profile === 'object' && Array.isArray((profile as CommercialProfile).recentPosts)) {
+    return profile as CommercialProfile
+  }
+  // Stored leads written before the profile existed: rebuild deterministically
+  // from the packet's verified facts. No model call, no raw-text re-analysis.
+  const facts = factsFromCanonical(canonical)
+  const rawSource = record.rawSource as { rawInput?: unknown } | undefined
+  const rawInput = typeof rawSource?.rawInput === 'string' ? rawSource.rawInput : ''
+  return facts ? buildCommercialProfile(facts, rawInput) : null
+}
+
+/**
+ * Top-N evidence for one objective. Objective-scoped, freshness-filtered,
+ * unrelated items dropped. Pure: the same canonical + context always returns
+ * the same list.
+ */
+export function selectEvidenceForObjective(
+  canonical: unknown,
+  objective: CommercialObjective,
+  threadContext: EvidenceThreadContext = {},
+  limit = 5,
+): SelectedEvidence[] {
+  const profile = profileFromCanonical(canonical)
+  if (!profile) return []
+
+  const weights = OBJECTIVE_KIND_WEIGHTS[objective] ?? {}
+  const terms = new Set((threadContext.terms ?? []).flatMap((term) => [...evidenceTokens(term)]))
+  const candidates: Array<{ kind: string; text: string; ageDays: number | null; uncertainty: EvidenceUncertainty; sourceLine: string | null }> = []
+
+  const add = (
+    kind: string,
+    items: Array<{ value: string; line?: string | null; uncertainty: EvidenceUncertainty; ageDays?: number | null }>,
+  ) => {
+    for (const item of items) {
+      candidates.push({
+        kind,
+        text: item.value,
+        ageDays: item.ageDays ?? null,
+        uncertainty: item.uncertainty,
+        sourceLine: item.line ?? null,
+      })
+    }
+  }
+
+  add('positioning', profile.positioning)
+  add('product', profile.products)
+  add('service', profile.services)
+  add('capability', profile.technicalCapabilities)
+  add('initiative', profile.initiatives)
+  add('recent_post', profile.recentPosts)
+  add('achievement', profile.achievements)
+  add('problem', profile.problems)
+  add('provider', profile.providers)
+  add('inHouse', profile.inHouseCapabilities)
+  add('interest', profile.interests)
+  if (profile.businessModel) {
+    candidates.push({
+      kind: 'businessModel',
+      text: `Business model: ${profile.businessModel.value}`,
+      ageDays: null,
+      uncertainty: profile.businessModel.uncertainty,
+      sourceLine: profile.businessModel.evidence[0]?.line ?? null,
+    })
+  }
+  if (profile.relationship) {
+    candidates.push({
+      kind: 'relationship',
+      text: `Relationship: ${profile.relationship.value}`,
+      ageDays: null,
+      uncertainty: profile.relationship.uncertainty,
+      sourceLine: profile.relationship.evidence[0]?.line ?? null,
+    })
+  }
+  for (const finding of threadContext.researchFindings ?? []) {
+    const text = [finding.title, finding.summary].filter(Boolean).join(' — ')
+    if (!text) continue
+    const parsedAge = finding.publishedAt ? Math.round((Date.now() - Date.parse(finding.publishedAt)) / 86_400_000) : null
+    const ageDays = finding.ageDays ?? (parsedAge !== null && Number.isFinite(parsedAge) ? parsedAge : null)
+    candidates.push({ kind: 'research', text, ageDays, uncertainty: 'LOW', sourceLine: finding.sourceUrl ?? null })
+  }
+
+  const selected: SelectedEvidence[] = []
+  for (const candidate of candidates) {
+    if (candidate.ageDays !== null && candidate.ageDays > STALE_EVIDENCE_DAYS) continue
+    const kindWeight = weights[candidate.kind] ?? 0
+    const hay = evidenceTokens(candidate.text)
+    const overlap = [...terms].filter((term) => hay.has(term)).length
+    // Unrelated: neither the objective nor the thread terms speak to it.
+    if (kindWeight === 0 && overlap === 0) continue
+
+    let score = kindWeight + Math.min(6, overlap * 2)
+    if (candidate.ageDays !== null) {
+      if (candidate.ageDays <= 30) score += 3
+      else if (candidate.ageDays <= 90) score += 1
+    }
+    if (candidate.uncertainty === 'LOW') score += 2
+    else if (candidate.uncertainty === 'HIGH') score -= 2
+
+    const objectiveLabel = OBJECTIVE_LABEL[objective] ?? objective.replace(/_/g, ' ')
+    const parts = [`${candidate.kind.replace(/_/g, ' ')} is ${objectiveLabel} evidence`]
+    if (overlap > 0) parts.push(`matches ${overlap} thread term${overlap === 1 ? '' : 's'}`)
+    if (candidate.ageDays !== null) parts.push(`${candidate.ageDays}d old`)
+    if (candidate.uncertainty === 'HIGH') parts.push('uncertain')
+    selected.push({
+      kind: candidate.kind,
+      text: candidate.text,
+      reason: parts.join('; '),
+      score,
+      ageDays: candidate.ageDays,
+      uncertainty: candidate.uncertainty,
+      sourceLine: candidate.sourceLine,
+    })
+  }
+
+  return selected
+    .sort((a, b) => b.score - a.score || (a.ageDays ?? Number.POSITIVE_INFINITY) - (b.ageDays ?? Number.POSITIVE_INFINITY) || a.text.localeCompare(b.text))
+    .slice(0, Math.max(0, limit))
 }

@@ -18,6 +18,8 @@ import {
   listAssignedProfiles,
   listAssignedProfilesForRep,
 } from '@/lib/profiles/assigned-profiles'
+import { classifyClientMessage } from '@/lib/conversation/intent'
+import { resolveRecipientIdentity } from '@/lib/identity/contract'
 
 /**
  * POST /api/upwork/jobs/[id]/reply
@@ -33,6 +35,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params
+  const startedAt = Date.now()
 
   let body: { clientMessage?: string; proposalContext?: string; profileId?: string; repId?: string }
   try {
@@ -179,6 +182,13 @@ export async function POST(
     },
   } as const
 
+  // Deterministic client intent: what the latest message actually asks for.
+  // Used for the private explanation, never asserted to the client.
+  const clientIntent = classifyClientMessage(body.clientMessage)
+  const explanation = generationContext.rankedProof.length > 0
+    ? `Grounded in ${generationContext.rankedProof.length} ranked proof item(s); latest client intent: ${clientIntent.intent}.`
+    : `No canonical proof available for this identity; reply kept to profile-level facts. Latest client intent: ${clientIntent.intent}.`
+
   try {
     const result = await generate<{ reply: string; self_check_passed: boolean; self_check_note: string }>({
       task: 'FAST_STRUCTURED',
@@ -212,9 +222,24 @@ export async function POST(
       selfCheckNote: result.data.self_check_note,
       profileId: senderProfile.profile.id,
       evidenceUsed: generationContext.rankedProof.map((p) => ({ id: p.id, kind: p.kind, title: p.title, url: p.url })),
+      // Workspace context: who the client is, what they last asked for, why this
+      // reply was written, and how long it took.
+      recipient: resolveRecipientIdentity({ contactName: job.clientName }),
+      latestIntent: `${clientIntent.intent} (${clientIntent.reason})`,
+      explanation,
+      latencyMs: Date.now() - startedAt,
     })
   } catch {
-    return NextResponse.json({ error: 'Reply generation failed. Please try again.' }, { status: 500 })
+    return NextResponse.json(
+      {
+        error: 'Reply generation failed. Please try again.',
+        recoverable: true,
+        latestIntent: clientIntent.intent,
+        explanation: 'The provider call failed; no reply was produced. Retry is safe.',
+        latencyMs: Date.now() - startedAt,
+      },
+      { status: 500 },
+    )
   }
 }
 

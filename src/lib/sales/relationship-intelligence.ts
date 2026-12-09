@@ -62,10 +62,16 @@ export type CommercialObjective =
   | 'service_opportunity'
   | 'sales_distribution_partnership'
   | 'referral_relationship'
+  | 'referral'
   | 'product_collaboration'
+  | 'technical_exchange'
   | 'technical_collaboration'
+  | 'peer_partnership'
   | 'product_feedback'
   | 'future_opportunity'
+  | 'future_relationship'
+  | 'respectful_closure'
+  | 'no_action'
 
 export type AngleBasis = 'EVIDENCE' | 'HYPOTHESIS'
 
@@ -85,10 +91,43 @@ export const COMMERCIAL_OBJECTIVE_LABEL: Record<CommercialObjective, string> = {
   service_opportunity: 'Service opportunity',
   sales_distribution_partnership: 'Sales / distribution partnership',
   referral_relationship: 'Referral relationship',
+  referral: 'Referral',
   product_collaboration: 'Product collaboration',
+  technical_exchange: 'Technical exchange',
   technical_collaboration: 'Technical collaboration',
+  peer_partnership: 'Peer partnership',
   product_feedback: 'Product feedback',
   future_opportunity: 'Future opportunity',
+  future_relationship: 'Future relationship',
+  respectful_closure: 'Respectful closure',
+  no_action: 'No action',
+}
+
+/**
+ * Objectives that must produce silence. A decline/opt-out closes the thread;
+ * a deferral keeps it for later without a pitch; no_action is an explicit
+ * opt-out. `buildRevenueStrategy` maps these to a NO_ACTION/CLOSE decision.
+ */
+export const SILENT_COMMERCIAL_OBJECTIVES: ReadonlySet<CommercialObjective> = new Set([
+  'no_action',
+  'respectful_closure',
+  'future_relationship',
+])
+
+/** Relationship angles that are worth one reply, but never a service pitch. */
+export const RELATIONSHIP_COMMERCIAL_OBJECTIVES: ReadonlySet<CommercialObjective> = new Set([
+  'peer_partnership',
+  'technical_exchange',
+  'referral',
+  'product_collaboration',
+])
+
+export function isSilentObjective(objective: CommercialObjective | null | undefined): boolean {
+  return objective != null && SILENT_COMMERCIAL_OBJECTIVES.has(objective)
+}
+
+export function isRelationshipObjective(objective: CommercialObjective | null | undefined): boolean {
+  return objective != null && RELATIONSHIP_COMMERCIAL_OBJECTIVES.has(objective)
 }
 
 export const RESPONSE_INTENT_LABEL: Record<ResponseIntent, string> = {
@@ -557,11 +596,17 @@ export function recommendedActionForObjective(objective: CommercialObjective): s
   switch (objective) {
     case 'service_opportunity': return 'Draft a reply that addresses the new service need.'
     case 'sales_distribution_partnership': return 'Draft a short partnership note for human review; do not pitch services.'
-    case 'referral_relationship': return 'Ask one respectful question about the person they suggested, then stop.'
+    case 'referral_relationship':
+    case 'referral': return 'Ask one respectful question about the person they suggested, then stop.'
     case 'product_collaboration': return 'Research the product fit, then draft one low-pressure note.'
-    case 'technical_collaboration': return 'Research their technical context, then draft one topic-specific question.'
+    case 'technical_exchange':
+    case 'technical_collaboration': return 'Answer their technical point directly; no service pitch.'
+    case 'peer_partnership': return 'Draft one peer-level note about a shared technical or product topic; no service pitch.'
     case 'product_feedback': return 'Send a short thank-you and offer one concrete way to share feedback.'
-    case 'future_opportunity': return 'Keep for later; re-check only when they reopen the conversation.'
+    case 'future_opportunity':
+    case 'future_relationship': return 'Keep for later; re-check only when they reopen the conversation.'
+    case 'respectful_closure': return 'Record the closure. Do not send anything further.'
+    case 'no_action': return 'Do nothing. Silence is the correct result.'
   }
 }
 
@@ -569,11 +614,17 @@ function objectiveToRelevance(objective: CommercialObjective): RelationshipRelev
   switch (objective) {
     case 'service_opportunity': return 'service_opportunity'
     case 'sales_distribution_partnership': return 'sales_distribution_partnership'
-    case 'referral_relationship': return 'referral_relationship'
+    case 'referral_relationship':
+    case 'referral': return 'referral_relationship'
     case 'product_collaboration': return 'product_collaboration'
+    case 'technical_exchange':
     case 'technical_collaboration': return 'technical_collaboration'
+    case 'peer_partnership': return 'partnership'
     case 'product_feedback': return 'product_feedback'
-    case 'future_opportunity': return 'future_opportunity'
+    case 'future_opportunity':
+    case 'future_relationship': return 'future_timing'
+    case 'respectful_closure':
+    case 'no_action': return 'none_supported'
   }
 }
 

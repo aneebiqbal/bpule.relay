@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createScoutStore } from '@/lib/store'
 import { getAuthContext } from '@/lib/auth/organization'
+import { canActOnUpworkJob } from '@/lib/upwork/scope'
 
 /**
  * POST /api/upwork/jobs/[id]/archive
@@ -44,8 +45,9 @@ export async function POST(
   if (job.organizationId !== authCtx.orgId) {
     return NextResponse.json({ error: 'Job not found.' }, { status: 404 })
   }
-  if (job.ownerRepId !== actingRepId && !isAdmin) {
-    return NextResponse.json({ error: 'You do not own this job.' }, { status: 403 })
+  const repScope = await store.resolveUpworkRepScope()
+  if (!canActOnUpworkJob(repScope, job.ownerRepId)) {
+    return NextResponse.json({ error: 'You do not have access to this job.' }, { status: 403 })
   }
   if (job.status === 'ARCHIVED') {
     return NextResponse.json({ ok: true, alreadyArchived: true })

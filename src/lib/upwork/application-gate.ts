@@ -288,3 +288,36 @@ export function evaluateScreeningAnswers(
 
   return { passed: !all.some((i) => i.severity === 'block'), answers: out, issues: all }
 }
+
+export interface ApplicationGateSummary {
+  passed: boolean
+  /** One private sentence for the rep; never part of the proposal. */
+  explanation: string
+  blockers: string[]
+  warnings: string[]
+}
+
+/**
+ * One interpretation of a proposal gate result, shared by every surface that
+ * reports quality (generate route, reply route, workspace). `passed` means no
+ * blockers; warnings still mean "review before sending".
+ */
+export function summarizeApplicationGate(
+  letter: CoverLetterEvaluation,
+  answers: ScreeningEvaluation,
+): ApplicationGateSummary {
+  const blockers = [
+    ...letter.issues.filter((i) => i.severity === 'block').map((i) => i.message),
+    ...answers.issues.filter((i) => i.severity === 'block').map((i) => i.message),
+  ]
+  const warnings = [
+    ...letter.issues.filter((i) => i.severity === 'warn').map((i) => i.message),
+    ...answers.issues.filter((i) => i.severity === 'warn').map((i) => i.message),
+  ]
+  const explanation = blockers.length > 0
+    ? `Blocked: ${blockers.slice(0, 3).join(' ')}`
+    : warnings.length > 0
+      ? `Passed with ${warnings.length} review note(s): ${warnings.slice(0, 2).join(' ')}`
+      : 'Proposal passes the deterministic quality gate.'
+  return { passed: blockers.length === 0, explanation, blockers, warnings }
+}

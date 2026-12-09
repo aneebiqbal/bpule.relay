@@ -1,5 +1,4 @@
 
-import { fetchOpenAI, withRetry } from '@/lib/intelligence-v3/retry-utils'
 import { generate } from '@/lib/ai/runtime'
 import { normalizeExternalInput } from '@/lib/intelligence-v3/normalize-external-input'
 
@@ -27,15 +26,6 @@ export interface ExtractedUpworkJob {
   applicationRequirements: string[]
   proposalCount: number | null
   connectsCost: number | null
-}
-
-export interface UpworkApplication {
-  coverLetter: string
-  questionAnswers: Array<{ question: string; answer: string }>
-  fitScore: number
-  fitReason: string
-  risks: string[]
-  matchedProof: Array<{ title: string; description: string }>
 }
 
 const UPWORK_EXTRACTION_SCHEMA = {
@@ -651,251 +641,34 @@ ${rawText.slice(0, 10000)}`
     console.error('[upwork-extract] Runtime router failed:', err instanceof Error ? err.message : JSON.stringify(err))
   }
 
-  // Fallback: direct OpenAI call
-  try {
-    const result = await withRetry(
-      () => fetchOpenAI(
-        process.env.OPENAI_API_KEY || '',
-        'gpt-4o-mini',
-        'https://api.openai.com/v1',
-        systemPrompt,
-        userPrompt,
-        UPWORK_EXTRACTION_SCHEMA,
-        2000,
-      ),
-      { maxRetries: 1, baseDelayMs: 1000 },
-    )
-
-    if (result.data) {
-      try {
-        const parsed = JSON.parse(result.data) as Record<string, unknown>
-        if (parsed && typeof parsed === 'object') {
-          return parseJob(parsed, 'openai-fallback', true)
-        }
-      } catch {
-        console.error('[upwork-extract] Schema parse failure')
-        return { job: null, error: 'SCHEMA_FAILURE', degraded: false, diagnostics: { provider: 'openai', textLength, stage: 'parse' } }
-      }
-    }
-  } catch (err) {
-    console.error('[upwork-extract] OpenAI fallback failed:', err instanceof Error ? err.message : JSON.stringify(err))
-  }
-
+  // Runtime V3 is the only provider path; a total failure is reported, never
+  // silently degraded through a second direct-call generator.
   return { job: null, error: 'AI_PROVIDER_FAILURE', degraded: false, diagnostics: { provider: 'all', textLength, stage: 'all-providers-failed' } }
 }
 
-const UPWORK_BANNED_PHRASES = [
-  'i came across your profile', 'i noticed', 'i saw that you',
-  'game.chang', 'revolutioniz', 'cutting.edge', 'synerg',
-  'passionate about', 'thrilled to', 'honored to', 'excited to reach out',
-  'over the past', 'years of experience', 'i am confident',
-]
-
-function classifyQuestionType(question: string): 'availability_rate' | 'yes_no' | 'experience_example' | 'technical' {
-  const q = question.toLowerCase()
-  if (/\b(availability|available|rate|hourly|budget|hours per week|start|begin)\b/.test(q)) return 'availability_rate'
-  if (/\b(yes or no|do you|have you|can you|are you)\s/.test(q) && q.length < 80) return 'yes_no'
-  if (/\b(describe|example|approach|how would you|walk us through|explain your)\b/.test(q)) return 'technical'
-  return 'experience_example'
-}
-
-const QUESTION_LIMITS: Record<string, [number, number]> = {
-  availability_rate: [5, 40],
-  yes_no: [10, 60],
-  experience_example: [20, 120],
-  technical: [30, 150],
-}
-
-function wordCount(text: string): number {
-  return text.trim().split(/\s+/).filter(Boolean).length
+export interface UpworkProfileMatch {
+  profileId: string
+  matchScore: number
 }
 
 /**
- * Validate and repair screening question answers. Returns repaired answers
- * and a list of issues found.
+ * Choose the sender profile for a proposal. An explicit eligible id wins;
+ * without one, the highest-ranked match is used instead of list order, so the
+ * proposal is written in the identity most likely to fit the job.
  */
-function validateScreeningAnswers(
-  answers: Array<{ question: string; answer: string }>,
-  profile: { skills: string[]; technologies: string[]; expertise: string[]; allowedClaims: string[]; projects?: Array<{ title: string; description: string }> },
-  coverLetter: string,
-): { answers: Array<{ question: string; answer: string }>; issues: string[] } {
-  const issues: string[] = []
-  const profileTokens = new Set([
-    ...profile.skills.map(s => s.toLowerCase()),
-    ...profile.technologies.map(s => s.toLowerCase()),
-    ...profile.expertise.map(s => s.toLowerCase()),
-    ...profile.allowedClaims.map(c => c.toLowerCase()),
-    ...(profile.projects?.flatMap(p => [...p.title.toLowerCase().split(/\s+/), ...p.description.toLowerCase().split(/\s+/)]) ?? []),
-  ])
-
-  const repaired = answers.map(({ question, answer }) => {
-    let text = answer.trim()
-    const qType = classifyQuestionType(question)
-    const [minWords, maxWords] = QUESTION_LIMITS[qType] ?? [10, 100]
-    const wc = wordCount(text)
-
-    for (const phrase of UPWORK_BANNED_PHRASES) {
-      if (text.toLowerCase().includes(phrase)) {
-        text = text.replace(new RegExp(phrase, 'gi'), '')
-        issues.push(`Removed banned phrase from answer "${question.slice(0, 40)}": "${phrase}"`)
-      }
-    }
-
-    if (wc < minWords) {
-      issues.push(`Answer too short for "${question.slice(0, 40)}..." (${wc} words, min ${minWords})`)
-    }
-    if (wc > maxWords) {
-      text = text.split(/\s+/).slice(0, maxWords).join(' ') + '.'
-      issues.push(`Answer too long for "${question.slice(0, 40)}..." (${wc} words, max ${maxWords}) — truncated`)
-    }
-
-    if (/\bi\b.{0,30}\b(built|shipped|delivered|led|managed|specialized)\b/i.test(text)) {
-      const claimTokens = text.toLowerCase().split(/\W+/).filter(w => w.length >= 4)
-      const grounded = claimTokens.some(t => profileTokens.has(t))
-      if (!grounded) {
-        issues.push(`Answer for "${question.slice(0, 40)}..." makes claims not grounded in profile`)
-      }
-    }
-
-    const coverTokens = new Set(coverLetter.toLowerCase().split(/\W+/).filter(w => w.length >= 5))
-    const answerTokens = text.toLowerCase().split(/\W+/).filter(w => w.length >= 5)
-    const overlap = answerTokens.filter(t => coverTokens.has(t)).length
-    if (answerTokens.length > 3 && overlap / answerTokens.length > 0.7) {
-      issues.push(`Answer for "${question.slice(0, 40)}..." repeats cover letter content`)
-    }
-
-    text = text.replace(/[\u2014\u2013]/g, '-').replace(/!/g, '.').replace(/  +/g, ' ').trim()
-
-    return { question, answer: text }
-  })
-
-  return { answers: repaired, issues }
-}
-
-/**
- * Generate Upwork application (cover letter + screening answers).
- */
-export async function generateUpworkApplication(
-  job: ExtractedUpworkJob,
-  profile: {
-    identityName: string
-    skills: string[]
-    technologies: string[]
-    expertise: string[]
-    industries: string[]
-    allowedClaims: string[]
-    projects?: Array<{ title: string; description: string; technologies: string[] }>
-  },
-  matchScore: number,
-  matchingCapabilities: string[],
-  missingCapabilities: string[],
-): Promise<UpworkApplication | null> {
-  const hasQuestions = job.screeningQuestions.length > 0
-
-  const systemPrompt = `You write Upwork proposals for a software developer.
-Rules:
-- Be concise and specific (3-5 short paragraphs max)
-- Reference REAL skills from the profile only — never fabricate experience
-- Address the client's specific needs from the job description
-- If screening questions exist, answer each one separately and truthfully
-- Use professional tone
-- If a required skill is missing from the profile, acknowledge it honestly rather than claiming false expertise`
-
-  const profileContext = `
-Profile: ${profile.identityName}
-Skills: ${profile.skills.join(', ')}
-Technologies: ${profile.technologies.join(', ')}
-Expertise: ${profile.expertise.join(', ')}
-Industries: ${profile.industries.join(', ')}
-Allowed claims: ${profile.allowedClaims.join(', ')}
-${profile.projects && profile.projects.length > 0 ? `Projects:\n${profile.projects.map(p => `- ${p.title}: ${p.description || ''} (${p.technologies.join(', ')})`).join('\n')}` : ''}
-
-Match score: ${matchScore}/100
-Matching capabilities: ${matchingCapabilities.join(', ')}
-Missing capabilities: ${missingCapabilities.join(', ')}
-`
-
-  const jobContext = `
-Job: ${job.title}
-Engagement: ${job.engagementType ?? 'Not specified'} ${job.weeklyHours ? `(${job.weeklyHours})` : ''}
-Duration: ${job.duration ?? job.projectLength ?? 'Not specified'}
-Budget: ${job.hourlyRateMin ? `$${job.hourlyRateMin}-$${job.hourlyRateMax ?? job.hourlyRateMin}/hour` : job.budget ? `$${job.budget} ${job.budgetType ?? ''}` : 'Not specified'}
-Experience: ${job.experienceLevel ?? 'Not specified'}
-Skills needed: ${job.skills.join(', ')}
-Description: ${job.description.slice(0, 3000)}
-${job.applicationRequirements.length > 0 ? `\nApplication Requirements:\n${job.applicationRequirements.map((r, i) => `${i + 1}. ${r}`).join('\n')}` : ''}
-${hasQuestions ? `\nScreening Questions:\n${job.screeningQuestions.map((q, i) => `${i + 1}. ${q}`).join('\n')}` : ''}
-`
-
-  const outputSchema = {
-    type: 'object',
-    properties: {
-      coverLetter: { type: 'string' },
-      questionAnswers: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: {
-            question: { type: 'string' },
-            answer: { type: 'string' },
-          },
-          required: ['question', 'answer'],
-        },
-      },
-      fitReason: { type: 'string' },
-      risks: { type: 'array', items: { type: 'string' } },
-      matchedProof: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: {
-            title: { type: 'string' },
-            description: { type: 'string' },
-          },
-          required: ['title'],
-        },
-      },
-    },
-    required: ['coverLetter', 'questionAnswers', 'fitReason', 'risks', 'matchedProof'],
-    additionalProperties: false,
+export function pickUpworkProfile<T extends { id: string }>(
+  profiles: T[],
+  matches: UpworkProfileMatch[],
+  requestedId: string | null,
+): { profile: T | null; matchScore: number | null; source: 'requested' | 'best_match' | 'fallback' } {
+  if (requestedId) {
+    const requested = profiles.find((p) => p.id === requestedId)
+    if (!requested) return { profile: null, matchScore: null, source: 'requested' }
+    const match = matches.find((m) => m.profileId === requestedId)
+    return { profile: requested, matchScore: match?.matchScore ?? null, source: 'requested' }
   }
-
-  const result = await withRetry(
-    () => fetchOpenAI(
-      process.env.OPENAI_API_KEY || '',
-      'gpt-4o-mini',
-      'https://api.openai.com/v1',
-      systemPrompt,
-      `${profileContext}\n\n${jobContext}`,
-      outputSchema,
-      3000,
-    ),
-    { maxRetries: 1, baseDelayMs: 1000 },
-  )
-
-  if (result.error || !result.data) return null
-
-  try {
-    const parsed = JSON.parse(result.data) as Record<string, unknown>
-    const coverLetter = (parsed.coverLetter as string) || ''
-    const rawAnswers = Array.isArray(parsed.questionAnswers)
-      ? (parsed.questionAnswers as Array<{ question: string; answer: string }>)
-      : []
-    const { answers: validatedAnswers, issues } = validateScreeningAnswers(rawAnswers, profile, coverLetter)
-    for (const issue of issues) {
-      console.warn(`[upwork-screening] ${issue}`)
-    }
-    return {
-      coverLetter,
-      questionAnswers: validatedAnswers,
-      fitScore: matchScore,
-      fitReason: (parsed.fitReason as string) || '',
-      risks: Array.isArray(parsed.risks) ? (parsed.risks as string[]) : [],
-      matchedProof: Array.isArray(parsed.matchedProof)
-        ? (parsed.matchedProof as Array<{ title: string; description: string }>)
-        : [],
-    }
-  } catch {
-    return null
-  }
+  const best = [...matches].sort((a, b) => b.matchScore - a.matchScore)[0]
+  const byMatch = best ? profiles.find((p) => p.id === best.profileId) : undefined
+  if (byMatch) return { profile: byMatch, matchScore: best.matchScore, source: 'best_match' }
+  return { profile: profiles[0] ?? null, matchScore: null, source: 'fallback' }
 }

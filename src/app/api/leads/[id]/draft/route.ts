@@ -17,19 +17,20 @@ import {
   buildConversationContext,
   buildDeterministicConversationSummary,
   getNextStage,
+  objectiveFromThread,
 } from '@/lib/relay/conversation-engine'
 import { determineFollowup, buildFollowupPrompt } from '@/lib/relay/followup-engine'
 import { resolveConversationIntent } from '@/lib/conversation/intent'
 import {
   applyRevenueStrategyToOutreach,
   buildRevenueStrategy,
-  shouldWriteMessage,
+  shouldSuppressDraft,
   sourceFromLead,
 } from '@/lib/relay/revenue-strategy'
 import { factsFromCanonical } from '@/lib/relay/routing-context'
 import { buildSalesGenerationContext } from '@/lib/generation/sales-context'
 import { getKnowledgeVersionBlock } from '@/lib/knowledge/service'
-import { partitionTrustedMessages } from '@/components/leads/draft-gating'
+import { partitionTrustedMessages, contactPermission } from '@/components/leads/draft-gating'
 
 export const maxDuration = 120
 
@@ -39,7 +40,7 @@ export async function POST(
 ) {
   const { id } = await params
 
-  let body: { type?: string; profileId?: string; proofId?: string; replyToMessageId?: string; replyText?: string; generationMode?: 'standard' | 'premium' }
+  let body: { type?: string; profileId?: string; proofId?: string; replyToMessageId?: string; replyText?: string; generationMode?: 'standard' | 'premium'; forceGenerate?: boolean }
   try {
     body = await request.json()
   } catch {
@@ -89,6 +90,20 @@ export async function POST(
   // Only verified inbound turns are conversation history. Unverified/dismissed
   // replies never reach the generator, on any path (reply, DM, follow-up).
   const trustedMessages = partitionTrustedMessages(detail.messages ?? []).trusted
+
+  // Hard permission authority: an explicit opt-out, a do-not-contact status or a
+  // closed lead can never be drafted, even with a human force-generate request.
+  const permission = contactPermission(detail)
+  if (!permission.allowed) {
+    return sseStream(async (emit) => {
+      emit({ type: 'status', message: permission.reason ?? 'Outreach is blocked for this lead.' })
+      emit({
+        type: 'generation_block',
+        block: { kind: 'permission_sending', actionable: false, reason: permission.reason ?? 'Outreach is blocked for this lead.' },
+        leadId: detail.id,
+      })
+    })
+  }
 
   const rulebook = await store.getRulebook()
 
@@ -280,21 +295,9 @@ export async function POST(
             conversationStage: convStage,
             senderProfileId: profile.id,
           })
-          // The conversation's latest explicit meaning, not just this message:
-          // "ok bye" after "not interested" is still a rejection → graceful close.
-          const conversationIntent = resolveConversationIntent([
-            ...trustedMessages
-              .filter((m) => m.direction === 'inbound' && m.sentText && m.sentAt && m.sentAt < (prospectReplyMsg?.sentAt ?? '9999'))
-              .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))
-              .map((m) => m.sentText ?? ''),
-            prospectReply,
-          ])
-          if (conversationIntent.declined) {
-            replyAnalysis.intent = 'not_interested'
-            replyAnalysis.sentiment = 'negative'
-            replyAnalysis.buyingSignal = false
-            replyAnalysis.nextBestAction = 'graceful_close'
-          }
+          // The rich analysis already reads the trusted thread: a decline,
+          // deferral or opt-out is sticky and decides the objective. No manual
+          // downgrade here — analyzeReply owns that meaning.
           replyKnowledge = replyAnalysis.knowledge
           replyStrategy = buildReplyStrategy(replyAnalysis, {
             leadId: detail.id,
@@ -331,7 +334,7 @@ export async function POST(
               leadId: detail.id,
               stage: getNextStage(convStage, replyAnalysis),
               lastStrategy: replyStrategy.messageJob,
-              lastAngle: replyAnalysis.intent,
+              lastAngle: replyAnalysis.intents[0] ?? replyAnalysis.intent,
               lastCta: replyStrategy.ctaStrategy,
               commercialState: replyAnalysis.knowledge as unknown as Record<string, unknown>,
             })
@@ -342,6 +345,8 @@ export async function POST(
               actorType: 'system',
               payload: {
                 intent: replyAnalysis.intent,
+                intents: replyAnalysis.intents,
+                objective: replyAnalysis.objective,
                 messageJob: replyStrategy.messageJob,
                 nextMove: replyStrategy.nextMove,
                 newFacts: replyAnalysis.knowledge.newFacts,
@@ -373,6 +378,15 @@ export async function POST(
         }
       }
 
+      // Follow-ups/re-opened leads have no single reply to analyze; read the
+      // same trusted thread so a prior decline/opt-out/deferral still decides.
+      const threadObjective = objectiveFromThread(resolveConversationIntent(
+        trustedMessages
+          .filter((m) => m.direction === 'inbound' && m.sentText?.trim() && m.sentAt)
+          .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))
+          .map((m) => m.sentText as string),
+      ))
+
       const revenue = buildRevenueStrategy(sourceFromLead(detail, extracted, {
         facts: factsFromCanonical(detail.canonicalIntelligence),
         channel: type === 'followup' ? 'followup' : type === 'connection' ? 'connection' : type === 'reply' ? 'reply' : type === 'upwork' ? 'upwork' : 'dm',
@@ -381,21 +395,28 @@ export async function POST(
         conversation: replyKnowledge,
         priorFollowupCount: detail.status === 'followed_up' ? 1 : 0,
         connectionAccepted: Boolean(detail.connectionAcceptedAt),
-      }))
+      }), {
+        // The objective selected from the trusted thread. Absent on a cold
+        // contact → deterministic selection inside buildRevenueStrategy.
+        objective: replyKnowledge?.objective ?? threadObjective,
+      })
 
-      if (type !== 'reply' && !shouldWriteMessage(revenue)) {
-        if (type === 'connection') {
-          // Connection notes are always allowed — they earn access
-          revenue.contact.messageRecommended = true
-          revenue.messageJob = 'EARN_CONNECTION'
-        } else {
-          emit({
-            type: 'status',
-            message: `${revenue.contact.noMessageReason ?? 'No message recommended.'} Generating anyway — edit before sending.`,
-          })
-          revenue.contact.messageRecommended = true
-          revenue.messageJob = 'DISCOVER_NEED'
-        }
+      if (shouldSuppressDraft(revenue, body.forceGenerate === true)) {
+        // Never paper over a silence decision. Surface the outcome and stop —
+        // the composer renders the closure/no-action state instead of a draft.
+        const reason = revenue.contact.noMessageReason ?? 'No message recommended for this lead.'
+        emit({ type: 'status', message: reason })
+        emit({
+          type: 'generation_block',
+          block: {
+            kind: 'no_action',
+            actionable: false,
+            reason,
+            objective: revenue.objective,
+          },
+          leadId: detail.id,
+        })
+        return
       }
 
       strategy = applyRevenueStrategyToOutreach(
@@ -412,6 +433,7 @@ export async function POST(
           matchedProof: matchedProofCards,
           channel: type === 'upwork' ? 'upwork' : type === 'connection' ? 'connection' : 'dm',
           relationshipStage: type === 'followup' ? 'followup' : type === 'reply' ? 'reply' : 'first_touch',
+          objective: revenue.objective,
         }),
         revenue,
       )
@@ -438,13 +460,9 @@ export async function POST(
       }
     }
 
-    const draftStrategy: OutreachStrategy | null = type === 'reply' && replyStrategy && strategy
-      ? {
-          ...strategy,
-          messageJob: replyStrategy.messageJob,
-          contact: { ...strategy.contact, messageRecommended: true, action: 'CONTACT_NOW' as const, reason: 'RELATIONSHIP_CONTEXT' as const },
-        } as OutreachStrategy
-      : strategy
+    // The revenue contact is authoritative here: a reply that decided on a
+    // silence objective never reaches this point (shouldSuppressDraft above).
+    const draftStrategy: OutreachStrategy | null = strategy
 
     const draftStarted = Date.now()
     let draftResult: Awaited<ReturnType<typeof streamDraft>>

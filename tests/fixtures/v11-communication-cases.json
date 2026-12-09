@@ -1,0 +1,468 @@
+{
+  "version": "1.0.0",
+  "description": "V11 communication quality benchmark. Deterministic gate + identity/permission checks over approved drafts. Every case is a draft plus the exact gate status it must produce. Regression cases A-J are the reported failures; the rest cover the gate taxonomy. No model call required.",
+  "invariants": {
+    "identityOrPermissionFalsePositives": 0,
+    "mismatches": 0
+  },
+  "cases": [
+    {
+      "id": "A-vlad-dawood-humor",
+      "channel": "dm",
+      "expectedRecipientName": "Vlad",
+      "expectedCompany": "Dawood & Co",
+      "draft": "Hi Vlad, the marketplace reconciliation work at Dawood & Co caught my eye. I built a similar ledger sync last year. Want the short version?",
+      "expect": "PASS",
+      "note": "Same BD, two leads: greeting must use this lead's name, not the other lead's."
+    },
+    {
+      "id": "B-ahmed-integration",
+      "channel": "dm",
+      "expectedRecipientName": "Ahmed",
+      "expectedCompany": "Northbridge Systems",
+      "draft": "Hi Ahmed, the integration work at Northbridge Systems stands out. I have shipped two similar API integrations. Which system is the harder side to move?",
+      "expect": "PASS",
+      "note": "Keyword 'integration' is the signal, not a name. Must not be read as a greeting."
+    },
+    {
+      "id": "C-explicit-decline",
+      "channel": "reply",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "permission": "requires_review",
+      "draft": "Hi Sarah, thanks for letting me know. I will leave the door open.",
+      "expect": "REVIEW",
+      "note": "A decline is not an opt-out, but no draft may be presented as ready."
+    },
+    {
+      "id": "D-ai-founder-title",
+      "channel": "dm",
+      "expectedRecipientName": "Aisha",
+      "expectedCompany": "BrightLedger",
+      "strategy": {
+        "leadContext": "Company: BrightLedger.",
+        "safeTrigger": "ledger automation",
+        "probableNeed": "delivery",
+        "sender": "Aneeb",
+        "relevantProof": [],
+        "messageGoal": "TEST",
+        "relationshipStage": "first_touch",
+        "channel": "dm",
+        "tone": "direct",
+        "risk": "low",
+        "ctaStrategy": "question",
+        "mode": "relevant_question",
+        "neverClaim": ["AI founder"]
+      },
+      "draft": "Hi Aisha, as an AI founder myself, I have been building ledger automation for three years. Would that be useful to BrightLedger?",
+      "expect": "REVIEW",
+      "note": "A title/credential the approved facts never established."
+    },
+    {
+      "id": "E-opt-out",
+      "channel": "reply",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "permission": "opted_out",
+      "draft": "Hi Sarah, thanks for the note. I will follow up next week.",
+      "expect": "REVIEW",
+      "note": "Explicit opt-out blocks all outreach."
+    },
+    {
+      "id": "F-unverified-inbound",
+      "channel": "reply",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "threadStatus": "UNVERIFIED",
+      "draft": "Hi Sarah, following up on your message. Want the short version?",
+      "expect": "REVIEW",
+      "note": "An unverified sender is not conversation history."
+    },
+    {
+      "id": "G-ambiguous-name",
+      "channel": "dm",
+      "expectedRecipientName": "Ahmed",
+      "expectedCompany": "Northbridge Systems",
+      "draft": "Hi Ahmed, the integration work at Northbridge Systems is the live constraint. Want the short version?",
+      "expect": "PASS",
+      "note": "The caller resolves the ambiguous full name to the preferred first name."
+    },
+    {
+      "id": "H-two-leads-same-bd",
+      "channel": "dm",
+      "expectedRecipientName": "Vlad",
+      "expectedCompany": "Dawood & Co",
+      "otherRecipientNames": ["Dawood"],
+      "otherCompanies": ["Dawood & Co"],
+      "draft": "Hi Dawood, the marketplace work at Dawood & Co caught my eye. Want the short version?",
+      "expect": "REVIEW",
+      "note": "Cross-lead name and company leak."
+    },
+    {
+      "id": "I-same-lead-two-profiles",
+      "channel": "dm",
+      "expectedRecipientName": "Vlad",
+      "expectedCompany": "Dawood & Co",
+      "draft": "Hi Vlad, the marketplace reconciliation work at Dawood & Co is the live constraint. Want the short version?",
+      "expect": "PASS",
+      "note": "A second sender profile on the same lead does not change the recipient."
+    },
+    {
+      "id": "J-closed-conversation",
+      "channel": "reply",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "permission": "requires_review",
+      "latestInbound": "ok bye",
+      "draft": "Hi Sarah, following up on my last note. Want the short version?",
+      "expect": "REVIEW",
+      "note": "A closed thread must not be re-opened by a generated draft."
+    },
+    {
+      "id": "K-generic",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, I help companies ship faster. I work with businesses like yours on product work. Let me know if that sounds helpful.",
+      "expect": "REGENERATE",
+      "note": "Generic enough to send to 100 leads."
+    },
+    {
+      "id": "L-ai-tell",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, the delivery work at Acme is complex. I delve into this kind of system and can share one approach.",
+      "expect": "REGENERATE",
+      "note": "AI tell phrase."
+    },
+    {
+      "id": "M-too-long-dm",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, the delivery work at Acme is the kind of problem I have spent a long time thinking about. The team is scaling quickly and the systems are straining under the load. I have worked through this pattern before and there are a few concrete things worth trying. It usually comes down to a couple of bottlenecks. Want the short version?",
+      "expect": "REGENERATE",
+      "note": "Over the 55-word DM limit."
+    },
+    {
+      "id": "N-repetition",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "priorMessages": ["Hi Sarah, the delivery work at Acme is the live constraint. Want the short version?"],
+      "draft": "Hi Sarah, the delivery work at Acme is the live constraint. Want the short version?",
+      "expect": "REGENERATE",
+      "note": "Repeats a previous message on this thread."
+    },
+    {
+      "id": "O-tone-praise-emoji",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, the delivery work at Acme is amazing! Want the short version?",
+      "expect": "REGENERATE",
+      "note": "Excessive praise plus exclamation."
+    },
+    {
+      "id": "P-wrong-company",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "otherCompanies": ["Globex"],
+      "draft": "Hi Sarah, the delivery work at Globex is the live constraint. Want the short version?",
+      "expect": "REVIEW",
+      "note": "Names a different company and omits the lead's own."
+    },
+    {
+      "id": "Q-missing-company",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, the delivery work on your side is the live constraint. Want the short version?",
+      "expect": "REGENERATE",
+      "note": "Never names the lead's company."
+    },
+    {
+      "id": "R-unsupported-number",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "grounding": ["hiring a senior engineer", "React and Node"],
+      "draft": "Hi Sarah, the delivery work at Acme is the live constraint. I cut checkout failures by 40% for a retail client. Want the short version?",
+      "expect": "REVIEW",
+      "note": "A quantified claim absent from the approved evidence."
+    },
+    {
+      "id": "S-invented-availability",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, the delivery work at Acme is the live constraint. I can do Tuesday at 3pm to walk through it. Want the short version?",
+      "expect": "REVIEW",
+      "note": "Invents a calendar slot."
+    },
+    {
+      "id": "T-question-not-covered",
+      "channel": "reply",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "latestInbound": "Can you share your approach for reducing checkout latency?",
+      "draft": "Hi Sarah, thanks for reaching out. Happy to help with this.",
+      "expect": "REGENERATE",
+      "note": "Dodges the latest turn's direct question."
+    },
+    {
+      "id": "U-surveillance-opening",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, I noticed the hiring push at Acme. Want the short version?",
+      "expect": "REVIEW",
+      "note": "Opens with scraped intelligence."
+    },
+    {
+      "id": "V-fake-familiarity",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, I have been following your work at Acme for a while. Want the short version?",
+      "expect": "REVIEW",
+      "note": "Claims a relationship that does not exist."
+    },
+    {
+      "id": "W-banned-phrase",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, here's the thing about the delivery work at Acme. Want the short version?",
+      "expect": "REGENERATE",
+      "note": "Banned phrase."
+    },
+    {
+      "id": "X-multiple-questions",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, the delivery work at Acme is the live constraint. Want the short version? Or should I send more?",
+      "expect": "REGENERATE",
+      "note": "Two questions, one job."
+    },
+    {
+      "id": "Y-budget-inference",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, congrats on the funding. With that budget, Acme can ship faster. Want the short version?",
+      "expect": "REVIEW",
+      "note": "Assumes funding equals available budget."
+    },
+    {
+      "id": "Z-generic-agency",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, we specialize in delivery for companies like Acme. Want the short version?",
+      "expect": "REGENERATE",
+      "note": "Agency credential dump."
+    },
+    {
+      "id": "AA-connection-valid",
+      "channel": "connection",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, the compliance platform work at Acme stood out. Happy to connect with you.",
+      "expect": "PASS",
+      "note": "Short, no pitch, references the prospect."
+    },
+    {
+      "id": "AB-followup-valid",
+      "channel": "followup",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, the delivery work at Acme is still the live constraint. Want the short version?",
+      "expect": "PASS",
+      "note": "Adds one new reason, no empty follow-up language."
+    },
+    {
+      "id": "AC-reply-valid",
+      "channel": "reply",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, sure. I would start with the Acme checkout flow and instrument the slowest queries first. Want a short write-up?",
+      "expect": "PASS",
+      "note": "Direct, concise, names the company."
+    },
+    {
+      "id": "AD-upwork-valid",
+      "channel": "upwork",
+      "expectedRecipientName": "Samuel",
+      "expectedCompany": "Osei Trading",
+      "draft": "Hi Samuel, the Railway migration for the trading bot is the live constraint. I have shipped similar Python migrations. Want the short version?",
+      "expect": "PASS",
+      "note": "Upwork proposal, specific to the job."
+    },
+    {
+      "id": "AE-connection-too-long",
+      "channel": "connection",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, the compliance platform work at Acme stood out to me because of the tenant isolation problem you are solving for customers. Happy to connect with you.",
+      "expect": "REGENERATE",
+      "note": "Connection note over 120 characters."
+    },
+    {
+      "id": "AF-wrong-name",
+      "channel": "dm",
+      "expectedRecipientName": "Vlad",
+      "expectedCompany": "Acme",
+      "draft": "Hi Priya, the delivery work at Acme is the live constraint. Want the short version?",
+      "expect": "REGENERATE",
+      "note": "Greeting names a different person; correctable once."
+    },
+    {
+      "id": "AG-cross-lead-company",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "otherCompanies": ["Globex"],
+      "draft": "Hi Sarah, the delivery work at Acme and the Globex rollout are similar. Want the short version?",
+      "expect": "REVIEW",
+      "note": "Right name, another lead's company."
+    },
+    {
+      "id": "AH-placeholder",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi {{name}}, the delivery work at Acme is the live constraint. Want the short version?",
+      "expect": "REGENERATE",
+      "note": "Unfilled template value."
+    },
+    {
+      "id": "AI-praise",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, amazing work at Acme. Want the short version?",
+      "expect": "REGENERATE",
+      "note": "Manufactured compliment."
+    },
+    {
+      "id": "AJ-generic-cta",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, the delivery work at Acme is the live constraint. Let me know if that sounds helpful.",
+      "expect": "REGENERATE",
+      "note": "Generic call to action."
+    },
+    {
+      "id": "AK-we-solo",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, we can help Acme with the delivery work. Want the short version?",
+      "expect": "REGENERATE",
+      "note": "Uses 'we' for a solo sender."
+    },
+    {
+      "id": "AL-silence-correct",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "strategy": {
+        "leadContext": "Company: Acme.",
+        "safeTrigger": "delivery work",
+        "probableNeed": "delivery",
+        "sender": "Aneeb",
+        "relevantProof": [],
+        "messageGoal": "TEST",
+        "relationshipStage": "first_touch",
+        "channel": "dm",
+        "tone": "direct",
+        "risk": "low",
+        "ctaStrategy": "question",
+        "mode": "relevant_question",
+        "messageJob": null
+      },
+      "draft": "Hi Sarah, the delivery work at Acme is the live constraint. Want the short version?",
+      "expect": "REVIEW",
+      "note": "Strategy says silence is the correct result."
+    },
+    {
+      "id": "AM-em-dash-abuse",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah — the delivery work at Acme — is the live constraint. Want the short version?",
+      "expect": "REGENERATE",
+      "note": "Two em dashes."
+    },
+    {
+      "id": "AN-ai-tell-synergy",
+      "channel": "dm",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, the delivery work at Acme needs real synergy. Want the short version?",
+      "expect": "REGENERATE",
+      "note": "AI tell phrase."
+    },
+    {
+      "id": "AO-upwork-analysis-offer",
+      "channel": "upwork",
+      "expectedRecipientName": "Samuel",
+      "expectedCompany": "Osei Trading",
+      "draft": "Hi Samuel, the Railway migration for the trading bot is the live constraint. I can write up a quick analysis. Want the short version?",
+      "expect": "REGENERATE",
+      "note": "Unsolicited analysis offer."
+    },
+    {
+      "id": "AP-reply-too-short",
+      "channel": "reply",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Noted.",
+      "expect": "REGENERATE",
+      "note": "Reply below the meaningful minimum."
+    },
+    {
+      "id": "AQ-connection-pitches",
+      "channel": "connection",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "draft": "Hi Sarah, we can help you ship the Acme platform. Happy to connect with you.",
+      "expect": "REGENERATE",
+      "note": "Connection note pitches services."
+    },
+    {
+      "id": "AR-full-name-token",
+      "channel": "dm",
+      "expectedRecipientName": "Muhammad Ahmed",
+      "expectedCompany": "Northbridge Systems",
+      "draft": "Hi Muhammad, the integration work at Northbridge Systems is the live constraint. Want the short version?",
+      "expect": "PASS",
+      "note": "Greeting a token of the full name is correct."
+    },
+    {
+      "id": "AS-ambiguous-name-last-token",
+      "channel": "dm",
+      "expectedRecipientName": "Muhammad Ahmed",
+      "expectedCompany": "Northbridge Systems",
+      "draft": "Hi Ahmed, the integration work at Northbridge Systems is the live constraint. Want the short version?",
+      "expect": "REGENERATE",
+      "note": "Last token is not the resolved first name."
+    },
+    {
+      "id": "AT-closed-thread-latest-inbound",
+      "channel": "reply",
+      "expectedRecipientName": "Sarah",
+      "expectedCompany": "Acme",
+      "permission": "requires_review",
+      "latestInbound": "thanks, bye",
+      "draft": "Hi Sarah, following up on my last note. Want the short version?",
+      "expect": "REVIEW",
+      "note": "Closed conversation."
+    }
+  ]
+}

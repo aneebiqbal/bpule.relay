@@ -23,6 +23,8 @@ import {
 import { hasProvider } from '@/lib/ai/config'
 import { structuredJsonChain } from '@/lib/ai/provider'
 import { injectStyleCard } from '@/lib/style/inject'
+import { resolveRecipientIdentity } from '@/lib/identity/contract'
+import { normalizeGreetingWord, recipientFirstName, splitGreeting, stripNameFromGreeting } from '@/lib/identity/greeting'
 import { signalById } from '@/lib/score/signals'
 import { pickPlayForSignal } from '@/lib/score/plays'
 import { sanitizeDraft, siteIsLive } from '@/lib/facts/sanitize'
@@ -870,8 +872,8 @@ function demoDraft(input: DraftInput, userPrompt: string): DraftResult {
     .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))
     .at(-1)
 
-  const first = firstName(input.extracted.name)
-  const greeting = input.styleCard?.greeting ?? 'Hey'
+  const first = recipientFirstName(input.extracted.name) ?? 'there'
+  const greeting = normalizeGreetingWord(input.styleCard?.greeting)
   const allowed = input.strategy?.allowedNow?.[0] ?? null
   const job = input.strategy?.messageJob ?? null
   const hireRole = inferRoleFromEvidence(input.extracted.signalEvidence, input.extracted.title)
@@ -978,37 +980,27 @@ function extractEvidenceFromUserPrompt(prompt: string): string | null {
 }
 
 /**
- * BUG-47: the greeting must include the client's first name on EVERY draft
- * (unless the sender configures a different greeting). Models vary openers, so
- * normalization happens here once, after generation, for both model and demo
- * paths. Unknown names fall back to "there" rather than an empty greeting.
+ * The greeting must address the RECIPIENT on every draft. Models vary openers
+ * and sometimes echo the sender's name, so normalization happens here once,
+ * after generation, for both model and demo paths. The recipient's first name
+ * comes from the canonical recipient identity only; an unknown or ambiguous
+ * name omits the salutation instead of guessing.
  */
 export function normalizeClientGreeting(draft: string, input: DraftInput): string {
   const trimmed = draft.trim()
   if (!trimmed) return draft
-  const name =
-    firstName(input.extracted.name) ||
-    firstName(input.lead?.contactName) ||
-    'there'
-  const greeting = input.styleCard?.greeting || 'Hey'
-  const opening = trimmed.match(/^(hey|hi|hello|dear)\b[\s,–—-]*/i)
-  if (opening) {
-    let rest = trimmed.slice(opening[0].length).replace(/^[\s,–—-]+/, '')
-    // Strip the model's own name token ("Hi Aneeb — ...", "Hello Aneeb, ...").
-    const rawName = firstName(input.extracted.name) || firstName(input.lead?.contactName)
-    if (rawName) {
-      rest = rest.replace(new RegExp(`^${rawName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b[\\s,–—-]*`, 'i'), '')
-    }
-    const body = rest ? rest.charAt(0).toLowerCase() + rest.slice(1) : ''
-    return `${greeting} ${name}${body ? `, ${body}` : ''}`
+  const recipient = resolveRecipientIdentity({
+    extractedName: input.extracted?.name,
+    contactName: input.lead?.contactName,
+  })
+  const { rest } = splitGreeting(stripNameFromGreeting(trimmed))
+  // The configured greeting wins; the model's opener is normalized, not trusted.
+  const greeting = input.styleCard?.greeting ? normalizeGreetingWord(input.styleCard.greeting) : 'Hey'
+  if (!recipient.preferredFirst) {
+    return rest ? rest.charAt(0).toLowerCase() + rest.slice(1) : ''
   }
-  const body = trimmed.charAt(0).toLowerCase() + trimmed.slice(1)
-  return `${greeting} ${name}, ${body}`
-}
-
-function firstName(name: string | null | undefined): string {
-  const part = (name ?? '').trim().split(/\s+/)[0]
-  return part || 'there'
+  const salutation = `${greeting} ${recipient.preferredFirst}`
+  return rest ? `${salutation}, ${rest.charAt(0).toLowerCase()}${rest.slice(1)}` : salutation
 }
 
 function clipWords(text: string, max: number): string {

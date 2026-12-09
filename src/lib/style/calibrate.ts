@@ -5,6 +5,7 @@ import {
   styleCardFromQuiz,
   type QuizAnswers,
 } from '@/lib/style/quiz'
+import { normalizeGreetingWord } from '@/lib/identity/greeting'
 
 export interface CalibrationInput {
   quiz: QuizAnswers
@@ -144,7 +145,28 @@ function mergeSamplesIntoCard(base: StyleCard, samples: string): StyleCard {
   return copy
 }
 
-function normalizeCard(
+const SIGN_OFF_PHRASE =
+  /^(?:best\s+regards|best\s+wishes|kind\s+regards|best|cheers|thanks|thank\s+you|warmly|regards|sincerely|cordially|talk\s+soon|yours\s+sincerely|yours\s+truly)$/i
+
+/**
+ * A sign-off is a closing phrase, never a person. "Best, Dawood" is a name
+ * leaking into the card; keep the phrase and drop the name. A bare valid
+ * phrase ("Best Regards") is left intact.
+ */
+function normalizeSignOff(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+  if (SIGN_OFF_PHRASE.test(trimmed)) return trimmed
+  return trimmed
+    .replace(
+      /^(best\s+regards|best\s+wishes|kind\s+regards|best|cheers|thanks|thank\s+you|warmly|regards|sincerely|cordially|talk\s+soon|yours\s+sincerely|yours\s+truly)[,\s]+[A-Z][\p{L}'’.-]*(?:\s+[A-Z][\p{L}'’.-]*){0,3}$/iu,
+      '$1',
+    )
+    .trim()
+}
+
+/** Exported for tests: the one normalization boundary every card passes through. */
+export function normalizeCard(
   raw: StyleCard,
   seed: StyleCard,
   source: StyleSampleSource,
@@ -167,8 +189,8 @@ function normalizeCard(
     openers:
       raw.openers === 'question' || raw.openers === 'statement' ? raw.openers : seed.openers,
     emoji_use: raw.emoji_use === 'light' || raw.emoji_use === 'none' ? raw.emoji_use : seed.emoji_use,
-    greeting: raw.greeting?.trim() || seed.greeting,
-    sign_off: raw.sign_off?.trim() || seed.sign_off,
+    greeting: normalizeGreetingWord(raw.greeting?.trim() || seed.greeting),
+    sign_off: normalizeSignOff(raw.sign_off?.trim() || seed.sign_off),
     never_words: Array.isArray(raw.never_words) && raw.never_words.length > 0 ? raw.never_words : [], 
     preferred_words: Array.isArray(raw.preferred_words) ? raw.preferred_words.slice(0, 12) : [],
     summary: raw.summary?.trim() || seed.summary,

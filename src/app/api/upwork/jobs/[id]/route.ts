@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createScoutStore } from '@/lib/store'
 import { getAuthContext } from '@/lib/auth/organization'
 import { canTransition, type UpworkJobStatus } from '@/lib/upwork/lifecycle'
+import { canActOnUpworkJob } from '@/lib/upwork/scope'
 import { cancelAssignedTask } from '@/lib/tasks/assigned-tasks'
 import { notifyForEvent } from '@/lib/notifications/deliver'
 import { emitAction } from '@/lib/action-ledger'
@@ -83,9 +84,9 @@ export async function PATCH(
   if (job.organizationId !== authCtx.orgId) {
     return NextResponse.json({ error: 'Job not found.' }, { status: 404 })
   }
-  const isAdmin = Boolean(authCtx.isAdmin || authCtx.isOwner)
-  if (job.ownerRepId !== authCtx.repId && !isAdmin) {
-    return NextResponse.json({ error: 'You do not own this job.' }, { status: 403 })
+  const repScope = await store.resolveUpworkRepScope()
+  if (!canActOnUpworkJob(repScope, job.ownerRepId)) {
+    return NextResponse.json({ error: 'You do not have access to this job.' }, { status: 403 })
   }
 
   const next = body.status as UpworkJobStatus | undefined
@@ -119,7 +120,7 @@ export async function PATCH(
     await store.updateUpworkApplication(application.id, { status: 'archived', archivedAt: now })
   }
 
-  await store.updateUpworkJob(id, { status: next })
+  await store.updateUpworkJob(id, { status: next }, repScope)
   if (next === 'SAVED') {
     // BUG-44: the save itself is an action, counted immediately and once.
     await store.creditUpworkJobSaved(id, authCtx.repId)
@@ -206,9 +207,9 @@ export async function DELETE(
   if (job.organizationId !== authCtx.orgId) {
     return NextResponse.json({ error: 'Job not found.' }, { status: 404 })
   }
-  const isAdmin = Boolean(authCtx.isAdmin || authCtx.isOwner)
-  if (job.ownerRepId !== authCtx.repId && !isAdmin) {
-    return NextResponse.json({ error: 'You do not own this job.' }, { status: 403 })
+  const repScope = await store.resolveUpworkRepScope()
+  if (!canActOnUpworkJob(repScope, job.ownerRepId)) {
+    return NextResponse.json({ error: 'You do not have access to this job.' }, { status: 403 })
   }
 
   try {

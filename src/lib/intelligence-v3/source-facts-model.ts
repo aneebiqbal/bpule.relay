@@ -43,6 +43,8 @@ import {
 import { detectFunding } from '@/lib/evidence/provenance'
 import { detectSourceLanguage, ML_FOUNDER_ROLE, type SourceLanguage } from './multilingual'
 import { SOURCE_FACTS_VERSION } from './versions'
+import type { BusinessModel, CommercialRelationship } from '@/lib/intelligence-v2/types'
+import { isLinkedInChromeLine } from '@/lib/prospect/paste-normalize'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -630,5 +632,243 @@ export function summarizeSourceFacts(f: SourceFacts): SourceFactsSummary {
     authority: f.authorityEvidence.level,
     decisionAuthority: f.authorityEvidence.decisionAuthority,
     rejectedSignals: f.rejectedSignals.slice(0, 40),
+  }
+}
+
+// ── Commercial profile ───────────────────────────────────────────────────────
+//
+// The verified reading of what the prospect's organization sells, builds and
+// cares about, persisted beside the canonical intelligence so the writer can
+// retrieve a few relevant facts per objective instead of re-reading the source.
+// Deterministic only: every value carries the line it came from and an
+// uncertainty, and past-role text never enters a current field.
+
+export const COMMERCIAL_PROFILE_VERSION = 'commercial_profile_v1'
+
+export type EvidenceUncertainty = 'LOW' | 'MEDIUM' | 'HIGH'
+
+export interface ProfileEvidence {
+  value: string
+  /** Verbatim source line, when the value came from one. */
+  line: string | null
+  section: string
+  uncertainty: EvidenceUncertainty
+  ageDays: number | null
+}
+
+export interface CommercialProfile {
+  version: string
+  extractedAt: string
+  positioning: ProfileEvidence[]
+  products: ProfileEvidence[]
+  services: ProfileEvidence[]
+  technicalCapabilities: ProfileEvidence[]
+  initiatives: ProfileEvidence[]
+  businessModel: { value: BusinessModel; uncertainty: EvidenceUncertainty; evidence: ProfileEvidence[] }
+  relationship: { value: CommercialRelationship; uncertainty: EvidenceUncertainty; evidence: ProfileEvidence[] }
+  recentPosts: ProfileEvidence[]
+  achievements: ProfileEvidence[]
+  problems: ProfileEvidence[]
+  providers: ProfileEvidence[]
+  inHouseCapabilities: ProfileEvidence[]
+  interests: ProfileEvidence[]
+  uncertainties: string[]
+}
+
+const POSITIONING_LINE =
+  /\b(?:is|are)\s+an?\s+(?:[\w-]+\s+){0,4}?(?:startup|platform|saas|app|software|marketplace|agency|consultancy|company|team|studio)|\bwe\s+(?:are\s+)?(?:build|built|building|make|making|help|helping|offer|offering|provide|providing|automate|automating)\b|\bour\s+(?:mission|focus|goal|job)\b|\bhelps?\s+(?:[\w-]+\s+){0,3}(?:teams|companies|founders|businesses|organi[sz]ations)/i
+const PRODUCT_LINE =
+  /\b(?:our|the)\s+(?:product|platform|app|software|saas|tool|marketplace|engine)\b|\bwe\s+(?:build|ship|launch)\b/i
+const SERVICE_LINE =
+  /\b(?:services?|solutions?|offerings?)\b|\bwe\s+(?:offer|provide|deliver|specialize\s+in|specialise\s+in)\b/i
+const INITIATIVE_LINE =
+  /\b(?:launch(?:ed|ing)?|roll(?:ed|ing)\s+out|migration|migrating|rebuild|rebuilding|moderni[sz]e|moderni[sz]ation|expansion|scaling|pivot|beta|pilot|program)\b/i
+const ACHIEVEMENT_LINE =
+  /\b(?:raised|funding|series\s+[abc]|grew|growth|award|recognized|recognised|featured|published|patent|exit|acqui[rs])\b/i
+const PROBLEM_LINE =
+  /\b(?:struggle|struggling|challenge|challenging|problem|bottleneck|pain\s+point|slow|expensive|manual|fragmented|legacy|debt|hard\s+to|difficult)\b/i
+const PROVIDER_LINE =
+  /\b(?:using|uses|via|powered\s+by|built\s+on|migrated\s+to|integrat\w*\s+with|partner(?:ed)?\s+with)\s+([A-Z][\w.-]*)/i
+const IN_HOUSE_LINE =
+  /\b(?:in[- ]house|internal\s+(?:team|engineers?|developers?|capabilit)|own\s+team|full[- ]time\s+(?:team|engineers?))\b/i
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function profileEvidence(
+  value: string,
+  line: string | null,
+  section: string,
+  uncertainty: EvidenceUncertainty = 'LOW',
+  ageDays: number | null = null,
+): ProfileEvidence {
+  return { value: value.slice(0, 300), line, section, uncertainty, ageDays }
+}
+
+function dedupeEvidence(items: ProfileEvidence[]): ProfileEvidence[] {
+  const seen = new Set<string>()
+  const out: ProfileEvidence[] = []
+  for (const item of items) {
+    const key = `${item.value.toLowerCase()}|${item.line ?? ''}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(item)
+    if (out.length >= 20) break
+  }
+  return out
+}
+
+function linesMatching(lines: string[], re: RegExp): string[] {
+  return lines.filter((line) => {
+    re.lastIndex = 0
+    return re.test(line)
+  })
+}
+
+/** Build the persisted commercial profile from verified source facts. Deterministic. */
+export function buildCommercialProfile(facts: SourceFacts, rawText: string): CommercialProfile {
+  const split = splitCurrentAndPastLines(rawText)
+  const pastSet = new Set(split.pastLines)
+  // Whole current lines, so evidence refs stay verbatim and section lookup works.
+  const currentLines = sourceLines(rawText).filter(
+    (line) => !pastSet.has(line) && !isLinkedInChromeLine(line),
+  )
+  const currentText = currentLines.join('\n')
+  const section = (line: string | null) => (line ? sectionOf(rawText, line) : 'unknown')
+
+  const positioning = linesMatching(currentLines, POSITIONING_LINE)
+    .map((line) => profileEvidence(line, line, section(line), 'LOW'))
+  const products = linesMatching(currentLines, PRODUCT_LINE)
+    .map((line) => profileEvidence(line, line, section(line), 'LOW'))
+  const currentSet = new Set(currentLines)
+  const services = [
+    ...facts.serviceOffering.filter((line) => currentSet.has(line)),
+    ...linesMatching(currentLines, SERVICE_LINE),
+  ]
+    .map((line) => profileEvidence(line, line, section(line), 'LOW'))
+  const initiatives = linesMatching(currentLines, INITIATIVE_LINE)
+    .map((line) => profileEvidence(line, line, section(line), 'LOW'))
+  const achievements = linesMatching(currentLines, ACHIEVEMENT_LINE)
+    .map((line) => profileEvidence(line, line, section(line), 'MEDIUM'))
+  const problems = linesMatching(currentLines, PROBLEM_LINE)
+    .map((line) => profileEvidence(line, line, section(line), 'MEDIUM'))
+  const inHouse = linesMatching(currentLines, IN_HOUSE_LINE)
+    .map((line) => profileEvidence(line, line, section(line), 'LOW'))
+
+  const providers: ProfileEvidence[] = []
+  for (const line of currentLines) {
+    const match = line.match(PROVIDER_LINE)
+    if (!match?.[1]) continue
+    providers.push(profileEvidence(match[1], line, section(line), 'MEDIUM'))
+  }
+
+  // Capabilities: the extractor's technology reading plus a direct-line match.
+  const technicalCapabilities: ProfileEvidence[] = []
+  const seenCapability = new Set<string>()
+  const capabilityTerms = [
+    ...new Set([
+      ...facts.technologyContext.languages,
+      ...facts.technologyContext.frameworks,
+      ...facts.technologyContext.platforms,
+      ...facts.technologyContext.domains,
+      ...capabilityTermsIn(currentText),
+    ]),
+  ]
+  const pastText = split.past.join('\n')
+  for (const term of capabilityTerms) {
+    const key = term.toLowerCase()
+    if (seenCapability.has(key)) continue
+    seenCapability.add(key)
+    const re = new RegExp(`(?<![a-z0-9])${escapeRegExp(term)}(?![a-z0-9])`, 'i')
+    const line = currentLines.find((candidate) => re.test(candidate)) ?? null
+    // A technology named only in career history is background, not a current
+    // capability; leaving it in made an old employer's stack the prospect's.
+    if (!line && re.test(pastText)) continue
+    technicalCapabilities.push(
+      profileEvidence(term, line, section(line), line ? 'LOW' : 'MEDIUM'),
+    )
+  }
+
+  // Posts: dedupe repeated paste text, keep the age the segmenter read.
+  const recentPosts: ProfileEvidence[] = []
+  const seenPosts = new Set<string>()
+  for (const segment of segmentLinkedInSource(rawText)) {
+    if (segment.type !== 'post') continue
+    const text = segment.text.trim()
+    if (text.length < 10) continue
+    if (text.split('\n').every((line) => isLinkedInChromeLine(line))) continue
+    const key = text.toLowerCase().replace(/\s+/g, ' ')
+    if (seenPosts.has(key)) continue
+    seenPosts.add(key)
+    recentPosts.push(
+      profileEvidence(text, null, 'post', segment.ageDays === null ? 'MEDIUM' : 'LOW', segment.ageDays),
+    )
+    if (recentPosts.length >= 10) break
+  }
+
+  // Interests: post text that is not already a commercial statement.
+  const interests = recentPosts
+    .filter((post) => !INITIATIVE_LINE.test(post.value) && !PROBLEM_LINE.test(post.value) && !PRODUCT_LINE.test(post.value))
+    .map((post) => ({ ...post, value: post.value.split(/\n/)[0].slice(0, 200) }))
+
+  const serviceLines = services.map((item) => item.line).filter((line): line is string => Boolean(line))
+  let businessModel: BusinessModel = 'UNKNOWN'
+  let businessModelUncertainty: EvidenceUncertainty = 'HIGH'
+  if (facts.recruiterProfile) {
+    businessModel = 'RECRUITER'
+    businessModelUncertainty = 'LOW'
+  } else if (serviceLines.length > 0 && !facts.currentProductActivity) {
+    businessModel = 'SERVICE_PROVIDER'
+    businessModelUncertainty = 'MEDIUM'
+  } else if (facts.currentProductActivity || products.length > 0) {
+    businessModel = 'PRODUCT'
+    businessModelUncertainty = 'LOW'
+  }
+
+  const buyerLine = facts.buyer.externalServiceRequest?.line ?? null
+  let relationship: CommercialRelationship = 'UNKNOWN'
+  let relationshipUncertainty: EvidenceUncertainty = 'HIGH'
+  if (buyerLine) {
+    relationship = 'POTENTIAL_BUYER'
+    relationshipUncertainty = 'LOW'
+  } else if (facts.recruiterProfile) {
+    relationship = 'RECRUITER'
+    relationshipUncertainty = 'LOW'
+  } else if (facts.sellerActivity) {
+    relationship = 'POTENTIAL_PARTNER'
+    relationshipUncertainty = 'MEDIUM'
+  }
+
+  const uncertainties: string[] = []
+  if (businessModel === 'UNKNOWN') uncertainties.push('business model not stated in the source')
+  if (relationship === 'UNKNOWN') uncertainties.push('commercial relationship not stated in the source')
+  if (facts.pastRoleLines.length > 0) uncertainties.push('career history excluded from current fields')
+
+  return {
+    version: COMMERCIAL_PROFILE_VERSION,
+    extractedAt: new Date().toISOString(),
+    positioning: dedupeEvidence(positioning),
+    products: dedupeEvidence(products),
+    services: dedupeEvidence(services),
+    technicalCapabilities: dedupeEvidence(technicalCapabilities),
+    initiatives: dedupeEvidence(initiatives),
+    businessModel: {
+      value: businessModel,
+      uncertainty: businessModelUncertainty,
+      evidence: dedupeEvidence(serviceLines.concat(products.map((p) => p.line).filter((l): l is string => Boolean(l))).map((line) => profileEvidence(line, line, section(line), 'LOW'))),
+    },
+    relationship: {
+      value: relationship,
+      uncertainty: relationshipUncertainty,
+      evidence: buyerLine ? [profileEvidence(buyerLine, buyerLine, section(buyerLine), 'LOW')] : [],
+    },
+    recentPosts: dedupeEvidence(recentPosts),
+    achievements: dedupeEvidence(achievements),
+    problems: dedupeEvidence(problems),
+    providers: dedupeEvidence(providers),
+    inHouseCapabilities: dedupeEvidence(inHouse),
+    interests: dedupeEvidence(interests),
+    uncertainties,
   }
 }

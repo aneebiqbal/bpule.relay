@@ -15,6 +15,12 @@ import type { SourceFactsSummary } from '@/lib/intelligence-v3/source-facts-mode
 import type { ExtractedLead, Lead, OutreachStrategy } from '@/lib/domain/types'
 import { isNonBuyerRelationship } from '@/lib/intelligence-v2/subject-attribution'
 import { isStrategyGroundingText } from '@/lib/intelligence-v2/commercial-reading'
+import {
+  COMMERCIAL_OBJECTIVE_LABEL,
+  isRelationshipObjective,
+  isSilentObjective,
+  type CommercialObjective,
+} from '@/lib/sales/relationship-intelligence'
 
 export type FitLevel = 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN'
 export type IntentLevel = 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN'
@@ -34,6 +40,10 @@ export type ContactAction =
   | 'CONNECT_OR_OBSERVE'
   | 'RESEARCH_MORE'
   | 'SKIP'
+  /** No message at all: silence is the correct result (opt-out / decline). */
+  | 'NO_ACTION'
+  /** Close the loop without sending anything further. */
+  | 'CLOSE'
 
 export type MessageJob =
   | 'EARN_CONNECTION'
@@ -144,6 +154,8 @@ export type MessagingPolicy =
   | 'REPLY'
   | 'RESEARCH_MORE'
   | 'SKIP'
+  | 'NO_ACTION'
+  | 'CLOSURE'
 
 /**
  * Derives the canonical messaging policy for a given channel from the same
@@ -158,6 +170,8 @@ export function deriveMessagingPolicy(
 ): MessagingPolicy {
   if (contact.action === 'SKIP') return 'SKIP'
   if (contact.action === 'RESEARCH_MORE') return 'RESEARCH_MORE'
+  if (contact.action === 'NO_ACTION') return 'NO_ACTION'
+  if (contact.action === 'CLOSE') return 'CLOSURE'
 
   if (channel === 'reply') return 'REPLY'
   if (channel === 'followup') return contact.messageRecommended ? 'FOLLOW_UP' : 'OBSERVE'
@@ -186,6 +200,8 @@ export function describeMessagingPolicy(policy: MessagingPolicy): string {
     case 'REPLY': return 'Reply — they wrote back.'
     case 'RESEARCH_MORE': return 'Research more before contacting.'
     case 'SKIP': return 'Skip — not a credible prospect.'
+    case 'NO_ACTION': return 'No action — silence is the correct result.'
+    case 'CLOSURE': return 'Close the loop — no further outreach.'
   }
 }
 
@@ -240,6 +256,8 @@ function describeContactActionLabel(action: ContactAction): string {
     case 'CONNECT_OR_OBSERVE': return 'connect or observe'
     case 'RESEARCH_MORE': return 'research more'
     case 'SKIP': return 'skip'
+    case 'NO_ACTION': return 'no action'
+    case 'CLOSE': return 'close the loop'
   }
 }
 
@@ -261,6 +279,8 @@ export interface ConversationKnowledge {
   mostValuableUncertainty: string | null
   nextMove: ConversationMove
   messageJob: MessageJob
+  /** The one commercial objective selected from the client's reply. */
+  objective: CommercialObjective | null
 }
 
 export interface WordBudget {
@@ -285,6 +305,8 @@ export interface RevenueStrategy {
   primaryUncertainty: string | null
   nextMove: ConversationMove
   messageJob: MessageJob | null
+  /** The selected commercial objective (service, relationship, closure...). */
+  objective: CommercialObjective | null
   allowedNow: string[]
   evidenceToHold: string[]
   unsupportedClaims: string[]
@@ -309,6 +331,8 @@ export interface RevenueLoopSnapshot {
   messageRecommended: boolean
   noMessageReason: string | null
   messageJob: MessageJob | null
+  /** The selected commercial objective, when one was chosen. */
+  objective?: CommercialObjective | null
   /** Canonical, channel-explicit messaging policy — prefer this over act/messageRecommended when displaying "what should I do" to a user. */
   messagingPolicy: MessagingPolicy
   /** Human-readable description of messagingPolicy, always naming the channel it applies to. */
@@ -396,6 +420,7 @@ export function emptyConversationKnowledge(): ConversationKnowledge {
     mostValuableUncertainty: null,
     nextMove: 'WAIT',
     messageJob: 'DISCOVER_NEED',
+    objective: null,
   }
 }
 
@@ -529,12 +554,25 @@ export function sourceFromLead(
   }
 }
 
-export function buildRevenueStrategy(source: StrategySource): RevenueStrategy {
+export interface BuildRevenueStrategyOptions {
+  /**
+   * The one commercial objective for this reply/contact, selected upstream
+   * from the trusted thread. Absent → deterministic selection from the
+   * conversation knowledge (or none for a cold lead).
+   */
+  objective?: CommercialObjective | null
+}
+
+export function buildRevenueStrategy(
+  source: StrategySource,
+  options: BuildRevenueStrategyOptions = {},
+): RevenueStrategy {
   const scoped = scopeEvidence(source)
   const assessment = assessFitIntentConfidence(source, scoped)
-  const contact = decideContact(source, assessment, scoped)
+  const objective = options.objective ?? source.conversation?.objective ?? null
+  const contact = decideContact(source, assessment, scoped, objective)
   const conversation = source.conversation
-  const messageJob = selectMessageJob(source, contact, conversation)
+  const messageJob = selectMessageJob(source, contact, conversation, objective)
   const knowledge = releaseKnowledge(source, scoped, contact, messageJob)
   const allowedNow = knowledge.filter((k) => k.release === 'ALLOWED_NOW').map((k) => k.text)
   const evidenceToHold = knowledge.filter((k) => k.release === 'HOLD').map((k) => k.text)
@@ -571,6 +609,7 @@ export function buildRevenueStrategy(source: StrategySource): RevenueStrategy {
     primaryUncertainty,
     nextMove,
     messageJob,
+    objective,
     allowedNow: unique(allowedNow).slice(0, 2),
     evidenceToHold: unique(evidenceToHold).slice(0, 8),
     unsupportedClaims: unique(unsupportedClaims).slice(0, 8),
@@ -597,6 +636,7 @@ export function toUiSnapshot(strategy: RevenueStrategy): RevenueLoopSnapshot {
     messageRecommended: strategy.contact.messageRecommended,
     noMessageReason: strategy.contact.noMessageReason,
     messageJob: strategy.messageJob,
+    objective: strategy.objective,
     messagingPolicy: strategy.messagingPolicy,
     messagingPolicyLabel: describeMessagingPolicy(strategy.messagingPolicy),
   }
@@ -604,6 +644,14 @@ export function toUiSnapshot(strategy: RevenueStrategy): RevenueLoopSnapshot {
 
 export function shouldWriteMessage(strategy: RevenueStrategy): boolean {
   return strategy.contact.messageRecommended && strategy.messageJob !== null
+}
+
+/**
+ * Whether the draft route must NOT generate a message. A false strategy with no
+ * explicit human override is a policy decision, not a gap to paper over.
+ */
+export function shouldSuppressDraft(strategy: RevenueStrategy, forceGenerate = false): boolean {
+  return !forceGenerate && !shouldWriteMessage(strategy)
 }
 
 export function wordBudgetFor(channel: StrategyChannel, job: MessageJob | null): WordBudget {
@@ -629,6 +677,7 @@ export function revenueStrategyToPromptBlock(strategy: RevenueStrategy): string 
   const parts = [
     '## Revenue strategy (writer constraints)',
     '',
+    `**Commercial objective:** ${strategy.objective ? COMMERCIAL_OBJECTIVE_LABEL[strategy.objective] : 'Service opportunity (default)'}`,
     `**One job:** ${strategy.messageJob ?? 'NONE — do not write a message'}`,
     `**Word budget:** ${strategy.wordBudget.min}–${strategy.wordBudget.max} words. Stop early if fewer words do the job.`,
     `**Tone:** truthful curiosity. One observation maximum. One question or CTA maximum.`,
@@ -911,7 +960,35 @@ function decideContact(
   source: StrategySource,
   assessment: FitIntentConfidence,
   scoped: ScopedItem[],
+  objective?: CommercialObjective | null,
 ): ContactDecision {
+  // The selected objective outranks every scrape-derived signal. A decline,
+  // opt-out or deferral is never pitched past; a relationship angle is one
+  // reply about that angle, not a service offer.
+  if (objective && isSilentObjective(objective)) {
+    const why = objective === 'no_action'
+      ? 'They asked not to be contacted. Silence is the correct result.'
+      : objective === 'respectful_closure'
+        ? 'They declined the current offer. Record the closure; do not pitch.'
+        : 'They asked to talk later. Keep the thread without a pitch.'
+    return {
+      reason: 'RELATIONSHIP_CONTEXT',
+      action: objective === 'respectful_closure' ? 'CLOSE' : 'NO_ACTION',
+      why,
+      messageRecommended: false,
+      noMessageReason: why,
+    }
+  }
+  if (objective && isRelationshipObjective(objective)) {
+    return {
+      reason: 'RELATIONSHIP_CONTEXT',
+      action: 'CONTACT_NOW',
+      why: `Continue under ${COMMERCIAL_OBJECTIVE_LABEL[objective]} — respond to what they said, with no service pitch.`,
+      messageRecommended: true,
+      noMessageReason: null,
+    }
+  }
+
   const currentOpportunity = scoped.filter((s) => s.scope === 'CURRENT_OPPORTUNITY' && s.kind === 'FACT')
   const historicalOnlyNeed = source.opportunitySignals.length > 0
     && currentOpportunity.length === 0
@@ -1188,8 +1265,10 @@ function selectMessageJob(
   source: StrategySource,
   contact: ContactDecision,
   conversation: ConversationKnowledge | null,
+  objective?: CommercialObjective | null,
 ): MessageJob | null {
-  if (!contact.messageRecommended && source.relationshipStage !== 'reply') return null
+  if (!contact.messageRecommended) return null
+  if (objective && isRelationshipObjective(objective)) return 'CLARIFY_NEXT_STEP'
   if (conversation) return conversation.messageJob
 
   if (source.channel === 'followup' || source.relationshipStage === 'followup') {
@@ -1299,8 +1378,10 @@ function defaultNextMove(contact: ContactDecision, job: MessageJob | null): Conv
 }
 
 function describeNextAction(contact: ContactDecision, job: MessageJob | null, source: StrategySource): string {
-  if (source.relationshipStage === 'reply') return job ? `Reply with job ${job}` : 'Reply using the new first-party evidence'
+  if (source.relationshipStage === 'reply') return job ? `Reply with job ${job}` : 'Record the outcome — no message'
   if (contact.action === 'SKIP') return 'Skip — no credible reason to contact'
+  if (contact.action === 'NO_ACTION') return 'No action — silence is the correct result'
+  if (contact.action === 'CLOSE') return 'Close the loop — no further outreach'
   if (contact.action === 'RESEARCH_MORE') return 'Research more before writing'
   if (contact.action === 'CONNECT_OR_OBSERVE' && !contact.messageRecommended) return 'Observe or send a connection with no pitch'
   if (job === 'EARN_CONNECTION') return 'Send a short connection note — earn access only'

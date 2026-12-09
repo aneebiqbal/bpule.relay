@@ -68,6 +68,70 @@ export function aiBudgetExceeded(
   return { exceeded: false, reason: null }
 }
 
+export interface ResearchBudgetToday {
+  /** UTC calendar day the ledger row is reported for. */
+  date: string
+  calls: number
+  cents: number
+  monthToDateCalls: number
+  monthToDateCents: number
+  dailyCalls: number
+  dailyCents: number
+  monthlyCalls: number
+  monthlyCents: number
+}
+
+/**
+ * Today's consumption plus month-to-date totals, for the admin health surface.
+ * Read-only; returns null when the ledger cannot be read so the caller can
+ * render "unavailable" rather than a false zero.
+ */
+export async function researchBudgetToday(
+  client: DbClient,
+  organizationId: string,
+): Promise<ResearchBudgetToday | null> {
+  const caps = aiBudgetCaps()
+  const now = new Date()
+  const date = now.toISOString().slice(0, 10)
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+    .toISOString()
+    .slice(0, 10)
+  const { data, error } = await client
+    .from('relay_ai_usage')
+    .select('usage_date, calls, cents')
+    .eq('organization_id', organizationId)
+    .gte('usage_date', monthStart)
+    .limit(31)
+  if (error) return null
+
+  let calls = 0
+  let cents = 0
+  let monthToDateCalls = 0
+  let monthToDateCents = 0
+  for (const row of (data ?? []) as Array<{ usage_date: string; calls: number; cents: number }>) {
+    const dayCalls = Number(row.calls) || 0
+    const dayCents = Number(row.cents) || 0
+    monthToDateCalls += dayCalls
+    monthToDateCents += dayCents
+    if (String(row.usage_date).slice(0, 10) === date) {
+      calls = dayCalls
+      cents = dayCents
+    }
+  }
+
+  return {
+    date,
+    calls,
+    cents,
+    monthToDateCalls,
+    monthToDateCents,
+    dailyCalls: caps.dailyCalls,
+    dailyCents: caps.dailyCents,
+    monthlyCalls: caps.monthlyCalls,
+    monthlyCents: caps.monthlyCents,
+  }
+}
+
 /**
  * Reserve one model call against the org's caps. Fail closed: an unknown
  * ledger state is a refusal, never permission to spend untracked.

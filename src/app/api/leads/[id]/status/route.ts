@@ -136,6 +136,7 @@ export async function POST(
       : statusType === 'interested' ? 'OPPORTUNITY_CREATED' as const
       : null
 
+    const warnings: string[] = []
     if (actionType) {
       try {
         await emitAction({
@@ -148,7 +149,12 @@ export async function POST(
           metadata: { source: 'status_update', status_type: statusType },
           idempotencyKey: `${actionType.toLowerCase()}:${id}:${statusType}`,
         })
-      } catch { }
+      } catch (error) {
+        // The lead status is already persisted; the ledger/dataset writes are
+        // secondary but must never fail silently as a reported success.
+        console.error('[status] action ledger failed:', error)
+        warnings.push('The status changed, but the action ledger could not be recorded.')
+      }
     }
 
     // Dataset: capture OUTCOME (meeting/won/lost/deferred).
@@ -158,11 +164,16 @@ export async function POST(
         // A booked meeting is a meeting, not a won deal: the dataset keeps
         // the stages apart even where the lead status collapses them.
         const datasetOutcome = statusType === 'meeting_booked' ? 'meeting' : statusType === 'interested' ? 'positive_reply' : 'lost'
-        void captureOutcome(store.getSupabaseClient(), sampleId, datasetOutcome).catch(() => {})
+        try {
+          await captureOutcome(store.getSupabaseClient(), sampleId, datasetOutcome)
+        } catch (error) {
+          console.error('[status] outcome capture failed:', error)
+          warnings.push('The status changed, but the training dataset was not updated.')
+        }
       }
     }
 
-    return NextResponse.json({ ok: true, status_type: statusType, lead_status: newStatus ?? lead.status })
+    return NextResponse.json({ ok: true, status_type: statusType, lead_status: newStatus ?? lead.status, warnings })
   } catch (err) {
     return safeErrorResponse(err, 500, 'Failed to update status.', 'leads/[id]/status')
   }

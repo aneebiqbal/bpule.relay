@@ -1,6 +1,155 @@
 import type { OutreachStrategy, MessageMode } from '@/lib/domain/types'
-import { BANNED_PHRASES, AI_TELL_PHRASES, evaluateMessageStage, type MessageStage } from '@/lib/writing/engine'
+import {
+  BANNED_PHRASES,
+  AI_TELL_PHRASES,
+  evaluateMessageStage,
+  type MessageStage,
+  type MessageStageContext,
+} from '@/lib/writing/engine'
 import { ARTIFACT_LIMITS, countFor, type ArtifactLimitKey } from '@/lib/relay/artifact-limits'
+import { assessQuestionCoverage, extractExplicitBuyerQuestions, hasInventedAvailability } from '@/lib/relay/buyer-questions'
+import { validateRecipientGreeting } from '@/lib/identity/greeting'
+
+/**
+ * Failure taxonomy for the communication quality gate. The kind decides the
+ * recovery: `generic`/`ai_tell`/`name`/`company`/`brevity`/`repetition`/
+ * `tone`/`question_coverage` are fixable by one regeneration with the reasons;
+ * `identity`/`permission`/`unsupported_claim`/`grounding` can never be sent
+ * and go straight to human review.
+ */
+export type QualityFailureKind =
+  | 'identity'
+  | 'company'
+  | 'name'
+  | 'generic'
+  | 'ai_tell'
+  | 'brevity'
+  | 'repetition'
+  | 'tone'
+  | 'permission'
+  | 'unsupported_claim'
+  | 'grounding'
+  | 'question_coverage'
+  | 'other'
+
+/** Kinds a single regeneration with the failure reasons can fix. */
+const REGENERATABLE_KINDS: ReadonlySet<QualityFailureKind> = new Set([
+  'generic', 'ai_tell', 'name', 'company', 'brevity', 'repetition',
+  'tone', 'question_coverage', 'other',
+])
+
+export interface MessageIdentityContext {
+  /** The recipient this message is for. A greeting naming someone else is a hard failure. */
+  expectedRecipientName?: string | null
+  expectedCompany?: string | null
+  /** Other leads on the same BD's book — cross-lead context must never leak. */
+  otherRecipientNames?: string[]
+  otherCompanies?: string[]
+}
+
+interface Failure {
+  kind: QualityFailureKind
+  reason: string
+}
+
+export interface MessageEvaluation {
+  passed: boolean
+  score: number
+  reasons: string[]
+  kinds: QualityFailureKind[]
+  /** Failures no regeneration can fix (identity/permission/grounding/claims). */
+  blocking: string[]
+  /** True when every failure is fixable by one regeneration pass. */
+  correctable: boolean
+  failures: Failure[]
+}
+
+/** Communication permission as derived by the draft path / relationship layer. */
+export type CommunicationPermissionState = 'permitted' | 'requires_review' | 'opted_out' | 'blocked' | 'unknown'
+
+export interface CommunicationGateInput {
+  text: string
+  channel: string
+  strategy?: OutreachStrategy | null
+  stage?: MessageStage
+  stageContext?: MessageStageContext
+  identity?: MessageIdentityContext
+  permission?: CommunicationPermissionState | string | null
+  /** Identity verification of the latest inbound turn. */
+  threadStatus?: string | null
+  /** Earlier outbound texts on this thread, for repetition. */
+  priorMessages?: string[]
+  /** The latest inbound turn a reply must answer. */
+  latestInbound?: string | null
+  /** Approved evidence; a specific number/claim absent from it is unsupported. */
+  grounding?: string[] | null
+}
+
+export interface CommunicationQualityState {
+  status: 'PASS' | 'REGENERATE' | 'REVIEW'
+  passed: boolean
+  /** True when any check failed — the text must not be sent as-is. */
+  hardBlock: boolean
+  /**
+   * True when the failure makes the text unsafe to show (wrong recipient,
+   * cross-lead leak, permission, invented claim). Quality-only failures
+   * (generic/long/AI-tell) are not unsafe: the rep may edit and send.
+   */
+  unsafe: boolean
+  reasons: string[]
+  kinds: QualityFailureKind[]
+  /** Failures that cannot be regenerated away; empty when correctable. */
+  blocking: string[]
+  correctable: boolean
+  /** One-line action the composer renders. */
+  action: string
+  actionHint: 'identity' | 'permission' | 'grounding' | 'quality' | null
+  attempts: number
+}
+
+/** One benchmark fixture: a draft + context + the gate status it must produce. */
+export interface CommunicationBenchmarkCase {
+  id: string
+  channel: string
+  draft: string
+  expect: 'PASS' | 'REGENERATE' | 'REVIEW'
+  stage?: MessageStage
+  expectedRecipientName?: string | null
+  expectedCompany?: string | null
+  otherRecipientNames?: string[]
+  otherCompanies?: string[]
+  permission?: string | null
+  threadStatus?: string | null
+  priorMessages?: string[]
+  latestInbound?: string | null
+  grounding?: string[] | null
+  strategy?: OutreachStrategy | null
+  note?: string
+}
+
+export interface CommunicationBenchmarkCaseResult {
+  id: string
+  expect: 'PASS' | 'REGENERATE' | 'REVIEW'
+  status: 'PASS' | 'REGENERATE' | 'REVIEW'
+  passed: boolean
+  kinds: QualityFailureKind[]
+  blocking: string[]
+  reasons: string[]
+  identityOrPermissionFailure: boolean
+  falsePositive: boolean
+  matchesExpect: boolean
+}
+
+export interface CommunicationBenchmarkResult {
+  fixtureVersion: string
+  total: number
+  pass: number
+  regenerate: number
+  review: number
+  mismatches: string[]
+  identityOrPermissionFalsePositives: number
+  cases: CommunicationBenchmarkCaseResult[]
+}
 
 /**
  * Premium Message Forge
@@ -108,24 +257,47 @@ export function stageForChannel(channel: string): MessageStage {
 import { hasUnfilledValues } from './unfilled-values'
 export { hasUnfilledValues }
 
+function stageIssueKind(issue: string): QualityFailureKind {
+  if (/greeting names/i.test(issue)) return /different lead/i.test(issue) ? 'identity' : 'name'
+  if (/belongs to a different lead/i.test(issue)) return 'identity'
+  if (/too long|too short|length/i.test(issue)) return 'brevity'
+  if (/repeat|similar|following up|empty/i.test(issue)) return 'repetition'
+  if (/surveillance|pitch|meeting|CTA|urgency|guilt|generic|acknowledgment/i.test(issue)) return 'tone'
+  return 'other'
+}
+
 export function evaluateMessage(
   text: string,
   strategy: OutreachStrategy | null,
   channel: string,
   stage?: MessageStage,
-  stageContext: Parameters<typeof evaluateMessageStage>[2] = {},
-): { passed: boolean; score: number; reasons: string[] } {
-  const failures: string[] = []
+  stageContext: MessageStageContext = {},
+  identity?: MessageIdentityContext,
+): MessageEvaluation {
+  const failures: Failure[] = []
   let score = 100
 
   const lower = text.toLowerCase()
+  const add = (kind: QualityFailureKind, reason: string) => {
+    failures.push({ kind, reason })
+  }
 
   // The stage gates differ per message type; when the caller does not say,
   // read it off the channel so a follow-up is never judged as a first DM.
+  // The recipient identity rides along so the engine's name gates actually run.
   const resolvedStage = stage ?? stageForChannel(channel)
-  const stageResult = evaluateMessageStage(text, resolvedStage, stageContext)
+  const resolvedContext: MessageStageContext = {
+    ...stageContext,
+    prospectName: stageContext.prospectName ?? identity?.expectedRecipientName ?? null,
+    company: stageContext.company ?? identity?.expectedCompany ?? null,
+    otherRecipientNames: stageContext.otherRecipientNames ?? identity?.otherRecipientNames ?? [],
+    otherCompanies: stageContext.otherCompanies ?? identity?.otherCompanies ?? [],
+  }
+  const stageResult = evaluateMessageStage(text, resolvedStage, resolvedContext)
   if (!stageResult.passed) {
-    failures.push(...stageResult.issues.map(i => `[${resolvedStage}] ${i}`))
+    for (const issue of stageResult.issues) {
+      add(stageIssueKind(issue), `[${resolvedStage}] ${issue}`)
+    }
     score -= stageResult.issues.length * 10
   }
 
@@ -134,49 +306,49 @@ export function evaluateMessage(
   //    written around facts that were never extracted; it must not be
   //    copied or logged.
   if (hasUnfilledValues(text)) {
-    failures.push('Contains an empty value or broken placeholder (e.g. "-month", "with /", "{{...}}")')
+    add('other', 'Contains an empty value or broken placeholder (e.g. "-month", "with /", "{{...}}")')
     score -= 50
   }
 
   // 1. Surveillance-like opening
   if (/^(hey|hi|hello)\s+\w+,?\s*(i noticed|i saw|i came across|i was looking at|i found your)/i.test(lower)) {
-    failures.push('Opens with surveillance language ("I noticed/saw/came across")')
+    add('grounding', 'Opens with surveillance language ("I noticed/saw/came across")')
     score -= 30
   }
 
   // 2. Unsupported budget inference — any mention of budget linked to
   //    funding context, or assuming budget from company state
   if (/\b(budget|spend|afford)\b.*\b(raised|funding|series|seed|investment|round|backed|closed)\b|\b(raised|funding|series|round|builders round).*\b(budget|spend|afford)\b/i.test(lower)) {
-    failures.push('Assumes funding = available budget')
+    add('unsupported_claim', 'Assumes funding = available budget')
     score -= 40
   }
   else if (/\b(gives? you|have|has|with).*\b(some\s+)?budget\b/i.test(lower)) {
-    failures.push('Assumes prospect has budget to spend')
+    add('unsupported_claim', 'Assumes prospect has budget to spend')
     score -= 40
   }
 
   // 3. Generic agency language
   if (/\b(full[- ]service|end[-to[-]end|one[- ]stop|we offer|our services|we specialize in)\b/i.test(lower)) {
-    failures.push('Uses generic agency language')
+    add('generic', 'Uses generic agency language')
     score -= 25
   }
 
   // 4. Excessive praise
   if (/\b(amazing|incredible|impressive|fantastic|brilliant|love what you|great work)\b/i.test(lower)) {
-    failures.push('Excessive praise')
+    add('tone', 'Excessive praise')
     score -= 20
   }
 
   // 5. Generic CTA
   if (/\b(let me know if (that|this) sounds helpful|thoughts\?|would love to connect|can we schedule|hop on a (call|chat))\b/i.test(lower)) {
-    failures.push('Generic or call-seeking CTA')
+    add('tone', 'Generic or call-seeking CTA')
     score -= 20
   }
 
   // 6. AI tells
   for (const phrase of AI_TELL_PHRASES) {
     if (lower.includes(phrase.toLowerCase())) {
-      failures.push(`AI tell: "${phrase}"`)
+      add('ai_tell', `AI tell: "${phrase}"`)
       score -= 15
       break
     }
@@ -184,7 +356,7 @@ export function evaluateMessage(
 
   for (const phrase of BANNED_PHRASES) {
     if (lower.includes(phrase.toLowerCase())) {
-      failures.push(`Banned phrase: "${phrase}"`)
+      add('ai_tell', `Banned phrase: "${phrase}"`)
       score -= 15
       break
     }
@@ -193,7 +365,7 @@ export function evaluateMessage(
   // 7. Em dash abuse
   const emDashCount = (text.match(/[\u2014\u2013]/g) ?? []).length
   if (emDashCount > 1) {
-    failures.push(`Em dash abuse (${emDashCount} em/en dashes)`)
+    add('tone', `Em dash abuse (${emDashCount} em/en dashes)`)
     score -= 10
   }
 
@@ -204,7 +376,7 @@ export function evaluateMessage(
   if (artifactLimit) {
     const count = countFor(artifactLimit.kind, text)
     if (count > artifactLimit.max) {
-      failures.push(`Too long for ${channel.toLowerCase()} (${count} ${artifactLimit.label}, max ${artifactLimit.max})`)
+      add('brevity', `Too long for ${channel.toLowerCase()} (${count} ${artifactLimit.label}, max ${artifactLimit.max})`)
       score -= 15
     }
   }
@@ -217,7 +389,7 @@ export function evaluateMessage(
   ]
   for (const pattern of genericPatterns) {
     if (pattern.test(lower)) {
-      failures.push('Generic enough to send to 100 other leads')
+      add('generic', 'Generic enough to send to 100 other leads')
       score -= 25
       break
     }
@@ -225,92 +397,95 @@ export function evaluateMessage(
 
   // 10. Fake familiarity
   if (/\b(i have been following|i have been watching|i have been keeping up)\b/i.test(lower)) {
-    failures.push('Claims fake familiarity')
+    add('grounding', 'Claims fake familiarity')
     score -= 20
   }
 
   // 11. Emoji check
   if (/[\u{1F300}-\u{1F9FF}]/u.test(text)) {
-    failures.push('Contains emoji')
+    add('tone', 'Contains emoji')
     score -= 10
   }
 
   // 12. Exclamation marks
   if (/!/.test(text)) {
-    failures.push('Contains exclamation mark')
+    add('tone', 'Contains exclamation mark')
     score -= 10
   }
 
   // 13. Unnatural cleverness
   if (/\b(speaking of|fun enough|here is the thing|plot twist|hot take)\b/i.test(lower)) {
-    failures.push('Unnatural cleverness / forced casual')
+    add('tone', 'Unnatural cleverness / forced casual')
     score -= 15
   }
 
   // 14. Sender voice mismatch (we can't fully check this without the profile,
   //     but flag obvious "we" usage for solo senders)
   if (/\b(we can help|our team|we have|we are a)\b/i.test(lower)) {
-    failures.push('Uses "we" for a solo sender')
+    add('tone', 'Uses "we" for a solo sender')
     score -= 15
   }
 
   // 15b. Outreach failure patterns the writer must not produce
-  const outreachTells = [
-    { pattern: /\bsaw your post\b/i, reason: 'Opens by proving we scraped a post' },
-    { pattern: /\bthis caught my eye\b/i, reason: 'Fake personalization ("caught my eye")' },
-    { pattern: /\bcongrats on\b/i, reason: 'Manufactured compliment' },
-    { pattern: /\bover the past \d+ years\b/i, reason: 'Credential dump' },
-    { pattern: /\bwe specialize in\b/i, reason: 'Agency credential dump' },
-    { pattern: /\bi can write (up )?a quick (analysis|read|audit)\b/i, reason: 'Unsolicited analysis offer' },
-    { pattern: /\bwould that be useful\??\b/i, reason: 'Soft fake CTA' },
-    { pattern: /\bjust following up\b|\bchecking in\b|\bbumping this\b/i, reason: 'Empty follow-up' },
-    { pattern: /\bwe(?:'re| are) hiring\b|\bi(?:'m| am) hiring\b/i, reason: 'Echoes prospect hiring voice as if the sender is hiring' },
+  const outreachTells: Array<{ pattern: RegExp; reason: string; kind: QualityFailureKind }> = [
+    { pattern: /\bsaw your post\b/i, reason: 'Opens by proving we scraped a post', kind: 'grounding' },
+    { pattern: /\bthis caught my eye\b/i, reason: 'Fake personalization ("caught my eye")', kind: 'grounding' },
+    { pattern: /\bcongrats on\b/i, reason: 'Manufactured compliment', kind: 'tone' },
+    { pattern: /\bover the past \d+ years\b/i, reason: 'Credential dump', kind: 'unsupported_claim' },
+    { pattern: /\bwe specialize in\b/i, reason: 'Agency credential dump', kind: 'generic' },
+    { pattern: /\bi can write (up )?a quick (analysis|read|audit)\b/i, reason: 'Unsolicited analysis offer', kind: 'tone' },
+    { pattern: /\bwould that be useful\??\b/i, reason: 'Soft fake CTA', kind: 'tone' },
+    { pattern: /\bjust following up\b|\bchecking in\b|\bbumping this\b/i, reason: 'Empty follow-up', kind: 'repetition' },
+    { pattern: /\bwe(?:'re| are) hiring\b|\bi(?:'m| am) hiring\b/i, reason: 'Echoes prospect hiring voice as if the sender is hiring', kind: 'tone' },
     // Shared-space / peer claims without verified sender proof — the sender's
     // Revenue Identity/proof must support "I work in this space" claims.
-    { pattern: /\bi\s+work\s+in\s+(?:this|the\s+(?:same|that))\s+space\b/i, reason: 'Unsupported shared-space claim — no verified sender proof' },
-    { pattern: /\bi(?:'m| am)\s+(?:also\s+)?(?:in|part\s+of)\s+(?:this|the)\s+(?:same\s+)?space\b/i, reason: 'Unsupported shared-space claim — no verified sender proof' },
+    { pattern: /\bi\s+work\s+in\s+(?:this|the\s+(?:same|that))\s+space\b/i, reason: 'Unsupported shared-space claim — no verified sender proof', kind: 'unsupported_claim' },
+    { pattern: /\bi(?:'m| am)\s+(?:also\s+)?(?:in|part\s+of)\s+(?:this|the)\s+(?:same\s+)?space\b/i, reason: 'Unsupported shared-space claim — no verified sender proof', kind: 'unsupported_claim' },
   ]
-  for (const { pattern, reason } of outreachTells) {
+  for (const { pattern, reason, kind } of outreachTells) {
     if (pattern.test(lower)) {
-      failures.push(reason)
+      add(kind, reason)
       score -= 20
     }
   }
 
   const questionCount = (text.match(/\?/g) ?? []).length
   if (questionCount > 1) {
-    failures.push('Multiple questions / CTAs — one job only')
+    add('tone', 'Multiple questions / CTAs — one job only')
     score -= 20
   }
 
   if (strategy?.wordBudget && wordCount > strategy.wordBudget.max) {
-    failures.push(`Over strategy word budget (${wordCount} > ${strategy.wordBudget.max})`)
+    add('brevity', `Over strategy word budget (${wordCount} > ${strategy.wordBudget.max})`)
     score -= 15
   }
 
   if (strategy?.messageJob === null || strategy?.contact?.messageRecommended === false) {
     if (text.trim().length > 0) {
-      failures.push('A message was written when silence was the correct result')
+      add('permission', 'A message was written when silence was the correct result')
       score -= 40
     }
   }
 
   // 15. No specific personalization — check if the message references
   // anything from the lead context, safe trigger, or proof
-  if (strategy && wordCount > 20) {
+  const hasPersonalizationMaterial = Boolean(
+    strategy?.leadContext || strategy?.safeTrigger || (strategy?.relevantProof ?? []).length,
+  )
+  if (strategy && hasPersonalizationMaterial && wordCount > 20) {
     const textLower = lower
-    const companyReferenced = strategy.leadContext.split('.').some((s) => {
+    const companyReferenced = (strategy.leadContext ?? '').split('.').some((s) => {
       const match = s.match(/company:\s*(.+)/i)
       return match?.[1] && textLower.includes(match[1].trim().toLowerCase())
     })
-    const triggerContent = strategy.safeTrigger.replace(/^Their own words: "?/, '').replace(/"$/, '').toLowerCase()
+    const triggerContent = (strategy.safeTrigger ?? '').replace(/^Their own words: "?/, '').replace(/"$/, '').toLowerCase()
     const triggerWords = triggerContent.split(/\s+/).filter((w) => w.length >= 4)
     const triggerReferenced = triggerWords.length > 0 && triggerWords.some((w) => textLower.includes(w))
-    const proofWords = strategy.relevantProof.flatMap((p) => p.toLowerCase().split(/\s+/).filter((w) => w.length >= 5))
+    const proofWords = (strategy.relevantProof ?? []).flatMap((p) => p.toLowerCase().split(/\s+/).filter((w) => w.length >= 5))
     const proofReferenced = proofWords.length > 0 && proofWords.some((w) => textLower.includes(w))
     const hasSomeSpecificity = companyReferenced || triggerReferenced || proofReferenced
     if (!hasSomeSpecificity) {
-      failures.push('No specific personalization carried through')
+      add('grounding', 'No specific personalization carried through')
       score -= 20
     }
   }
@@ -323,19 +498,199 @@ export function evaluateMessage(
     for (const claim of claimsToCheck) {
       const claimLower = claim.toLowerCase().trim()
       if (claimLower.length >= 4 && lower.includes(claimLower)) {
-        failures.push(`Violates thingsNotToClaim: "${claim.slice(0, 40)}"`)
+        add('unsupported_claim', `Violates thingsNotToClaim: "${claim.slice(0, 40)}"`)
         score -= 30
         break
       }
     }
   }
 
+  // 17. Company grounding: a proactive message (DM/upwork/follow-up) must name
+  //     the lead's company. Connection notes earn access and replies are
+  //     conversational, so neither is required to. Cross-lead company leaks are
+  //     already caught by the engine's stage gate as `identity`.
+  const channelName = channel.toLowerCase()
+  if (identity?.expectedCompany && channelName !== 'connection' && channelName !== 'reply') {
+    const company = identity.expectedCompany.toLowerCase()
+    const tokens = company.split(/\s+/).filter((t) => t.length > 2)
+    const mentioned = lower.includes(company) || tokens.some((t) => lower.includes(t))
+    if (!mentioned) {
+      add('company', `Never names the lead's company "${identity.expectedCompany}"`)
+      score -= 25
+    }
+  }
+
+  const reasons = failures.map((f) => f.reason)
   return {
     passed: failures.length === 0,
     score: Math.max(0, score),
-    reasons: failures,
+    reasons,
+    kinds: [...new Set(failures.map((f) => f.kind))],
+    blocking: failures.filter((f) => !REGENERATABLE_KINDS.has(f.kind)).map((f) => f.reason),
+    correctable: failures.every((f) => REGENERATABLE_KINDS.has(f.kind)),
+    failures,
   }
 
+}
+
+function permissionReason(permission: string): string {
+  switch (permission) {
+    case 'opted_out':
+      return 'The prospect asked not to be contacted. Outreach is blocked.'
+    case 'blocked':
+      return 'Outreach is blocked for this lead.'
+    case 'requires_review':
+      return 'The conversation needs human review before any message is sent.'
+    case 'unknown':
+      return 'Communication permission is unknown — review before sending.'
+    default:
+      return 'Communication permission is not granted.'
+  }
+}
+
+/** Word-set overlap, 0-1. Local so the gate stays dependency-free. */
+function textSimilarity(a: string, b: string): number {
+  const tokens = (s: string) => s.toLowerCase().split(/\W+/).filter((w) => w.length > 3)
+  const ta = tokens(a)
+  const tb = tokens(b)
+  if (ta.length === 0 || tb.length === 0) return 0
+  const setA = new Set(ta)
+  const setB = new Set(tb)
+  let intersection = 0
+  for (const w of setA) if (setB.has(w)) intersection++
+  return intersection / Math.sqrt(setA.size * setB.size)
+}
+
+/**
+ * A specific quantified claim ("12 weeks", "$40k", "3 engineers") that appears
+ * in none of the approved evidence. Abstains when no grounding was supplied —
+ * the gate never invents a violation it cannot prove.
+ */
+function ungroundedClaim(text: string, grounding: string[] | null | undefined): string | null {
+  if (!grounding || grounding.length === 0) return null
+  const allowed = grounding.join(' \n ').toLowerCase()
+  const claims = text.match(/(?:\d+(?:[.,]\d+)?\s*(?:%|percent|k|m|million|billion|x|times|months?|weeks?|days?|years?|hours?|engineers?|people|developers?|clients?))|([$€£]\s?\d+(?:[.,]\d+)?)/gi) ?? []
+  for (const claim of claims) {
+    const normalized = claim.toLowerCase().replace(/\s+/g, ' ')
+    if (!allowed.includes(normalized) && !allowed.includes(claim.toLowerCase())) {
+      return `States "${claim}" which is not in the approved evidence`
+    }
+  }
+  return null
+}
+
+/** Kinds that make a draft unsafe to show, even for editing. */
+const UNSAFE_KINDS: ReadonlySet<QualityFailureKind> = new Set([
+  'identity', 'permission', 'grounding', 'unsupported_claim', 'name', 'company',
+])
+
+function buildQualityState(failures: Failure[], attempts: number): CommunicationQualityState {
+  const reasons = failures.map((f) => f.reason)
+  const kinds = [...new Set(failures.map((f) => f.kind))]
+  const blocking = failures.filter((f) => !REGENERATABLE_KINDS.has(f.kind)).map((f) => f.reason)
+  const hardBlock = failures.length > 0
+  const unsafe = failures.some((f) => UNSAFE_KINDS.has(f.kind))
+  const correctable = failures.every((f) => REGENERATABLE_KINDS.has(f.kind))
+  const status: CommunicationQualityState['status'] =
+    failures.length === 0 ? 'PASS' : blocking.length > 0 ? 'REVIEW' : correctable ? 'REGENERATE' : 'REVIEW'
+
+  let actionHint: CommunicationQualityState['actionHint'] = null
+  if (kinds.includes('identity')) actionHint = 'identity'
+  else if (kinds.includes('permission')) actionHint = 'permission'
+  else if (kinds.includes('grounding') || kinds.includes('unsupported_claim')) actionHint = 'grounding'
+  else if (hardBlock) actionHint = 'quality'
+
+  const action = status === 'PASS'
+    ? 'Ready to review and send.'
+    : status === 'REGENERATE'
+      ? `Fix and regenerate: ${reasons[0] ?? 'quality check failed'}`
+      : `Needs human review: ${blocking[0] ?? reasons[0] ?? 'quality check failed'}`
+
+  return { status, passed: status === 'PASS', hardBlock, unsafe, reasons, kinds, blocking, correctable, action, actionHint, attempts }
+}
+
+/**
+ * The full communication gate: message quality + recipient identity +
+ * communication permission + latest-turn response + repetition + grounding.
+ * Deterministic and model-free, so the same function runs in production
+ * (`streamDraft`), in the eval harness, and against the benchmark fixtures.
+ */
+export function evaluateCommunication(input: CommunicationGateInput): CommunicationQualityState {
+  const evaluation = evaluateMessage(
+    input.text,
+    input.strategy ?? null,
+    input.channel,
+    input.stage,
+    input.stageContext ?? {},
+    input.identity,
+  )
+  const failures: Failure[] = [...evaluation.failures]
+
+  if (input.permission && input.permission !== 'permitted') {
+    failures.push({ kind: 'permission', reason: permissionReason(input.permission) })
+  }
+  // Recipient greeting, using the canonical identity rules (honorifics,
+  // particles, addressee words). The engine's stage gate runs the same check
+  // on the raw text; this is the authoritative second read.
+  if (input.identity?.expectedRecipientName) {
+    const validation = validateRecipientGreeting(input.text, {
+      fullName: input.identity.expectedRecipientName,
+      preferredFirst: null,
+      company: input.identity.expectedCompany ?? null,
+      role: null,
+    })
+    if (!validation.ok && validation.reason === 'wrong_recipient_name') {
+      failures.push({
+        kind: 'name',
+        reason: `Greeting does not name the recipient ${input.identity.expectedRecipientName}`,
+      })
+    }
+  }
+  if (input.threadStatus === 'UNVERIFIED' || input.threadStatus === 'DISMISSED') {
+    failures.push({
+      kind: 'identity',
+      reason: 'The latest inbound turn is not identity-verified, so it must not drive a reply.',
+    })
+  }
+  if (input.channel.toLowerCase() === 'reply' && input.latestInbound) {
+    const questions = extractExplicitBuyerQuestions(input.latestInbound)
+    if (questions.length > 0) {
+      const coverage = assessQuestionCoverage(questions, input.text)
+      if (!coverage.complete) {
+        const missing = coverage.questions
+          .filter((q) => q.status === 'NEEDS_VERIFICATION')
+          .map((q) => q.topic)
+        failures.push({
+          kind: 'question_coverage',
+          reason: `Does not answer the latest turn's question(s): ${missing.join(', ')}`,
+        })
+      }
+    }
+  }
+  if (input.priorMessages && input.priorMessages.length > 0) {
+    const repeated = input.priorMessages.some((prior) => textSimilarity(input.text, prior) > 0.7)
+    if (repeated) {
+      failures.push({ kind: 'repetition', reason: 'Repeats a previous message on this thread.' })
+    }
+  }
+  if (feelsSurveillance(input.text)) {
+    failures.push({ kind: 'grounding', reason: 'Surveillance-like opening' })
+  }
+  if (input.identity?.expectedCompany && isGeneric(input.text, input.identity.expectedCompany)) {
+    failures.push({ kind: 'generic', reason: 'Too generic' })
+  }
+  if (hasInventedAvailability(input.text)) {
+    failures.push({
+      kind: 'unsupported_claim',
+      reason: 'Proposes a specific calendar slot without a calendar source.',
+    })
+  }
+  const ungrounded = ungroundedClaim(input.text, input.grounding)
+  if (ungrounded) {
+    failures.push({ kind: 'unsupported_claim', reason: ungrounded })
+  }
+
+  return buildQualityState(failures, 0)
 }
 
 /**
