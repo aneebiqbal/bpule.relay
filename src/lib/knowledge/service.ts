@@ -126,6 +126,8 @@ export interface KnowledgeVersionBlock {
   version: string
   generatedAt: string
   entries: KnowledgeVersionBlockEntry[]
+  /** Keys with more than one published, unexpired version: the older is replaced. */
+  supersededKeys: string[]
 }
 
 /** Thrown when an id belongs to another tenant or does not exist. */
@@ -621,12 +623,18 @@ export function projectKnowledgeVersionBlock(
 ): KnowledgeVersionBlock {
   const cutoff = now.getTime()
   const byKey = new Map<string, VersionRow>()
+  const eligibleVersions = new Map<string, number>()
   for (const row of rows) {
     if (row.status !== 'published') continue
     if (row.expires_at && Date.parse(row.expires_at) <= cutoff) continue
+    eligibleVersions.set(row.key, (eligibleVersions.get(row.key) ?? 0) + 1)
     const current = byKey.get(row.key)
     if (!current || row.version > current.version) byKey.set(row.key, row)
   }
+  const supersededKeys = [...eligibleVersions.entries()]
+    .filter(([, count]) => count > 1)
+    .map(([key]) => key)
+    .sort()
 
   const selected = [...byKey.values()]
     .sort((a, b) => a.key.localeCompare(b.key) || b.version - a.version)
@@ -649,7 +657,7 @@ export function projectKnowledgeVersionBlock(
     .digest('hex')
     .slice(0, 16)
 
-  return { version: `kv-${digest}`, generatedAt: now.toISOString(), entries: selected }
+  return { version: `kv-${digest}`, generatedAt: now.toISOString(), entries: selected, supersededKeys }
 }
 
 export async function getKnowledgeVersionBlock(

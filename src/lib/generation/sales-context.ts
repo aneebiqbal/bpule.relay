@@ -131,6 +131,8 @@ export interface GenerationKnowledge {
     body: string
     source?: string | null
   }>
+  /** Keys whose older published version was replaced; never use the old text. */
+  supersededKeys?: string[]
 }
 
 export interface SalesGenerationContext {
@@ -536,11 +538,15 @@ export function formatKnowledgeBlock(context: SalesGenerationContext): string {
       entry.category === 'capability' || entry.category === 'positioning' || entry.category === 'product',
     )
     .map((entry) => `• ${entry.title} — ${entry.body}`)
-  if (lines.length === 0) return ''
+  const superseded = (knowledge.supersededKeys ?? []).filter(Boolean)
+  if (lines.length === 0 && superseded.length === 0) return ''
   return [
     `## APPROVED COMPANY KNOWLEDGE (version ${knowledge.version}; reference only what is listed — never extend or invent)`,
     ...lines,
-  ].join('\n')
+    superseded.length > 0
+      ? `Superseded by a newer approved version — do not use: ${superseded.join(', ')}`
+      : '',
+  ].filter(Boolean).join('\n')
 }
 
 /** Prompt block: the ranked proof plus approved company knowledge. */
@@ -552,7 +558,8 @@ export function formatEvidenceBlock(context: SalesGenerationContext, limit = 3):
     const lines = proof.map((p) => {
       const url = p.url ? ` — ${p.url}` : ''
       const tags = p.technologies.length > 0 ? `\n  Technologies: ${p.technologies.join(', ')}` : ''
-      return `• ${p.title} — ${p.claim}${url}${tags}`
+      const status = p.verified ? '[verified]' : '[unverified — your own experience, not a client result]'
+      return `• ${p.title} — ${p.claim}${url} ${status}${tags}`
     })
     const qualityNote = verified === 0
       ? '\nProof quality: none of these items is independently verified. State them as your own experience — never as a client result, and do not invent stronger evidence.'
@@ -656,6 +663,11 @@ export function toClaimableText(context: SalesGenerationContext): string[] {
     ...context.evidence.experience.map((e) => `${e.role ?? ''} ${e.company ?? ''}`),
     ...context.evidence.reviews.map((r) => r.text),
     ...context.evidence.claims.filter((c) => !c.userRejected).map((c) => `${c.key} ${c.value}`),
+    // Approved company knowledge is claimable too; otherwise a true, approved
+    // statement reads as unsupported at the gate.
+    ...(context.knowledge?.entries ?? [])
+      .filter((entry) => entry.category === 'capability' || entry.category === 'positioning' || entry.category === 'product')
+      .flatMap((entry) => [entry.title, entry.body]),
   ].filter((value): value is string => Boolean(value))
 }
 
@@ -670,6 +682,10 @@ export function toAllowedNumbers(context: SalesGenerationContext): Set<string> {
   for (const card of context.evidence.proofCards) if (isProductionSafeProof(card)) add(`${card.capability} ${card.safeClaim}`)
   for (const item of context.evidence.proofItems) add(item.projectSummary)
   for (const project of context.evidence.portfolioProjects) add(`${project.title} ${project.description ?? ''} ${project.outcome ?? ''}`)
+  for (const entry of context.knowledge?.entries ?? []) {
+    if (entry.category !== 'capability' && entry.category !== 'positioning' && entry.category !== 'product') continue
+    add(`${entry.title} ${entry.body}`)
+  }
   if (context.profile.yearsExperience != null) add(String(context.profile.yearsExperience))
   for (const claim of context.evidence.claims) if (!claim.userRejected) add(`${claim.key} ${claim.value}`)
   // Numbers the client stated in the job/lead are canonical too — otherwise a
