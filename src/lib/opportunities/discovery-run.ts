@@ -16,11 +16,12 @@ import {
 } from '@/lib/job-discovery/ingest'
 import { upsertDossier, upsertDossierFromUpworkJob, type OpportunityDossierRow } from './service'
 import { signalsFromText, type DossierSignal } from './dossier'
-import type { IntentLabel } from './intent'
+import { isQualifiedIntent, type IntentLabel } from './intent'
 import {
   isKeylessAdapter,
   loadQualifiedUpworkJobs,
   loadSourceHealth,
+  qualifiedYieldFromHealth,
   opportunityDedupeKey,
   opportunityInputFromJob,
   opportunitySignalKey,
@@ -252,6 +253,8 @@ export interface OpportunitySourceSummary {
   found: number
   dossiersCreated: number
   dossiersUpdated: number
+  /** Purchasing or partner-channel rows created/updated this run. */
+  qualified: number
   intents: Record<IntentLabel, number>
   cursor: string | null
   keyless: boolean
@@ -272,7 +275,11 @@ export interface OpportunityDiscoveryResult {
   summaries: OpportunitySourceSummary[]
   dossiersCreated: number
   dossiersUpdated: number
+  /** Purchasing or partner-channel rows this run: the qualified subset of `found`. */
+  qualified: number
   intents: Record<IntentLabel, number>
+  /** Real stored conversions / dossiers across every source; null when no dossier exists. */
+  qualifiedYield: number | null
   upwork: UpworkDiscoverySummary | null
   health: SourceHealthRow[]
 }
@@ -335,12 +342,13 @@ async function runOpportunitySource(
   knownKeys: Set<string>,
   now: Date,
 ): Promise<OpportunitySourceSummary> {
-  const base: OpportunitySourceSummary = {
+    const base: OpportunitySourceSummary = {
     sourceId: source.id,
     status: 'ok',
     found: 0,
     dossiersCreated: 0,
     dossiersUpdated: 0,
+    qualified: 0,
     intents: emptyIntents(),
     cursor: source.cursor,
     keyless: isKeylessAdapter(String(source.config.adapter ?? source.id)),
@@ -383,7 +391,10 @@ async function runOpportunitySource(
       }
       const discovery = input.context?.discovery as { intent?: { classification?: IntentLabel } } | undefined
       const intent = discovery?.intent?.classification
-      if (intent) base.intents[intent] += 1
+      if (intent) {
+        base.intents[intent] += 1
+        if (isQualifiedIntent(intent)) base.qualified += 1
+      }
     }
 
     await db.raw!(
@@ -483,7 +494,7 @@ export async function runOpportunityDiscovery(
 ): Promise<OpportunityDiscoveryResult> {
   const now = options.now ?? new Date()
   if (!(await acquireOpportunityLock(db, now))) {
-    return { ok: false, locked: true, mode: 'fixture', summaries: [], dossiersCreated: 0, dossiersUpdated: 0, intents: emptyIntents(), upwork: null, health: [] }
+    return { ok: false, locked: true, mode: 'fixture', summaries: [], dossiersCreated: 0, dossiersUpdated: 0, qualified: 0, intents: emptyIntents(), qualifiedYield: null, upwork: null, health: [] }
   }
   try {
     const sources: SourceRow[] = await loadDueSources(
@@ -517,9 +528,11 @@ export async function runOpportunityDiscovery(
     const intents = emptyIntents()
     let dossiersCreated = 0
     let dossiersUpdated = 0
+    let qualified = 0
     for (const summary of summaries) {
       dossiersCreated += summary.dossiersCreated
       dossiersUpdated += summary.dossiersUpdated
+      qualified += summary.qualified
       for (const label of INTENT_LABELS) intents[label] += summary.intents[label]
     }
 
@@ -532,7 +545,9 @@ export async function runOpportunityDiscovery(
       summaries,
       dossiersCreated,
       dossiersUpdated,
+      qualified,
       intents,
+      qualifiedYield: qualifiedYieldFromHealth(health),
       upwork,
       health,
     }

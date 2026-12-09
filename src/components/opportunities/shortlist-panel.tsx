@@ -17,6 +17,7 @@ interface ShortlistItem {
 interface ShortlistPayload {
   items: ShortlistItem[]
   counts: { considered: number; returned: number }
+  qualified_yield?: number | null
 }
 
 export function ShortlistPanel() {
@@ -42,7 +43,11 @@ export function ShortlistPanel() {
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-[13px] font-medium text-ink">Top shortlist</h2>
         <span className="text-[11px] text-stone">
-          {data.counts.considered} considered · ranked by intent, ICP fit, freshness and real source yield
+          {data.counts.considered} considered
+          {data.qualified_yield != null
+            ? ` · ${(data.qualified_yield * 100).toFixed(1)}% qualified yield`
+            : ' · no qualified yield yet'}
+          {' · ranked by intent, ICP fit, freshness and real source yield'}
         </span>
       </div>
       <ul className="divide-y divide-line/70">

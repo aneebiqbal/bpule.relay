@@ -1,3 +1,5 @@
+import type { CostPerQualifiedOpportunity, DraftApprovalMetrics } from '@/lib/revenue-intelligence/executive-metrics'
+
 export type InsightType = 'DATA_QUALITY' | 'FUNNEL' | 'TEAM' | 'OUTREACH' | 'INTELLIGENCE' | 'AI_HEALTH' | 'OPPORTUNITY'
 export type InsightSeverity = 'INFO' | 'WATCH' | 'ACTION'
 export type InsightConfidence = 'LOW' | 'MEDIUM' | 'HIGH'
@@ -31,9 +33,12 @@ export function generateInsights(params: {
   heavyEditCount: number
   rejectedCount: number
   funnelIssues: Array<{ stage: string; health: string; reason?: string }>
+  costPerQualified?: CostPerQualifiedOpportunity
+  draftApproval?: DraftApprovalMetrics
+  attentionAwaitingReply?: number
 }): RevenueInsight[] {
   const insights: RevenueInsight[] = []
-  const { funnel, extractionTotal, extractionSuccessful, fallbackCount, aiCount, avgLatency, p50Latency, p95Latency, avgLatencySampleSize, aiCost, costCoverage, messageCount, unchangedCount, heavyEditCount, rejectedCount, funnelIssues } = params
+  const { funnel, extractionTotal, extractionSuccessful, fallbackCount, aiCount, avgLatency, p50Latency, p95Latency, avgLatencySampleSize, aiCost, costCoverage, messageCount, unchangedCount, heavyEditCount, rejectedCount, funnelIssues, costPerQualified, draftApproval, attentionAwaitingReply } = params
 
   if (extractionTotal > 0 && extractionSuccessful > 0 && fallbackCount > 0) {
     const fallbackRate = Math.round((fallbackCount / extractionTotal) * 100)
@@ -79,6 +84,33 @@ export function generateInsights(params: {
     })
   }
 
+  if (costPerQualified) {
+    if (costPerQualified.basis === 'MISSING') {
+      insights.push({
+        id: 'cost-per-qualified-opportunity',
+        type: 'AI_HEALTH',
+        severity: costPerQualified.totalAiCalls > 0 ? 'WATCH' : 'INFO',
+        title: 'AI cost per qualified opportunity is unknown',
+        explanation: costPerQualified.reason ?? 'There is not enough recorded data to relate AI spend to qualified opportunities.',
+        sampleSize: costPerQualified.totalAiCalls,
+        confidence: 'HIGH',
+        suggestedInvestigation: costPerQualified.qualified === 0 && costPerQualified.totalAiCalls > 0
+          ? 'Verify LEAD_QUALIFIED event emission and ai_traces cost capture'
+          : 'Verify ai_traces estimated_cost_usd capture',
+      })
+    } else if (costPerQualified.costPerQualified != null) {
+      insights.push({
+        id: 'cost-per-qualified-opportunity',
+        type: 'AI_HEALTH',
+        severity: 'INFO',
+        title: `$${costPerQualified.costPerQualified.toFixed(2)} recorded AI spend per qualified opportunity`,
+        explanation: `${costPerQualified.qualified} qualified opportunities in the window. ${costPerQualified.reason ?? ''}`,
+        sampleSize: costPerQualified.qualified,
+        confidence: costPerQualified.basis === 'ESTIMATE' ? 'MEDIUM' : 'LOW',
+      })
+    }
+  }
+
   for (const issue of funnelIssues) {
     insights.push({
       id: `funnel-${issue.stage}`,
@@ -116,15 +148,30 @@ export function generateInsights(params: {
     })
   }
 
+  if ((attentionAwaitingReply ?? 0) > 0) {
+    insights.push({
+      id: 'conversations-awaiting-reply',
+      type: 'OUTREACH',
+      severity: 'ACTION',
+      title: `${attentionAwaitingReply} conversation${attentionAwaitingReply === 1 ? '' : 's'} awaiting a reply`,
+      explanation: 'The prospect replied after our last outbound message and no later outbound message is recorded. These threads are the cheapest revenue to recover.',
+      sampleSize: attentionAwaitingReply,
+      confidence: 'HIGH',
+      suggestedInvestigation: 'Open the Needs attention panel on the revenue intelligence page',
+    })
+  }
+
   if (messageCount >= 10) {
     const unchangedPct = Math.round((unchangedCount / messageCount) * 100)
     const heavyEditPct = Math.round((heavyEditCount / messageCount) * 100)
+    const approvalPct = draftApproval?.approvalRate != null ? Math.round(draftApproval.approvalRate * 100) : null
+    const editPct = draftApproval?.editRate != null ? Math.round(draftApproval.editRate * 100) : null
     insights.push({
       id: 'message-dispositions',
       type: 'OUTREACH',
       severity: 'INFO',
       title: `Message dispositions: ${unchangedPct}% unchanged, ${heavyEditPct}% heavily edited`,
-      explanation: `Across ${messageCount} generated messages, ${unchangedCount} were sent unchanged, ${heavyEditCount} required heavy edits, and ${rejectedCount} were rejected.`,
+      explanation: `Across ${messageCount} generated messages, ${unchangedCount} were sent unchanged, ${heavyEditCount} required heavy edits, and ${rejectedCount} were rejected.${approvalPct != null && draftApproval ? ` Of ${draftApproval.reviewed} reviewed drafts, ${approvalPct}% were sent and ${editPct}% were edited by a human.` : ''}`,
       sampleSize: messageCount,
       confidence: 'HIGH',
     })

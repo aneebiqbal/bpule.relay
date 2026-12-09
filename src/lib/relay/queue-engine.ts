@@ -88,6 +88,25 @@ function freshnessPenalty(createdAt: string): number {
   return 0
 }
 
+function daysSince(iso: string): number {
+  return (Date.now() - new Date(iso).getTime()) / (1000 * 60 * 60 * 24)
+}
+
+/**
+ * The last outbound send on a thread — when the current wait started. Cold and
+ * follow-up timing must read this, not the lead's creation date: a lead added
+ * weeks ago that was contacted yesterday is not waiting on anyone.
+ */
+function lastOutboundAt(messages: ReadonlyArray<Message>): string | null {
+  let latest: string | null = null
+  for (const message of messages) {
+    if (message.direction === 'inbound') continue
+    const at = message.sentAt ?? message.createdAt
+    if (at && (!latest || at > latest)) latest = at
+  }
+  return latest
+}
+
 /**
  * Build the full Relay queue from all available data.
  */
@@ -206,10 +225,12 @@ export function buildRelayQueue(input: QueueInput): RelayQueue {
     }
   }
 
-  // 7. Leads going cold (contacted but no reply after 10+ days)
+  // 7. Leads going cold (contacted but no reply 10+ days after the last send).
+  // The wait is measured from the last outbound, never from lead creation.
   for (const lead of queue) {
     if (lead.status === 'contacted') {
-      const age = (Date.now() - new Date(lead.createdAt).getTime()) / (1000 * 60 * 60 * 24)
+      const lastOut = lastOutboundAt(input.messagesByLead.get(lead.id) ?? [])
+      const age = daysSince(lastOut ?? lead.createdAt)
       if (age > 10) {
         tasks.push(buildColdLeadTask(lead, age, input))
       }
@@ -323,7 +344,9 @@ function buildReplyTask(lead: Lead, input: QueueInput): RelayTask | null {
     humanAction: 'Review their message, craft your reply, send manually',
     stale: false,
     stalenessNote: null,
-    createdAt: lead.createdAt,
+    // The wait started when they replied, not when the lead was added — Today
+    // and /tasks measure reply lateness and overdue from this timestamp.
+    createdAt: lastReply.sentAt ?? lastReply.createdAt ?? lead.createdAt,
   }
 }
 
@@ -367,7 +390,9 @@ function buildConnectionDmTask(lead: Lead, input: QueueInput): RelayTask {
     humanAction: accepted
       ? 'Review the lead, craft your connection message, send manually'
       : 'Check LinkedIn for connection acceptance, then craft and send your DM manually',
-    createdAt: lead.createdAt,
+    // The DM became due when the connection was accepted / the pacing window
+    // closed — the lead's age says nothing about how long this has waited.
+    createdAt: lead.connectionAcceptedAt ?? lead.lockedUntil ?? lead.createdAt,
     stale: false,
     stalenessNote: null,
   }
@@ -496,7 +521,9 @@ function buildFollowupTask(lead: Lead, daysSince: number, input: QueueInput): Re
     humanAction: 'Review and send your next follow-up, or let it go',
     stale: false,
     stalenessNote: null,
-    createdAt: lead.createdAt,
+    // Follow-up timing is measured from the last send, so "overdue" and the
+    // displayed wait reflect the real cadence rather than the lead's age.
+    createdAt: lastSent?.sentAt ?? lead.createdAt,
   }
 }
 
@@ -689,12 +716,13 @@ function buildProposalReadyTask(job: UpworkJob, input: QueueInput): RelayTask {
   }
 }
 
-function buildColdLeadTask(lead: Lead, ageDays: number, _input: QueueInput): RelayTask {
+function buildColdLeadTask(lead: Lead, ageDays: number, input: QueueInput): RelayTask {
+  const lastOut = lastOutboundAt(input.messagesByLead.get(lead.id) ?? [])
   const evidence: RelayEvidence[] = [
     {
       source: 'time',
-      detail: `${Math.round(ageDays)} days since added, still contacted with no reply`,
-      timestamp: lead.createdAt,
+      detail: `${Math.round(ageDays)} days since your last message, still no reply`,
+      timestamp: lastOut,
       verified: true,
     },
   ]
@@ -716,13 +744,13 @@ function buildColdLeadTask(lead: Lead, ageDays: number, _input: QueueInput): Rel
     subtitle: lead.contactName ?? 'No reply yet',
     entityType: 'lead',
     entityId: lead.id,
-    whatHappened: `Contacted ${Math.round(ageDays)} days ago, no reply`,
+    whatHappened: `No reply ${Math.round(ageDays)} days after your last message`,
     whyItMatters: 'Leads going cold lose momentum. Up to 3 follow-ups remain.',
     recommendation: rec,
     humanAction: 'Send your next follow-up or mark as no-reply',
     stale: false,
     stalenessNote: ageDays > 21 ? 'Very cold — unlikely to get a reply' : null,
-    createdAt: lead.createdAt,
+    createdAt: lastOut ?? lead.createdAt,
   }
 }
 

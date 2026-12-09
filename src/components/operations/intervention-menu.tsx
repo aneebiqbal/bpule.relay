@@ -9,7 +9,7 @@ import type { AssignedTaskKind } from '@/lib/tasks/types'
 /**
  * One manager intervention menu (Phase 8.28), reused on every Team / Account
  * surface. Mutations go through the canonical task engine (POST /api/tasks);
- * lead reassignment and sender-profile changes open the lead's owner tab,
+ * lead reassignment and sender-profile changes live on the lead record itself,
  * which already enforces its own permissions.
  */
 export function InterventionMenu({
@@ -76,11 +76,8 @@ export function InterventionMenu({
           )}
           {leadId && (
             <>
-              <Link role="menuitem" className={item} href={`/leads/${leadId}?tab=owner`}>
-                Reassign lead
-              </Link>
-              <Link role="menuitem" className={item} href={`/leads/${leadId}?tab=owner`}>
-                Change sender profile
+              <Link role="menuitem" className={item} href={`/leads/${leadId}`}>
+                Open lead
               </Link>
               <Link role="menuitem" className={item} href={`/chats?lead=${leadId}`}>
                 Open conversation

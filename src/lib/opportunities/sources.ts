@@ -211,6 +211,21 @@ export interface SourceHealthRow extends OpportunitySourceRef {
 }
 
 /**
+ * Real stored dossier→lead conversion across every source, rounded to 4 dp.
+ * Null when no dossier exists yet: an absent yield is never presented as zero.
+ */
+export function qualifiedYieldFromHealth(health: readonly SourceHealthRow[]): number | null {
+  let dossiers = 0
+  let conversions = 0
+  for (const row of health) {
+    dossiers += row.dossiers ?? 0
+    conversions += row.conversions ?? 0
+  }
+  if (dossiers === 0) return null
+  return Math.round((conversions / dossiers) * 10_000) / 10_000
+}
+
+/**
  * Every source plus its latest run outcome and real yield. When `orgId` is
  * given, yield is scoped to that organization's dossiers.
  */

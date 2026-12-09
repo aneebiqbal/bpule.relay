@@ -31,7 +31,14 @@ export function NextActionBanner() {
   if (!action) return null
 
   const href = action.leadId
-    ? `/leads/${action.leadId}`
+    ? `/leads/${action.leadId}${
+        action.action === 'REPLY_NOW' ||
+        action.action === 'SEND_FOLLOWUP' ||
+        action.action === 'SEND_FIRST_DM' ||
+        action.action === 'SEND_CONNECTION'
+          ? '?tab=conversation'
+          : ''
+      }`
     : action.jobId
       ? `/upwork/${action.jobId}`
       : '/dashboard'

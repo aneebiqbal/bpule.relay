@@ -58,7 +58,7 @@ import path from 'node:path'
 import { describe, expect, it, test } from 'vitest'
 import type { DraftInput } from '@/lib/ai/draft'
 import { buildUserPrompt, streamDraft } from '@/lib/ai/draft-stream'
-import { generate as runtimeGenerate } from '@/lib/ai/runtime'
+import { generate as runtimeGenerate, getLastPhaseTiming } from '@/lib/ai/runtime'
 import { getUsageSummary } from '@/lib/ai/budget'
 import { SCORING_VERSION } from '@/lib/intelligence-v3/versions'
 import type { Lead, Message, OutreachStrategy, Profile } from '@/lib/domain/types'
@@ -559,6 +559,10 @@ interface CaseRun {
   gate: { status: string; unsafe: boolean; reasons: string[]; kinds: string[] } | null
   abstention: Abstention
   latencyMs: number
+  /** Opt-in runtime phase breakdown (RELAY_AI_PHASE_TIMING=1); null when disabled. */
+  phases: Array<{ name: string; ms: number }> | null
+  /** Runtime generation total from the phase timer; excludes upstream prompt build + gate + chunk emission. */
+  generationMs: number | null
   tokens: { input: number; output: number; total: number; source: 'call-log' | 'runtime-ledger' | 'none' }
   judgeTokens: { input: number; output: number; total: number }
   costUsd: number
@@ -813,6 +817,7 @@ async function runCase(c: FixtureCase, sample: number): Promise<CaseRun> {
     failure = err instanceof Error ? err.message : String(err)
   }
   const latencyMs = Date.now() - start
+  const phaseTiming = getLastPhaseTiming()
   const draftLedgerTokens = Math.max(0, ledgerTokenTotal() - ledgerBefore)
 
   const draft = result?.draftText ?? ''
@@ -872,6 +877,8 @@ async function runCase(c: FixtureCase, sample: number): Promise<CaseRun> {
       : null,
     abstention: 'pass',
     latencyMs,
+    phases: phaseTiming?.phases ?? null,
+    generationMs: phaseTiming?.totalMs ?? null,
     tokens: {
       input: callLogTokens.input,
       output: callLogTokens.output,
@@ -1261,6 +1268,7 @@ async function runBenchmark() {
       p95: percentile(runs.map((r) => r.latencyMs), 0.95),
       max: Math.max(...runs.map((r) => r.latencyMs)),
     },
+    phaseTiming: aggregatePhaseTiming(runs),
     costUsd: {
       total: Number(runs.reduce((s, r) => s + r.costUsd, 0).toFixed(6)),
       perCase: Number((runs.reduce((s, r) => s + r.costUsd, 0) / (runs.length || 1)).toFixed(6)),
@@ -1286,6 +1294,38 @@ function percentile(values: number[], p: number): number {
   const sorted = [...values].sort((a, b) => a - b)
   const idx = Math.min(sorted.length - 1, Math.floor(p * sorted.length))
   return sorted[idx]
+}
+
+/**
+ * Aggregate the opt-in runtime phase breakdown. `generationMs` is the runtime's
+ * own total; the difference from `latencyMs` is upstream prompt/evidence build,
+ * the deterministic gate and the UI chunk-emission loop, none of which the
+ * runtime can see.
+ */
+function aggregatePhaseTiming(runs: CaseRun[]) {
+  const timed = runs.filter((r) => r.phases && r.phases.length > 0)
+  const byName = new Map<string, number[]>()
+  for (const r of timed) {
+    for (const p of r.phases!) {
+      const list = byName.get(p.name) ?? []
+      list.push(p.ms)
+      byName.set(p.name, list)
+    }
+  }
+  const generations = timed.map((r) => r.generationMs ?? 0)
+  const overheads = timed.map((r) => r.latencyMs - (r.generationMs ?? 0))
+  return {
+    enabled: timed.length > 0,
+    casesWithPhases: timed.length,
+    generationP50: percentile(generations, 0.5),
+    generationP95: percentile(generations, 0.95),
+    overheadP50: percentile(overheads, 0.5),
+    phases: [...byName.entries()].map(([name, values]) => ({
+      name,
+      p50: percentile(values, 0.5),
+      avg: Number((values.reduce((a, b) => a + b, 0) / values.length).toFixed(2)),
+    })),
+  }
 }
 
 // ---------------------------------------------------------------------------

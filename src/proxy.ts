@@ -36,6 +36,7 @@ const PROTECTED_PREFIXES = [
   "/workspace",
   "/revenue",
   "/rep",
+  "/manager",
   "/studio",
   "/qa-v4",
   // Visual-development fixture: deterministic, but still an app surface, so it

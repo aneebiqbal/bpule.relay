@@ -71,7 +71,13 @@ export function chatPriority(row: Pick<ConversationRow, 'state' | 'ageHours'>, c
     if ((row.ageHours ?? 0) >= 4 || clientIntent === 'meeting_request' || PROPOSAL_INTENTS.has(clientIntent ?? '')) return 'high'
     return 'normal'
   }
-  if (row.state === 'follow_up_due') return 'normal'
+  if (row.state === 'follow_up_due') {
+    // ageHours is measured from our last outbound, so an overdue follow-up ages
+    // exactly like a reply we are waiting on.
+    if ((row.ageHours ?? 0) >= 12) return 'critical'
+    if ((row.ageHours ?? 0) >= 4) return 'high'
+    return 'normal'
+  }
   return 'low'
 }
 

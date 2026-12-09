@@ -70,6 +70,11 @@ export function computeRepPerformance(
   const sent = repMessages.filter(m => m.direction !== 'inbound' && m.sentText && contactedIds.has(m.leadId))
   const followups = repMessages.filter(m => m.type === 'followup' && m.sentText && contactedIds.has(m.leadId))
 
+  // Rates are per lead, not per message: a lead can receive several inbound
+  // replies, which previously pushed replyRate above 100%.
+  const leadsWithReply = new Set(replies.map(m => m.leadId)).size
+  const leadsWithFollowup = new Set(followups.map(m => m.leadId)).size
+
   const wins = repLeads.filter(l => l.status === 'won')
   const highValue = repLeads.filter(isHighValueLead)
 
@@ -100,9 +105,9 @@ export function computeRepPerformance(
     messagesSent: sent.length,
     followupsSent: followups.length,
     repliesReceived: replies.length,
-    replyRate: contacted.length > 0 ? replies.length / contacted.length : 0,
+    replyRate: contacted.length > 0 ? Math.min(1, leadsWithReply / contacted.length) : 0,
     conversionRate: contacted.length > 0 ? wins.length / contacted.length : 0,
-    followupConversionRate: followups.length > 0 ? replies.length / followups.length : 0,
+    followupConversionRate: leadsWithFollowup > 0 ? Math.min(1, leadsWithReply / leadsWithFollowup) : 0,
     acceptanceRate: 0, // computed separately from connection data
     avgLeadScore: Math.round(avgScore),
     highValueLeads: highValue.length,
