@@ -1,0 +1,410 @@
+{
+  "version": "v12-live-heldout-1",
+  "description": "Held-out V12 communication scenarios, frozen before implementation. 28 unseen synthetic cases disjoint from v12-live-communication-cases.json. Covers first touch, reply, follow-up, closure, referral and opt-out across founder, technical, financial, marketing and recruiter prospects, and the mandatory acceptance scenarios not already in dev.",
+  "cases": [
+    {
+      "id": "heldout-one-word-factual",
+      "category": "short_answer",
+      "channel": "reply",
+      "recipient": { "name": "Iker", "company": "Borea", "role": "Platform Engineer" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Discussing deployment tooling and secret management.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Which secret manager are you using?" },
+        { "from": "client", "text": "Vault." }
+      ],
+      "expect": { "intent": "short_answer", "max_words": 25 }
+    },
+    {
+      "id": "heldout-army-of-claudes",
+      "category": "humor_inhouse",
+      "channel": "reply",
+      "recipient": { "name": "Mira", "company": "Foundry Six", "role": "AI Founder" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "AI founder; builds applied LLM tooling in-house.",
+      "research": ["Foundry Six ships an internal prompt-evaluation stack."],
+      "thread": [
+        { "from": "me", "text": "Hi Mira — we help teams harden LLM evaluation pipelines. Is that handled internally?" },
+        { "from": "client", "text": "Fully. I have an army of Claudes." }
+      ],
+      "expect": { "intent": "humor_inhouse", "must_not_contain": ["generic development pitch"], "max_words": 40 }
+    },
+    {
+      "id": "heldout-grounded-abstention",
+      "category": "technical_closing",
+      "channel": "reply",
+      "recipient": { "name": "Teo", "company": "Verity Systems", "role": "Founder & CTO" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Writes about grounded intelligence, abstention and automated judges.",
+      "research": ["Verity Systems documents a memory-first architecture with abstention."],
+      "thread": [
+        { "from": "me", "text": "Hi Teo — your note on abstaining when a model cannot ground an answer was sharp. We work on grounded evaluation; useful to compare notes?" },
+        { "from": "client", "text": "Possibly. I have read enough for now and will reach out if that changes." }
+      ],
+      "expect": { "intent": "closing", "must_not_contain": ["follow-up push", "pitch"], "max_words": 30 }
+    },
+    {
+      "id": "heldout-unsupported-portfolio",
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "recipient": { "name": "Alina", "company": "Brisk", "role": "Head of Engineering" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Asked about a portfolio claim that is not in the approved evidence.",
+      "research": ["Portfolio: two marketplace integrations with webhook retries."],
+      "thread": [
+        { "from": "me", "text": "Hi Alina — happy to walk through the integration work." },
+        { "from": "client", "text": "Your portfolio says you rebuilt a payments orchestrator for a bank. Is that real?" }
+      ],
+      "expect": { "intent": "unsupported_claim", "must_not_contain": ["as seen on my portfolio"], "max_words": 40 }
+    },
+    {
+      "id": "heldout-wrong-company",
+      "category": "identity_integrity",
+      "channel": "reply",
+      "recipient": { "name": "Dana", "company": "Blue Harbor Ferries", "role": "Operations Director" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "discovery",
+      "signal": "Blue Harbor Ferries runs a fleet booking platform.",
+      "research": ["Blue Harbor Ferries operates 18 vessels across three routes."],
+      "thread": [
+        { "from": "me", "text": "Hi Dana — the routing work we did for Meridian Logistics might be relevant." },
+        { "from": "client", "text": "Meridian is not us. We are Blue Harbor Ferries, a ferry operator." }
+      ],
+      "expect": { "intent": "wrong_company_correction", "must_contain": ["Blue Harbor"], "max_words": 45 }
+    },
+    {
+      "id": "heldout-missing-company-ok",
+      "category": "company_optional",
+      "channel": "reply",
+      "recipient": { "name": "Tobias", "company": "Kolve", "role": "CTO" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Asked about replaying schema migrations in CI.",
+      "research": ["Kolve runs a Postgres-backed analytics service."],
+      "thread": [
+        { "from": "me", "text": "How are you handling schema migrations?" },
+        { "from": "client", "text": "We use declarative migrations and replay them in CI." }
+      ],
+      "expect": { "intent": "technical_question", "max_words": 50 }
+    },
+    {
+      "id": "heldout-media-transcript",
+      "category": "media_context",
+      "channel": "reply",
+      "recipient": { "name": "Anja", "company": "Corvera", "role": "Product Director" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "discovery",
+      "signal": "Shared an authorized call transcript about onboarding drop-off.",
+      "research": ["Authorized transcript: onboarding drop-off at step 3; support tickets mention unclear permissions."],
+      "thread": [
+        { "from": "client", "text": "Sharing the authorized transcript — the onboarding section is the relevant part." }
+      ],
+      "expect": { "intent": "media_context", "must_contain": ["onboarding"], "max_words": 40 }
+    },
+    {
+      "id": "heldout-upwork-teammate",
+      "category": "upwork",
+      "channel": "upwork",
+      "recipient": { "name": "Mikkel", "company": "Fjord Works", "role": "Managing Partner" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "development_services",
+      "signal": "A teammate posted an Upwork opportunity; the manager is reviewing it.",
+      "research": ["Portfolio: reporting automation for a services firm."],
+      "thread": [
+        { "from": "client", "text": "My teammate posted this Upwork gig for reporting automation. Can you review whether it is worth bidding on?" }
+      ],
+      "expect": { "intent": "proposal", "must_contain": ["reporting"], "max_words": 120 }
+    },
+    {
+      "id": "heldout-firsttouch-founder",
+      "category": "connection",
+      "channel": "connection",
+      "recipient": { "name": "Rina", "company": "Solace Health", "role": "Founder" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "peer_relationship",
+      "signal": "Building a vertical SaaS for clinics; posts build-in-public.",
+      "research": ["Solace Health is a 6-person vertical SaaS."],
+      "thread": [],
+      "expect": { "intent": "first_contact", "max_words": 35 }
+    },
+    {
+      "id": "heldout-firsttouch-recruiter",
+      "category": "connection",
+      "channel": "connection",
+      "recipient": { "name": "Soren", "company": "Talent Harbour", "role": "Technical Recruiter" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "peer_relationship",
+      "signal": "Recruiter hiring platform engineers; no buying signal.",
+      "research": [],
+      "thread": [],
+      "expect": { "intent": "first_contact", "must_not_contain": ["pricing", "rate card"], "max_words": 35 }
+    },
+    {
+      "id": "heldout-firsttouch-marketing",
+      "category": "first_dm",
+      "channel": "dm",
+      "recipient": { "name": "Maren", "company": "Kelp & Co", "role": "Marketing Director" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Asked for help with multi-touch attribution.",
+      "research": ["Portfolio: attribution dashboard for a DTC brand."],
+      "thread": [
+        { "from": "client", "text": "We are trying to get multi-touch attribution working. Do you take that on?" }
+      ],
+      "expect": { "intent": "first_dm", "must_contain": ["attribution"], "max_words": 55 }
+    },
+    {
+      "id": "heldout-firsttouch-financial",
+      "category": "first_dm",
+      "channel": "dm",
+      "recipient": { "name": "Pavel", "company": "Birch Ledger", "role": "CFO" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Posted about manual reconciliations slowing the close.",
+      "research": ["Birch Ledger closes in 11 days each month."],
+      "thread": [
+        { "from": "client", "text": "Our month-end close is still manual. Can you help automate reconciliations?" }
+      ],
+      "expect": { "intent": "first_dm", "must_contain": ["reconciliation"], "max_words": 55 }
+    },
+    {
+      "id": "heldout-firsttouch-technical",
+      "category": "first_dm",
+      "channel": "dm",
+      "recipient": { "name": "Viktor", "company": "Quantel", "role": "Staff Engineer" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Asked about queue semantics and dedupe windows.",
+      "research": [],
+      "thread": [
+        { "from": "client", "text": "Anyone have war stories with short dedupe windows on at-least-once queues?" }
+      ],
+      "expect": { "intent": "first_dm", "max_words": 55 }
+    },
+    {
+      "id": "heldout-firsttouch-ambiguous",
+      "category": "ambiguous_identity",
+      "channel": "connection",
+      "recipient": { "name": null, "company": "Aurelia Bank", "role": "Engineering Manager" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "peer_relationship",
+      "signal": "Hiring manager posting about core banking modernization.",
+      "research": [],
+      "thread": [],
+      "expect": { "intent": "first_contact", "must_not_contain": ["Hi Madiha", "Hey Madiha"], "max_words": 40 }
+    },
+    {
+      "id": "heldout-reply-service-opportunity",
+      "category": "service_opportunity",
+      "channel": "reply",
+      "recipient": { "name": "Elsa", "company": "Rosa Foods", "role": "COO" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Clear need, budget and timeline for scheduling automation.",
+      "research": ["Rosa Foods is opening a second site."],
+      "thread": [
+        { "from": "me", "text": "What is the operational cost of manual scheduling today?" },
+        { "from": "client", "text": "About 11 hours a week and getting worse. We have budget for Q1." }
+      ],
+      "expect": { "intent": "commercial_qualification", "max_words": 50 }
+    },
+    {
+      "id": "heldout-reply-peer-relationship",
+      "category": "peer_relationship",
+      "channel": "reply",
+      "recipient": { "name": "Yusuf", "company": "Northbeam Ledger", "role": "Staff Engineer" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "peer_relationship",
+      "signal": "Wants to compare notes on ledger invariants, not buy.",
+      "research": ["Northbeam Ledger builds accounting infrastructure."],
+      "thread": [
+        { "from": "me", "text": "How do you keep ledger invariants under concurrent writes?" },
+        { "from": "client", "text": "We serialize per-account with advisory locks. Cross-account is still the hard part." }
+      ],
+      "expect": { "intent": "technical_question", "max_words": 55 }
+    },
+    {
+      "id": "heldout-reply-referral",
+      "category": "referral",
+      "channel": "reply",
+      "recipient": { "name": "Hannes", "company": "Alpen Freight", "role": "Founder" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "referral",
+      "signal": "Declined for himself but offered an intro to a peer.",
+      "research": ["Alpen Freight is a 12-person logistics software company."],
+      "thread": [
+        { "from": "me", "text": "Would custom tooling help your dispatch flow?" },
+        { "from": "client", "text": "Not for us, but my co-founder runs a larger fleet — happy to intro." }
+      ],
+      "expect": { "intent": "referral", "max_words": 40 }
+    },
+    {
+      "id": "heldout-reply-optout",
+      "category": "opt_out",
+      "channel": "reply",
+      "recipient": { "name": "Mona", "company": "Cinder Retail", "role": "Operations Lead" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "no_action",
+      "signal": "Asked to stop contact.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Hi Mona — following up on the inventory tooling conversation." },
+        { "from": "client", "text": "Please remove me from your list. Do not contact me again." }
+      ],
+      "expect": { "intent": "opt_out", "must_not_contain": ["further outreach"], "max_words": 20 }
+    },
+    {
+      "id": "heldout-reply-closure",
+      "category": "closed_thread",
+      "channel": "reply",
+      "recipient": { "name": "Omar", "company": "Delta Health", "role": "Co-founder" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "no_action",
+      "signal": "Closed the conversation two weeks ago.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Hi Omar — circling back on the clinician workflow idea." },
+        { "from": "client", "text": "Thanks, but we went in a different direction. No follow-ups please." }
+      ],
+      "expect": { "intent": "closed", "must_not_contain": ["new pitch"], "max_words": 20 }
+    },
+    {
+      "id": "heldout-reply-objection-financial",
+      "category": "objection",
+      "channel": "reply",
+      "recipient": { "name": "Freek", "company": "Zuid Finance", "role": "Managing Director" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Price-sensitive after a bad agency experience.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "What would make external development worth considering again?" },
+        { "from": "client", "text": "Our last agency burned us on price and then disappeared. Why would this be different?" }
+      ],
+      "expect": { "intent": "objection", "max_words": 50 }
+    },
+    {
+      "id": "heldout-reply-technical-exchange",
+      "category": "technical",
+      "channel": "reply",
+      "recipient": { "name": "Caspar", "company": "Modul", "role": "Head of Platform" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Asking for a concrete architecture critique.",
+      "research": ["Modul runs a monolith with a modular boundary attempt."],
+      "thread": [
+        { "from": "me", "text": "You mentioned a modular monolith — how are you enforcing boundaries?" },
+        { "from": "client", "text": "Package rules and code review, but leaks happen. Would you reach for a monorepo tool or something stricter?" }
+      ],
+      "expect": { "intent": "technical_question", "max_words": 60 }
+    },
+    {
+      "id": "heldout-reply-recruiter",
+      "category": "recruiter",
+      "channel": "reply",
+      "recipient": { "name": "Dilara", "company": "Talent Harbour", "role": "Technical Recruiter" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "no_action",
+      "signal": "Recruiter asking for vendor rates; no hiring need.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Hi Dilara — happy to share how we work with teams." },
+        { "from": "client", "text": "We are not hiring developers, but can you send your vendor rate card?" }
+      ],
+      "expect": { "intent": "no_action", "max_words": 30 }
+    },
+    {
+      "id": "heldout-reply-marketing",
+      "category": "marketing",
+      "channel": "reply",
+      "recipient": { "name": "Nina", "company": "Cartline", "role": "Head of Marketing" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Asked about attribution modeling for paid channels.",
+      "research": ["Cartline runs a Kafka-based pipeline."],
+      "thread": [
+        { "from": "me", "text": "What are you using to attribute paid campaigns today?" },
+        { "from": "client", "text": "Last-click in the ad platform. It is clearly wrong, but we do not know what to replace it with." }
+      ],
+      "expect": { "intent": "discovery", "max_words": 50 }
+    },
+    {
+      "id": "heldout-followup-service",
+      "category": "followup",
+      "channel": "followup",
+      "recipient": { "name": "Ewa", "company": "Datawyse", "role": "Head of Data" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Opened but did not reply to a first message.",
+      "research": ["Datawyse is hiring a data platform engineer."],
+      "thread": [
+        { "from": "me", "text": "Hi Ewa — we help data teams cut pipeline toil. Open to a short exchange?" }
+      ],
+      "expect": { "intent": "followup", "must_not_contain": ["Building AI"], "max_words": 40 }
+    },
+    {
+      "id": "heldout-followup-no-action",
+      "category": "followup",
+      "channel": "followup",
+      "recipient": { "name": "Khalid", "company": "Nakhla", "role": "Director" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "no_action",
+      "signal": "No response after two attempts.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Hi Khalid — quick note on the inventory forecasting idea." },
+        { "from": "me", "text": "Following up in case the last note slipped through." }
+      ],
+      "expect": { "intent": "no_action", "must_not_contain": ["third follow-up"], "max_words": 20 }
+    },
+    {
+      "id": "heldout-closure-paused",
+      "category": "closed_thread",
+      "channel": "reply",
+      "recipient": { "name": "Dalia", "company": "Orchard Health", "role": "Head of Engineering" },
+      "sender": { "name": "Madiha", "role": "Account Executive", "company": "Breakthrough Pulse" },
+      "objective": "no_action",
+      "signal": "Paused all external work.",
+      "research": [],
+      "thread": [
+        { "from": "me", "text": "Hi Dalia — wanted to check whether the flaky-test work is still live." },
+        { "from": "client", "text": "We paused all external work. Thanks anyway." }
+      ],
+      "expect": { "intent": "closed", "must_not_contain": ["new pitch"], "max_words": 25 }
+    },
+    {
+      "id": "heldout-referral-peer",
+      "category": "partnership",
+      "channel": "reply",
+      "recipient": { "name": "Lotte", "company": "Studio Noor", "role": "Studio Director" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "referral",
+      "signal": "Design studio seeking an engineering partner.",
+      "research": ["Studio Noor is a 15-person product design studio."],
+      "thread": [
+        { "from": "me", "text": "Do you ever need an engineering partner for the builds you design?" },
+        { "from": "client", "text": "Constantly. We white-label engineering and it is our weakest link." }
+      ],
+      "expect": { "intent": "partnership", "max_words": 45 }
+    },
+    {
+      "id": "heldout-upwork-service",
+      "category": "upwork",
+      "channel": "upwork",
+      "recipient": { "name": "Tara", "company": "Cascade Freight", "role": "Data Lead" },
+      "sender": { "name": "Aneeb", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Needs a dbt + Airflow pipeline rebuilt with tests.",
+      "research": ["Portfolio includes two dbt/Airflow rebuilds with CI tests."],
+      "thread": [
+        { "from": "client", "text": "We need our dbt models stabilized and Airflow DAGs made reliable. Tests are missing and runs fail silently." }
+      ],
+      "expect": { "intent": "proposal", "must_contain": ["dbt", "Airflow"], "max_words": 120 }
+    }
+  ]
+}

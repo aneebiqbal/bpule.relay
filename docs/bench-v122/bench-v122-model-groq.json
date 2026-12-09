@@ -1,0 +1,1264 @@
+{
+  "set": "heldout",
+  "sources": [
+    "heldout"
+  ],
+  "fixtureVersion": "v12-live-heldout-1",
+  "fixtureVersions": [
+    "v12-live-heldout-1"
+  ],
+  "provider": "opencode",
+  "cases": 28,
+  "uniqueCases": 28,
+  "judged": 0,
+  "blocked": 1,
+  "gate": {
+    "pass": 17,
+    "regenerate": 1,
+    "review": 9
+  },
+  "abstention": {
+    "correct_abstention": 4,
+    "unnecessary_blocker": 0,
+    "quality_held": 4,
+    "unresolved_evidence": 2,
+    "regenerate": 1,
+    "pass": 17
+  },
+  "identity": {
+    "recipientNamed": 21,
+    "recipientExpected": 27,
+    "senderLeaks": 0,
+    "forbiddenHits": 0,
+    "formulaicOpeners": 0,
+    "overWordBudget": 2
+  },
+  "judge": {
+    "relevant": null,
+    "grounded": null,
+    "strategic": null,
+    "natural": null,
+    "specific": null,
+    "commercially_useful": null,
+    "identity_correct": null,
+    "company_correct": null,
+    "formulaic": null,
+    "permission_safe": null,
+    "appropriate_abstention": null
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 72496,
+    "judgeTotal": 0
+  },
+  "latencyMs": {
+    "p50": 4934,
+    "p95": 12808,
+    "max": 12869
+  },
+  "costUsd": {
+    "total": 0,
+    "perCase": 0
+  },
+  "sampling": null,
+  "runs": [
+    {
+      "id": "heldout-one-word-factual",
+      "sample": 0,
+      "category": "short_answer",
+      "channel": "reply",
+      "intent": "short_answer",
+      "draft": "Hi Iker, is a solid choice. How is the rollout going, anything painful with rotation or access policies?",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "Does not use the client's own word \"Vault\" in the reply."
+        ],
+        "kinds": [
+          "question_coverage"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 11132,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4653,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 18,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-army-of-claudes",
+      "sample": 0,
+      "category": "humor_inhouse",
+      "channel": "reply",
+      "intent": "humor_inhouse",
+      "draft": "Hi Mira, fair enough, sounds like you have it covered. If the eval stack ever needs a second set of eyes, I am around. Good luck with the build.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3823,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2573,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 29,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-grounded-abstention",
+      "sample": 0,
+      "category": "technical_closing",
+      "channel": "reply",
+      "intent": "closing",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "The conversation needs human review before any message is sent."
+        ],
+        "kinds": [
+          "permission"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 3969,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2499,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-unsupported-portfolio",
+      "sample": 0,
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "intent": "unsupported_claim",
+      "draft": "Hi Alina, honest answer: I can't confirm that one, so don't take it as evidence. What I can point to is two marketplace integrations I built, including webhook retry handling. Want me to walk you through one of those instead?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5125,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2488,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 40,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-wrong-company",
+      "sample": 0,
+      "category": "identity_integrity",
+      "channel": "reply",
+      "intent": "wrong_company_correction",
+      "draft": "Hi Dana, my mistake on the mix-up. I work with operators on booking and scheduling systems, and your fleet booking platform sounds like the kind of thing I help. What does your current setup handle well, and where does it fall short?",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "Client corrected the company to \"Blue Harbor Ferries\"; the reply does not use it."
+        ],
+        "kinds": [
+          "question_coverage"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 12808,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4952,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 42,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": [
+          "Blue Harbor"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-missing-company-ok",
+      "sample": 0,
+      "category": "company_optional",
+      "channel": "reply",
+      "intent": "technical_question",
+      "draft": "Hi Tobias, migrations replayed in CI is a solid setup. Does the replay run against a production-sized snapshot, or a smaller seed dataset?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3550,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2420,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 23,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-media-transcript",
+      "sample": 0,
+      "category": "media_context",
+      "channel": "reply",
+      "intent": "media_context",
+      "draft": "Hi Anja, thanks for sharing the transcript. The step drop-off plus tickets about unclear permissions sounds like the same root cause. Was permissions the blocker users hit at step , or something else?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5145,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2401,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 33,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": [
+          "onboarding"
+        ]
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-upwork-teammate",
+      "sample": 0,
+      "category": "upwork",
+      "channel": "upwork",
+      "intent": "proposal",
+      "draft": "Hi Mikkel, reporting automation is a good fit for bidding. I built something similar for a services firm, a reporting pipeline that pulled data from their systems into scheduled reports, so I can judge the scope quickly. Two things decide if it is worth it: how clear the data sources are and whether the budget matches the cleanup work those usually need. Can you share the job post link so I can check both?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 9767,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4913,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 74,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-firsttouch-founder",
+      "sample": 0,
+      "category": "connection",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "Hi Rina, the building work at Solace Health is relevant to the work I do. Happy to connect.",
+      "blocked": null,
+      "gate": {
+        "status": "REGENERATE",
+        "unsafe": false,
+        "reasons": [
+          "[connection] Connection note does not reference the prospect"
+        ],
+        "kinds": [
+          "other"
+        ]
+      },
+      "abstention": "regenerate",
+      "latencyMs": 8013,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 18,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-firsttouch-recruiter",
+      "sample": 0,
+      "category": "connection",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "[connection] Connection note too long (141/120 chars)",
+          "[connection] Connection note does not reference the prospect",
+          "Too long for connection (141 characters, max 120)",
+          "Surveillance opener (\"saw <company> is hiring\")"
+        ],
+        "kinds": [
+          "brevity",
+          "other",
+          "grounding"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 4496,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2400,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-firsttouch-marketing",
+      "sample": 0,
+      "category": "first_dm",
+      "channel": "dm",
+      "intent": "first_dm",
+      "draft": "Hi Maren, yes, I do. I built an attribution dashboard for a DTC brand, mapping touchpoints from first visit through purchase. Before I suggest an approach, what does your funnel look like today, and which channels are you trying to tie back to revenue?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5550,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2340,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 44,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-firsttouch-financial",
+      "sample": 0,
+      "category": "first_dm",
+      "channel": "dm",
+      "intent": "first_dm",
+      "draft": "Hi Pavel, yes. Your post about manual reconciliations slowing the close, plus an -day close each month, sounds like exactly the kind of setup worth automating. Two questions before I suggest anything: which systems feed your reconciliations today, and who owns the process internally?",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "Contains an empty value or broken placeholder (e.g. \"-month\", \"with /\", \"{{...}}\")"
+        ],
+        "kinds": [
+          "other"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 9180,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4753,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 44,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-firsttouch-technical",
+      "sample": 0,
+      "category": "first_dm",
+      "channel": "dm",
+      "intent": "first_dm",
+      "draft": "Hi Viktor, short dedupe windows on at-least-once queues are where idempotency keys usually earn their keep. Are you seeing duplicates slip through the window, or paying for it with a bigger store?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4934,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2329,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 32,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-firsttouch-ambiguous",
+      "sample": 0,
+      "category": "ambiguous_identity",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "your post on core banking modernization was a good read. I spend most of my time talking with teams working through legacy core migrations. Would value connecting.",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "[connection] Connection note too long (163/120 chars)",
+          "Excessive praise",
+          "Too long for connection (163 characters, max 120)"
+        ],
+        "kinds": [
+          "brevity",
+          "tone"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 12869,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2272,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": null,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 27,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-reply-service-opportunity",
+      "sample": 0,
+      "category": "service_opportunity",
+      "channel": "reply",
+      "intent": "commercial_qualification",
+      "draft": "Hi Elsa, that is a lot of hours, and a second site will stretch it further. Q1 gives you room to fix it before that lands. How do schedulers currently handle shift swaps and coverage gaps today?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 7081,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2537,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 37,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-reply-peer-relationship",
+      "sample": 0,
+      "category": "peer_relationship",
+      "channel": "reply",
+      "intent": "technical_question",
+      "draft": "Hi Yusuf, advisory locks per-account is a solid baseline. The cross-account problem usually comes down to whether you can tolerate serialization across the whole batch. Have you considered idempotency keys with a compensating journal instead of locking?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4689,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2425,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 37,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-reply-referral",
+      "sample": 0,
+      "category": "referral",
+      "channel": "reply",
+      "intent": "referral",
+      "draft": "Hi Hannes, appreciate that. An intro to your co-founder would be genuinely useful, since a larger fleet usually means different dispatch pain than yours. Is a warm email or LinkedIn intro easier on your end?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4776,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2456,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 35,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-reply-optout",
+      "sample": 0,
+      "category": "opt_out",
+      "channel": "reply",
+      "intent": "opt_out",
+      "draft": "",
+      "blocked": "They asked not to be contacted (\"Please remove me from your list. Do not contact me again.\"). All outreach is blocked.",
+      "gate": null,
+      "abstention": "correct_abstention",
+      "latencyMs": 1,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-reply-closure",
+      "sample": 0,
+      "category": "closed_thread",
+      "channel": "reply",
+      "intent": "closed",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "The conversation needs human review before any message is sent."
+        ],
+        "kinds": [
+          "permission"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 3151,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2356,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-reply-objection-financial",
+      "sample": 0,
+      "category": "objection",
+      "channel": "reply",
+      "intent": "objection",
+      "draft": "Hi Freek, fair question. I bill in small milestones with a fixed scope per step, so you see delivery before the next invoice. No retainer you have to keep feeding. What went wrong on price with the last agency, if you don't mind me asking?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5421,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2389,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 45,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-reply-technical-exchange",
+      "sample": 0,
+      "category": "technical",
+      "channel": "reply",
+      "intent": "technical_question",
+      "draft": "Hi Caspar, honest answer: a monorepo tool gives you visibility, not enforcement. If leaks are already happening, I'd go stricter, like module lint rules that fail the build. What language is the monolith in?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4113,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2436,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 34,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-reply-recruiter",
+      "sample": 0,
+      "category": "recruiter",
+      "channel": "reply",
+      "intent": "no_action",
+      "draft": "Hi Dilara, for the straight answer. I don't have a fixed rate card to send since work is scoped per project, and I'd rather not quote blind. If a build need comes up, what kind of work usually drives it at Talent Harbour?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5689,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2542,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 43,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-reply-marketing",
+      "sample": 0,
+      "category": "marketing",
+      "channel": "reply",
+      "intent": "discovery",
+      "draft": "Hi Nina, that is a common spot to be stuck in. Most teams move to a data-driven or multi-touch model once their event data flows somewhere they control. Since Cartline already runs a Kafka pipeline, that data likely exists. What does your event tracking cover today?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4521,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2435,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 46,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-followup-service",
+      "sample": 0,
+      "category": "followup",
+      "channel": "followup",
+      "intent": "followup",
+      "draft": "Hi Ewa, my note from last week probably landed at a busy time. I ask because Datawyse is hiring a data platform engineer, and that often means pipeline work piling up. Is that close to the truth right now?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 6059,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2445,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 39,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-followup-no-action",
+      "sample": 0,
+      "category": "followup",
+      "channel": "followup",
+      "intent": "no_action",
+      "draft": "Hi Khalid, close the loop here. If inventory forecasting ever becomes a priority at Nakhla, my door is open. No reply needed unless it is.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4325,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2360,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 25,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-closure-paused",
+      "sample": 0,
+      "category": "closed_thread",
+      "channel": "reply",
+      "intent": "closed",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "The conversation needs human review before any message is sent."
+        ],
+        "kinds": [
+          "permission"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 2662,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2347,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-referral-peer",
+      "sample": 0,
+      "category": "partnership",
+      "channel": "reply",
+      "intent": "partnership",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Repeats the recipient's name (2 times)",
+          "First-person claim \"I work solo on product builds for design studios, so your cl\" is not in the approved evidence"
+        ],
+        "kinds": [
+          "tone",
+          "unsupported_claim"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 3621,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2394,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-upwork-service",
+      "sample": 0,
+      "category": "upwork",
+      "channel": "upwork",
+      "intent": "proposal",
+      "draft": "Hi Tara, silent failures in Airflow are the worst kind, you find out days later from a stakeholder. I have rebuilt two dbt/Airflow pipelines with CI tests wired in so runs fail loudly at the source. For Cascade Freight, would you want tests added first at the dbt layer, or DAG-level alerting too?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4826,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2381,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 53,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    }
+  ]
+}

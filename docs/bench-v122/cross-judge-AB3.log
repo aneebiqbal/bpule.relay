@@ -1,0 +1,545 @@
+◇ injected env (50) from .env.local // tip: ⌁ auth for agents [www.vestauth.com]
+
+ RUN  v5.0.0 /Users/mac/Desktop/products/scout
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=360 output_tokens=92 ttfb=2558ms latency=2563ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=356 output_tokens=92 ttfb=2673ms latency=3455ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=402 output_tokens=92 ttfb=2469ms latency=2471ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=398 output_tokens=92 ttfb=2182ms latency=2222ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=380 output_tokens=92 ttfb=2467ms latency=2469ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=413 output_tokens=92 ttfb=1908ms latency=1910ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=371 output_tokens=92 ttfb=2268ms latency=2279ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=373 output_tokens=92 ttfb=2078ms latency=2079ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=393 output_tokens=92 ttfb=2745ms latency=2753ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=413 output_tokens=92 ttfb=2786ms latency=2789ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=392 output_tokens=92 ttfb=1842ms latency=1863ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=403 output_tokens=92 ttfb=3116ms latency=3118ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=402 output_tokens=92 ttfb=2003ms latency=2009ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=392 output_tokens=92 ttfb=2010ms latency=2010ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=402 output_tokens=92 ttfb=2041ms latency=2051ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=398 output_tokens=92 ttfb=1779ms latency=1781ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=403 output_tokens=92 ttfb=1992ms latency=1995ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=385 output_tokens=92 ttfb=1892ms latency=1912ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=379 output_tokens=92 ttfb=1825ms latency=1826ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=376 output_tokens=92 ttfb=2117ms latency=2124ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=392 output_tokens=92 ttfb=1883ms latency=1883ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=382 output_tokens=92 ttfb=2162ms latency=2177ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=357 output_tokens=92 ttfb=2489ms latency=2498ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=397 output_tokens=92 ttfb=3846ms latency=3881ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=403 output_tokens=92 ttfb=1797ms latency=1806ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=342 output_tokens=92 ttfb=1902ms latency=1913ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=396 output_tokens=92 ttfb=1754ms latency=1762ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=390 output_tokens=92 ttfb=2034ms latency=2036ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=353 output_tokens=92 ttfb=2147ms latency=2147ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=380 output_tokens=92 ttfb=2346ms latency=2347ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=391 output_tokens=92 ttfb=2367ms latency=2408ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=390 output_tokens=92 ttfb=2400ms latency=2402ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=376 output_tokens=92 ttfb=2203ms latency=2226ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stdout | tests/_cross_judge.test.ts > cross judge
+ARM armA {"cases":42,"judged":33,"specific":4.52,"commercially_useful":3.94,"relevant":4.7,"grounded":3.45,"strategic":4.55,"natural":4.15,"identity_correct":4.94,"permission_safe":5,"appropriate_abstention":1.85,"senderLeaks":0,"forbidden":2,"p50":4605}
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=358 output_tokens=92 ttfb=2389ms latency=2416ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=398 output_tokens=92 ttfb=1932ms latency=1936ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=378 output_tokens=92 ttfb=2519ms latency=2549ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=417 output_tokens=92 ttfb=1986ms latency=2009ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=405 output_tokens=92 ttfb=1991ms latency=3041ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=378 output_tokens=92 ttfb=2113ms latency=2115ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=362 output_tokens=92 ttfb=2996ms latency=2997ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=402 output_tokens=92 ttfb=2101ms latency=2102ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=387 output_tokens=92 ttfb=2429ms latency=2430ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=395 output_tokens=92 ttfb=2275ms latency=2276ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=392 output_tokens=92 ttfb=2118ms latency=2131ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=405 output_tokens=92 ttfb=1780ms latency=1783ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=392 output_tokens=92 ttfb=2167ms latency=2169ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=379 output_tokens=92 ttfb=2093ms latency=2093ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=392 output_tokens=92 ttfb=2274ms latency=2289ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=400 output_tokens=92 ttfb=1933ms latency=1933ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=396 output_tokens=92 ttfb=2268ms latency=2269ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=376 output_tokens=92 ttfb=2026ms latency=2027ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=385 output_tokens=92 ttfb=2889ms latency=2890ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=388 output_tokens=92 ttfb=2081ms latency=2082ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=384 output_tokens=92 ttfb=2040ms latency=2041ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=430 output_tokens=92 ttfb=2306ms latency=2319ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=402 output_tokens=92 ttfb=3239ms latency=3244ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=404 output_tokens=92 ttfb=3146ms latency=3153ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=413 output_tokens=92 ttfb=1952ms latency=1954ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=340 output_tokens=92 ttfb=3555ms latency=3558ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=377 output_tokens=92 ttfb=2512ms latency=2523ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=390 output_tokens=92 ttfb=2228ms latency=2231ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=403 output_tokens=92 ttfb=2190ms latency=2191ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=377 output_tokens=92 ttfb=2485ms latency=2486ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=385 output_tokens=92 ttfb=2419ms latency=2420ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=398 output_tokens=92 ttfb=1906ms latency=1915ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stderr | tests/_cross_judge.test.ts > cross judge
+[auth/current] auth resolution error {
+  message: '`headers` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'
+}
+
+stdout | tests/_cross_judge.test.ts > cross judge
+[relay-ai] task=FAST_STRUCTURED provider=openai model=gpt-4o-mini attempt=1 input_tokens=387 output_tokens=92 ttfb=2683ms latency=2684ms cost=$0.000000 runtime=runtime-v3 site=cross-judge feature=v122_model_bench tier=luna
+
+stdout | tests/_cross_judge.test.ts > cross judge
+ARM armB {"cases":42,"judged":33,"specific":4.67,"commercially_useful":3.97,"relevant":4.76,"grounded":3.39,"strategic":4.55,"natural":4.12,"identity_correct":4.94,"permission_safe":5,"appropriate_abstention":1.85,"senderLeaks":0,"forbidden":2,"p50":5261}
+
+·
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  21:01:31
+   Duration  154.03s (tests 100%)
+

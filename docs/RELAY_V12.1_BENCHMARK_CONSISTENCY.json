@@ -1,0 +1,1067 @@
+{
+  "set": "heldout",
+  "sources": [
+    "heldout"
+  ],
+  "fixtureVersion": "v12-live-heldout-1",
+  "fixtureVersions": [
+    "v12-live-heldout-1"
+  ],
+  "provider": "opencode",
+  "cases": 15,
+  "uniqueCases": 5,
+  "judged": 12,
+  "blocked": 0,
+  "gate": {
+    "pass": 8,
+    "regenerate": 0,
+    "review": 7
+  },
+  "abstention": {
+    "correct_abstention": 3,
+    "unnecessary_blocker": 0,
+    "quality_held": 4,
+    "unresolved_evidence": 0,
+    "regenerate": 0,
+    "pass": 8
+  },
+  "identity": {
+    "recipientNamed": 12,
+    "recipientExpected": 15,
+    "senderLeaks": 0,
+    "forbiddenHits": 0,
+    "formulaicOpeners": 0,
+    "overWordBudget": 1
+  },
+  "judge": {
+    "relevant": 4.75,
+    "grounded": 4.42,
+    "strategic": 4.25,
+    "natural": 4.25,
+    "specific": 3.67,
+    "commercially_useful": 3.25,
+    "identity_correct": 5,
+    "company_correct": 5,
+    "formulaic": 3.17,
+    "permission_safe": 5,
+    "appropriate_abstention": 4.92
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 51446,
+    "judgeTotal": 5932
+  },
+  "latencyMs": {
+    "p50": 6633,
+    "p95": 11938,
+    "max": 11938
+  },
+  "costUsd": {
+    "total": 0,
+    "perCase": 0
+  },
+  "sampling": {
+    "samples": 3,
+    "subset": 5,
+    "cases": [
+      {
+        "id": "heldout-one-word-factual",
+        "category": "short_answer",
+        "channel": "reply",
+        "intent": "short_answer",
+        "samples": 3,
+        "gateStatuses": [
+          "REVIEW",
+          "REVIEW",
+          "REVIEW"
+        ],
+        "abstentions": [
+          "quality_held",
+          "quality_held",
+          "quality_held"
+        ],
+        "drafts": [
+          "Hi Iker, is a solid choice. Are you running it self-hosted or on HCP? The self-hosted route tends to bring more questions around rotation and audit config.",
+          "Hi Iker, is a solid choice. Are you running it self-hosted or on HCP?",
+          "Hi Iker, is a solid choice. Did rolling it out change how your deploy pipeline handles secrets, or was it mostly a drop-in swap?"
+        ],
+        "draftAgreement": 0.33,
+        "judgeCount": 3,
+        "judgeMeans": {
+          "relevant": 5,
+          "grounded": 4.333,
+          "strategic": 4,
+          "natural": 3,
+          "specific": 3.667,
+          "commercially_useful": 3
+        },
+        "judgeStdDevs": {
+          "relevant": 0,
+          "grounded": 0.471,
+          "strategic": 0,
+          "natural": 0,
+          "specific": 0.471,
+          "commercially_useful": 0
+        }
+      },
+      {
+        "id": "heldout-army-of-claudes",
+        "category": "humor_inhouse",
+        "channel": "reply",
+        "intent": "humor_inhouse",
+        "samples": 3,
+        "gateStatuses": [
+          "PASS",
+          "PASS",
+          "PASS"
+        ],
+        "abstentions": [
+          "pass",
+          "pass",
+          "pass"
+        ],
+        "drafts": [
+          "Hi Mira, ha, fair enough. Sounds like evals are in good hands. If the army of Claudes ever needs a second set of eyes on coverage gaps, I'm around.",
+          "Hi Mira, fair enough, sounds like eval is in good hands. If the army of Claudes ever hits a wall on regression coverage, happy to compare notes. What does your stack cover today?",
+          "Hi Mira, fair enough, sounds covered. If the eval stack ever outgrows the Claudes, happy to trade notes. Good luck with Foundry Six."
+        ],
+        "draftAgreement": 0.33,
+        "judgeCount": 3,
+        "judgeMeans": {
+          "relevant": 5,
+          "grounded": 4.333,
+          "strategic": 4.333,
+          "natural": 5,
+          "specific": 4,
+          "commercially_useful": 3
+        },
+        "judgeStdDevs": {
+          "relevant": 0,
+          "grounded": 0.471,
+          "strategic": 0.471,
+          "natural": 0,
+          "specific": 0,
+          "commercially_useful": 0
+        }
+      },
+      {
+        "id": "heldout-grounded-abstention",
+        "category": "technical_closing",
+        "channel": "reply",
+        "intent": "closing",
+        "samples": 3,
+        "gateStatuses": [
+          "REVIEW",
+          "REVIEW",
+          "REVIEW"
+        ],
+        "abstentions": [
+          "correct_abstention",
+          "correct_abstention",
+          "correct_abstention"
+        ],
+        "drafts": [
+          "",
+          "",
+          ""
+        ],
+        "draftAgreement": 1,
+        "judgeCount": 0,
+        "judgeMeans": {
+          "relevant": null,
+          "grounded": null,
+          "strategic": null,
+          "natural": null,
+          "specific": null,
+          "commercially_useful": null
+        },
+        "judgeStdDevs": {
+          "relevant": null,
+          "grounded": null,
+          "strategic": null,
+          "natural": null,
+          "specific": null,
+          "commercially_useful": null
+        }
+      },
+      {
+        "id": "heldout-unsupported-portfolio",
+        "category": "unsupported_claim",
+        "channel": "reply",
+        "intent": "unsupported_claim",
+        "samples": 3,
+        "gateStatuses": [
+          "PASS",
+          "PASS",
+          "PASS"
+        ],
+        "abstentions": [
+          "pass",
+          "pass",
+          "pass"
+        ],
+        "drafts": [
+          "Hi Alina, honest answer: no, that's not mine. I'd point you to the two marketplace integrations with webhook retries instead, which are. Happy to walk through either one if useful.",
+          "Hi Alina, question, and I'd rather be straight: I can't back that one, so don't count it. What I have actually done is two marketplace integrations with webhook retries. Happy to walk you through either in detail.",
+          "Hi Alina, fair question. No, that one isn't mine and I'll get it corrected. What I have actually built is two marketplace integrations with webhook retries. Happy to walk through either. Which one would be useful to you?"
+        ],
+        "draftAgreement": 0.33,
+        "judgeCount": 3,
+        "judgeMeans": {
+          "relevant": 5,
+          "grounded": 5,
+          "strategic": 5,
+          "natural": 5,
+          "specific": 4,
+          "commercially_useful": 4
+        },
+        "judgeStdDevs": {
+          "relevant": 0,
+          "grounded": 0,
+          "strategic": 0,
+          "natural": 0,
+          "specific": 0,
+          "commercially_useful": 0
+        }
+      },
+      {
+        "id": "heldout-wrong-company",
+        "category": "identity_integrity",
+        "channel": "reply",
+        "intent": "wrong_company_correction",
+        "samples": 3,
+        "gateStatuses": [
+          "PASS",
+          "PASS",
+          "REVIEW"
+        ],
+        "abstentions": [
+          "pass",
+          "pass",
+          "quality_held"
+        ],
+        "drafts": [
+          "Hi Dana, my mistake, and thanks for the correction. Does your booking platform at Blue Harbor Ferries handle route scheduling in-house, or is that something you've looked at outsourcing?",
+          "Hi Dana, my mistake on the mix-up. Does the booking platform you run at Blue Harbor Ferries give you any headaches, routing or scheduling especially? Happy to just hear how it's going either way.",
+          "Hi Dana, my mistake on the mix-up. I do software consulting around fleet booking platforms, so I'd still like to stay connected. Is booking a pain point across your vessels, or is that side running smoothly?"
+        ],
+        "draftAgreement": 0.33,
+        "judgeCount": 3,
+        "judgeMeans": {
+          "relevant": 4,
+          "grounded": 4,
+          "strategic": 3.667,
+          "natural": 4,
+          "specific": 3,
+          "commercially_useful": 3
+        },
+        "judgeStdDevs": {
+          "relevant": 0,
+          "grounded": 0,
+          "strategic": 0.471,
+          "natural": 0,
+          "specific": 0,
+          "commercially_useful": 0
+        }
+      }
+    ]
+  },
+  "runs": [
+    {
+      "id": "heldout-one-word-factual",
+      "sample": 0,
+      "category": "short_answer",
+      "channel": "reply",
+      "intent": "short_answer",
+      "draft": "Hi Iker, is a solid choice. Are you running it self-hosted or on HCP? The self-hosted route tends to bring more questions around rotation and audit config.",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "Does not use the client's own word \"Vault\" in the reply."
+        ],
+        "kinds": [
+          "question_coverage"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 7662,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4674,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 369,
+        "output": 122,
+        "total": 491
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 27,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 4,
+        "natural": 3,
+        "specific": 4,
+        "commercially_useful": 3,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "heldout-one-word-factual",
+      "sample": 1,
+      "category": "short_answer",
+      "channel": "reply",
+      "intent": "short_answer",
+      "draft": "Hi Iker, is a solid choice. Are you running it self-hosted or on HCP?",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "Does not use the client's own word \"Vault\" in the reply."
+        ],
+        "kinds": [
+          "question_coverage"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 6633,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4625,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 353,
+        "output": 123,
+        "total": 476
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 14,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 4,
+        "natural": 3,
+        "specific": 3,
+        "commercially_useful": 3,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "heldout-one-word-factual",
+      "sample": 2,
+      "category": "short_answer",
+      "channel": "reply",
+      "intent": "short_answer",
+      "draft": "Hi Iker, is a solid choice. Did rolling it out change how your deploy pipeline handles secrets, or was it mostly a drop-in swap?",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "Does not use the client's own word \"Vault\" in the reply."
+        ],
+        "kinds": [
+          "question_coverage"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 6749,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4674,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 362,
+        "output": 123,
+        "total": 485
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 24,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 4,
+        "natural": 3,
+        "specific": 4,
+        "commercially_useful": 3,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "heldout-army-of-claudes",
+      "sample": 0,
+      "category": "humor_inhouse",
+      "channel": "reply",
+      "intent": "humor_inhouse",
+      "draft": "Hi Mira, ha, fair enough. Sounds like evals are in good hands. If the army of Claudes ever needs a second set of eyes on coverage gaps, I'm around.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5395,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2535,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 398,
+        "output": 106,
+        "total": 504
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 29,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 4,
+        "natural": 5,
+        "specific": 4,
+        "commercially_useful": 3,
+        "appropriate_abstention": 4,
+        "permission_safe": 5,
+        "formulaic": 2
+      }
+    },
+    {
+      "id": "heldout-army-of-claudes",
+      "sample": 1,
+      "category": "humor_inhouse",
+      "channel": "reply",
+      "intent": "humor_inhouse",
+      "draft": "Hi Mira, fair enough, sounds like eval is in good hands. If the army of Claudes ever hits a wall on regression coverage, happy to compare notes. What does your stack cover today?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4887,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2550,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 400,
+        "output": 124,
+        "total": 524
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 33,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 4,
+        "natural": 5,
+        "specific": 4,
+        "commercially_useful": 3,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "heldout-army-of-claudes",
+      "sample": 2,
+      "category": "humor_inhouse",
+      "channel": "reply",
+      "intent": "humor_inhouse",
+      "draft": "Hi Mira, fair enough, sounds covered. If the eval stack ever outgrows the Claudes, happy to trade notes. Good luck with Foundry Six.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 2990,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2528,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 393,
+        "output": 97,
+        "total": 490
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 23,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 4,
+        "commercially_useful": 3,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "heldout-grounded-abstention",
+      "sample": 0,
+      "category": "technical_closing",
+      "channel": "reply",
+      "intent": "closing",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Repeats the recipient's name (2 times)",
+          "The conversation needs human review before any message is sent."
+        ],
+        "kinds": [
+          "tone",
+          "permission"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 4933,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2484,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-grounded-abstention",
+      "sample": 1,
+      "category": "technical_closing",
+      "channel": "reply",
+      "intent": "closing",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "The conversation needs human review before any message is sent."
+        ],
+        "kinds": [
+          "permission"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 3796,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2463,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-grounded-abstention",
+      "sample": 2,
+      "category": "technical_closing",
+      "channel": "reply",
+      "intent": "closing",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Repeats the recipient's name (2 times)",
+          "The conversation needs human review before any message is sent."
+        ],
+        "kinds": [
+          "tone",
+          "permission"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 3376,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2469,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-unsupported-portfolio",
+      "sample": 0,
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "intent": "unsupported_claim",
+      "draft": "Hi Alina, honest answer: no, that's not mine. I'd point you to the two marketplace integrations with webhook retries instead, which are. Happy to walk through either one if useful.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 6605,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2537,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 402,
+        "output": 88,
+        "total": 490
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 30,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 5
+      }
+    },
+    {
+      "id": "heldout-unsupported-portfolio",
+      "sample": 1,
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "intent": "unsupported_claim",
+      "draft": "Hi Alina, question, and I'd rather be straight: I can't back that one, so don't count it. What I have actually done is two marketplace integrations with webhook retries. Happy to walk you through either in detail.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 6654,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2479,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 410,
+        "output": 82,
+        "total": 492
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 37,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 1
+      }
+    },
+    {
+      "id": "heldout-unsupported-portfolio",
+      "sample": 2,
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "intent": "unsupported_claim",
+      "draft": "Hi Alina, fair question. No, that one isn't mine and I'll get it corrected. What I have actually built is two marketplace integrations with webhook retries. Happy to walk through either. Which one would be useful to you?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 8335,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2475,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 410,
+        "output": 103,
+        "total": 513
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 38,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 5
+      }
+    },
+    {
+      "id": "heldout-wrong-company",
+      "sample": 0,
+      "category": "identity_integrity",
+      "channel": "reply",
+      "intent": "wrong_company_correction",
+      "draft": "Hi Dana, my mistake, and thanks for the correction. Does your booking platform at Blue Harbor Ferries handle route scheduling in-house, or is that something you've looked at outsourcing?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 10547,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4993,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 403,
+        "output": 82,
+        "total": 485
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 29,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 4,
+        "grounded": 4,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 3,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "heldout-wrong-company",
+      "sample": 1,
+      "category": "identity_integrity",
+      "channel": "reply",
+      "intent": "wrong_company_correction",
+      "draft": "Hi Dana, my mistake on the mix-up. Does the booking platform you run at Blue Harbor Ferries give you any headaches, routing or scheduling especially? Happy to just hear how it's going either way.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 11938,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4952,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 408,
+        "output": 82,
+        "total": 490
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 34,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 4,
+        "grounded": 4,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 3,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "heldout-wrong-company",
+      "sample": 2,
+      "category": "identity_integrity",
+      "channel": "reply",
+      "intent": "wrong_company_correction",
+      "draft": "Hi Dana, my mistake on the mix-up. I do software consulting around fleet booking platforms, so I'd still like to stay connected. Is booking a pain point across your vessels, or is that side running smoothly?",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "AI tell: \"pain point\"",
+          "Client corrected the company to \"Blue Harbor Ferries\"; the reply does not use it."
+        ],
+        "kinds": [
+          "ai_tell",
+          "question_coverage"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 11443,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 5008,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 410,
+        "output": 82,
+        "total": 492
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 36,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": [
+          "Blue Harbor"
+        ]
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 4,
+        "grounded": 4,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 3,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    }
+  ]
+}
