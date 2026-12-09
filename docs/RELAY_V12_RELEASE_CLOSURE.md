@@ -3,6 +3,8 @@
 - **Date:** 2026-12-09
 - **Scope:** read-only production/git reconnaissance + local migration rehearsal. No merge, push, deploy, SSH, or production write was performed.
 - **Release candidate:** PR #101, branch `feat/relay-v103-release-stabilization`, head `7b718f4342ca78b247d4a45b33c150f7eabf3a13` (short `7b718f43`).
+  **Superseded by V12.1** — the branch now carries the V12.1 communication-intelligence work; see the
+  V12.1 addendum at the end of this document for the current release SHA.
 - **Production host:** `https://relay.bpulse.dev`
 - **Worktree:** `v121-release` at `7b718f43` (clean).
 
@@ -182,3 +184,21 @@ psql -U mac -p 5433 -d relay_local_mac -Atc \
 ```
 
 **Not done (by design):** no SSH, no production DB connection, no merge, no push, no deploy, no production writes, no backup run.
+
+---
+
+## V12.1 addendum (2026-12-09)
+
+The branch advanced after the recon above. V12.1 adds the communication-intelligence work (relationship
+modes, objective-scoped evidence, factual-integrity gate, specificity gate, held-out benchmark,
+composer preparation surface, Upwork reply scope fix). Production truth is unchanged: `/api/version`
+still reports `80e874a0` (V7.2) and `/api/deploy-status` is `idle`.
+
+- **Release SHA (V12.1):** see `git rev-parse HEAD` on `feat/relay-v103-release-stabilization` at dispatch time.
+- **New verification:** tsc clean · eslint 0 errors · build green · 7077 passed / 0 failed / 48 skipped.
+- **Held-out evidence:** `docs/RELAY_V12.1_HELDOUT.md` + `docs/RELAY_V12.1_BENCHMARK_*.json`.
+- **Migrations:** V12.1 adds **no** migrations (PR #101 already added none; the 17 pending local
+  migrations are unchanged). The `RELAY_SKIP_MIGRATIONS=0044,0079,0080` mitigation still applies.
+- **Owner actions:** unchanged from §9; merge the branch, confirm the deploy secrets, read the production
+  pending set, snapshot, regenerate the release manifest, dispatch with `I APPROVE`, verify `/api/version.sha`.
+

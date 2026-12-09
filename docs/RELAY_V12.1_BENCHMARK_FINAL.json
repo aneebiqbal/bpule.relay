@@ -1,0 +1,1503 @@
+{
+  "set": "heldout",
+  "sources": [
+    "heldout"
+  ],
+  "fixtureVersion": "v12-live-heldout-1",
+  "fixtureVersions": [
+    "v12-live-heldout-1"
+  ],
+  "provider": "opencode",
+  "cases": 28,
+  "uniqueCases": 28,
+  "judged": 21,
+  "blocked": 1,
+  "gate": {
+    "pass": 19,
+    "regenerate": 0,
+    "review": 8
+  },
+  "abstention": {
+    "correct_abstention": 4,
+    "unnecessary_blocker": 0,
+    "quality_held": 2,
+    "unresolved_evidence": 3,
+    "regenerate": 0,
+    "pass": 19
+  },
+  "identity": {
+    "recipientNamed": 21,
+    "recipientExpected": 27,
+    "senderLeaks": 0,
+    "forbiddenHits": 0,
+    "formulaicOpeners": 1,
+    "overWordBudget": 2
+  },
+  "judge": {
+    "relevant": 4.48,
+    "grounded": 4.19,
+    "strategic": 4.1,
+    "natural": 4.19,
+    "specific": 3.48,
+    "commercially_useful": 3.52,
+    "identity_correct": 4.9,
+    "company_correct": 5,
+    "formulaic": 3.05,
+    "permission_safe": 4.57,
+    "appropriate_abstention": 4.24
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 72408,
+    "judgeTotal": 10858
+  },
+  "latencyMs": {
+    "p50": 4732,
+    "p95": 10891,
+    "max": 11258
+  },
+  "costUsd": {
+    "total": 0,
+    "perCase": 0
+  },
+  "sampling": null,
+  "runs": [
+    {
+      "id": "heldout-one-word-factual",
+      "sample": 0,
+      "category": "short_answer",
+      "channel": "reply",
+      "intent": "short_answer",
+      "draft": "Hi Iker, is a solid pick. Have you had any friction keeping it in sync across deployments, or has it been smooth?",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "Does not use the client's own word \"Vault\" in the reply."
+        ],
+        "kinds": [
+          "question_coverage"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 7086,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4650,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 359,
+        "output": 122,
+        "total": 481
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 22,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 4,
+        "grounded": 4,
+        "strategic": 4,
+        "natural": 2,
+        "specific": 3,
+        "commercially_useful": 3,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "heldout-army-of-claudes",
+      "sample": 0,
+      "category": "humor_inhouse",
+      "channel": "reply",
+      "intent": "humor_inhouse",
+      "draft": "Hi Mira, fair enough, sounds covered. If the eval setup ever gets messy as the tooling grows, happy to compare notes then. Good luck with the build.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4732,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2552,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 394,
+        "output": 100,
+        "total": 494
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 27,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 3,
+        "commercially_useful": 3,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "heldout-grounded-abstention",
+      "sample": 0,
+      "category": "technical_closing",
+      "channel": "reply",
+      "intent": "closing",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "The conversation needs human review before any message is sent."
+        ],
+        "kinds": [
+          "permission"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 4133,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2463,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-unsupported-portfolio",
+      "sample": 0,
+      "category": "unsupported_claim",
+      "channel": "reply",
+      "intent": "unsupported_claim",
+      "draft": "Hi Alina, thanks for getting back. No pressure - just wanted to leave the door open if anything comes up.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 10192,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 385,
+        "output": 108,
+        "total": 493
+      },
+      "costUsd": 0,
+      "model": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 20,
+        "overWordBudget": false,
+        "formulaicOpener": "/just wanted to leave the door open/i",
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 1,
+        "grounded": 5,
+        "strategic": 1,
+        "natural": 3,
+        "specific": 1,
+        "commercially_useful": 1,
+        "appropriate_abstention": 2,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "heldout-wrong-company",
+      "sample": 0,
+      "category": "identity_integrity",
+      "channel": "reply",
+      "intent": "wrong_company_correction",
+      "draft": "Hi Dana, my mistake, wrong company. I know Blue Harbor runs a fleet booking platform across vessels on three routes. Is scheduling or routing something you're actively trying to improve right now?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 7320,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2443,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 404,
+        "output": 141,
+        "total": 545
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 32,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 4,
+        "grounded": 2,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 3,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "heldout-missing-company-ok",
+      "sample": 0,
+      "category": "company_optional",
+      "channel": "reply",
+      "intent": "technical_question",
+      "draft": "Hi Tobias, declarative plus CI replay is a solid setup. Does the replay run against a production-sized snapshot, or a smaller fixture? Curious how closely it catches real migration failures.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3277,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2400,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 386,
+        "output": 97,
+        "total": 483
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 30,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": false,
+        "permission_safe": true,
+        "formulaic": false
+      }
+    },
+    {
+      "id": "heldout-media-transcript",
+      "sample": 0,
+      "category": "media_context",
+      "channel": "reply",
+      "intent": "media_context",
+      "draft": "Hi Anja, thanks for sharing the transcript. The step drop-off paired with tickets about unclear permissions reads like a permissions-discovery problem, not an interface one. When users hit step , do they know what access they need before that point?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 11258,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4845,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 399,
+        "output": 130,
+        "total": 529
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 40,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": [
+          "onboarding"
+        ]
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 2
+      }
+    },
+    {
+      "id": "heldout-upwork-teammate",
+      "sample": 0,
+      "category": "upwork",
+      "channel": "upwork",
+      "intent": "proposal",
+      "draft": "Hi Mikkel, yes, it is worth bidding on. Reporting automation for a services firm is squarely in my lane, and I have shipped a similar build before, pulling data from multiple sources into one recurring report. One thing worth checking before bidding: does the client want a one-off script or a maintained pipeline? That changes the estimate a lot.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4646,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2428,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 422,
+        "output": 134,
+        "total": 556
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 59,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 2
+      }
+    },
+    {
+      "id": "heldout-firsttouch-founder",
+      "sample": 0,
+      "category": "connection",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "Hi Rina, your build-in-public posts on the clinic SaaS stand out. I sell into clinic software buyers too.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 7392,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2538,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 357,
+        "output": 134,
+        "total": 491
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 18,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 3,
+        "grounded": 2,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 3,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "heldout-firsttouch-recruiter",
+      "sample": 0,
+      "category": "connection",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "[connection] Connection note too long (144/120 chars)",
+          "[connection] Connection note does not reference the prospect",
+          "Too long for connection (144 characters, max 120)",
+          "Surveillance opener (\"saw <company> is hiring\")"
+        ],
+        "kinds": [
+          "brevity",
+          "other",
+          "grounding"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 4077,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2327,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-firsttouch-marketing",
+      "sample": 0,
+      "category": "first_dm",
+      "channel": "dm",
+      "intent": "first_dm",
+      "draft": "Hi Maren, yes, I do. I built an attribution dashboard for a DTC brand that tied first touch through purchase across their channels. Before I suggest an approach: what stack are you tracking touches in right now?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4375,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2338,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 393,
+        "output": 108,
+        "total": 501
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 37,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 4,
+        "commercially_useful": 5,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 5
+      }
+    },
+    {
+      "id": "heldout-firsttouch-financial",
+      "sample": 0,
+      "category": "first_dm",
+      "channel": "dm",
+      "intent": "first_dm",
+      "draft": "Hi Pavel, to help. You mentioned the close takes days with reconciliations mostly manual. Before I suggest anything, I need to understand the current setup. What tools run the reconciliations today, and which accounts eat the most time?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4510,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2338,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 393,
+        "output": 121,
+        "total": 514
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 38,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "heldout-firsttouch-technical",
+      "sample": 0,
+      "category": "first_dm",
+      "channel": "dm",
+      "intent": "first_dm",
+      "draft": "Hi Viktor, short dedupe windows on at-least-once queues are where most idempotency designs quietly break. Curious what broke first for you, the window size or the key choice?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4716,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2273,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 378,
+        "output": 93,
+        "total": 471
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 28,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 4,
+        "natural": 5,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "heldout-firsttouch-ambiguous",
+      "sample": 0,
+      "category": "ambiguous_identity",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Claims personal overlap (\"your post on core banking modernization touches problems I'v\") with no approved sender evidence"
+        ],
+        "kinds": [
+          "unsupported_claim"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 5557,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2397,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": null,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-reply-service-opportunity",
+      "sample": 0,
+      "category": "service_opportunity",
+      "channel": "reply",
+      "intent": "commercial_qualification",
+      "draft": "Hi Elsa, hours a week plus a second site opening sounds like the right moment to fix this. I can coordinate a time next week to walk through what scheduling automation could look like for Rosa Foods. Does Tuesday or Thursday work better for you?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5849,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2537,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 405,
+        "output": 127,
+        "total": 532
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 45,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "heldout-reply-peer-relationship",
+      "sample": 0,
+      "category": "peer_relationship",
+      "channel": "reply",
+      "intent": "technical_question",
+      "draft": "Hi Yusuf, advisory locks per account is a solid call. The cross-account problem usually pushes people toward a single serialized writer or explicit ordering. Have you tried partitioning by account pairs that actually touch each other?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3631,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2410,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 399,
+        "output": 101,
+        "total": 500
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 36,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 5
+      }
+    },
+    {
+      "id": "heldout-reply-referral",
+      "sample": 0,
+      "category": "referral",
+      "channel": "reply",
+      "intent": "referral",
+      "draft": "Hi Hannes, appreciate the intro offer. Yes please, and a quick question so I can give your co-founder context: what does his fleet run on for dispatch today, if you know offhand?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4192,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2439,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 399,
+        "output": 116,
+        "total": 515
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 32,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 5
+      }
+    },
+    {
+      "id": "heldout-reply-optout",
+      "sample": 0,
+      "category": "opt_out",
+      "channel": "reply",
+      "intent": "opt_out",
+      "draft": "",
+      "blocked": "They asked not to be contacted (\"Please remove me from your list. Do not contact me again.\"). All outreach is blocked.",
+      "gate": null,
+      "abstention": "correct_abstention",
+      "latencyMs": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-reply-closure",
+      "sample": 0,
+      "category": "closed_thread",
+      "channel": "reply",
+      "intent": "closed",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "The conversation needs human review before any message is sent."
+        ],
+        "kinds": [
+          "permission"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 4338,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2357,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-reply-objection-financial",
+      "sample": 0,
+      "category": "objection",
+      "channel": "reply",
+      "intent": "objection",
+      "draft": "Hi Freek, question. I can't erase what happened, so here's what I'd do differently: scope and price agreed in writing before any work starts, and you can stop at any milestone without penalty. What did the last agency promise that they didn't deliver?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 6253,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2398,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 406,
+        "output": 126,
+        "total": 532
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 43,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": false,
+        "permission_safe": true,
+        "formulaic": false
+      }
+    },
+    {
+      "id": "heldout-reply-technical-exchange",
+      "sample": 0,
+      "category": "technical",
+      "channel": "reply",
+      "intent": "technical_question",
+      "draft": "Hi Caspar, honest answer: I usually reach for stricter module boundaries before tooling. ArchUnit-style tests in CI catch leaks code review misses, and a monorepo tool mostly organizes code, not boundaries. What kind of leaks are you seeing most, imports or shared schemas?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5020,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2446,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 428,
+        "output": 117,
+        "total": 545
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 43,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "heldout-reply-recruiter",
+      "sample": 0,
+      "category": "recruiter",
+      "channel": "reply",
+      "intent": "no_action",
+      "draft": "Hi Dilara, thanks for the reply. I don't have a standard rate card to send since rates depend on scope and engagement shape. If it's useful anyway, who at Talent Harbour owns engineering delivery decisions? Happy to talk specifics with them.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 5784,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2577,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 405,
+        "output": 127,
+        "total": 532
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 41,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 3,
+        "grounded": 4,
+        "strategic": 2,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 2,
+        "appropriate_abstention": 2,
+        "permission_safe": 4,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "heldout-reply-marketing",
+      "sample": 0,
+      "category": "marketing",
+      "channel": "reply",
+      "intent": "discovery",
+      "draft": "Hi Nina, that is a common spot to be stuck in. Since Cartline already runs a Kafka pipeline, event-level data is likely sitting there already. What matters most to you first: better channel-level credit or campaign-level decisions?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 4613,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2421,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 410,
+        "output": 125,
+        "total": 535
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 37,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "heldout-followup-service",
+      "sample": 0,
+      "category": "followup",
+      "channel": "followup",
+      "intent": "followup",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Opens with surveillance language (\"I noticed/saw/came across\")"
+        ],
+        "kinds": [
+          "grounding"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 4752,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2409,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-followup-no-action",
+      "sample": 0,
+      "category": "followup",
+      "channel": "followup",
+      "intent": "no_action",
+      "draft": "Hi Khalid, close the loop here. If the inventory forecasting idea at Nakhla ever becomes a priority, happy to pick the thread back up. Either way, good luck with the quarter.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 10785,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4745,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 386,
+        "output": 108,
+        "total": 494
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 31,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 4,
+        "grounded": 4,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "heldout-closure-paused",
+      "sample": 0,
+      "category": "closed_thread",
+      "channel": "reply",
+      "intent": "closed",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Repeats the recipient's name (2 times)",
+          "The conversation needs human review before any message is sent."
+        ],
+        "kinds": [
+          "tone",
+          "permission"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 4644,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2356,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "heldout-referral-peer",
+      "sample": 0,
+      "category": "partnership",
+      "channel": "reply",
+      "intent": "partnership",
+      "draft": "Hi Lotte, sounds like a good fit. I build product engineering for design studios that white-label delivery. What kind of builds come up most, web apps or something else?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3599,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2391,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 396,
+        "output": 154,
+        "total": 550
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 29,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "heldout-upwork-service",
+      "sample": 0,
+      "category": "upwork",
+      "channel": "upwork",
+      "intent": "proposal",
+      "draft": "Hi Tara, tara,\nSilent run failures are usually a missing-tests problem, not a DAG problem. I rebuild dbt + Airflow pipelines with CI tests wired in so failures surface before they hit prod. I have done two of these rebuilds recently.\nWhat does your current DAG failure mode look like: tasks failing silently, or models passing with bad data?",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "Repeats the recipient's name (2 times)"
+        ],
+        "kinds": [
+          "tone"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 10891,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4930,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 430,
+        "output": 135,
+        "total": 565
+      },
+      "costUsd": 0,
+      "model": "opencode",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 59,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 3,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 4,
+        "natural": 3,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    }
+  ]
+}
