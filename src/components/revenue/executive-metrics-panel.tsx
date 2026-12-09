@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { CircleDollarSign, Inbox, MessageSquare, PencilLine } from 'lucide-react'
+import { CircleDollarSign, Inbox, MessageSquare, PencilLine, Flag, UserCheck, GraduationCap, Trophy } from 'lucide-react'
 import { cn } from 'cn'
 import { EmptyNote, Panel, Pill, StatTile, type Tone } from '@/components/dashboard/kit'
 import { BASIS_LABEL, type MetricBasis } from '@/lib/revenue-intelligence/executive-metrics'
@@ -86,12 +86,61 @@ interface CapabilityInterest {
   byCapability: Array<{ capability: string; count: number }>
 }
 
+interface Communication {
+  draftFlags: {
+    generatedMessages: number
+    flaggedMessages: number
+    flagRate: number | null
+    basis: MetricBasis
+  }
+  managerApproval: {
+    flags: number
+    approved: number
+    dismissed: number
+    open: number
+    decided: number
+    approvalRate: number | null
+    basis: MetricBasis
+    reason: string | null
+  }
+  recurringProblems: {
+    totalFlags: number
+    recurring: Array<{ reason: string; count: number }>
+    threshold: number
+    basis: MetricBasis
+    reason: string | null
+  }
+  coachingCompletion: {
+    tasks: number
+    completed: number
+    cancelled: number
+    open: number
+    completionRate: number | null
+    basis: MetricBasis
+    reason: string | null
+  }
+}
+
+interface CommercialProgression {
+  qualifiedConversations: number
+  meetings: number
+  opportunities: number
+  wonContracts: number
+  writtenOff: number
+  agreedValue: number
+  collectedValue: number
+  basis: MetricBasis
+  gap: string | null
+}
+
 interface ExecutiveData {
   draftApproval?: DraftApproval
   costPerQualified?: CostPerQualified
   attention?: Attention
   pendingDrafts?: PendingDraft[]
   capabilityInterest?: CapabilityInterest
+  communication?: Communication
+  commercialProgression?: CommercialProgression
 }
 
 const pct = (value: number | null): string => (value == null ? '—' : `${Math.round(value * 100)}%`)
@@ -136,6 +185,8 @@ export function ExecutiveMetricsPanel() {
   const attention = data?.attention
   const drafts = data?.pendingDrafts ?? []
   const interest = data?.capabilityInterest
+  const communication = data?.communication
+  const progression = data?.commercialProgression
 
   return (
     <Panel
@@ -190,7 +241,41 @@ export function ExecutiveMetricsPanel() {
         />
       </div>
 
+      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile
+          label="Draft flag rate"
+          value={pct(communication?.draftFlags.flagRate ?? null)}
+          icon={<Flag className="size-3.5" />}
+          tone={communication?.draftFlags.basis === 'MISSING' ? 'neutral' : 'cobalt'}
+          sub={<BasisInline basis={communication?.draftFlags.basis} hint={`${communication?.draftFlags.flaggedMessages ?? 0} of ${communication?.draftFlags.generatedMessages ?? 0} flagged`} />}
+        />
+        <StatTile
+          label="Manager approval"
+          value={pct(communication?.managerApproval.approvalRate ?? null)}
+          icon={<UserCheck className="size-3.5" />}
+          tone={communication?.managerApproval.basis === 'MISSING' ? 'neutral' : 'cobalt'}
+          sub={<BasisInline basis={communication?.managerApproval.basis} hint={`${communication?.managerApproval.approved ?? 0} of ${communication?.managerApproval.decided ?? 0} decided`} />}
+        />
+        <StatTile
+          label="Coaching completion"
+          value={pct(communication?.coachingCompletion.completionRate ?? null)}
+          icon={<GraduationCap className="size-3.5" />}
+          tone={communication?.coachingCompletion.basis === 'MISSING' ? 'neutral' : 'success'}
+          sub={<BasisInline basis={communication?.coachingCompletion.basis} hint={`${communication?.coachingCompletion.completed ?? 0} of ${communication?.coachingCompletion.tasks ?? 0} REVIEW tasks`} />}
+        />
+        <StatTile
+          label="Won contracts"
+          value={progression?.wonContracts ?? 0}
+          icon={<Trophy className="size-3.5" />}
+          tone={progression?.basis === 'MISSING' ? 'neutral' : 'cobalt'}
+          sub={<BasisInline basis={progression?.basis} hint={progression ? money(progression.agreedValue) : '—'} />}
+        />
+      </div>
+
+      <ProgressionStrip progression={progression} />
+
       {cost?.reason ? <p className="mt-3 text-[11px] text-stone">{cost.reason}</p> : null}
+      {progression?.gap ? <p className="mt-1 text-[11px] text-stone">{progression.gap}</p> : null}
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <AttentionList attention={attention} />
@@ -198,7 +283,54 @@ export function ExecutiveMetricsPanel() {
       </div>
 
       <CapabilityRow interest={interest} />
+      <RecurringProblems problems={communication?.recurringProblems} />
     </Panel>
+  )
+}
+
+function ProgressionStrip({ progression }: { progression?: CommercialProgression }) {
+  if (!progression) return null
+  const items = [
+    { label: 'Qualified conversations', value: progression.qualifiedConversations },
+    { label: 'Meetings', value: progression.meetings },
+    { label: 'Opportunities', value: progression.opportunities },
+    { label: 'Agreed value', value: money(progression.agreedValue), hint: `${progression.wonContracts} won · ${money(progression.collectedValue)} collected` },
+  ]
+  return (
+    <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {items.map((item) => (
+        <div key={item.label} className="rounded-xl border border-line bg-bone-raised px-4 py-3">
+          <p className="text-mono-medium truncate text-[10px] uppercase tracking-[0.12em] text-stone">{item.label}</p>
+          <p className="mt-2 text-[20px] font-light leading-none tabular-nums text-ink">{item.value}</p>
+          {item.hint ? <p className="mt-1 truncate text-[11px] text-graphite">{item.hint}</p> : null}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function RecurringProblems({ problems }: { problems?: Communication['recurringProblems'] }) {
+  if (!problems || problems.recurring.length === 0) return null
+  return (
+    <div className="mt-4 rounded-xl border border-line bg-bone p-3">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-stone">Recurring communication problems</p>
+        <span className="text-[11px] text-stone">
+          <BasisInline basis={problems.basis} /> · repeated ≥ {problems.threshold}×
+        </span>
+      </div>
+      <ul className="space-y-1.5">
+        {problems.recurring.map((row) => (
+          <li key={row.reason} className="flex items-center justify-between gap-3 text-[12px]">
+            <span className="min-w-0 truncate text-graphite">{row.reason}</span>
+            <span className="shrink-0 font-medium tabular-nums text-ink">{row.count}×</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-[10px] text-stone">
+        Free-text reason clusters — message_feedback has no category column, so no problem type is inferred.
+      </p>
+    </div>
   )
 }
 
