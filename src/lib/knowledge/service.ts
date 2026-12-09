@@ -12,7 +12,11 @@
  */
 import { createHash } from 'node:crypto'
 import type { DbClient } from '@/lib/db/types'
-import { COMPANY_CAPABILITIES, PRODUCT_ASSETS } from '@/lib/sales/company-knowledge'
+import {
+  COMPANY_CAPABILITIES,
+  PRODUCT_ASSETS,
+  type CompanyProductProfile,
+} from '@/lib/sales/company-knowledge'
 
 export const KNOWLEDGE_CATEGORIES = [
   'identity',
@@ -54,6 +58,8 @@ export interface CompanyKnowledgeEntry {
   createdBy: string | null
   createdAt: string
   updatedAt: string
+  /** Structured product payload; null for every non-product category. */
+  product: CompanyProductProfile | null
 }
 
 export interface CompanyKnowledgeRevision {
@@ -64,9 +70,27 @@ export interface CompanyKnowledgeRevision {
   title: string
   body: string
   source: string | null
+  product: CompanyProductProfile | null
   changeNote: string | null
   changedBy: string | null
   createdAt: string
+}
+
+/** A product as the communication layer may consume it. */
+export interface PublishedProduct {
+  id: string
+  key: string
+  name: string
+  title: string
+  description: string
+  website: string | null
+  status: string | null
+  version: number
+  approvedBy: string | null
+  approvedAt: string | null
+  approvedClaims: string[]
+  prohibitedClaims: string[]
+  profile: CompanyProductProfile
 }
 
 export interface KnowledgeUpsertInput {
@@ -78,6 +102,7 @@ export interface KnowledgeUpsertInput {
   body: string
   source?: string | null
   expiresAt?: string | null
+  product?: CompanyProductProfile | null
 }
 
 export interface KnowledgeRevisePatch {
@@ -86,6 +111,7 @@ export interface KnowledgeRevisePatch {
   body?: string
   source?: string | null
   expiresAt?: string | null
+  product?: CompanyProductProfile | null
 }
 
 export interface KnowledgeVersionBlockEntry {
@@ -133,6 +159,46 @@ function slugify(value: string): string {
   return slug || 'entry'
 }
 
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    .map((item) => item.trim())
+}
+
+/**
+ * Coerce an untrusted product payload into the canonical profile shape. Arrays
+ * become trimmed strings, scalars become text or null; name and description
+ * stay required so a product is never registered half-formed.
+ */
+export function normalizeProductProfile(value: unknown): CompanyProductProfile {
+  const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+  const profile: CompanyProductProfile = {
+    name: text(raw.name),
+    description: text(raw.description),
+    website: nullableText(raw.website),
+    status: nullableText(raw.status) as CompanyProductProfile['status'],
+    targetCustomerProfiles: stringList(raw.targetCustomerProfiles),
+    problemsSolved: stringList(raw.problemsSolved),
+    verifiedCapabilities: stringList(raw.verifiedCapabilities),
+    useCases: stringList(raw.useCases),
+    pricing: nullableText(raw.pricing),
+    supportingEvidence: stringList(raw.supportingEvidence),
+    approvedClaims: stringList(raw.approvedClaims),
+    prohibitedClaims: stringList(raw.prohibitedClaims),
+    industries: stringList(raw.industries),
+    commercialObjectives: stringList(raw.commercialObjectives),
+  }
+  if (!profile.name) throw new Error('INVALID_PRODUCT_NAME')
+  if (!profile.description) throw new Error('INVALID_PRODUCT_DESCRIPTION')
+  return profile
+}
+
+function mapProduct(value: unknown): CompanyProductProfile | null {
+  if (!value || typeof value !== 'object') return null
+  return normalizeProductProfile(value)
+}
+
 function mapEntry(row: Record<string, unknown>): CompanyKnowledgeEntry {
   return {
     id: row.id as string,
@@ -151,6 +217,7 @@ function mapEntry(row: Record<string, unknown>): CompanyKnowledgeEntry {
     createdBy: (row.created_by as string | null) ?? null,
     createdAt: (row.created_at as string | null) ?? '',
     updatedAt: (row.updated_at as string | null) ?? '',
+    product: mapProduct(row.product),
   }
 }
 
@@ -163,6 +230,7 @@ function mapRevision(row: Record<string, unknown>): CompanyKnowledgeRevision {
     title: row.title as string,
     body: row.body as string,
     source: nullableText(row.source),
+    product: mapProduct(row.product),
     changeNote: nullableText(row.change_note),
     changedBy: (row.changed_by as string | null) ?? null,
     createdAt: (row.created_at as string | null) ?? '',
@@ -260,6 +328,7 @@ async function insertRevision(
     title: entry.title,
     body: entry.body,
     source: entry.source,
+    product: entry.product,
     change_note: changeNote,
     changed_by: actorRepId,
   })
@@ -325,6 +394,7 @@ export async function upsertEntry(
     status: 'draft',
     supersedes_id: existing?.id ?? null,
     version: existing ? existing.version + 1 : 1,
+    product: input.product ?? null,
     approved_by: null,
     approved_at: null,
     expires_at: input.expiresAt !== undefined ? input.expiresAt : (existing?.expiresAt ?? null),
@@ -385,8 +455,14 @@ export async function reviseEntry(
   if (patch.category !== undefined && !isKnowledgeCategory(patch.category)) {
     throw new Error('INVALID_CATEGORY')
   }
-  const title = patch.title !== undefined ? text(patch.title) : existing.title
-  const body = patch.body !== undefined ? text(patch.body) : existing.body
+  const product = patch.product !== undefined ? normalizeProductProfile(patch.product) : existing.product
+  let title = patch.title !== undefined ? text(patch.title) : existing.title
+  let body = patch.body !== undefined ? text(patch.body) : existing.body
+  // A product payload is the source of truth for its title/body projection.
+  if (product) {
+    title = product.name
+    body = product.description
+  }
   if (!title) throw new Error('INVALID_TITLE')
   if (!body) throw new Error('INVALID_BODY')
 
@@ -399,6 +475,7 @@ export async function reviseEntry(
     body,
     source: patch.source !== undefined ? nullableText(patch.source) : existing.source,
     status: 'draft',
+    product,
     supersedes_id: existing.id,
     version: existing.version + 1,
     approved_by: null,
@@ -435,6 +512,65 @@ export async function archiveEntry(
     .single()
   if (error) throw error
   return mapEntry(data as Record<string, unknown>)
+}
+
+export interface ProductRegisterInput {
+  orgId: string
+  actorRepId: string
+  /** Untrusted payload; normalized to the canonical product shape. */
+  profile: unknown
+  key?: string
+  expiresAt?: string | null
+}
+
+/**
+ * Register a product as a draft v1 knowledge entry. Reusing an explicit key
+ * creates a new draft version of that product instead of a duplicate.
+ */
+export async function registerProduct(
+  client: DbClient,
+  input: ProductRegisterInput,
+): Promise<CompanyKnowledgeEntry> {
+  const profile = normalizeProductProfile(input.profile)
+  const givenKey = text(input.key)
+  return upsertEntry(client, {
+    orgId: input.orgId,
+    actorRepId: input.actorRepId,
+    key: givenKey || `product:${slugify(profile.name)}`,
+    category: 'product',
+    title: profile.name,
+    body: profile.description,
+    source: 'product:admin',
+    expiresAt: input.expiresAt,
+    product: profile,
+  })
+}
+
+export interface ProductEditInput {
+  profile?: unknown
+  note?: string | null
+  expiresAt?: string | null
+}
+
+/**
+ * Edit a product as a NEW draft version. The supplied profile fields merge onto
+ * the existing one, so a partial edit cannot silently wipe arrays. Published
+ * history is never touched.
+ */
+export async function editProduct(
+  client: DbClient,
+  orgId: string,
+  entryId: string,
+  patch: ProductEditInput,
+  actorRepId: string,
+): Promise<CompanyKnowledgeEntry> {
+  const existing = await getEntry(client, orgId, entryId)
+  const revisePatch: KnowledgeRevisePatch = { expiresAt: patch.expiresAt }
+  if (patch.profile !== undefined) {
+    const raw = (patch.profile && typeof patch.profile === 'object' ? patch.profile : {}) as Record<string, unknown>
+    revisePatch.product = normalizeProductProfile({ ...(existing.product ?? {}), ...raw })
+  }
+  return reviseEntry(client, orgId, entryId, revisePatch, actorRepId, patch.note)
 }
 
 /** Delete every version of an entry key; revisions cascade with each row. */
@@ -528,6 +664,56 @@ export async function getKnowledgeVersionBlock(
     .limit(5000)
   if (error) throw error
   return projectKnowledgeVersionBlock((data ?? []) as VersionRow[], new Date())
+}
+
+/**
+ * Pure projection of the product read the communication layer consumes. Same
+ * rules as the knowledge block: published, unexpired, latest version per key.
+ * approvedClaims/prohibitedClaims travel with each product so marketing mode
+ * can use one and the gate can enforce the other.
+ */
+export function projectPublishedProducts(
+  rows: readonly CompanyKnowledgeEntry[],
+  now: Date = new Date(),
+): PublishedProduct[] {
+  const cutoff = now.getTime()
+  const byKey = new Map<string, CompanyKnowledgeEntry>()
+  for (const row of rows) {
+    if (row.category !== 'product' || !row.product) continue
+    if (row.status !== 'published') continue
+    if (row.expiresAt && Date.parse(row.expiresAt) <= cutoff) continue
+    const current = byKey.get(row.key)
+    if (!current || row.version > current.version) byKey.set(row.key, row)
+  }
+
+  return [...byKey.values()]
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .map((row) => {
+      const product = row.product as CompanyProductProfile
+      return {
+        id: row.id,
+        key: row.key,
+        name: product.name,
+        title: row.title,
+        description: product.description,
+        website: product.website,
+        status: product.status,
+        version: row.version,
+        approvedBy: row.approvedBy,
+        approvedAt: row.approvedAt,
+        approvedClaims: product.approvedClaims,
+        prohibitedClaims: product.prohibitedClaims,
+        profile: product,
+      }
+    })
+}
+
+/** Published products for an org, ready for marketing mode and the claim gate. */
+export async function listPublishedProducts(
+  client: DbClient,
+  orgId: string,
+): Promise<PublishedProduct[]> {
+  return projectPublishedProducts(await listPublished(client, orgId))
 }
 
 function factCategory(factType: string | null | undefined): KnowledgeCategory {
