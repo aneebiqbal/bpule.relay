@@ -10,10 +10,10 @@ import type {
 import { classifyAiFailure } from './types'
 import { getTraceContext } from '@/lib/observability/trace-context'
 import { isAvailable, recordFailure } from './health'
-import { resolveModel as resolveGroqModel, callJson as groqJson, callText as groqText, hasGroq } from './providers/groq'
-import { resolveModel as resolveOpenCodeModel, callJson as openCodeJson, callText as openCodeText, hasOpenCode } from './providers/opencode'
-import { resolveModel as resolveOpenAiModel, resolveModelForTier, callJson as openAiJson, callText as openAiText, hasOpenAi } from './providers/openai'
-import { resolveModel as resolveLongCatModel, callJson as longcatJson, callText as longcatText, hasLongCat } from './providers/longcat'
+import { resolveModel as resolveGroqModel, callJson as groqJson, callText as groqText, hasGroq, GROQ_MODELS } from './providers/groq'
+import { resolveModel as resolveOpenCodeModel, callJson as openCodeJson, callText as openCodeText, hasOpenCode, OPENCODE_MODELS } from './providers/opencode'
+import { resolveModel as resolveOpenAiModel, resolveModelForTier, callJson as openAiJson, callText as openAiText, hasOpenAi, OPENAI_MODELS } from './providers/openai'
+import { resolveModel as resolveLongCatModel, callJson as longcatJson, callText as longcatText, hasLongCat, LONGCAT_MODELS } from './providers/longcat'
 import { persistTrace } from './telemetry'
 import { validateShape, type ShapeSchema, schemaAsPromptInstruction } from './schemas'
 import {
@@ -21,10 +21,17 @@ import {
   resolveTier,
   shouldEscalateTier,
   getTierConfig,
+  orderProviders,
+  paidProviderApproved,
+  routingMode,
   type IntelligenceTier,
+  type RoutingMode,
+  type RoutableProvider,
 } from './model-router'
 import { ContentCache } from '@/lib/ai/cache'
-import { isBudgetExceeded, recordCost } from '@/lib/ai/budget'
+import { isBudgetExceeded, recordCost, reserveBudget, releaseReservation, type BudgetReservation, type CostRecord } from '@/lib/ai/budget'
+import { lookupModelPricing, costFromPricing, estimateCallCostUsd, type ModelPricing } from '@/lib/ai/cost'
+import type { ProviderModel } from './types'
 
 
 const TASK_PROFILES: Record<TaskClass, TaskProfile> = {
@@ -67,32 +74,53 @@ const TASK_PROFILES: Record<TaskClass, TaskProfile> = {
 }
 
 //
-// OpenAI is the primary intelligence layer. When OPENAI_API_KEY is present it
-// leads the chain so the tier model mapping (luna/terra/sol) takes effect.
-// OpenCode, Groq, LongCat remain as fallbacks when their keys are configured.
+// Routing modes (RELAY_AI_ROUTING) pick the provider order. The default,
+// free-first, keeps the historical behaviour: the free subscription providers
+// lead and paid providers only run as an approved last resort.
 //
-// Legacy override: set SCOUT_AI_PREFERRED_PROVIDER=opencode|groq|longcat to
-// restore old ordering for a specific deployment.
+// Legacy override: SCOUT_AI_PREFERRED_PROVIDER still chooses which configured
+// provider leads within the mode's ordering.
+
+type ProviderName = RoutableProvider
 
 interface ChainEntry {
-  provider: 'groq' | 'opencode' | 'openai' | 'longcat'
-  modelResolver: (modelId?: string) => { model: string; baseUrl: string; provider: string }
+  provider: ProviderName
+  modelResolver: (modelId?: string) => ProviderModel
   credentialId: string
 }
 
-type ProviderName = 'opencode' | 'groq' | 'openai' | 'longcat'
+/** Fine-grained failure reasons surfaced in the trace (see AiTrace extension below). */
+export type ProviderFailureReason =
+  | 'missing_credentials'
+  | 'unhealthy'
+  | 'rate_limit'
+  | 'malformed'
+  | 'pricing_unknown'
+  | 'budget_exceeded'
+  | 'paid_not_approved'
+
+/** Trace fields this workstream adds without widening the persisted schema. */
+type MeteredTrace = AiTrace & {
+  cacheReadTokens?: number
+  pricingUnknown?: boolean
+  /** Whether the cost came from provider usage or a character estimate. */
+  costBasis?: 'provider_reported' | 'estimated' | 'mixed'
+  /** What we intended to call before any fallback. Never the fallback model. */
+  selectedProvider?: string | null
+  selectedModel?: string | null
+  providerFailure?: string | null
+}
 
 function preferredProvider(): ProviderName {
   const override = process.env.SCOUT_AI_PREFERRED_PROVIDER
   if (override === 'opencode' || override === 'groq' || override === 'longcat' || override === 'openai') {
     return override
   }
-  return hasOpenAi() ? 'openai' : 'opencode'
+  return hasGroq() ? 'groq' : hasOpenCode() ? 'opencode' : hasLongCat() ? 'longcat' : 'opencode'
 }
 
-function buildChain(primary: ProviderName, fallbacks: ProviderName[]): ChainEntry[] {
-  const all: ProviderName[] = [primary, ...fallbacks]
-  return all.map((p) => {
+function buildChain(providers: ProviderName[]): ChainEntry[] {
+  return providers.map((p) => {
     switch (p) {
       case 'opencode': return { provider: 'opencode', modelResolver: resolveOpenCodeModel, credentialId: 'opencode-primary' }
       case 'groq': return { provider: 'groq', modelResolver: resolveGroqModel, credentialId: 'groq-primary' }
@@ -102,18 +130,75 @@ function buildChain(primary: ProviderName, fallbacks: ProviderName[]): ChainEntr
   })
 }
 
-function getChainForTask(taskClass: TaskClass): ChainEntry[] {
-  const primary = preferredProvider()
-  switch (taskClass) {
-    case 'FAST_STRUCTURED':
-      return buildChain(primary, ['opencode', 'groq', 'longcat'].filter((p) => p !== primary) as ProviderName[])
-    case 'INTERACTIVE_WRITING':
-      return buildChain(primary, ['opencode', 'groq', 'longcat'].filter((p) => p !== primary) as ProviderName[])
-    case 'DEEP_WRITING':
-      return buildChain(primary, ['opencode', 'groq', 'longcat'].filter((p) => p !== primary) as ProviderName[])
-    case 'BACKGROUND_INTELLIGENCE':
-      return buildChain(primary, ['opencode', 'groq', 'longcat'].filter((p) => p !== primary) as ProviderName[])
+const PROVIDER_REGISTRIES: Array<[ProviderName, Record<string, ProviderModel>]> = [
+  ['opencode', OPENCODE_MODELS],
+  ['groq', GROQ_MODELS],
+  ['longcat', LONGCAT_MODELS],
+  ['openai', OPENAI_MODELS],
+]
+
+/** Find which provider owns a configured model id (alias key or wire name). */
+export function findModelProvider(modelId: string): { provider: ProviderName; model: ProviderModel } | null {
+  for (const [provider, registry] of PROVIDER_REGISTRIES) {
+    const hit = registry[modelId] ?? Object.values(registry).find((m) => m.model === modelId)
+    if (hit) return { provider, model: hit }
   }
+  return null
+}
+
+/**
+ * Resolve the chain for a generation. Explicit mode returns one entry for the
+ * caller's configured model; other modes order every configured provider.
+ */
+function resolveChain(options: GenerateOptions): ChainEntry[] {
+  const mode: RoutingMode = routingMode()
+  if (mode === 'explicit') {
+    const modelId = options.modelOverride || process.env.RELAY_AI_MODEL
+    if (!modelId) {
+      throw new Error('RELAY_AI_ROUTING=explicit requires RELAY_AI_MODEL or a modelOverride')
+    }
+    const hit = findModelProvider(modelId)
+    if (hit) {
+      return [{ provider: hit.provider, modelResolver: () => hit.model, credentialId: `${hit.provider}-primary` }]
+    }
+    // Unknown explicit model: route to the requested provider (or openai) and
+    // let pricing_unknown fail closed rather than guessing a different model.
+    const raw = process.env.RELAY_AI_PROVIDER
+    const provider: ProviderName = raw === 'groq' || raw === 'opencode' || raw === 'longcat' || raw === 'openai' ? raw : 'openai'
+    return [{
+      provider,
+      modelResolver: () => ({
+        provider,
+        model: modelId,
+        baseUrl: '',
+        costPerInputToken: 0,
+        costPerOutputToken: 0,
+        supportsStreaming: true,
+        supportsJsonSchema: false,
+        maxContextTokens: 128_000,
+      }),
+      credentialId: `${provider}-primary`,
+    }]
+  }
+
+  const configured = (['opencode', 'groq', 'longcat', 'openai'] as ProviderName[])
+    .filter((p) => providerHasCredentials(p))
+  const ordered = orderProviders(mode, configured, preferredProvider())
+  return buildChain(ordered)
+}
+
+/** Classify a failed/skipped provider step into a stable, dashboard-safe reason. */
+export function classifyProviderFailure(error: string | null | undefined): ProviderFailureReason | null {
+  const text = (error ?? '').toLowerCase()
+  if (!text) return null
+  if (/json_validate_failed|invalid.?schema|unable to normalize|invalid json|malformed|empty content|schema_valid/.test(text)) return 'malformed'
+  if (/rate.?limit|429|too many requests/.test(text)) return 'rate_limit'
+  if (/missing_credentials|no .* api key configured/.test(text)) return 'missing_credentials'
+  if (/skipped_unhealthy|unhealthy/.test(text)) return 'unhealthy'
+  if (/pricing_unknown|unknown pricing/.test(text)) return 'pricing_unknown'
+  if (/budget exceeded|budget_exceeded/.test(text)) return 'budget_exceeded'
+  if (/paid_not_approved|approval required/.test(text)) return 'paid_not_approved'
+  return null
 }
 
 
@@ -225,6 +310,12 @@ export interface GenerateResult<T> {
   data: T
   trace: AiTrace
   cacheHit?: boolean
+  /** Model that actually produced `data` (never the fallback's model labeled as selected). */
+  actualModel: string
+  /** Model we intended before any fallback; null when nothing was attempted. */
+  selectedModel: string | null
+  /** True when the resolved model has no published price in any registry. */
+  pricingUnknown: boolean
 }
 
 
@@ -283,11 +374,15 @@ async function generateOnce<T>(
     decisionRunId: options.decisionRunId ?? ambient?.decisionRunId ?? null,
   }
 
-  const chain = getChainForTask(options.task)
+  const mode = routingMode()
+  const chain = resolveChain(options)
   const errors: Array<{ provider: string; model: string; error: string }> = []
   const skippedProviders: Array<{ provider: string; model: string; reason: string }> = []
   const RUNTIME_VERSION = 'runtime-v3'
   const tier = resolveTier(options.tier, options.task)
+  const orgId = scope.organizationId ?? null
+  const feature = options.feature ?? 'unknown'
+  const allowUnknownPricing = process.env.RELAY_AI_ALLOW_UNKNOWN_PRICING === '1'
 
   // Schema injection: append shape instruction to user prompt if schema provided
   let user = options.user
@@ -298,11 +393,24 @@ async function generateOnce<T>(
   }
   const useJson = Boolean(options.schema || options.outputSchema) && !options.onChunk && !options.stream
 
+  const resolveStepModel = (step: ChainEntry, currentTier: IntelligenceTier): ProviderModel => {
+    if (mode === 'explicit') return step.modelResolver(options.modelOverride)
+    return step.provider === 'openai'
+      ? resolveModelForTier(currentTier)
+      : step.modelResolver(options.modelOverride)
+  }
+
+  // What we intended to call first — recorded separately from the actual model
+  // so a fallback is never labelled as the selection.
+  const firstStep = chain[0]
+  const selectedResolved = firstStep ? resolveStepModel(firstStep, tier) : null
+  const selectedModel = selectedResolved?.model ?? null
+
   if (!options.skipCache) {
     const key = cacheKey({ task: options.task, system: options.system, user: options.user, promptVersion: options.promptVersion, schemaName: options.schemaName, organizationId: options.organizationId ?? scope.organizationId })
     const cached = resultCache.get(key)
     if (cached !== null) {
-      const trace: AiTrace = {
+      const trace: MeteredTrace = {
         ...traceBase,
         provider: 'cache',
         model: 'cache',
@@ -321,19 +429,21 @@ async function generateOnce<T>(
         error: null,
         runtimeVersion: RUNTIME_VERSION,
         callSite: options.callSite ?? 'unknown',
-        feature: options.feature ?? 'unknown',
+        feature,
         modelTier: tier,
         promptVersion: options.promptVersion,
         cacheHit: true,
+        selectedProvider: selectedResolved?.provider ?? null,
+        selectedModel,
       }
       logTrace(trace)
       if (scope.organizationId) void persistTrace(trace, scope.organizationId)
-      return { data: cached as T, trace, cacheHit: true }
+      return { data: cached as T, trace, cacheHit: true, actualModel: 'cache', selectedModel, pricingUnknown: false }
     }
   }
 
   const tierConfig = getTierConfig(tier)
-  if (tierConfig.budgetClass === 'expensive' && isBudgetExceeded()) {
+  if (tierConfig.budgetClass === 'expensive' && isBudgetExceeded(orgId)) {
     throw new Error('AI budget exceeded — expensive tier blocked')
   }
 
@@ -342,37 +452,61 @@ async function generateOnce<T>(
   for (let i = 0; i < chain.length; i++) {
     const step = chain[i]
 
-    const resolved = step.provider === 'openai'
-      ? { ...resolveModelForTier(currentTier), model: resolveModelForTier(currentTier).model, baseUrl: resolveModelForTier(currentTier).baseUrl, provider: 'openai' }
-      : step.modelResolver(options.modelOverride)
+    const resolved = resolveStepModel(step, currentTier)
 
     if (!providerHasCredentials(step.provider)) {
       skippedProviders.push({ provider: resolved.provider, model: resolved.model, reason: 'missing_credentials' })
+      errors.push({ provider: resolved.provider, model: resolved.model, error: 'missing_credentials' })
       continue
     }
 
-    if (!isAvailable(resolved.provider, resolved.model, step.credentialId)) {
-      const reason = 'skipped_unhealthy'
-      errors.push({ provider: resolved.provider, model: resolved.model, error: reason })
+    if (paidProviderApproved() === false && step.provider === 'openai') {
+      skippedProviders.push({ provider: resolved.provider, model: resolved.model, reason: 'paid_not_approved' })
+      errors.push({ provider: resolved.provider, model: resolved.model, error: 'paid_not_approved: set RELAY_AI_PAID_APPROVED=1 to enable paid providers' })
+      continue
+    }
+
+    const pricingLookup = lookupModelPricing(step.provider, resolved.model)
+    if (pricingLookup.pricingUnknown && !allowUnknownPricing) {
+      skippedProviders.push({ provider: resolved.provider, model: resolved.model, reason: 'pricing_unknown' })
+      errors.push({ provider: resolved.provider, model: resolved.model, error: `pricing_unknown: no published rate for ${resolved.model}` })
+      continue
+    }
+    const pricing: ModelPricing = pricingLookup.pricingUnknown
+      ? { inputPerMillion: 0, outputPerMillion: 0, cacheReadPerMillion: 0 }
+      : pricingLookup.pricing
+
+    const providerModel: ProviderModel = {
+      ...resolved,
+      costPerInputToken: pricing.inputPerMillion,
+      costPerOutputToken: pricing.outputPerMillion,
+    }
+
+    // Hold funds before the call; released on every exit path below.
+    const reservation = reserveBudget({
+      estimatedCostUsd: estimateCallCostUsd(pricing, options.system.length + user.length, maxTokens),
+      organizationId: orgId,
+      feature,
+    })
+    if (!reservation) {
+      const reason = 'budget_exceeded'
       skippedProviders.push({ provider: resolved.provider, model: resolved.model, reason })
+      errors.push({ provider: resolved.provider, model: resolved.model, error: 'budget_exceeded: AI budget exceeded' })
       continue
     }
 
-    const providerModel = {
-      provider: resolved.provider,
-      model: resolved.model,
-      baseUrl: resolved.baseUrl,
-      costPerInputToken: 0,
-      costPerOutputToken: 0,
-      supportsStreaming: true,
-      supportsJsonSchema: true,
-      maxContextTokens: 128_000,
+    let reservationReleased = false
+    const releaseReservationOnce = () => {
+      if (!reservationReleased) {
+        reservationReleased = true
+        releaseReservation(reservation)
+      }
     }
 
     try {
       let result: ProviderResult<unknown>
 
-      if (useJson || (profile.outputMode === 'json_object' && !options.stream && !options.onChunk)) {
+      const callJson = () => {
         const params: JsonCallParams = {
           system: options.system,
           user,
@@ -383,8 +517,9 @@ async function generateOnce<T>(
           onStatus: options.onStatus,
           signal: options.signal,
         }
-        result = await callJsonByProvider(step.provider, providerModel, params, timeoutMs)
-      } else {
+        return callJsonByProvider(step.provider, providerModel, params, timeoutMs)
+      }
+      const callText = () => {
         const params: TextCallParams = {
           system: options.system,
           user,
@@ -394,35 +529,81 @@ async function generateOnce<T>(
           onStatus: options.onStatus,
           signal: options.signal,
         }
-        result = await callTextByProvider(step.provider, providerModel, params, timeoutMs)
+        return callTextByProvider(step.provider, providerModel, params, timeoutMs)
+      }
+
+      if (useJson || (profile.outputMode === 'json_object' && !options.stream && !options.onChunk)) {
+        result = await callJson()
+      } else {
+        result = await callText()
+      }
+
+      const usage = () => {
+        const r = result as ProviderResult<unknown> & { cacheReadTokens?: number; usageReported?: boolean }
+        const reported = r.usageReported === true
+        return {
+          inputTokens: reported ? r.inputTokens : Math.ceil((options.system.length + user.length) / 4),
+          outputTokens: reported ? r.outputTokens : Math.ceil(JSON.stringify(result.data ?? '').length / 4),
+          cacheReadTokens: reported ? (r.cacheReadTokens ?? 0) : 0,
+          reported,
+        }
       }
 
       let schemaValid = true
       let validationRetries = 0
+      let totalUsage = usage()
       if (options.outputSchema && useJson && typeof result.data === 'object' && result.data !== null) {
         const validation = validateShape(result.data as Record<string, unknown>, options.outputSchema)
         if (!validation.valid && validationRetries < 1) {
           validationRetries++
-          // Retry once with corrective instruction
-          const correctiveUser = `${user}\n\nPREVIOUS OUTPUT INVALID. Missing: ${validation.missing.join(', ') || 'none'}. Type errors: ${validation.typeErrors.join(', ') || 'none'}. Fix and return valid JSON.`
-          const retryParams: JsonCallParams = {
-            system: options.system,
-            user: correctiveUser,
-            schema: options.schema,
-            schemaName: options.schemaName,
-            maxTokens,
-            temperature,
-            onStatus: options.onStatus,
-            signal: options.signal,
-          }
-          const retryResult = await callJsonByProvider(step.provider, providerModel, retryParams, timeoutMs)
-          const retryValidation = validateShape(retryResult.data as Record<string, unknown>, options.outputSchema)
-          if (retryValidation.valid) {
-            result = retryResult
-            schemaValid = true
+          // The corrective call costs real money too — reserve and settle it.
+          const retryReservation = reserveBudget({
+            estimatedCostUsd: estimateCallCostUsd(pricing, options.system.length + user.length, maxTokens),
+            organizationId: orgId,
+            feature,
+          })
+          if (retryReservation) {
+            try {
+              const correctiveUser = `${user}\n\nPREVIOUS OUTPUT INVALID. Missing: ${validation.missing.join(', ') || 'none'}. Type errors: ${validation.typeErrors.join(', ') || 'none'}. Fix and return valid JSON.`
+              const retryResult = await callJsonByProvider(step.provider, providerModel, {
+                system: options.system,
+                user: correctiveUser,
+                schema: options.schema,
+                schemaName: options.schemaName,
+                maxTokens,
+                temperature,
+                onStatus: options.onStatus,
+                signal: options.signal,
+              }, timeoutMs)
+              const u = (() => {
+                const rr = retryResult as ProviderResult<unknown> & { cacheReadTokens?: number; usageReported?: boolean }
+                const rep = rr.usageReported === true
+                return {
+                  inputTokens: rep ? rr.inputTokens : Math.ceil((options.system.length + correctiveUser.length) / 4),
+                  outputTokens: rep ? rr.outputTokens : Math.ceil(JSON.stringify(retryResult.data ?? '').length / 4),
+                  cacheReadTokens: rep ? (rr.cacheReadTokens ?? 0) : 0,
+                  reported: rep,
+                }
+              })()
+              totalUsage = {
+                inputTokens: totalUsage.inputTokens + u.inputTokens,
+                outputTokens: totalUsage.outputTokens + u.outputTokens,
+                cacheReadTokens: totalUsage.cacheReadTokens + u.cacheReadTokens,
+                reported: totalUsage.reported || u.reported,
+              }
+              const retryValidation = validateShape(retryResult.data as Record<string, unknown>, options.outputSchema)
+              if (retryValidation.valid) {
+                result = retryResult
+                schemaValid = true
+              } else {
+                schemaValid = false
+                recordFailure(resolved.provider, resolved.model, step.credentialId, 'malformed', result.latencyMs)
+              }
+            } finally {
+              releaseReservation(retryReservation)
+            }
           } else {
             schemaValid = false
-            recordFailure(resolved.provider, resolved.model, step.credentialId, 'malformed', result.latencyMs)
           }
         } else if (!validation.valid) {
           schemaValid = false
@@ -437,23 +618,32 @@ async function generateOnce<T>(
 
       if (isEmptyOutput && !options.stream) {
         errors.push({ provider: resolved.provider, model: resolved.model, error: 'empty_output' })
+        skippedProviders.push({ provider: resolved.provider, model: resolved.model, reason: 'malformed' })
         recordFailure(resolved.provider, resolved.model, step.credentialId, 'malformed')
+        releaseReservationOnce()
         continue
       }
 
-      const costTier = step.provider === 'openai' ? 'tier4' : step.provider === 'longcat' ? 'tier1' : 'tier1'
-      const trace: AiTrace = {
+      const costTier = step.provider === 'openai' ? 'tier4' : 'tier1'
+      const costUsd = costFromPricing(pricing, totalUsage.inputTokens, totalUsage.outputTokens, totalUsage.cacheReadTokens)
+      const costBasis = totalUsage.reported
+        ? (validationRetries > 0 ? 'mixed' : 'provider_reported')
+        : 'estimated'
+      const trace: MeteredTrace = {
         ...traceBase,
         provider: result.provider,
         model: result.model,
         credentialId: result.credentialId,
         costTier,
         attempt: i + 1,
-        inputTokens: result.inputTokens,
-        outputTokens: result.outputTokens,
+        inputTokens: totalUsage.inputTokens,
+        outputTokens: totalUsage.outputTokens,
+        cacheReadTokens: totalUsage.cacheReadTokens,
         ttfbMs: result.ttfbMs,
         latencyMs: result.latencyMs,
-        estimatedCostUsd: result.estimatedCostUsd,
+        estimatedCostUsd: costUsd,
+        costBasis,
+        pricingUnknown: pricingLookup.pricingUnknown,
         schemaValid,
         quality: 'UNASSESSED',
         fallback: i > 0,
@@ -462,24 +652,27 @@ async function generateOnce<T>(
         runtimeVersion: RUNTIME_VERSION,
         callSite: options.callSite ?? 'unknown',
         skippedProviders: skippedProviders.length > 0 ? skippedProviders : undefined,
-        feature: options.feature ?? 'unknown',
+        feature,
         modelTier: tier,
         promptVersion: options.promptVersion,
+        selectedProvider: selectedResolved?.provider ?? null,
+        selectedModel,
       }
 
       recordCost({
-        feature: options.feature ?? 'unknown',
+        feature,
         operation: options.task,
         provider: result.provider,
         model: result.model,
-        inputTokens: result.inputTokens,
-        outputTokens: result.outputTokens,
+        inputTokens: totalUsage.inputTokens,
+        outputTokens: totalUsage.outputTokens,
         latencyMs: result.latencyMs,
         cacheHit: false,
         retryCount: validationRetries,
         fallback: i > 0,
-        estimatedCostUsd: result.estimatedCostUsd,
+        estimatedCostUsd: costUsd,
         costTier,
+        organizationId: orgId ?? undefined,
       })
 
       if (!options.skipCache && schemaValid) {
@@ -487,12 +680,26 @@ async function generateOnce<T>(
         resultCache.set(key, result.data)
       }
 
+      releaseReservationOnce()
       logTrace(trace)
       if (scope.organizationId) void persistTrace(trace, scope.organizationId)
-      return { data: result.data as T, trace }
+      return {
+        data: result.data as T,
+        trace,
+        actualModel: result.model,
+        selectedModel,
+        pricingUnknown: pricingLookup.pricingUnknown,
+      }
     } catch (err) {
+      releaseReservationOnce()
       const errorMsg = err instanceof Error ? err.message : String(err)
       errors.push({ provider: resolved.provider, model: resolved.model, error: errorMsg })
+      // Surface the classified reason in the trace, not just the free-text log.
+      skippedProviders.push({
+        provider: resolved.provider,
+        model: resolved.model,
+        reason: classifyProviderFailure(errorMsg) ?? 'unhealthy',
+      })
       recordFailure(resolved.provider, resolved.model, step.credentialId, 'error')
 
       // Tier escalation check for OpenAI path
@@ -501,7 +708,7 @@ async function generateOnce<T>(
           taskClass: options.task,
           primaryTier: currentTier,
           attemptCount: errors.length,
-          malformedOutput: errorMsg.includes('malformed') || errorMsg.includes('INVALID'),
+          malformedOutput: errorMsg.includes('malformed') || errorMsg.includes('INVALID') || errorMsg.includes('json_validate_failed'),
           isHighValue: options.feature === 'high_value_lead',
           qualityFailed: false,
         })
@@ -515,7 +722,8 @@ async function generateOnce<T>(
   }
 
   // All providers failed
-  const trace: AiTrace = {
+  const joinedErrors = errors.map((e) => `${e.provider}/${e.model}: ${e.error}`).join('; ')
+  const trace: MeteredTrace = {
     ...traceBase,
     provider: 'none',
     model: 'none',
@@ -523,6 +731,7 @@ async function generateOnce<T>(
     attempt: errors.length,
     inputTokens: 0,
     outputTokens: 0,
+    cacheReadTokens: 0,
     ttfbMs: null,
     latencyMs: 0,
     estimatedCostUsd: 0,
@@ -530,24 +739,27 @@ async function generateOnce<T>(
     quality: 'UNASSESSED',
     fallback: errors.length > 1,
     fallbackReason: null,
-    error: errors.map((e) => `${e.provider}/${e.model}: ${e.error}`).join('; '),
+    error: joinedErrors,
     failureCategory: classifyAiFailure(errors.map((e) => e.error).join('; ')),
+    providerFailure: classifyProviderFailure(errors.map((e) => e.error).join('; ')),
     runtimeVersion: RUNTIME_VERSION,
     callSite: options.callSite ?? 'unknown',
     skippedProviders: skippedProviders.length > 0 ? skippedProviders : undefined,
-    feature: options.feature ?? 'unknown',
+    feature,
     modelTier: tier,
     promptVersion: options.promptVersion,
+    selectedProvider: selectedResolved?.provider ?? null,
+    selectedModel,
   }
   logTrace(trace)
   if (scope.organizationId) void persistTrace(trace, scope.organizationId)
-  throw new Error(`All providers failed: ${trace.error}`)
+  throw new Error(`All providers failed: ${joinedErrors || 'no provider available'}`)
 }
 
 
 async function callJsonByProvider(
   provider: string,
-  model: { provider: string; model: string; baseUrl: string; costPerInputToken: number; costPerOutputToken: number; supportsStreaming: boolean; supportsJsonSchema: boolean; maxContextTokens: number },
+  model: ProviderModel,
   params: JsonCallParams,
   timeoutMs: number,
 ): Promise<ProviderResult<unknown>> {
@@ -562,7 +774,7 @@ async function callJsonByProvider(
 
 async function callTextByProvider(
   provider: string,
-  model: { provider: string; model: string; baseUrl: string; costPerInputToken: number; costPerOutputToken: number; supportsStreaming: boolean; supportsJsonSchema: boolean; maxContextTokens: number },
+  model: ProviderModel,
   params: TextCallParams,
   timeoutMs: number,
 ): Promise<ProviderResult<string>> {
@@ -613,12 +825,20 @@ function logTrace(trace: AiTrace): void {
   const req = trace.requestId ? ` req=${trace.requestId}` : ''
   const lead = trace.leadId ? ` lead=${trace.leadId}` : ''
   const failure = trace.failureCategory ? ` failure=${trace.failureCategory}` : ''
+  const metered = trace as MeteredTrace
+  const cacheRead = metered.cacheReadTokens ? ` cache_read_tokens=${metered.cacheReadTokens}` : ''
+  const basis = metered.costBasis ? ` cost_basis=${metered.costBasis}` : ''
+  const pricing = metered.pricingUnknown ? ' pricing=unknown' : ''
+  const selected = metered.selectedModel && metered.selectedModel !== trace.model
+    ? ` selected=${metered.selectedProvider}/${metered.selectedModel}`
+    : ''
+  const providerFailure = metered.providerFailure ? ` provider_failure=${metered.providerFailure}` : ''
   console.info(
     `[relay-ai] task=${trace.taskClass} provider=${trace.provider} model=${trace.model} ` +
     `attempt=${trace.attempt} input_tokens=${trace.inputTokens} output_tokens=${trace.outputTokens} ` +
     `ttfb=${trace.ttfbMs}ms latency=${trace.latencyMs}ms cost=$${trace.estimatedCostUsd.toFixed(6)} ` +
     `runtime=${trace.runtimeVersion} site=${trace.callSite} feature=${trace.feature}` +
-    `${req}${lead}${mTier}${pVer}${cache}${fallback}${skipped}${schema}${failure}${error}`,
+    `${req}${lead}${mTier}${pVer}${cache}${fallback}${skipped}${schema}${failure}${cacheRead}${basis}${pricing}${selected}${providerFailure}${error}`,
   )
 }
 
@@ -630,7 +850,7 @@ export { hasGroq } from './providers/groq'
 export { hasOpenCode } from './providers/opencode'
 export { hasOpenAi } from './providers/openai'
 export { hasLongCat } from './providers/longcat'
-export { defaultTierForTask, resolveTier, shouldEscalateTier, getTierConfig, TIER_REGISTRY } from './model-router'
+export { defaultTierForTask, resolveTier, shouldEscalateTier, getTierConfig, TIER_REGISTRY, orderProviders, routingMode, paidProviderApproved } from './model-router'
 export { validateShape, type ShapeSchema, type FieldSpec } from './schemas'
 export function clearResultCache(): void { resultCache.clear() }
 export function getResultCacheSize(): number { return resultCache.size }
