@@ -157,3 +157,33 @@ Useful knobs (unchanged from V12.1): `RELAY_LIVE_BENCH_LIMIT`, `RELAY_LIVE_BENCH
 - **Synthetic fixtures.** No production conversation data is used; cases are realistic but
   hand-built, and media/transcript cases are represented as authorized text, not ingested
   artifacts.
+
+## V12.2 A/B results (brief vs no brief)
+
+42 frozen v122 cases, real `streamDraft`, generation-only, then one fixed cross-judge
+(`openai/gpt-4o-mini`) so the writer is the only variable. Arm A = pre-brief `ce485d31`;
+arm B = canonical brief `5d2d3a3d`. Evidence: `docs/bench-v122/bench-v122-arm{A,B}.json`,
+`docs/bench-v122/bench-v122-cross-judge.json`.
+
+| Metric | A (no brief) | B (brief) |
+|---|---|---|
+| Specific | 4.52 | **4.67** |
+| Commercially useful | 3.94 | **3.97** |
+| Relevant | 4.70 | **4.76** |
+| Grounded | 3.45 | 3.39 |
+| Strategic | 4.55 | 4.55 |
+| Natural | 4.15 | 4.12 |
+| Gate PASS / REVIEW | 25 / 15 | **29 / 11** |
+| Over word budget | 10 | 12 |
+| p50 latency | 4.6 s | 5.3 s |
+| Sender leaks / forbidden | 0 / 2 | 0 / 2 |
+
+The brief lifts specificity (+0.15) and gate pass rate (+4) at a small latency cost. Grounding
+(3.4) is the clear limiting factor and is model-independent (see `RELAY_V12.2_MODEL_BENCH.md`).
+One fixture (`v122-recruiter-rates`) produces the same two forbidden-phrase hits in both arms —
+it expects no rate-card/pricing mention when declining a recruiter; reported, not tuned.
+
+**Judge caveat.** These absolute numbers use a gpt-4o-mini judge. The same drafts under the V12.1
+same-family judge score ~1 point lower, so absolute values are judge-dependent; the A/B delta is
+the reliable signal.
+
