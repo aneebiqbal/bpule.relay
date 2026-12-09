@@ -16,7 +16,8 @@ import {
   type EvidenceUncertainty,
   type SourceFactsSummary,
 } from '@/lib/intelligence-v3/source-facts-model'
-import type { CommercialObjective } from '@/lib/sales/relationship-intelligence'
+import { COMMERCIAL_OBJECTIVE_LABEL, type CommercialObjective } from '@/lib/sales/relationship-intelligence'
+import type { OutreachStrategy } from '@/lib/domain/types'
 
 export interface RoutingLeadLike {
   company?: string | null
@@ -219,20 +220,21 @@ function profileFromCanonical(canonical: unknown): CommercialProfile | null {
 /**
  * Top-N evidence for one objective. Objective-scoped, freshness-filtered,
  * unrelated items dropped. Pure: the same canonical + context always returns
- * the same list.
+ * the same list. Defaults to the two items a writer may actually use — a rich
+ * profile is retrieved, not dumped.
  */
 export function selectEvidenceForObjective(
   canonical: unknown,
   objective: CommercialObjective,
   threadContext: EvidenceThreadContext = {},
-  limit = 5,
+  limit = 2,
 ): SelectedEvidence[] {
   const profile = profileFromCanonical(canonical)
   if (!profile) return []
 
   const weights = OBJECTIVE_KIND_WEIGHTS[objective] ?? {}
   const terms = new Set((threadContext.terms ?? []).flatMap((term) => [...evidenceTokens(term)]))
-  const candidates: Array<{ kind: string; text: string; ageDays: number | null; uncertainty: EvidenceUncertainty; sourceLine: string | null }> = []
+  const candidates: Array<{ kind: string; text: string; ageDays: number | null; uncertainty: EvidenceUncertainty; sourceLine: string | null; kindWeight: number }> = []
 
   const add = (
     kind: string,
@@ -245,6 +247,7 @@ export function selectEvidenceForObjective(
         ageDays: item.ageDays ?? null,
         uncertainty: item.uncertainty,
         sourceLine: item.line ?? null,
+        kindWeight: weights[kind] ?? 0,
       })
     }
   }
@@ -267,6 +270,7 @@ export function selectEvidenceForObjective(
       ageDays: null,
       uncertainty: profile.businessModel.uncertainty,
       sourceLine: profile.businessModel.evidence[0]?.line ?? null,
+      kindWeight: weights.businessModel ?? 0,
     })
   }
   if (profile.relationship) {
@@ -276,6 +280,7 @@ export function selectEvidenceForObjective(
       ageDays: null,
       uncertainty: profile.relationship.uncertainty,
       sourceLine: profile.relationship.evidence[0]?.line ?? null,
+      kindWeight: weights.relationship ?? 0,
     })
   }
   for (const finding of threadContext.researchFindings ?? []) {
@@ -283,13 +288,25 @@ export function selectEvidenceForObjective(
     if (!text) continue
     const parsedAge = finding.publishedAt ? Math.round((Date.now() - Date.parse(finding.publishedAt)) / 86_400_000) : null
     const ageDays = finding.ageDays ?? (parsedAge !== null && Number.isFinite(parsedAge) ? parsedAge : null)
-    candidates.push({ kind: 'research', text, ageDays, uncertainty: 'LOW', sourceLine: finding.sourceUrl ?? null })
+    candidates.push({ kind: 'research', text, ageDays, uncertainty: 'LOW', sourceLine: finding.sourceUrl ?? null, kindWeight: weights.research ?? 0 })
+  }
+
+  // The same source line often reads as a problem, an initiative and a product
+  // at once. Keep one artifact per text — the kind most relevant to this
+  // objective — so the writer never sees the same sentence twice.
+  const byText = new Map<string, (typeof candidates)[number]>()
+  for (const candidate of candidates) {
+    const key = candidate.text.toLowerCase().replace(/\s+/g, ' ').trim()
+    const prev = byText.get(key)
+    if (!prev || candidate.kindWeight > prev.kindWeight || (candidate.kindWeight === prev.kindWeight && candidate.kind < prev.kind)) {
+      byText.set(key, candidate)
+    }
   }
 
   const selected: SelectedEvidence[] = []
-  for (const candidate of candidates) {
+  for (const candidate of byText.values()) {
     if (candidate.ageDays !== null && candidate.ageDays > STALE_EVIDENCE_DAYS) continue
-    const kindWeight = weights[candidate.kind] ?? 0
+    const kindWeight = candidate.kindWeight
     const hay = evidenceTokens(candidate.text)
     const overlap = [...terms].filter((term) => hay.has(term)).length
     // Unrelated: neither the objective nor the thread terms speak to it.
@@ -322,4 +339,23 @@ export function selectEvidenceForObjective(
   return selected
     .sort((a, b) => b.score - a.score || (a.ageDays ?? Number.POSITIVE_INFINITY) - (b.ageDays ?? Number.POSITIVE_INFINITY) || a.text.localeCompare(b.text))
     .slice(0, Math.max(0, limit))
+}
+
+/**
+ * The objective a message is written for, derived from the strategy the route
+ * already computed — no new field, no model call. The revenue objective is
+ * authoritative when the strategy carries it (createOutreachStrategy embeds it
+ * in leadContext); messageJob is the deterministic fallback. Pure.
+ */
+export function deriveObjectiveFromStrategy(
+  strategy: OutreachStrategy | null | undefined,
+): CommercialObjective {
+  const match = /Commercial objective:\s*([a-z_]+)\s*\(/i.exec(strategy?.leadContext ?? '')
+  if (match && match[1] in COMMERCIAL_OBJECTIVE_LABEL) {
+    return match[1] as CommercialObjective
+  }
+  if (strategy?.messageJob === 'CLOSE_LOOP' || strategy?.messageJob === 'ACKNOWLEDGE_AND_HOLD') {
+    return 'future_relationship'
+  }
+  return 'service_opportunity'
 }
