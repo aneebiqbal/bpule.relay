@@ -205,7 +205,7 @@ export async function streamDraft(
       permission: prerequisites.permission,
       threadStatus: prerequisites.threadStatus,
       priorMessages: stageContext.priorMessages ?? [],
-      latestInbound: input.type === 'reply' ? (input.conversationContext ?? null) : null,
+      latestInbound: input.type === 'reply' ? latestInboundFor(input) : null,
       grounding,
       approvedClaims,
     })
@@ -283,6 +283,24 @@ export async function streamDraft(
   emit({ type: 'selfcheck', pass: fallbackResult.passed, selfCheck: fallbackResult.selfCheck })
   emit({ type: 'done', draft: fallbackResult, matchedProof })
   return fallbackResult
+}
+
+/**
+ * The client's latest turn only — not the whole thread. Question coverage and
+ * the one-word-answer check must read the last inbound message, so a short
+ * answer ("Vault.") is judged as a short answer rather than as a long context.
+ */
+function latestInboundFor(input: DraftInput): string | null {
+  const fromHistory = [...(input.history ?? [])]
+    .reverse()
+    .find((m) => m.direction === 'inbound' && (m.sentText ?? '').trim())
+  if (fromHistory?.sentText) return fromHistory.sentText
+  const lines = (input.conversationContext ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const match = lines[i].match(/^client\s*:\s*(.*)$/i)
+    if (match) return match[1]
+  }
+  return input.conversationContext || null
 }
 
 function buildStageContext(input: DraftInput): MessageStageContext {
