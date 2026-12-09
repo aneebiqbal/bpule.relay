@@ -1,6 +1,7 @@
 import type { Message, Profile, ProofItem } from '@/lib/domain/types'
 import type { SelfCheck, DraftResult, DraftInput, DraftVariant, DraftCallLog } from '@/lib/ai/draft'
 import { baseDraftSystem, buildUserPrompt, generateDraft, normalizeClientGreeting } from '@/lib/ai/draft'
+import { resolveCommunicationPermission } from '@/lib/ai/brief'
 import type { CostTierName } from '@/lib/ai/routing'
 import { hasProvider } from '@/lib/ai/config'
 import { sanitizeDraft } from '@/lib/facts/sanitize'
@@ -12,12 +13,9 @@ import {
 import {
   resolveGenerationOutcome,
   type GenerationBlock,
-  type GenerationPermission,
   type GenerationPrerequisites,
   type GenerationThreadStatus,
 } from '@/lib/relay/draft-generation-state'
-import { resolveConversationIntent } from '@/lib/conversation/intent'
-import { isExplicitOptOut } from '@/lib/sales/relationship-intelligence'
 import {
   evaluateCommunication,
   approvedClaimsFromSender,
@@ -516,7 +514,7 @@ function generationPrerequisitesFrom(input: DraftInput): GenerationPrerequisites
   const inboundTexts = history
     .filter((m) => m.direction === 'inbound' && (m.sentText ?? '').trim())
     .map((m) => (m.sentText ?? '').trim())
-  const permission = deriveGenerationPermission(input, inboundTexts)
+  const permission = resolveCommunicationPermission(input, inboundTexts)
 
   return {
     type: input.type,
@@ -537,45 +535,6 @@ function generationPrerequisitesFrom(input: DraftInput): GenerationPrerequisites
     sendingReason: null,
     messageJob: input.strategy?.messageJob ?? null,
   }
-}
-
-function deriveGenerationPermission(
-  input: DraftInput,
-  inboundTexts: string[],
-): { permission: GenerationPermission; reason: string | null } {
-  if (input.lead.status === 'dead') {
-    return { permission: 'blocked', reason: 'This lead is marked do-not-contact. Outreach and sending are blocked.' }
-  }
-  if (input.lead.status === 'no') {
-    return { permission: 'blocked', reason: 'This lead is closed as not interested. Outreach and sending are blocked.' }
-  }
-  const remote = input.lead.remoteEligibility as { eligibility?: string; reason?: string } | null | undefined
-  if (remote?.eligibility === 'INELIGIBLE') {
-    return { permission: 'blocked', reason: `Remote barrier: ${remote.reason ?? 'not compatible with remote work'}.` }
-  }
-  const intent = resolveConversationIntent(inboundTexts)
-  if (intent.class === 'NEGATIVE' && isExplicitOptOut(intent.decidingText)) {
-    return {
-      permission: 'opted_out',
-      reason: `They asked not to be contacted ("${intent.decidingText}"). All outreach is blocked.`,
-    }
-  }
-  // A decline or a closed thread is not a sendable conversation. It is not an
-  // opt-out (the relationship layer keeps it reviewable), but no draft may be
-  // presented as ready: the quality gate turns this into a review state.
-  if (intent.class === 'NEGATIVE') {
-    return {
-      permission: 'requires_review',
-      reason: `They declined ("${intent.decidingText ?? 'not interested'}"). Review before any further outreach.`,
-    }
-  }
-  if (intent.class === 'CLOSED') {
-    return {
-      permission: 'requires_review',
-      reason: 'This conversation is closed. Review before drafting anything further.',
-    }
-  }
-  return { permission: 'permitted', reason: null }
 }
 
 /**
