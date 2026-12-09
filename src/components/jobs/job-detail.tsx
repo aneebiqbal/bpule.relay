@@ -430,9 +430,9 @@ export function JobDetail({ job, detail, profiles, activeProfileId }: { job: Job
           </section>
 
           <section className="rounded-2xl border border-line bg-bone-raised p-5">
-            <div className="mb-4 flex items-center justify-between gap-3">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-ink"><FileText className="size-4 text-orange-ink" aria-hidden /> Application documents</h2>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={layout}
                   onChange={(event) => setLayout(event.target.value as 'modern' | 'technical' | 'minimal' | 'ultra')}
