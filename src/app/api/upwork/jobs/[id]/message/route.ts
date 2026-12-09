@@ -20,7 +20,7 @@ export async function POST(
 ) {
   const { id } = await params
 
-  let body: { text?: string; direction?: 'inbound' | 'outbound'; type?: 'followup' | 'reply' }
+  let body: { text?: string; direction?: 'inbound' | 'outbound'; type?: 'followup' | 'reply'; repId?: string }
   try {
     body = await request.json()
   } catch {
@@ -31,17 +31,36 @@ export async function POST(
   if (!text) return NextResponse.json({ error: 'text is required.' }, { status: 400 })
 
   const store = await createScoutStore()
-  const authCtx = await getAuthContext()
-  if (!authCtx) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
-
   const job = await store.getUpworkJob(id)
   if (!job) return NextResponse.json({ error: 'Job not found.' }, { status: 404 })
+
+  const authCtx = await getAuthContext()
+  if (!authCtx) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
   if (job.organizationId !== authCtx.orgId) {
     return NextResponse.json({ error: 'Job not found.' }, { status: 404 })
   }
+  // Same operational scope as reply/followup: manager in scope, rep self.
   const repScope = await store.resolveUpworkRepScope()
   if (!canActOnUpworkJob(repScope, job.ownerRepId)) {
     return NextResponse.json({ error: 'You do not have access to this job.' }, { status: 403 })
+  }
+  const requestedRepId = typeof body.repId === 'string' ? body.repId : null
+  const isAdmin = Boolean(authCtx.isAdmin || authCtx.isOwner)
+  let actingRepId = authCtx.repId
+  if (requestedRepId && requestedRepId !== authCtx.repId) {
+    const managerInScope = Boolean(authCtx.isManager) && canActOnUpworkJob(repScope, requestedRepId)
+    if (!isAdmin && !managerInScope) {
+      return NextResponse.json({ error: 'Not authorized to act for another rep.' }, { status: 403 })
+    }
+    if (isAdmin) {
+      const { data: repRow } = await store
+        .getSupabaseClient()
+        .from('reps').select('id').eq('id', requestedRepId).eq('organization_id', authCtx.orgId).maybeSingle()
+      if (!repRow) return NextResponse.json({ error: 'That rep is not in your organization.' }, { status: 404 })
+      actingRepId = repRow.id as string
+    } else {
+      actingRepId = requestedRepId
+    }
   }
 
   const direction = body.direction === 'inbound' ? 'inbound' : 'outbound'
@@ -56,7 +75,7 @@ export async function POST(
   }
   const message = await store.logUpworkMessage({
     jobId: id,
-    repId: authCtx.repId,
+    repId: actingRepId,
     type,
     direction,
     body: text,
@@ -79,7 +98,7 @@ export async function POST(
         orgId: authCtx.orgId,
         actionType: 'UPWORK_CLIENT_REPLIED',
         actorType: 'rep',
-        actorId: authCtx.repId,
+        actorId: actingRepId,
         jobId: id,
         senderProfileId: application?.personProfileId ?? null,
         channel: 'upwork',
@@ -106,7 +125,7 @@ export async function POST(
         jobId: id,
         messageId: message.id,
         ownerRepId: job.ownerRepId,
-        actorRepId: authCtx.repId,
+        actorRepId: actingRepId,
         title: job.title,
       })
     } catch { /* notifications must never block the reply */ }
