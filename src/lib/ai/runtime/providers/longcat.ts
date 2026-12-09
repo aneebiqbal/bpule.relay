@@ -21,7 +21,10 @@
 
 import type { ProviderModel, JsonCallParams, TextCallParams, ProviderResult } from '../types'
 import { recordSuccess, recordFailure } from '../health'
-import { normalizeJson, coerceNullStrings } from '../normalize'
+import { normalizeJson, coerceNullStrings, extractAssistantText } from '../normalize'
+
+/** ProviderResult plus metering fields the runtime reads when present. */
+export type MeteredResult<T> = ProviderResult<T> & { cacheReadTokens?: number; usageReported?: boolean }
 
 interface LongCatCredential {
   id: string
@@ -69,7 +72,7 @@ export async function callJson<T>(
   model: ProviderModel,
   params: JsonCallParams,
   timeoutMs: number,
-): Promise<ProviderResult<T>> {
+): Promise<MeteredResult<T>> {
   const cred = selectCredential()
   if (!cred) throw new Error('No LongCat API key configured')
 
@@ -107,9 +110,14 @@ export async function callJson<T>(
     }
 
     const body = await response.json()
-    const content = body.choices?.[0]?.message?.content
+    if (body?.error) {
+      recordFailure(model.provider, model.model, cred.id, 'malformed', Date.now() - t0)
+      throw new Error(`LongCat structured output failed: ${JSON.stringify(body.error).slice(0, 200)}`)
+    }
+    const content = body.choices?.[0]?.message?.content ?? extractAssistantText(body.choices?.[0]?.message)
     const inputTokens = body.usage?.prompt_tokens || 0
     const outputTokens = body.usage?.completion_tokens || 0
+    const cacheReadTokens = body.usage?.prompt_tokens_details?.cached_tokens || 0
     const latencyMs = Date.now() - t0
 
     // LongCat often returns empty content for json_object mode (reasoning model quirk)
@@ -131,7 +139,9 @@ export async function callJson<T>(
       ttfbMs: ttfb,
       inputTokens,
       outputTokens,
-      estimatedCostUsd: 0,
+      cacheReadTokens,
+      usageReported: true,
+      estimatedCostUsd: (inputTokens * model.costPerInputToken + outputTokens * model.costPerOutputToken) / 1_000_000,
       attempt: 1,
       fallback: false,
       fallbackReason: null,
@@ -148,7 +158,7 @@ export async function callText(
   model: ProviderModel,
   params: TextCallParams,
   timeoutMs: number,
-): Promise<ProviderResult<string>> {
+): Promise<MeteredResult<string>> {
   const cred = selectCredential()
   if (!cred) throw new Error('No LongCat API key configured')
 
@@ -227,6 +237,8 @@ export async function callText(
       ttfbMs: ttfb,
       inputTokens: 0,
       outputTokens: 0,
+      cacheReadTokens: 0,
+      usageReported: false,
       estimatedCostUsd: 0,
       attempt: 1,
       fallback: false,
