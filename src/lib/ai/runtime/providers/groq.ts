@@ -8,6 +8,7 @@
 import type { ProviderModel, JsonCallParams, TextCallParams, ProviderResult } from '../types'
 import { recordSuccess, recordFailure } from '../health'
 import { normalizeJson, coerceNullStrings, extractAssistantText, extractDeltaText } from '../normalize'
+import { createStreamUsageState, consumeUsageFrame, finalizeStreamUsage, StreamInterruptedError } from '@/lib/ai/streaming-usage'
 
 /** ProviderResult plus metering fields the runtime reads when present. */
 export type MeteredResult<T> = ProviderResult<T> & { cacheReadTokens?: number; usageReported?: boolean }
@@ -180,6 +181,7 @@ export async function callText(
   const t0 = Date.now()
   let ttfb: number | null = null
   let full = ''
+  const usageState = createStreamUsageState()
 
   try {
     const response = await fetch(url, {
@@ -194,6 +196,7 @@ export async function callText(
         max_tokens: params.maxTokens || 2048,
         temperature: params.temperature ?? 0.7,
         stream: true,
+        stream_options: { include_usage: true },
       }),
       signal: ac.signal,
     })
@@ -225,6 +228,7 @@ export async function callText(
           if (data === '[DONE]') continue
           try {
             const json = JSON.parse(data)
+            consumeUsageFrame(usageState, json)
             const delta = extractDeltaText(json.choices?.[0]?.delta)
             if (delta.content) {
               full += delta.content
@@ -247,6 +251,7 @@ export async function callText(
 
     const latencyMs = Date.now() - t0
     recordSuccess(model.provider, model.model, cred.id, latencyMs)
+    const usage = finalizeStreamUsage(usageState, params.system, params.user, full)
 
     return {
       data: full,
@@ -255,12 +260,11 @@ export async function callText(
       credentialId: cred.id,
       latencyMs,
       ttfbMs: ttfb,
-      inputTokens: 0,
-      outputTokens: 0,
-      // Streaming responses carry no usage here; the runtime estimates and
-      // labels the cost as estimated rather than provider-reported.
-      cacheReadTokens: 0,
-      usageReported: false,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      // Reported when the provider sent usage; otherwise a labelled estimate.
+      cacheReadTokens: usage.cacheReadTokens,
+      usageReported: usage.reported,
       estimatedCostUsd: 0,
       attempt: 1,
       fallback: false,
@@ -268,6 +272,9 @@ export async function callText(
     }
   } catch (err) {
     clearTimeout(timer)
+    if (full.trim()) {
+      throw new StreamInterruptedError(err, full, finalizeStreamUsage(usageState, params.system, params.user, full))
+    }
     throw err
   } finally {
     clearTimeout(timer)
