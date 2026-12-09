@@ -16,6 +16,54 @@ export type AnalysisIntent =
   | 'interested' | 'question' | 'objection' | 'not_now' | 'not_interested'
   | 'referral' | 'meeting_request' | 'pricing' | 'neutral' | 'auto_reply'
 
+/**
+ * Rich, context-aware meaning of one client reply. This is the commercial
+ * taxonomy analyzeReply returns (`ReplyAnalysis.intents`, primary first) — it
+ * describes what the message MEANS in the thread, not which keyword matched.
+ * The coarse `AnalysisIntent` above stays for the safeguards that must stay
+ * stable across every surface.
+ */
+export type ReplyIntent =
+  | 'interest'
+  | 'discovery_question'
+  | 'short_answer'
+  | 'humor'
+  | 'technical_discussion'
+  | 'objection'
+  | 'existing_provider'
+  | 'in_house_capability'
+  | 'deferral'
+  | 'service_decline'
+  | 'closure'
+  | 'referral'
+  | 'partnership'
+  | 'opt_out'
+  /** Nothing actionable: empty or purely procedural. */
+  | 'neutral'
+
+/** Ordered deferral horizons — most specific first. */
+const DEFERRAL_HORIZON: ReadonlyArray<{ pattern: RegExp }> = [
+  { pattern: /\b(?:next|this|coming)\s+(?:q[1-4]|quarter)\b/i },
+  { pattern: /\bq[1-4](?:\s*(?:of\s*)?20\d\d)?\b/i },
+  { pattern: /\bnext\s+(?:month|year|week)\b/i },
+  { pattern: /\b(?:next|this|coming)\s+(?:spring|summer|autumn|fall|winter)\b/i },
+  { pattern: /\b(?:january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+20\d\d)?\b/i },
+  { pattern: /\bafter\s+(?:the\s+)?(?:holidays?|new year|christmas)\b/i },
+  { pattern: /\blater\s+(?:this\s+)?(?:year|quarter|month)\b/i },
+  { pattern: /\bin\s+(?:a\s+few|a\s+couple\s+of)\s+months?\b/i },
+  { pattern: /\bin\s+(?:a|one|two|three|four|five|six|\d+)\s+months?\b/i },
+]
+
+/** The explicit timing a client attached to "not now", when they named one. */
+export function extractDeferralHorizon(text: string): string | null {
+  const t = normalize(stripSignature(text))
+  for (const { pattern } of DEFERRAL_HORIZON) {
+    const match = t.match(pattern)
+    if (match) return match[0].replace(/\s+/g, ' ').toLowerCase()
+  }
+  return null
+}
+
 export interface MessageIntent {
   class: IntentClass
   /** True when an explicit phrase decided it (overrides model analysis). */
@@ -173,6 +221,8 @@ export interface ConversationIntent {
   deferred: boolean
   /** The client message that decided the outcome. */
   decidingText: string | null
+  /** Named timing ("next quarter") when the outcome is a deferral. */
+  deferralHorizon: string | null
   reason: string
 }
 
@@ -180,22 +230,34 @@ export interface ConversationIntent {
  * Where the conversation stands, from the client's messages oldest first.
  * The latest explicit meaning wins: a "not interested" overrides an earlier
  * "send details"; a polite "ok bye" or "thanks" after a rejection keeps it a
- * rejection; a real question or interest afterwards reopens it.
+ * rejection; a real question or interest afterwards reopens it. A deferral is
+ * equally sticky: only a positive/question message clears it.
  */
 export function resolveConversationIntent(clientMessages: string[]): ConversationIntent {
-  let state: ConversationIntent = { class: 'NEUTRAL', declined: false, deferred: false, decidingText: null, reason: 'no client messages' }
+  const from = (text: string, m: MessageIntent): ConversationIntent => ({
+    class: m.class,
+    declined: m.class === 'NEGATIVE',
+    deferred: m.class === 'DEFERRED',
+    decidingText: text,
+    deferralHorizon: m.class === 'DEFERRED' ? extractDeferralHorizon(text) : null,
+    reason: m.reason,
+  })
+  let state: ConversationIntent = {
+    class: 'NEUTRAL', declined: false, deferred: false, decidingText: null,
+    deferralHorizon: null, reason: 'no client messages',
+  }
   for (const text of clientMessages) {
     const m = classifyClientMessage(text)
     if (m.intent === 'auto_reply') continue
     const closedState = state.class === 'NEGATIVE' || state.class === 'DEFERRED'
     if (m.class === 'NEGATIVE' || m.class === 'DEFERRED') {
-      state = { class: m.class, declined: m.class === 'NEGATIVE', deferred: m.class === 'DEFERRED', decidingText: text, reason: m.reason }
+      state = from(text, m)
     } else if (m.class === 'CLOSED' || m.class === 'NEUTRAL') {
       // A goodbye or "ok" after a rejection/deferral keeps that outcome.
-      if (!closedState) state = { class: m.class, declined: false, deferred: false, decidingText: text, reason: m.reason }
+      if (!closedState) state = from(text, m)
     } else {
       // POSITIVE / QUESTION reopens the conversation.
-      state = { class: m.class, declined: false, deferred: false, decidingText: text, reason: m.reason }
+      state = from(text, m)
     }
   }
   return state

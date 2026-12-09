@@ -57,6 +57,8 @@ export interface LeadActionResult {
   relationship?: RelationshipAssessment
   /** True when the client declined, even if a reopen objective is now active. */
   threadDeclined?: boolean
+  /** Named timing ("next quarter") when the client deferred. */
+  deferralHorizon?: string | null
 }
 
 const MAX_FOLLOWUPS = 3
@@ -337,7 +339,7 @@ export function deriveNextLeadAction(lead: LeadDetail, now: number = Date.now())
       action: 'WAIT_REPLY',
       primaryLabel: clientWrote ? 'Waiting for client' : LEAD_ACTION_META.WAIT_REPLY.primaryLabel,
       reason: conversationIntent.deferred
-        ? `They asked to talk later ("${(conversationIntent.decidingText ?? '').slice(0, 60)}"). No follow-up until then.`
+        ? `They asked to talk later${conversationIntent.deferralHorizon ? ` (${conversationIntent.deferralHorizon})` : ''} ("${(conversationIntent.decidingText ?? '').slice(0, 60)}"). No follow-up until then.`
         : clientWrote
           ? `You replied ${timeAgo(lastOutbound.sentAt, now)}.`
           : policy.reason || `Last message sent ${timeAgo(lastOutbound.sentAt, now)}.`,
@@ -345,6 +347,7 @@ export function deriveNextLeadAction(lead: LeadDetail, now: number = Date.now())
       followupDue: false,
       followupsRemaining,
       inConversation: clientWrote,
+      deferralHorizon: conversationIntent.deferred ? conversationIntent.deferralHorizon : null,
     }
   }
 
