@@ -130,6 +130,97 @@ export function isRelationshipObjective(objective: CommercialObjective | null | 
   return objective != null && RELATIONSHIP_COMMERCIAL_OBJECTIVES.has(objective)
 }
 
+export type CommunicationMode = 'personal' | 'commercial' | 'auto'
+
+export interface CommunicationModeInput {
+  /** Requested mode; 'auto' resolves from the objective and relationship state. */
+  mode?: CommunicationMode
+  objective: CommercialObjective | null
+  intent: ConversationIntent
+  /** Active suppression row — a mode never overrides it. */
+  suppressed?: boolean
+  communicationPermission?: CommunicationPermission | null
+}
+
+export interface CommunicationModeRecommendation {
+  /** Resolved mode; 'auto' never survives a resolution. */
+  mode: Exclude<CommunicationMode, 'auto'>
+  rationale: string
+  /** False when suppression or an opt-out blocks outreach; mode never overrides it. */
+  outreachAllowed: boolean
+}
+
+/**
+ * Objectives that carry a predetermined commercial pitch. Everything else —
+ * referral, technical/peer exchange, feedback, closure — stays personal.
+ */
+const COMMERCIAL_MODE_OBJECTIVES: ReadonlySet<CommercialObjective> = new Set([
+  'service_opportunity',
+  'sales_distribution_partnership',
+  'product_collaboration',
+])
+
+function isCommercialModeObjective(objective: CommercialObjective | null): boolean {
+  return objective != null && COMMERCIAL_MODE_OBJECTIVES.has(objective)
+}
+
+/**
+ * Resolve how the next message should read. Personal means no predetermined
+ * pitch; commercial means an explicit, approved objective. 'auto' resolves to
+ * one of them. Suppression and opt-out always win: the result says so and never
+ * authorises contact.
+ */
+export function recommendCommunicationMode(input: CommunicationModeInput): CommunicationModeRecommendation {
+  const optedOut = input.communicationPermission === 'opted_out'
+    || (input.intent.class === 'NEGATIVE' && isExplicitOptOut(input.intent.decidingText))
+  const blocked = input.suppressed === true
+    || optedOut
+    || input.communicationPermission === 'blocked'
+
+  if (blocked) {
+    return {
+      mode: 'personal',
+      rationale: 'Suppression or an explicit opt-out forbids outreach; no mode overrides it.',
+      outreachAllowed: false,
+    }
+  }
+
+  // A refusal or deferral is handled personally, whatever objective is stored.
+  if (input.intent.declined || input.intent.deferred) {
+    return {
+      mode: 'personal',
+      rationale: 'They declined or deferred, so there is no pitch to make.',
+      outreachAllowed: true,
+    }
+  }
+
+  const objective = input.objective
+  const label = objective ? COMMERCIAL_OBJECTIVE_LABEL[objective] : null
+  const commercial = isCommercialModeObjective(objective)
+  const requested = input.mode ?? 'auto'
+  let mode: Exclude<CommunicationMode, 'auto'>
+  let rationale: string
+
+  if (requested === 'personal') {
+    mode = 'personal'
+    rationale = 'Personal mode requested — no predetermined pitch.'
+  } else if (requested === 'commercial' && !commercial) {
+    mode = 'personal'
+    rationale = 'Commercial mode needs an approved commercial objective; none is established, so no pitch.'
+  } else if (commercial) {
+    mode = 'commercial'
+    rationale = `${label} is an approved commercial objective.`
+  } else if (label) {
+    mode = 'personal'
+    rationale = `${label} is relationship-only — no predetermined pitch.`
+  } else {
+    mode = 'personal'
+    rationale = 'No commercial objective is established — personal, pitch-free communication only.'
+  }
+
+  return { mode, rationale, outreachAllowed: true }
+}
+
 export const RESPONSE_INTENT_LABEL: Record<ResponseIntent, string> = {
   interested: 'Interested',
   asking_question: 'Asking a question',

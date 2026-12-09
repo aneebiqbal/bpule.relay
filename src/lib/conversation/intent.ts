@@ -10,6 +10,9 @@
  * "not interested" can never read as "interested".
  */
 
+import { extractExplicitBuyerQuestions, type BuyerQuestionTopic } from '@/lib/relay/buyer-questions'
+import { isExplicitOptOut, isSilentObjective, type CommercialObjective } from '@/lib/sales/relationship-intelligence'
+
 export type IntentClass = 'POSITIVE' | 'QUESTION' | 'NEUTRAL' | 'DEFERRED' | 'NEGATIVE' | 'CLOSED'
 
 export type AnalysisIntent =
@@ -230,6 +233,44 @@ export interface ConversationIntent {
   /** Named timing ("next quarter") when the outcome is a deferral. */
   deferralHorizon: string | null
   reason: string
+  /** The next meaningful commercial objective, or null when there is none. */
+  recommendedObjective: CommercialObjective | null
+  /** True when the correct move is no outreach (decline, deferral, closure). */
+  recommendSilence: boolean
+}
+
+/**
+ * Map one classified message to the objective worth pursuing next. A refusal or
+ * deferral is never turned into a service opportunity: it resolves to a silent
+ * objective, and only a referral/question/buying cue reopens commerce.
+ */
+function recommendFromMessage(
+  text: string,
+  m: MessageIntent,
+): Pick<ConversationIntent, 'recommendedObjective' | 'recommendSilence'> {
+  if (m.intent === 'referral') {
+    return { recommendedObjective: 'referral', recommendSilence: false }
+  }
+  let objective: CommercialObjective | null
+  switch (m.class) {
+    case 'NEGATIVE':
+      objective = isExplicitOptOut(text) ? 'no_action' : 'respectful_closure'
+      break
+    case 'DEFERRED':
+      // A deferral keeps the relationship for later; no pitch before they reopen.
+      objective = 'future_relationship'
+      break
+    case 'CLOSED':
+      objective = 'respectful_closure'
+      break
+    case 'POSITIVE':
+    case 'QUESTION':
+      objective = 'service_opportunity'
+      break
+    default:
+      objective = null
+  }
+  return { recommendedObjective: objective, recommendSilence: isSilentObjective(objective) }
 }
 
 /**
@@ -247,10 +288,12 @@ export function resolveConversationIntent(clientMessages: string[]): Conversatio
     decidingText: text,
     deferralHorizon: m.class === 'DEFERRED' ? extractDeferralHorizon(text) : null,
     reason: m.reason,
+    ...recommendFromMessage(text, m),
   })
   let state: ConversationIntent = {
     class: 'NEUTRAL', declined: false, deferred: false, decidingText: null,
     deferralHorizon: null, reason: 'no client messages',
+    recommendedObjective: null, recommendSilence: false,
   }
   for (const text of clientMessages) {
     const m = classifyClientMessage(text)
@@ -267,4 +310,18 @@ export function resolveConversationIntent(clientMessages: string[]): Conversatio
     }
   }
   return state
+}
+
+/**
+ * Topics the client has already asked about, in first-asked order. Next action
+ * uses this to avoid re-asking something the thread already answered.
+ */
+export function extractAlreadyAskedTopics(clientMessages: readonly string[]): BuyerQuestionTopic[] {
+  const topics: BuyerQuestionTopic[] = []
+  for (const text of clientMessages) {
+    for (const question of extractExplicitBuyerQuestions(text)) {
+      if (!topics.includes(question.topic)) topics.push(question.topic)
+    }
+  }
+  return topics
 }
