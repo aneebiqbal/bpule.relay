@@ -3,6 +3,13 @@ import { NextResponse } from 'next/server'
 import { getAuthContext, can } from '@/lib/auth/organization'
 import { validateFunnelOrdering, computeCostCoverage, validateLatencyConsistency, overallFunnelHealth, classifyFallback } from '@/lib/revenue-intelligence/metrics-health'
 import { generateInsights } from '@/lib/revenue-intelligence/insights'
+import {
+  draftApprovalMetrics,
+  costPerQualifiedOpportunity,
+  conversationsNeedingAttention,
+  pendingReviewDrafts,
+  capabilityInterest,
+} from '@/lib/revenue-intelligence/executive-metrics'
 import { qualifyCanonicalScore } from '@/lib/scoring/qualification'
 import { primaryRepByIdentity } from '@/lib/targets/plan-scope'
 
@@ -191,6 +198,42 @@ export async function GET(request: Request) {
 
   const funnelIssues = validateFunnelOrdering(canonicalFunnel.contacted, canonicalFunnel.extracted, canonicalFunnel.qualified, canonicalFunnel.replied)
 
+  // Draft decisions come from stored send dispositions, never inferred.
+  const draftApproval = draftApprovalMetrics(
+    messages.map((m) => ({ sendDisposition: m.send_disposition as string | null, sentAt: m.sent_at as string | null })),
+  )
+  const costPerQualified = costPerQualifiedOpportunity({
+    totalCost: totalAiCost,
+    qualified: canonicalFunnel.qualified,
+    costCoverage,
+    totalAiCalls,
+  })
+  const attention = conversationsNeedingAttention(
+    conversations.map((c) => ({
+      leadId: c.lead_id as string,
+      stage: String(c.stage ?? ''),
+      lastReplyAt: c.last_reply_at as string | null,
+      lastSentAt: c.last_sent_at as string | null,
+      followupCount: c.followup_count as number | null,
+      wonAt: c.won_at as string | null,
+      lostAt: c.lost_at as string | null,
+    })),
+  )
+  const pendingDrafts = pendingReviewDrafts(
+    messages.map((m) => ({
+      id: m.id as string,
+      leadId: m.lead_id as string | null,
+      repId: m.rep_id as string | null,
+      type: m.type as string | null,
+      createdAt: m.created_at as string | null,
+      sendDisposition: m.send_disposition as string | null,
+      sentAt: m.sent_at as string | null,
+    })),
+  )
+  const interest = capabilityInterest(
+    leads.map((l) => ({ canonicalIntelligence: l.canonical_intelligence })),
+  )
+
   const insights = generateInsights({
     funnel: canonicalFunnel,
     extractionTotal: extractionCounts.total,
@@ -204,26 +247,26 @@ export async function GET(request: Request) {
     aiCost: totalAiCost,
     costCoverage,
     messageCount: messages.length,
-    unchangedCount: messages.filter((m) => m.send_disposition === 'SENT_UNCHANGED').length,
-    heavyEditCount: messages.filter((m) => m.send_disposition === 'HEAVY_EDIT').length,
-    rejectedCount: messages.filter((m) => m.send_disposition === 'REJECTED').length,
+    unchangedCount: draftApproval.unchanged,
+    heavyEditCount: draftApproval.heavyEdits,
+    rejectedCount: draftApproval.rejected,
     funnelIssues: funnelIssues.map((i) => ({ ...i, health: i.health as 'TRUSTED' | 'PARTIAL' | 'SUSPICIOUS' | 'UNAVAILABLE' })),
+    costPerQualified,
+    draftApproval,
+    attentionAwaitingReply: attention.replyAwaiting.length,
   })
 
-  // Separate generated-only drafts from actual send dispositions
-  const generatedOnly = messages.filter((m) => !m.send_disposition && !m.sent_at).length
-  const reviewedMessages = messages.filter((m) => m.send_disposition || m.sent_at)
-  const unchangedMsg = messages.filter((m) => m.send_disposition === 'SENT_UNCHANGED').length
-  const heavyEditMsg = messages.filter((m) => m.send_disposition === 'HEAVY_EDIT').length
-  const rejectedMsg = messages.filter((m) => m.send_disposition === 'REJECTED').length
-  const lightEditMsg = messages.filter((m) => m.send_disposition === 'LIGHT_EDIT').length
-
   const dispositionCounts = new Map<string, number>()
-  dispositionCounts.set('GENERATED_ONLY', generatedOnly)
+  dispositionCounts.set('GENERATED_ONLY', draftApproval.generatedOnly)
   for (const msg of messages) {
     const d = msg.send_disposition ?? 'PENDING'
     dispositionCounts.set(d, (dispositionCounts.get(d) ?? 0) + 1)
   }
+  const unchangedMsg = draftApproval.unchanged
+  const heavyEditMsg = draftApproval.heavyEdits
+  const rejectedMsg = draftApproval.rejected
+  const lightEditMsg = draftApproval.lightEdits
+  const reviewedMessages = messages.filter((m) => m.send_disposition || m.sent_at)
 
   const relayActionCounts = new Map<string, number>()
   const humanActionCounts = new Map<string, number>()
@@ -415,13 +458,37 @@ export async function GET(request: Request) {
     },
     messages: {
       total: messages.length,
-      generatedOnly,
+      generatedOnly: draftApproval.generatedOnly,
       reviewed: reviewedMessages.length,
       unchanged: unchangedMsg,
       lightEdit: lightEditMsg,
       heavyEdit: heavyEditMsg,
       rejected: rejectedMsg,
       dispositions: Object.fromEntries(dispositionCounts),
+    },
+    // Every figure below carries a basis: ACTUAL (recorded), ESTIMATE
+    // (provider-priced), PARTIAL_ESTIMATE (incomplete telemetry), MISSING.
+    draftApproval,
+    costPerQualified,
+    attention: {
+      openConversations: attention.openConversations,
+      unassessable: attention.unassessable,
+      basis: attention.basis,
+      replyAwaiting: attention.replyAwaiting.slice(0, 12).map((row) => {
+        const lead = leadMap.get(row.leadId)
+        return { ...row, company: lead?.company ?? null, contactName: lead?.contact_name ?? null }
+      }),
+    },
+    pendingDrafts: pendingDrafts.slice(0, 12).map((row) => ({
+      ...row,
+      company: row.leadId ? leadMap.get(row.leadId)?.company ?? null : null,
+    })),
+    capabilityInterest: interest,
+    sampleCaps: {
+      events: eventsResult.data?.length === 5000,
+      leads: leadsResult.data?.length === 2000,
+      messages: messagesResult.data?.length === 2000,
+      aiTraces: aiTracesResult.data?.length === 5000,
     },
     relayVsHuman: {
       relayActions: Object.fromEntries(relayActionCounts),
