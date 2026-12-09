@@ -354,4 +354,85 @@ describe('generate() metering and fallback recording', () => {
       skipCache: true,
     })).rejects.toThrow(/explicit/)
   })
+
+  it('captures provider-reported usage from the final streamed frame and settles the hold', async () => {
+    process.env.OPENCODE_API_KEY = 'test-opencode'
+    process.env.SCOUT_AI_PREFERRED_PROVIDER = 'opencode'
+
+    const sse = [
+      'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\n',
+      'data: {"choices":[{"delta":{"content":" world"}}]}\n\n',
+      'data: {"choices":[],"usage":{"prompt_tokens":120,"completion_tokens":7,"prompt_tokens_details":{"cached_tokens":40}}}\n\n',
+      'data: [DONE]\n\n',
+    ].join('')
+    mockFetch(async () => new Response(sse, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }))
+
+    const result = await generate<string>({
+      task: 'INTERACTIVE_WRITING',
+      system: 'system prompt',
+      user: 'write a reply',
+      organizationId: 'org-test',
+      repId: 'rep-test',
+      callSite: 'test:stream-usage',
+      skipCache: true,
+      stream: true,
+      onChunk: () => {},
+    })
+
+    expect(result.trace.costBasis).toBe('provider_reported')
+    expect(result.trace.inputTokens).toBe(120)
+    expect(result.trace.outputTokens).toBe(7)
+    expect(result.trace.cacheReadTokens).toBe(40)
+    const pricing = lookupModelPricing('opencode', 'glm-5.3-flash')
+    if (!pricing.pricingUnknown) {
+      expect(result.trace.estimatedCostUsd).toBeCloseTo(
+        costFromPricing(pricing.pricing, 120, 7, 40),
+      )
+    }
+
+    // The reservation is settled against the real usage, not left held.
+    const status = budget.getBudgetStatus('org-test')
+    expect(status.heldUsd).toBe(0)
+    expect(status.spentUsd).toBeCloseTo(result.trace.estimatedCostUsd)
+  })
+
+  it('records a labelled partial estimate and releases the hold when a stream dies mid-way', async () => {
+    process.env.OPENCODE_API_KEY = 'test-opencode'
+    process.env.SCOUT_AI_PREFERRED_PROVIDER = 'opencode'
+
+    let sent = false
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (!sent) {
+          sent = true
+          controller.enqueue(new TextEncoder().encode(
+            'data: {"choices":[{"delta":{"content":"Partial draft text before the socket dies"}}]}\n\n',
+          ))
+        } else {
+          controller.error(new Error('socket hang up'))
+        }
+      },
+    })
+    mockFetch(async () => new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }))
+
+    await expect(generate<string>({
+      task: 'INTERACTIVE_WRITING',
+      system: 'system prompt',
+      user: 'write a reply',
+      organizationId: 'org-test',
+      repId: 'rep-test',
+      callSite: 'test:stream-interrupt',
+      skipCache: true,
+      stream: true,
+      onChunk: () => {},
+    })).rejects.toThrow(/All providers failed/)
+
+    // The provider still billed for the tokens it streamed: the hold is gone
+    // and the partial estimate is recorded rather than silently dropped.
+    const status = budget.getBudgetStatus('org-test')
+    expect(status.heldUsd).toBe(0)
+    expect(status.spentUsd).toBeGreaterThan(0)
+    const summary = budget.getUsageSummary('org-test')
+    expect(summary.calls).toBe(1)
+  })
 })
