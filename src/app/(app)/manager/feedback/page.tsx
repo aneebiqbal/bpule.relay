@@ -22,7 +22,7 @@ export default async function ManagerFeedbackPage() {
       <PageHeader
         eyebrow="Manager / Communication audit"
         title="Weak-message review"
-        description="Reps flag generated or sent messages they think are weak. Approve a better alternative, add concise coaching, or dismiss the flag. Flags are human preference — the won/lost outcome is shown separately."
+        description="Reps flag generated or sent messages they think are weak. Review the original message, approve a better alternative, add concise coaching, or dismiss the flag. Approvals notify the rep and become an append-only review history. Flags are human preference — the won/lost outcome is shown separately."
       />
       <V4Panel>
         <V4PanelHeader
