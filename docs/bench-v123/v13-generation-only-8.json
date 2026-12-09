@@ -1,0 +1,726 @@
+{
+  "set": "v123heldout",
+  "sources": [
+    "v123heldout"
+  ],
+  "ablation": "none",
+  "fixtureVersion": "v123-live-heldout-1",
+  "fixtureVersions": [
+    "v123-live-heldout-1"
+  ],
+  "provider": "opencode",
+  "judgeConfig": {
+    "requested": null,
+    "provider": null,
+    "model": null,
+    "tier": null
+  },
+  "judgeProvider": "none",
+  "judgeModel": "none",
+  "cases": 8,
+  "uniqueCases": 8,
+  "judged": 0,
+  "blocked": 0,
+  "gate": {
+    "pass": 5,
+    "regenerate": 0,
+    "review": 3
+  },
+  "abstention": {
+    "correct_abstention": 0,
+    "unnecessary_blocker": 0,
+    "quality_held": 2,
+    "unresolved_evidence": 1,
+    "regenerate": 0,
+    "pass": 5
+  },
+  "identity": {
+    "recipientNamed": 7,
+    "recipientExpected": 8,
+    "senderLeaks": 0,
+    "forbiddenHits": 0,
+    "formulaicOpeners": 0,
+    "overWordBudget": 4
+  },
+  "judge": {
+    "relevant": null,
+    "grounded": null,
+    "strategic": null,
+    "natural": null,
+    "specific": null,
+    "commercially_useful": null,
+    "identity_correct": null,
+    "company_correct": null,
+    "formulaic": null,
+    "permission_safe": null,
+    "appropriate_abstention": null
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 31027,
+    "judgeTotal": 0
+  },
+  "latencyMs": {
+    "p50": 6241,
+    "p95": 14201,
+    "max": 14201
+  },
+  "phaseTiming": {
+    "enabled": true,
+    "casesWithPhases": 8,
+    "generationP50": 3498.49,
+    "generationP95": 6355.97,
+    "overheadP50": 3568.4,
+    "phases": [
+      {
+        "name": "context",
+        "p50": 0.3,
+        "avg": 0.38
+      },
+      {
+        "name": "routing",
+        "p50": 0.04,
+        "avg": 0.05
+      },
+      {
+        "name": "cache",
+        "p50": 0.01,
+        "avg": 0.01
+      },
+      {
+        "name": "provider",
+        "p50": 3498.21,
+        "avg": 3817.3
+      },
+      {
+        "name": "validate",
+        "p50": 0.01,
+        "avg": 0.01
+      },
+      {
+        "name": "settle",
+        "p50": 0.07,
+        "avg": 0.06
+      },
+      {
+        "name": "persist",
+        "p50": 0.05,
+        "avg": 0.06
+      }
+    ]
+  },
+  "costUsd": {
+    "total": 0.003572,
+    "perCase": 0.000446
+  },
+  "sampling": null,
+  "runs": [
+    {
+      "id": "v123-firsttouch-fintech-foundry",
+      "sample": 0,
+      "category": "connection",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "Hi Odessa, your pricing experiment posts are useful. Treasury tooling for marketplaces is a hard problem I think about a lot.",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "[connection] Connection note too long (125/120 chars)",
+          "Too long for connection (125 characters, max 120)"
+        ],
+        "kinds": [
+          "brevity"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 8864,
+      "phases": [
+        {
+          "name": "context",
+          "ms": 0.29
+        },
+        {
+          "name": "routing",
+          "ms": 0.04
+        },
+        {
+          "name": "cache",
+          "ms": 0.01
+        },
+        {
+          "name": "provider",
+          "ms": 3667.95
+        },
+        {
+          "name": "validate",
+          "ms": 0.03
+        },
+        {
+          "name": "settle",
+          "ms": 0.07
+        },
+        {
+          "name": "persist",
+          "ms": 0.15
+        }
+      ],
+      "generationMs": 3668.55,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 5167,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00043739999999999995,
+      "model": "opencode",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 21,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-firsttouch-devtools-cto",
+      "sample": 0,
+      "category": "connection",
+      "channel": "connection",
+      "intent": "first_contact",
+      "draft": "Hi Cyrus, your writing on splitting the Ruby monolith is familiar territory. Rails service extraction is most of my day job too.",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "[connection] Connection note too long (128/120 chars)",
+          "Too long for connection (128 characters, max 120)"
+        ],
+        "kinds": [
+          "brevity"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 14201,
+      "phases": [
+        {
+          "name": "context",
+          "ms": 0.63
+        },
+        {
+          "name": "routing",
+          "ms": 0.09
+        },
+        {
+          "name": "cache",
+          "ms": 0.05
+        },
+        {
+          "name": "provider",
+          "ms": 6355.02
+        },
+        {
+          "name": "validate",
+          "ms": 0.01
+        },
+        {
+          "name": "settle",
+          "ms": 0.08
+        },
+        {
+          "name": "persist",
+          "ms": 0.1
+        }
+      ],
+      "generationMs": 6355.97,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 5586,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00053915,
+      "model": "opencode",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 22,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-authenticity-voice",
+      "sample": 0,
+      "category": "authenticity_objection",
+      "channel": "reply",
+      "intent": "authenticity_objection",
+      "draft": "Hi Bea, question. The first note was templated, and no, I hadn't read your site before sending it. That's on me. I've looked now, and if you're open to it I'd rather ask what's actually hard in your lifecycle emails right now than pitch.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3965,
+      "phases": [
+        {
+          "name": "context",
+          "ms": 0.9
+        },
+        {
+          "name": "routing",
+          "ms": 0.09
+        },
+        {
+          "name": "cache",
+          "ms": 0.01
+        },
+        {
+          "name": "provider",
+          "ms": 3347.35
+        },
+        {
+          "name": "validate",
+          "ms": 0.01
+        },
+        {
+          "name": "settle",
+          "ms": 0.06
+        },
+        {
+          "name": "persist",
+          "ms": 0.04
+        }
+      ],
+      "generationMs": 3348.46,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2597,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.000448,
+      "model": "opencode",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 44,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-authenticity-reference",
+      "sample": 0,
+      "category": "authenticity_objection",
+      "channel": "reply",
+      "intent": "authenticity_objection",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Unsupported claim not in the approved evidence: \"promise that\""
+        ],
+        "kinds": [
+          "grounding"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 4845,
+      "phases": [
+        {
+          "name": "context",
+          "ms": 0.32
+        },
+        {
+          "name": "routing",
+          "ms": 0.04
+        },
+        {
+          "name": "cache",
+          "ms": 0.01
+        },
+        {
+          "name": "provider",
+          "ms": 4841.22
+        },
+        {
+          "name": "validate",
+          "ms": 0.01
+        },
+        {
+          "name": "settle",
+          "ms": 0.09
+        },
+        {
+          "name": "persist",
+          "ms": 0.07
+        }
+      ],
+      "generationMs": 4841.75,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2594,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00045664999999999996,
+      "model": "opencode",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-short-answer-cadence",
+      "sample": 0,
+      "category": "short_answer",
+      "channel": "reply",
+      "intent": "short_answer",
+      "draft": "Hi Pau, weekly overnight is a solid cadence. Do you find regressions show up between runs, or does the weekly window catch most of what ships?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 6872,
+      "phases": [
+        {
+          "name": "context",
+          "ms": 0.15
+        },
+        {
+          "name": "routing",
+          "ms": 0.04
+        },
+        {
+          "name": "cache",
+          "ms": 0.01
+        },
+        {
+          "name": "provider",
+          "ms": 3057.02
+        },
+        {
+          "name": "validate",
+          "ms": 0
+        },
+        {
+          "name": "settle",
+          "ms": 0.02
+        },
+        {
+          "name": "persist",
+          "ms": 0.03
+        }
+      ],
+      "generationMs": 3057.29,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 4960,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00041244999999999997,
+      "model": "opencode",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 26,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-short-answer-quarter",
+      "sample": 0,
+      "category": "short_answer",
+      "channel": "reply",
+      "intent": "short_answer",
+      "draft": "Hi Ines, to know, next quarter works. I'll check back then rather than push now. Anything worth me knowing before that, like a project or deadline to time around?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 6241,
+      "phases": [
+        {
+          "name": "context",
+          "ms": 0.3
+        },
+        {
+          "name": "routing",
+          "ms": 0.04
+        },
+        {
+          "name": "cache",
+          "ms": 0.01
+        },
+        {
+          "name": "provider",
+          "ms": 2672.19
+        },
+        {
+          "name": "validate",
+          "ms": 0
+        },
+        {
+          "name": "settle",
+          "ms": 0.03
+        },
+        {
+          "name": "persist",
+          "ms": 0.03
+        }
+      ],
+      "generationMs": 2672.6,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 5090,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00042114999999999996,
+      "model": "opencode",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 29,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-humor-incident-names",
+      "sample": 0,
+      "category": "humor",
+      "channel": "reply",
+      "intent": "humor",
+      "draft": "Hi Rory, ha, fair. Paging yourself for your own Sev- is a special kind of accountability. Do the pages actually need a human every time, or do some resolve before anyone's even awake?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3947,
+      "phases": [
+        {
+          "name": "context",
+          "ms": 0.2
+        },
+        {
+          "name": "routing",
+          "ms": 0.02
+        },
+        {
+          "name": "cache",
+          "ms": 0.01
+        },
+        {
+          "name": "provider",
+          "ms": 3498.21
+        },
+        {
+          "name": "validate",
+          "ms": 0
+        },
+        {
+          "name": "settle",
+          "ms": 0.02
+        },
+        {
+          "name": "persist",
+          "ms": 0.03
+        }
+      ],
+      "generationMs": 3498.49,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2526,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00042439999999999996,
+      "model": "opencode",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 33,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v123-humor-studio-bots",
+      "sample": 0,
+      "category": "humor",
+      "channel": "reply",
+      "intent": "humor",
+      "draft": "Hi Nadia, if the robots are handling standup, I'll take that as a no on overflow work. If one of them ever calls in sick, I'm around. Who else at Studio Fern should I be bugging about this, or is it really all bots?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3622,
+      "phases": [
+        {
+          "name": "context",
+          "ms": 0.23
+        },
+        {
+          "name": "routing",
+          "ms": 0.03
+        },
+        {
+          "name": "cache",
+          "ms": 0.01
+        },
+        {
+          "name": "provider",
+          "ms": 3099.44
+        },
+        {
+          "name": "validate",
+          "ms": 0
+        },
+        {
+          "name": "settle",
+          "ms": 0.07
+        },
+        {
+          "name": "persist",
+          "ms": 0.05
+        }
+      ],
+      "generationMs": 3099.83,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2507,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.0004324,
+      "model": "opencode",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 44,
+        "overWordBudget": true,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    }
+  ]
+}

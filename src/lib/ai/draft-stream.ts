@@ -146,8 +146,13 @@ export async function streamDraft(
     senderCompany: profile?.company ?? null,
   }
   const grounding = groundingFor(input)
-  // Approved first-person evidence: without it, an achievement claim is unsupported.
-  const approvedClaims = approvedClaimsFromSender({ proof: matchedProof, profile })
+  // Approved first-person evidence: without it, an achievement claim is
+  // unsupported. The selected product's admin-approved claims are supported
+  // evidence too, or the gate would withhold every legitimate product line.
+  const approvedClaims = [
+    ...approvedClaimsFromSender({ proof: matchedProof, profile }),
+    ...(input.selectedProduct?.approvedClaims ?? []),
+  ]
 
   // Contextual status messages based on message type (no model/tier details)
   const statusMessage = input.type === 'connection' ? 'Writing connection note...'

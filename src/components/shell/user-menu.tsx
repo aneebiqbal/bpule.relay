@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ChevronRight, CircleHelp, LogOut, Moon, Sun, SlidersHorizontal, UserRound } from 'lucide-react'
+import { ChevronRight, CircleHelp, LogOut, Moon, Sun, UserRound } from 'lucide-react'
 import { cn } from 'cn'
 import { V4Avatar } from '@/components/v4/primitives'
 import { useTheme } from '@/components/theme-provider'
@@ -147,15 +147,6 @@ export function UserMenu({ name, role, organizationName, demo, sends, dailyLimit
               <span className="flex-1">Appearance</span>
               <span className="text-[11px] text-stone">{theme === 'dark' ? 'Dark' : 'Light'}</span>
             </button>
-            <Link
-              href="/settings"
-              role="menuitem"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] text-graphite transition-colors hover:bg-bone hover:text-ink"
-            >
-              <SlidersHorizontal className="size-3.5 shrink-0 text-stone" aria-hidden />
-              <span className="flex-1">Preferences</span>
-            </Link>
             <Link
               href="/docs"
               role="menuitem"

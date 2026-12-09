@@ -68,9 +68,9 @@ export default async function AdminHealthPage() {
         }
       />
 
-      {loadError ? (
+      {loadError || !report ? (
         <EmptyNote>Release health could not be loaded. The database is unreachable or a table is missing.</EmptyNote>
-      ) : !report ? null : (
+      ) : (
         <>
           <Panel
             title="Monitoring coverage"

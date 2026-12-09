@@ -105,7 +105,7 @@ describe('V4_SHELL_HEADER', () => {
 
   it('moves non-operational controls into the account menu', () => {
     const userMenu = read('src/components/shell/user-menu.tsx')
-    for (const item of ['Account', 'Appearance', 'Preferences', 'Help & docs', 'Sign out']) {
+    for (const item of ['Account', 'Appearance', 'Help & docs', 'Sign out']) {
       expect(userMenu).toContain(item)
     }
   })

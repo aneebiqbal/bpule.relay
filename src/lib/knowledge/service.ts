@@ -17,6 +17,7 @@ import {
   PRODUCT_ASSETS,
   type CompanyProductProfile,
 } from '@/lib/sales/company-knowledge'
+import { isMarketableProduct } from '@/lib/relay/product-marketing'
 
 export const KNOWLEDGE_CATEGORIES = [
   'identity',
@@ -135,6 +136,14 @@ export class KnowledgeEntryNotFound extends Error {
   constructor() {
     super('KNOWLEDGE_ENTRY_NOT_FOUND')
     this.name = 'KnowledgeEntryNotFound'
+  }
+}
+
+/** Thrown when an archived entry would be promoted again; archive is terminal. */
+export class KnowledgeEntryArchived extends Error {
+  constructor() {
+    super('KNOWLEDGE_ENTRY_ARCHIVED')
+    this.name = 'KnowledgeEntryArchived'
   }
 }
 
@@ -423,7 +432,11 @@ export async function publishEntry(
   entryId: string,
   actorRepId: string,
 ): Promise<CompanyKnowledgeEntry> {
-  await getEntry(client, orgId, entryId)
+  const existing = await getEntry(client, orgId, entryId)
+  // Archive is terminal: a retired/archived product must be revised into a new
+  // version, never re-promoted in place. This is the one guard that keeps an
+  // archived product out of marketing selection.
+  if (existing.status === 'archived') throw new KnowledgeEntryArchived()
   const now = new Date().toISOString()
   const { data, error } = await client
     .from(ENTRIES_TABLE)
@@ -690,6 +703,9 @@ export function projectPublishedProducts(
     if (row.category !== 'product' || !row.product) continue
     if (row.status !== 'published') continue
     if (row.expiresAt && Date.parse(row.expiresAt) <= cutoff) continue
+    // The profile's own lifecycle is a second archive: a retired product is not
+    // marketable even while its knowledge entry stays published.
+    if (!isMarketableProduct(row.product)) continue
     const current = byKey.get(row.key)
     if (!current || row.version > current.version) byKey.set(row.key, row)
   }

@@ -31,6 +31,8 @@ import {
 import { ContentCache } from '@/lib/ai/cache'
 import { isBudgetExceeded, recordCost, reserveBudget, releaseReservation, type BudgetReservation, type CostRecord } from '@/lib/ai/budget'
 import { lookupModelPricing, costFromPricing, estimateCallCostUsd, type ModelPricing } from '@/lib/ai/cost'
+import { partialStreamUsage } from '@/lib/ai/streaming-usage'
+import { startPhases, markPhase, finishPhases, setLastPhaseTiming, type PhaseTiming } from './phase-timing'
 import type { ProviderModel } from './types'
 
 
@@ -109,6 +111,9 @@ type MeteredTrace = AiTrace & {
   selectedProvider?: string | null
   selectedModel?: string | null
   providerFailure?: string | null
+  /** Opt-in phase breakdown (RELAY_AI_PHASE_TIMING=1). Absent when disabled. */
+  phases?: PhaseTiming['phases']
+  phaseTotalMs?: number
 }
 
 function preferredProvider(): ProviderName {
@@ -360,7 +365,9 @@ async function generateOnce<T>(
   const temperature = options.temperature ?? defaultTemperature(options.task)
   const timeoutMs = options.timeoutMs ?? profile.timeoutMs
   const taskId = generateTaskId()
+  const phases = startPhases()
   const scope = await resolveTraceScope(options)
+  markPhase(phases, 'context')
   const ambient = getTraceContext()
   const traceBase = {
     taskId,
@@ -376,6 +383,7 @@ async function generateOnce<T>(
 
   const mode = routingMode()
   const chain = resolveChain(options)
+  markPhase(phases, 'routing')
   const errors: Array<{ provider: string; model: string; error: string }> = []
   const skippedProviders: Array<{ provider: string; model: string; reason: string }> = []
   const RUNTIME_VERSION = 'runtime-v3'
@@ -406,10 +414,13 @@ async function generateOnce<T>(
   const selectedResolved = firstStep ? resolveStepModel(firstStep, tier) : null
   const selectedModel = selectedResolved?.model ?? null
 
+  markPhase(phases, 'cache')
   if (!options.skipCache) {
     const key = cacheKey({ task: options.task, system: options.system, user: options.user, promptVersion: options.promptVersion, schemaName: options.schemaName, organizationId: options.organizationId ?? scope.organizationId })
     const cached = resultCache.get(key)
     if (cached !== null) {
+      const phaseTiming = finishPhases(phases)
+      setLastPhaseTiming(phaseTiming)
       const trace: MeteredTrace = {
         ...traceBase,
         provider: 'cache',
@@ -420,7 +431,7 @@ async function generateOnce<T>(
         inputTokens: 0,
         outputTokens: 0,
         ttfbMs: 0,
-        latencyMs: 0,
+        latencyMs: phaseTiming?.totalMs ?? 0,
         estimatedCostUsd: 0,
         schemaValid: true,
         quality: 'UNASSESSED',
@@ -435,6 +446,7 @@ async function generateOnce<T>(
         cacheHit: true,
         selectedProvider: selectedResolved?.provider ?? null,
         selectedModel,
+        ...(phaseTiming ? { phases: phaseTiming.phases, phaseTotalMs: phaseTiming.totalMs } : {}),
       }
       logTrace(trace)
       if (scope.organizationId) void persistTrace(trace, scope.organizationId)
@@ -503,6 +515,7 @@ async function generateOnce<T>(
       }
     }
 
+    const stepStartedAt = Date.now()
     try {
       let result: ProviderResult<unknown>
 
@@ -537,6 +550,7 @@ async function generateOnce<T>(
       } else {
         result = await callText()
       }
+      markPhase(phases, 'provider')
 
       const usage = () => {
         const r = result as ProviderResult<unknown> & { cacheReadTokens?: number; usageReported?: boolean }
@@ -609,6 +623,7 @@ async function generateOnce<T>(
           schemaValid = false
         }
       }
+      markPhase(phases, 'validate')
 
       // Model returned near-empty content (output_tokens=1 or empty string).
       // Treat as a transient failure and fall back to next provider.
@@ -679,18 +694,44 @@ async function generateOnce<T>(
         const key = cacheKey({ task: options.task, system: options.system, user: options.user, promptVersion: options.promptVersion, schemaName: options.schemaName, organizationId: options.organizationId ?? scope.organizationId })
         resultCache.set(key, result.data)
       }
+      markPhase(phases, 'settle')
 
       releaseReservationOnce()
       logTrace(trace)
       if (scope.organizationId) void persistTrace(trace, scope.organizationId)
+      markPhase(phases, 'persist')
+      const phaseTiming = finishPhases(phases)
+      setLastPhaseTiming(phaseTiming)
       return {
         data: result.data as T,
-        trace,
+        trace: { ...trace, ...(phaseTiming ? { phases: phaseTiming.phases, phaseTotalMs: phaseTiming.totalMs } : {}) },
         actualModel: result.model,
         selectedModel,
         pricingUnknown: pricingLookup.pricingUnknown,
       }
     } catch (err) {
+      // A stream that died after emitting content still cost the provider real
+      // tokens. Settle the hold against a labelled partial estimate instead of
+      // releasing it for free.
+      const partial = partialStreamUsage(err)
+      if (partial) {
+        const partialCost = costFromPricing(pricing, partial.usage.inputTokens, partial.usage.outputTokens, partial.usage.cacheReadTokens)
+        recordCost({
+          feature,
+          operation: options.task,
+          provider: resolved.provider,
+          model: resolved.model,
+          inputTokens: partial.usage.inputTokens,
+          outputTokens: partial.usage.outputTokens,
+          latencyMs: Date.now() - stepStartedAt,
+          cacheHit: false,
+          retryCount: 0,
+          fallback: i > 0,
+          estimatedCostUsd: partialCost,
+          costTier: step.provider === 'openai' ? 'tier4' : 'tier1',
+          organizationId: orgId ?? undefined,
+        })
+      }
       releaseReservationOnce()
       const errorMsg = err instanceof Error ? err.message : String(err)
       errors.push({ provider: resolved.provider, model: resolved.model, error: errorMsg })
@@ -852,5 +893,7 @@ export { hasOpenAi } from './providers/openai'
 export { hasLongCat } from './providers/longcat'
 export { defaultTierForTask, resolveTier, shouldEscalateTier, getTierConfig, TIER_REGISTRY, orderProviders, routingMode, paidProviderApproved } from './model-router'
 export { validateShape, type ShapeSchema, type FieldSpec } from './schemas'
+export { getLastPhaseTiming } from './phase-timing'
+export type { PhaseTiming } from './phase-timing'
 export function clearResultCache(): void { resultCache.clear() }
 export function getResultCacheSize(): number { return resultCache.size }

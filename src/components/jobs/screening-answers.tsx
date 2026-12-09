@@ -14,6 +14,7 @@ import type { ScreeningAnswer } from '@/lib/job-discovery/screening'
 export function ScreeningAnswers({ jobId, profileId }: { jobId: string; profileId: string | null }) {
   const [answers, setAnswers] = useState<ScreeningAnswer[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [reload, setReload] = useState(0)
 
   useEffect(() => {
     if (!profileId) return
@@ -29,10 +30,27 @@ export function ScreeningAnswers({ jobId, profileId }: { jobId: string; profileI
     return () => {
       cancelled = true
     }
-  }, [jobId, profileId])
+  }, [jobId, profileId, reload])
 
   if (!profileId) return null
-  if (error) return <p className="text-xs text-status-warning">{error}</p>
+  if (error) {
+    return (
+      <p role="alert" className="flex items-center gap-2 text-xs text-status-danger">
+        <span>{error}</span>
+        <button
+          type="button"
+          onClick={() => {
+            setError(null)
+            setAnswers(null)
+            setReload((value) => value + 1)
+          }}
+          className="font-medium underline-offset-2 hover:underline"
+        >
+          Try again
+        </button>
+      </p>
+    )
+  }
   if (!answers) return <p className="text-xs text-stone">Loading screening answers…</p>
 
   const pending = answers.filter((row) => row.status === 'needs_human').length
