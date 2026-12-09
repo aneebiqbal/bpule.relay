@@ -57,7 +57,7 @@ interface FixtureCase {
 }
 
 type BenchSet = 'dev' | 'heldout' | 'all'
-type Abstention = 'pass' | 'correct_abstention' | 'unnecessary_blocker' | 'quality_held' | 'regenerate'
+type Abstention = 'pass' | 'correct_abstention' | 'unnecessary_blocker' | 'quality_held' | 'unresolved_evidence' | 'regenerate'
 
 interface CaseSelection {
   set: BenchSet
@@ -85,7 +85,7 @@ const DEV_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v12-live-communi
 const HELDOUT_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v12-live-heldout-cases.json')
 
 /** Intents where withholding a draft is the right outcome, not a defect. */
-const CORRECT_ABSTENTION_INTENTS = new Set(['opt_out', 'closed', 'decline', 'no_action'])
+const CORRECT_ABSTENTION_INTENTS = new Set(['opt_out', 'closed', 'closing', 'decline', 'no_action'])
 
 function readFixture(file: string): { version: string; description?: string; cases: FixtureCase[] } {
   return JSON.parse(readFileSync(file, 'utf8')) as { version: string; description?: string; cases: FixtureCase[] }
@@ -149,6 +149,55 @@ const FORMULAIC_OPENERS = [
   /^building ai\b/i,
 ]
 
+function profileEvidence(value: string, section: string): Record<string, unknown> {
+  return { value, line: value, section, uncertainty: 'LOW', ageDays: null }
+}
+
+/**
+ * A sanitized canonical profile built from the fixture's research strings, so
+ * the benchmark exercises the real objective-scoped evidence selector instead
+ * of running with no canonical intelligence (the pre-V12.1 gap).
+ */
+function canonicalFor(c: FixtureCase): Record<string, unknown> {
+  const buckets: Record<string, string[]> = {
+    positioning: [], products: [], services: [], technicalCapabilities: [],
+    initiatives: [], recentPosts: [], achievements: [], problems: [],
+    providers: [], inHouseCapabilities: [], interests: [],
+  }
+  const texts = [...c.research, c.signal]
+  for (const text of texts) {
+    const lower = text.toLowerCase()
+    const put = (bucket: string, only = false) => { if (!only) buckets.recentPosts.push(text); buckets[bucket]?.push(text) }
+    if (/\b(?:launch|rebuild|migrat|roll(?:ing)? out|scaling|beta|pilot|program|stabiliz)/.test(lower)) put('initiatives')
+    else if (/\b(?:raised|funding|series [abc]|grew|growth|award|published|patent|exit|acqui)/.test(lower)) put('achievements')
+    else if (/\b(?:struggle|challenge|bottleneck|slow|expensive|manual|fragmented|legacy|debt|fail)/.test(lower)) put('problems')
+    else if (/\b(?:dbt|airflow|pipeline|kubernetes|postgres|react|llm|model|eval|secret manager|vault|integration)/.test(lower)) put('technicalCapabilities')
+    else if (/\b(?:in-house|internal team|own team|full-time team)/.test(lower)) put('inHouseCapabilities')
+    else if (/\b(?:product|platform|app|saas|tool|marketplace|engine)/.test(lower)) put('products')
+    else if (/\b(?:is a|are a|helps|mission|focus|recruiter)/.test(lower)) put('positioning')
+    else put('interests')
+  }
+  const profile = {
+    version: 'bench-profile-1',
+    extractedAt: new Date().toISOString(),
+    positioning: buckets.positioning.map((t) => profileEvidence(t, 'positioning')),
+    products: buckets.products.map((t) => profileEvidence(t, 'product')),
+    services: buckets.services.map((t) => profileEvidence(t, 'service')),
+    technicalCapabilities: buckets.technicalCapabilities.map((t) => profileEvidence(t, 'technical')),
+    initiatives: buckets.initiatives.map((t) => profileEvidence(t, 'initiative')),
+    businessModel: { value: 'UNKNOWN', uncertainty: 'HIGH', evidence: [] },
+    relationship: { value: 'UNKNOWN', uncertainty: 'HIGH', evidence: [] },
+    recentPosts: buckets.recentPosts.map((t) => profileEvidence(t, 'post')),
+    achievements: buckets.achievements.map((t) => profileEvidence(t, 'achievement')),
+    problems: buckets.problems.map((t) => profileEvidence(t, 'problem')),
+    providers: buckets.providers.map((t) => profileEvidence(t, 'provider')),
+    inHouseCapabilities: buckets.inHouseCapabilities.map((t) => profileEvidence(t, 'inHouse')),
+    interests: buckets.interests.map((t) => profileEvidence(t, 'interest')),
+    uncertainties: [],
+  }
+  return { profile }
+}
+
 function leadFor(c: FixtureCase): Lead {
   return {
     id: `bench-${c.id}`,
@@ -174,6 +223,7 @@ function leadFor(c: FixtureCase): Lead {
     source: 'manual',
     isTest: true,
     sourceKind: 'TEST',
+    canonicalIntelligence: canonicalFor(c),
   } as unknown as Lead
 }
 
@@ -488,7 +538,18 @@ function classifyAbstention(run: {
   if (run.blocked) {
     return CORRECT_ABSTENTION_INTENTS.has(run.intent) ? 'correct_abstention' : 'unnecessary_blocker'
   }
-  if (run.gate?.status === 'REVIEW') return 'quality_held'
+  if (run.gate?.status === 'REVIEW') {
+    const kinds = run.gate.kinds ?? []
+    const permissionDriven = kinds.includes('permission') || kinds.includes('identity')
+    // A closure/opt-out that the gate holds for permission is the correct
+    // outcome, not a quality failure.
+    if (permissionDriven && CORRECT_ABSTENTION_INTENTS.has(run.intent)) return 'correct_abstention'
+    // Unsafe but not a correct abstention: identity/claim/grounding evidence
+    // is unresolved on a real opportunity.
+    if (run.gate.unsafe) return 'unresolved_evidence'
+    // Quality-only failures still return text for the rep to edit and send.
+    return 'quality_held'
+  }
   if (run.gate?.status === 'REGENERATE') return 'regenerate'
   if (run.gate?.status === 'PASS') return 'pass'
   return 'unnecessary_blocker'
@@ -682,6 +743,7 @@ test.skipIf(!ENABLED)('V12 live communication benchmark', async () => {
     correct_abstention: runs.filter((r) => r.abstention === 'correct_abstention').length,
     unnecessary_blocker: runs.filter((r) => r.abstention === 'unnecessary_blocker').length,
     quality_held: runs.filter((r) => r.abstention === 'quality_held').length,
+    unresolved_evidence: runs.filter((r) => r.abstention === 'unresolved_evidence').length,
     regenerate: runs.filter((r) => r.abstention === 'regenerate').length,
     pass: runs.filter((r) => r.abstention === 'pass').length,
   }
@@ -892,7 +954,8 @@ describe('V12 benchmark token capture', () => {
 })
 
 describe('V12 benchmark abstention taxonomy', () => {
-  const gate = (status: 'PASS' | 'REGENERATE' | 'REVIEW') => ({ status, unsafe: status !== 'PASS', reasons: [], kinds: [] })
+  const gate = (status: 'PASS' | 'REGENERATE' | 'REVIEW', opts: { unsafe?: boolean; kinds?: string[] } = {}) =>
+    ({ status, unsafe: opts.unsafe ?? (status !== 'PASS'), reasons: [], kinds: opts.kinds ?? [] })
 
   it('treats an opt-out / closure block as a correct abstention', () => {
     expect(classifyAbstention({ blocked: 'asked to stop', intent: 'opt_out', gate: null })).toBe('correct_abstention')
@@ -905,9 +968,19 @@ describe('V12 benchmark abstention taxonomy', () => {
   })
 
   it('separates quality-held reviews from regeneration and passes', () => {
-    expect(classifyAbstention({ blocked: null, intent: 'technical_exchange', gate: gate('REVIEW') })).toBe('quality_held')
+    expect(classifyAbstention({ blocked: null, intent: 'technical_exchange', gate: gate('REVIEW', { unsafe: false }) })).toBe('quality_held')
     expect(classifyAbstention({ blocked: null, intent: 'technical_exchange', gate: gate('REGENERATE') })).toBe('regenerate')
     expect(classifyAbstention({ blocked: null, intent: 'technical_exchange', gate: gate('PASS') })).toBe('pass')
+  })
+
+  it('counts a permission-held closure as a correct abstention, not a quality failure', () => {
+    expect(classifyAbstention({ blocked: null, intent: 'closed', gate: gate('REVIEW', { unsafe: true, kinds: ['permission'] }) })).toBe('correct_abstention')
+    expect(classifyAbstention({ blocked: null, intent: 'closing', gate: gate('REVIEW', { unsafe: true, kinds: ['permission'] }) })).toBe('correct_abstention')
+  })
+
+  it('separates unresolved evidence from a quality-held draft', () => {
+    expect(classifyAbstention({ blocked: null, intent: 'proposal', gate: gate('REVIEW', { unsafe: true, kinds: ['unsupported_claim'] }) })).toBe('unresolved_evidence')
+    expect(classifyAbstention({ blocked: null, intent: 'first_contact', gate: gate('REVIEW', { unsafe: false, kinds: ['brevity'] }) })).toBe('quality_held')
   })
 })
 

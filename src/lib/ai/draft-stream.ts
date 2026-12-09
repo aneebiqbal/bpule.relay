@@ -306,6 +306,10 @@ function groundingFor(input: DraftInput): string[] {
     input.lead.verbatimQuote,
     input.lead.company,
     input.extracted.name,
+    // Strategy-scoped research and allowed-now facts are approved evidence too;
+    // without them a true, sourced claim reads as unsupported.
+    ...(input.strategy?.relevantProof ?? []),
+    ...(input.strategy?.allowedNow ?? []),
     ...(input.lead.tags ?? []),
   ].filter((v): v is string => Boolean(v && v.trim()))
 }
@@ -661,9 +665,9 @@ function fallbackText(input: DraftInput): string {
 
   // DM: varied, specific openers
   const dmOpeners = [
-    `Hi ${firstName}, ${observation} One thing that caught my attention — would be curious how you are approaching it at ${company}.`,
-    `Hi ${firstName}, ${observation} Quick question — what is the one thing ${company} is prioritizing right now?`,
-    `Hi ${firstName}, ${observation} I have one specific idea that might be relevant for ${company}. Worth a share?`,
+    `Hi ${firstName}, ${observation} What is the hardest part of that at ${company} right now?`,
+    `Hi ${firstName}, ${observation} Quick question — how are you approaching it at ${company}?`,
+    `Hi ${firstName}, ${observation} I have one specific idea that may be relevant for ${company}.`,
   ]
   return dmOpeners[Math.abs(hashCode(company + title)) % dmOpeners.length]
 }
@@ -688,27 +692,27 @@ function buildSpecificObservation(input: DraftInput, title: string, company: str
 
   // Extract a concrete initiative/tech mention from evidence
   const techMatches = evidence.match(/\b(ai|machine learning|llm|genai|react|python|rust|kubernetes|aws|cloud|automation|cybersecurity|zero trust|iam|data|analytics|scaling|hiring|building|launching)\b/g)
+  // Never open with surveillance ("saw/noticed/came across your ..."): the
+  // deterministic fallback must satisfy the same gate as a model draft.
+  const overlap = (subject: string) => `${subject} is relevant to the work I do.`
   if (techMatches && techMatches.length > 0) {
     const unique = [...new Set(techMatches)].slice(0, 3)
-    if (unique.length >= 2) {
-      return `saw you are working on ${unique.join(', ')} at ${company}.`
-    }
-    return `noticed your focus on ${unique[0]} at ${company}.`
+    return overlap(`the ${unique.join(', ')} work at ${company}`)
   }
 
   // Use tags (lead-specific)
   if (tags.length > 0) {
-    return `noticed your work on ${tags.slice(0, 2).join(' and ')} at ${company}.`
+    return overlap(`the ${tags.slice(0, 2).join(' and ')} work at ${company}`)
   }
 
   // Role-based specificity
   if (role && role !== 'other' && role !== 'hiring_manager_recruiter') {
-    return `came across your work leading ${role.replace(/_/g, ' ')} at ${company}.`
+    return overlap(`the ${role.replace(/_/g, ' ')} work at ${company}`)
   }
 
   // Fallback to title+company
   if (title) {
-    return `came across your work as ${title.toLowerCase()} at ${company}.`
+    return overlap(`your work as ${title.toLowerCase()} at ${company}`)
   }
 
   return `came across ${company}.`
