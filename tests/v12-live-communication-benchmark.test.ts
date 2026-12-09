@@ -62,6 +62,7 @@ import { generate as runtimeGenerate } from '@/lib/ai/runtime'
 import { getUsageSummary } from '@/lib/ai/budget'
 import { SCORING_VERSION } from '@/lib/intelligence-v3/versions'
 import type { Lead, Message, OutreachStrategy, Profile } from '@/lib/domain/types'
+import { COMMERCIAL_OBJECTIVE_LABEL, type CommercialObjective } from '@/lib/sales/relationship-intelligence'
 
 export interface FixtureCase {
   id: string
@@ -460,9 +461,20 @@ function conversationContextFor(c: FixtureCase): string {
     .join('\n')
 }
 
+/** The fixtures use loose objective names; map them onto the canonical enum. */
+const FIXTURE_OBJECTIVE_ALIAS: Record<string, CommercialObjective> = {
+  peer_relationship: 'peer_partnership',
+  product_relevance: 'product_collaboration',
+  development_services: 'service_opportunity',
+  discovery: 'service_opportunity',
+}
+
+function normalizeFixtureObjective(raw: string): CommercialObjective {
+  return FIXTURE_OBJECTIVE_ALIAS[raw] ?? (raw as CommercialObjective)
+}
+
 function strategyFor(c: FixtureCase): OutreachStrategy {
-  const budget =
-    c.channel === 'connection'
+  const budget =    c.channel === 'connection'
       ? { min: 15, max: 35, label: 'connection' }
       : c.channel === 'upwork'
         ? { min: 40, max: 120, label: 'upwork' }
@@ -471,13 +483,14 @@ function strategyFor(c: FixtureCase): OutreachStrategy {
           : c.channel === 'reply'
             ? { min: 20, max: 55, label: 'reply' }
             : { min: 20, max: 55, label: 'first DM' }
+  const objective = normalizeFixtureObjective(c.objective)
   return {
-    leadContext: `Company: ${c.recipient.company}. Signal: ${c.signal}`,
+    leadContext: `Company: ${c.recipient.company}. Commercial objective: ${objective} (${COMMERCIAL_OBJECTIVE_LABEL[objective]}). Signal: ${c.signal}`,
     safeTrigger: c.signal,
-    probableNeed: c.objective,
+    probableNeed: objective,
     sender: `${c.sender.name}, ${c.sender.role}`,
     relevantProof: c.research,
-    messageGoal: c.objective,
+    messageGoal: objective,
     relationshipStage: c.channel === 'reply' ? 'replied' : 'first_touch',
     channel: c.channel,
     tone: 'direct, specific, no corporate speak',

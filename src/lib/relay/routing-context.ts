@@ -501,5 +501,12 @@ export function deriveObjectiveFromStrategy(
   if (strategy?.messageJob === 'CLOSE_LOOP' || strategy?.messageJob === 'ACKNOWLEDGE_AND_HOLD') {
     return 'future_relationship'
   }
+  // When the lead context carries no explicit objective, honor the strategy's
+  // own plan instead of defaulting everything to a service pitch — a
+  // peer_relationship connection note must not be briefed as a service need.
+  const planned = [strategy?.probableNeed, strategy?.messageGoal].find(
+    (value): value is CommercialObjective => typeof value === 'string' && value in COMMERCIAL_OBJECTIVE_LABEL,
+  )
+  if (planned) return planned
   return 'service_opportunity'
 }
