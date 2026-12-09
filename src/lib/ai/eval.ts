@@ -3,6 +3,11 @@ import type { DraftResult, SelfCheck } from '@/lib/ai/draft'
 // See generateDraft() JSDoc in draft.ts.
 import { generateDraft, type DraftInput } from '@/lib/ai/draft'
 import { streamDraft } from '@/lib/ai/draft-stream'
+import {
+  evaluateCommunication,
+  type CommunicationBenchmarkCase,
+  type CommunicationBenchmarkResult,
+} from '@/lib/relay/message-forge'
 
 
 export interface GoldenCase {
@@ -236,6 +241,62 @@ export async function runEvalStreaming(
 
   emit({ type: 'caseDone', caseId: c.id, result })
   return result
+}
+
+/**
+ * Run the deterministic communication quality gate over the benchmark fixture.
+ * No model call: every case is a draft + context + the status it must produce.
+ * The headline invariant is `identityOrPermissionFalsePositives === 0` — a
+ * draft that should send must never be flagged as an identity or permission
+ * problem.
+ */
+export function runCommunicationBenchmark(
+  cases: CommunicationBenchmarkCase[],
+  fixtureVersion: string,
+): CommunicationBenchmarkResult {
+  const results = cases.map((c) => {
+    const state = evaluateCommunication({
+      text: c.draft,
+      channel: c.channel,
+      strategy: c.strategy ?? null,
+      stage: c.stage,
+      identity: {
+        expectedRecipientName: c.expectedRecipientName ?? null,
+        expectedCompany: c.expectedCompany ?? null,
+        otherRecipientNames: c.otherRecipientNames ?? [],
+        otherCompanies: c.otherCompanies ?? [],
+      },
+      permission: c.permission ?? null,
+      threadStatus: c.threadStatus ?? null,
+      priorMessages: c.priorMessages ?? [],
+      latestInbound: c.latestInbound ?? null,
+      grounding: c.grounding ?? null,
+    })
+    const identityOrPermissionFailure = state.kinds.includes('identity') || state.kinds.includes('permission')
+    return {
+      id: c.id,
+      expect: c.expect,
+      status: state.status,
+      passed: state.passed,
+      kinds: state.kinds,
+      blocking: state.blocking,
+      reasons: state.reasons,
+      identityOrPermissionFailure,
+      falsePositive: c.expect === 'PASS' && identityOrPermissionFailure,
+      matchesExpect: state.status === c.expect,
+    }
+  })
+
+  return {
+    fixtureVersion,
+    total: results.length,
+    pass: results.filter((r) => r.status === 'PASS').length,
+    regenerate: results.filter((r) => r.status === 'REGENERATE').length,
+    review: results.filter((r) => r.status === 'REVIEW').length,
+    mismatches: results.filter((r) => !r.matchesExpect).map((r) => `${r.id}: expected ${r.expect}, got ${r.status} (${r.reasons.join(' / ')})`),
+    identityOrPermissionFalsePositives: results.filter((r) => r.falsePositive).length,
+    cases: results,
+  }
 }
 
 /**
