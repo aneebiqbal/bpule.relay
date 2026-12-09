@@ -8,6 +8,7 @@ import {
 } from '@/lib/writing/engine'
 import { ARTIFACT_LIMITS, countFor, type ArtifactLimitKey } from '@/lib/relay/artifact-limits'
 import { assessQuestionCoverage, extractExplicitBuyerQuestions, hasInventedAvailability } from '@/lib/relay/buyer-questions'
+import { verifyClaims } from '@/lib/relay/claim-grounding'
 import { validateRecipientGreeting } from '@/lib/identity/greeting'
 
 /**
@@ -959,6 +960,20 @@ export function evaluateCommunication(input: CommunicationGateInput): Communicat
   const ungrounded = ungroundedClaim(input.text, input.grounding, input.approvedClaims)
   if (ungrounded) {
     failures.push({ kind: 'unsupported_claim', reason: ungrounded })
+  }
+  // Claim-level grounding: a consequential claim (number, client, capability,
+  // timeline, price, promise) whose key terms are absent from the approved
+  // evidence is a hard failure. Hedged claims are unverifiable and skipped;
+  // conversational text is never extracted.
+  const claimCheck = verifyClaims(input.text, {
+    grounding: input.grounding,
+    approvedClaims: input.approvedClaims,
+  })
+  for (const excerpt of claimCheck.unsupported) {
+    failures.push({
+      kind: 'grounding',
+      reason: `Unsupported claim not in the approved evidence: "${excerpt}"`,
+    })
   }
   // Wrong company is a hard identity failure: the draft would land in front of
   // the wrong organization. A missing company stays a regeneratable quality
