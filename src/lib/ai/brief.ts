@@ -30,10 +30,36 @@ import {
 import { approvedClaimsFromSender } from '@/lib/relay/message-forge'
 import { productRevisionKey } from '@/lib/relay/product-marketing'
 import type { GenerationPermission } from '@/lib/relay/draft-generation-state'
+import type { DbClient } from '@/lib/db/types'
+import type { AuthContext } from '@/lib/auth/organization'
+import {
+  LEARNED_PREFERENCE_CHARS,
+  PREFERENCE_MAX_CHARS,
+  retrieveCommunicationPreferences,
+  type LearningCategory,
+} from '@/lib/relay/learning'
+
+/**
+ * Type-only contract: the draft route may preload advisory preferences onto
+ * the generation input (same pattern as transcript-context.ts). The writer
+ * prompt reads the field through `buildCommunicationBrief`; no shared file
+ * changes are needed to carry it.
+ */
+declare module '@/lib/ai/draft' {
+  interface DraftInput {
+    /** Advisory preferences preloaded by the route; never a gate override. */
+    learnedPreferences?: ReadonlyArray<{ category: LearningCategory; preference: string }>
+  }
+}
 
 export type CommunicationBriefInput = Partial<DraftInput> & {
   /** Already-loaded research findings; the selector never re-analyzes them. */
   researchFindings?: EvidenceThreadContext['researchFindings']
+  /**
+   * Advisory writing guidance from approved feedback, already retrieved and
+   * bounded. Never a permission, suppression, grounding or identity override.
+   */
+  learnedPreferences?: ReadonlyArray<{ category: LearningCategory; preference: string }>
 }
 
 /** Approximate token ceiling for the rendered brief. */
@@ -83,6 +109,8 @@ export interface CommunicationBrief {
    * the product is revised, so a cached prompt/keyed draft cannot outlive it.
    */
   product: { name: string; description: string; approvedClaims: string[]; revision: string } | null
+  /** Bounded advisory preferences; empty when none apply. Never a gate override. */
+  learnedPreferences: Array<{ category: LearningCategory; preference: string }>
 }
 
 /** Objectives where naming an approved product is a legitimate commercial move. */
@@ -93,6 +121,28 @@ const PRODUCT_OBJECTIVES: ReadonlySet<CommercialObjective> = new Set<CommercialO
 function clip(text: string, max: number): string {
   const t = String(text ?? '').replace(/\s+/g, ' ').trim()
   return t.length > max ? `${t.slice(0, max - 1)}…` : t
+}
+
+/**
+ * Defense-in-depth bound on advisory preferences. Retrieval already bounds
+ * count and rendered chars; this keeps a directly-supplied field from flooding
+ * the prompt. Advisory only — it never touches permission or grounding.
+ */
+function normalizeLearnedPreferences(
+  prefs: ReadonlyArray<{ category: LearningCategory; preference: string }> | undefined,
+): Array<{ category: LearningCategory; preference: string }> {
+  const out: Array<{ category: LearningCategory; preference: string }> = []
+  let rendered = ''
+  for (const item of prefs ?? []) {
+    const preference = clip(String(item?.preference ?? ''), PREFERENCE_MAX_CHARS)
+    if (!preference) continue
+    const piece = `${item.category}: ${preference}`
+    const next = out.length === 0 ? piece : `${rendered}; ${piece}`
+    if (next.length > LEARNED_PREFERENCE_CHARS) break
+    rendered = next
+    out.push({ category: item.category, preference })
+  }
+  return out
 }
 
 function tokens(text: string): string[] {
@@ -397,6 +447,7 @@ export function compileCommunicationBrief(input: CommunicationBriefInput): Commu
     messageReason: message.reason,
     neverClaim,
     product,
+    learnedPreferences: normalizeLearnedPreferences(input.learnedPreferences),
   }
 }
 
@@ -432,6 +483,9 @@ export function buildCommunicationBrief(input: CommunicationBriefInput): string 
       ? `Contradictions: ${brief.contradictions.map((c) => `${c.a} vs ${c.b} on "${c.subject}"`).join('; ')}`
       : '',
     `Move: ${brief.bestMove}`,
+    brief.learnedPreferences.length > 0
+      ? `Learned preferences: ${brief.learnedPreferences.map((p) => `${p.category}: ${p.preference}`).join('; ')}`
+      : '',
     brief.product
       ? `Product: ${brief.product.name} — ${brief.product.description}${brief.product.approvedClaims.length ? ` · Approved claims: ${brief.product.approvedClaims.join('; ')}` : ''} · revision ${brief.product.revision} · mention only if it genuinely fits their need`
       : '',
@@ -444,4 +498,31 @@ export function buildCommunicationBrief(input: CommunicationBriefInput): string 
 /** Rough token estimate (4 chars/token) so the ceiling is testable without a tokenizer. */
 export function estimateBriefTokens(brief: string): number {
   return Math.ceil(brief.length / 4)
+}
+
+/** Draft kinds are LinkedIn-first; Upwork is its own channel. */
+function draftChannel(type: CommunicationBriefInput['type']): string | null {
+  if (type === 'upwork') return 'upwork'
+  return type ? 'linkedin' : null
+}
+
+/**
+ * Retrieve the org's advisory preferences for this brief's profile/channel/
+ * objective and render the brief with them. Scoped by the most specific match;
+ * REVOKED rows never come back. Preferences are advisory writing guidance
+ * only: the permission, suppression, grounding and identity gates are still
+ * compiled from their own authorities and still run.
+ */
+export async function buildCommunicationBriefWithLearning(
+  input: CommunicationBriefInput,
+  client: DbClient,
+  auth: AuthContext,
+): Promise<string> {
+  const brief = compileCommunicationBrief(input)
+  const preferences = await retrieveCommunicationPreferences(client, auth, {
+    profileId: input.profile?.id ?? input.generationContext?.profile.id ?? null,
+    channel: draftChannel(input.type),
+    objective: brief.objective,
+  })
+  return buildCommunicationBrief({ ...input, learnedPreferences: preferences })
 }
