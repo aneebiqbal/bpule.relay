@@ -75,17 +75,17 @@ describe('V12.1 one-word factual answers', () => {
 
   it('requires the client\'s own word', () => {
     const r = evaluateCommunication({ ...replyBase, text: 'Hi Iker, is a solid choice. Do you run it self-hosted or on HCP?' })
-    expect(r.kinds).toContain('grounding')
+    expect(r.kinds).toContain('question_coverage')
   })
 
   it('passes when the word is used', () => {
     const r = evaluateCommunication({ ...replyBase, text: 'Hi Iker, Vault is a solid choice. Do you run it self-hosted or on HCP?' })
-    expect(r.kinds).not.toContain('grounding')
+    expect(r.kinds).not.toContain('question_coverage')
   })
 
   it('does not flag a politeness token', () => {
     const r = evaluateCommunication({ ...replyBase, latestInbound: 'Possibly.', text: 'Hi Iker, thanks for considering. I will leave the details here.' })
-    expect(r.kinds).not.toContain('grounding')
+    expect(r.kinds).not.toContain('question_coverage')
   })
 })
 
@@ -104,7 +104,7 @@ describe('V12.1 greeting and company correction', () => {
       latestInbound: 'Meridian is not us. We are Blue Harbor Ferries, a ferry operator.',
       text: 'Hi Dana, my mistake, wrong company. Since you run a fleet booking platform, is anything there giving your team trouble?',
     })
-    expect(r.kinds).toContain('grounding')
+    expect(r.kinds).toContain('question_coverage')
   })
 
   it('passes when the corrected company is used', () => {
@@ -115,7 +115,7 @@ describe('V12.1 greeting and company correction', () => {
       latestInbound: 'Meridian is not us. We are Blue Harbor Ferries, a ferry operator.',
       text: 'Hi Dana, my mistake, I mixed up Blue Harbor Ferries with another lead. Thanks for the correction.',
     })
-    expect(r.kinds).not.toContain('grounding')
+    expect(r.kinds).not.toContain('question_coverage')
   })
 
   it('flags "saw <company> is hiring"', () => {
