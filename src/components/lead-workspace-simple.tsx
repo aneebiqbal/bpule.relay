@@ -7,8 +7,9 @@ import {
   Send, Reply, MessageSquare, X, Copy, Check, Trophy, Clock,
   Building2, ExternalLink, AlertTriangle, Sparkles,
   XCircle, Target, CalendarDays, Flame,
-  ChevronDown, ChevronUp, Mail, Archive, RefreshCw,
+  ChevronDown, ChevronUp, Mail, Archive, RefreshCw, FileText,
 } from 'lucide-react'
+import type { StoredTranscriptContext, TranscriptContextKind } from '@/lib/relay/transcript-context'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { LeadScoreRing } from '@/components/score-ring'
@@ -59,6 +60,8 @@ interface DraftMeta {
   modelUsed?: string
   attempts?: number
   pickReason?: string
+  /** Per-call cost rows returned by the draft API; absent on older responses. */
+  callLog?: Array<{ costTier?: string; host?: string; estimatedCostUsd?: number }>
   selfCheck?: { qualityGateReasons?: string[]; test1Note?: string; test2Note?: string }
   qualityState?: {
     status?: 'PASS' | 'REGENERATE' | 'REVIEW'
@@ -113,6 +116,15 @@ export function LeadWorkspace({
   // show what evidence the draft may cite (top 1-2). No extra fetch: these come
   // from the same draft stream.
   const [proofItems, setProofItems] = useState<ProofItem[] | null>(null)
+  // Rep-supplied transcript/document context (Workstream 8). The form stays
+  // collapsed so the composer is unchanged by default.
+  const [storedContext, setStoredContext] = useState<StoredTranscriptContext | null>(null)
+  const [contextKind, setContextKind] = useState<TranscriptContextKind>('transcript')
+  const [contextText, setContextText] = useState('')
+  const [contextAttribution, setContextAttribution] = useState('')
+  const [contextApproved, setContextApproved] = useState(false)
+  const [contextSaving, setContextSaving] = useState(false)
+  const [contextError, setContextError] = useState<string | null>(null)
   // The explicit draft lifecycle: a policy skip and a generator failure must
   // never look the same (QA BUG-012).
   const [needsRescoring, setNeedsRescoring] = useState(false)
@@ -155,6 +167,17 @@ export function LeadWorkspace({
       .catch(() => {})
     return () => { cancelled = true }
   }, [])
+
+  // Stored user context is read-only here; a failure leaves it absent, which
+  // means the draft is generated without extra context — never a broken panel.
+  useEffect(() => {
+    let cancelled = false
+    fetch(`/api/leads/${lead.id}/context`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => { if (!cancelled) setStoredContext(data?.context ?? null) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [lead.id])
 
   useEffect(() => {
     let cancelled = false
@@ -252,6 +275,36 @@ export function LeadWorkspace({
     } catch { /* non-fatal */ }
     finally { setRefreshingSignals(false) }
   }, [lead.id, refreshingSignals])
+
+  const saveContext = useCallback(async () => {
+    if (contextSaving) return
+    setContextError(null)
+    if (!contextText.trim()) {
+      setContextError('Paste a transcript or document excerpt first.')
+      return
+    }
+    setContextSaving(true)
+    try {
+      const res = await fetch(`/api/leads/${lead.id}/context`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: contextKind,
+          excerpt: contextText,
+          attribution: contextAttribution,
+          approved: contextApproved,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error((data as { error?: string }).error || 'Could not save context.')
+      setStoredContext(data.context ?? null)
+      setContextText(''); setContextAttribution(''); setContextApproved(false)
+    } catch (err) {
+      setContextError(err instanceof Error ? err.message : 'Could not save context.')
+    } finally {
+      setContextSaving(false)
+    }
+  }, [lead.id, contextSaving, contextKind, contextText, contextAttribution, contextApproved])
 
   const generateDraft = useCallback(async (type: Mode) => {
     if (!type) return
@@ -508,11 +561,12 @@ export function LeadWorkspace({
     || draftMeta?.selfCheck?.test2Note
     || null
   // The preparation surface reads stored lead state only; a proof row arrives
-  // from the draft stream and is never re-derived here. Extension point for
-  // media context: a captioned transcript would enter as another evidence row
-  // here — no ingestion function exists yet, so none is invented.
+  // from the draft stream and is never re-derived here. A captioned transcript
+  // or document excerpt enters separately, as labelled user context (Workstream
+  // 8) — never as an evidence row.
   const selectedEvidence = (proofItems ?? []).slice(0, 2)
   const senderLine = senderProfileName ?? 'No sending profile assigned'
+  const costSummary = draftCostSummary(draftMeta?.callLog)
 
   return (
     <div className="space-y-6">
@@ -914,7 +968,84 @@ export function LeadWorkspace({
               {(generationMs != null || draftMeta) && (
                 <p><span className="font-medium text-ink">Speed:</span> {generationMs != null ? `${generationMs} ms` : '—'}{draftMeta?.modelUsed ? ` · ${draftMeta.modelUsed}` : ''}{typeof draftMeta?.attempts === 'number' ? ` · ${draftMeta.attempts} attempt(s)` : ''}</p>
               )}
+              {storedContext && (
+                <p className="sm:col-span-2">
+                  <span className="font-medium text-ink">User context:</span> {storedContext.kind} · {storedContext.attribution || 'rep-provided'} ·{' '}
+                  {storedContext.approved ? 'approved' : 'not approved as evidence'} · “{clipProof(storedContext.excerpt, 120)}”
+                </p>
+              )}
             </div>
+
+            {/* Details: full evidence attribution, routing mode/model and cost.
+                Collapsed by default so the preparation view stays concise. */}
+            <details className="mt-3 border-t border-line/40 pt-3">
+              <summary className="cursor-pointer select-none text-[11px] font-medium text-cobalt-ink hover:underline">Details</summary>
+              <div className="mt-2 space-y-1 text-[11px] text-graphite">
+                {selectedEvidence.length > 0
+                  ? selectedEvidence.map((item) => (
+                      <p key={item.id}>Evidence: {clipProof(item.projectSummary)} · {evidenceAttribution(item, senderLine)}</p>
+                    ))
+                  : <p>Evidence: none matched.</p>}
+                <p>Routing: {objectiveLabel ?? 'Automatic'} · {commMode} mode · model {draftMeta?.modelUsed ?? '—'}{typeof draftMeta?.attempts === 'number' ? ` · ${draftMeta.attempts} attempt(s)` : ''}</p>
+                {costSummary && <p>Generation cost: {costSummary}</p>}
+                {storedContext && (
+                  <p>User context: {storedContext.attribution || 'rep-provided'} · {storedContext.approved ? 'approved as evidence' : 'not approved as evidence'}</p>
+                )}
+              </div>
+            </details>
+
+            {/* Rep-supplied transcript/document context. Text only; no media is
+                read. Collapsed so the composer stays concise. */}
+            <details className="mt-3 border-t border-line/40 pt-3">
+              <summary className="cursor-pointer select-none text-[11px] font-medium text-cobalt-ink hover:underline">
+                <span className="inline-flex items-center gap-1"><FileText className="size-3" /> Transcript / document context</span>
+              </summary>
+              <div className="mt-2 space-y-2">
+                <p className="text-[11px] text-graphite">
+                  Paste a transcript or document excerpt to ground the next draft. It is injected as clearly-labelled user context — never as approved evidence unless you approve it. No media is read or processed.
+                </p>
+                <div className="flex items-end gap-2">
+                  <label className="text-[11px] text-stone">
+                    Type
+                    <select
+                      value={contextKind}
+                      onChange={(e) => setContextKind(e.target.value as TranscriptContextKind)}
+                      className="ml-1 rounded-md border border-line bg-bone px-2 py-1 text-[12px] text-ink"
+                    >
+                      <option value="transcript">Transcript</option>
+                      <option value="document">Document</option>
+                    </select>
+                  </label>
+                  <label className="flex-1 text-[11px] text-stone">
+                    Source attribution (optional)
+                    <input
+                      value={contextAttribution}
+                      onChange={(e) => setContextAttribution(e.target.value)}
+                      placeholder="e.g. Upwork interview transcript"
+                      className="mt-1 w-full rounded-md border border-line bg-bone px-2 py-1.5 text-[12px] text-ink"
+                    />
+                  </label>
+                </div>
+                <textarea
+                  value={contextText}
+                  onChange={(e) => setContextText(e.target.value)}
+                  rows={4}
+                  placeholder="Paste the excerpt (text only)…"
+                  className="w-full rounded-md border border-line bg-bone px-2 py-1.5 text-[12px] text-ink"
+                />
+                <label className="flex items-center gap-1.5 text-[11px] text-graphite">
+                  <input type="checkbox" checked={contextApproved} onChange={(e) => setContextApproved(e.target.checked)} />
+                  Approve as evidence (optional — otherwise context only)
+                </label>
+                {contextError && <p role="alert" className="text-[11px] text-status-danger">{contextError}</p>}
+                <div className="flex items-center gap-2">
+                  <Button size="sm" onClick={saveContext} loading={contextSaving} disabled={contextSaving || !contextText.trim()}>
+                    <Check className="size-3" /> Save context
+                  </Button>
+                  {storedContext && <span className="text-[11px] text-graphite">Saved · {storedContext.kind}</span>}
+                </div>
+              </div>
+            </details>
           </div>
 
           {generating && !draftText && (
@@ -1266,6 +1397,24 @@ function StatusPill({ label }: { label: string }) {
 function clipProof(text: string | null | undefined, max = 180): string {
   const t = (text ?? '').replace(/\s+/g, ' ').trim()
   return t.length > max ? `${t.slice(0, max - 1)}…` : t
+}
+
+/** Source attribution for one evidence row: who sent it, which proof, and
+ * whether the client may be named. Pure — unit-tested without a DOM. */
+export function evidenceAttribution(item: ProofItem, senderLine: string): string {
+  const client = item.clientName ? `client ${item.clientName}` : 'client not nameable'
+  return `Source: ${senderLine} · proof ${item.id} · ${client}`
+}
+
+/** Total estimated cost from the draft API's call log; null when absent/zero. */
+export function draftCostSummary(
+  callLog: Array<{ costTier?: string; host?: string; estimatedCostUsd?: number }> | undefined,
+): string | null {
+  if (!callLog || callLog.length === 0) return null
+  const total = callLog.reduce((sum, call) => sum + (typeof call.estimatedCostUsd === 'number' ? call.estimatedCostUsd : 0), 0)
+  if (total <= 0) return null
+  const hosts = [...new Set(callLog.map((call) => call.host).filter((h): h is string => Boolean(h)))].join(', ')
+  return `$${total.toFixed(4)}${hosts ? ` · ${hosts}` : ''}`
 }
 
 function timeAgo(iso: string | null, now: number = Date.now()): string {
