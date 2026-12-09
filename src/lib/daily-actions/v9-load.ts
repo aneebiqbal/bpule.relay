@@ -8,6 +8,9 @@
 import type { DbClient } from '@/lib/db/types'
 import { listTrainingProgress } from '@/lib/training/service'
 import { listDossiers } from '@/lib/opportunities/service'
+import { getDefaultIcpProfile } from '@/lib/opportunities/icp'
+import { loadSourceHealth } from '@/lib/opportunities/sources'
+import { rankDossiers } from '@/lib/opportunities/shortlist'
 import { EMPTY_V9_QUEUE, firstUntouchedTrainingDay, type V9TodayQueue } from './v9-queue'
 
 export async function loadV9TodayQueue(
@@ -15,21 +18,24 @@ export async function loadV9TodayQueue(
   orgId: string,
   repId: string,
 ): Promise<V9TodayQueue> {
-  const [dossiers, progress] = await Promise.all([
+  const [dossiers, progress, icp, sourceHealth] = await Promise.all([
     listDossiers(client, orgId, { limit: 50 }).catch(() => []),
     listTrainingProgress(client, orgId, repId).catch(() => []),
+    getDefaultIcpProfile(client, orgId).catch(() => null),
+    loadSourceHealth(client, orgId).catch(() => []),
   ])
   if (dossiers.length === 0 && progress.length === 0) return EMPTY_V9_QUEUE
 
-  const open = dossiers
-    .filter((row) => (row.status === 'OPEN' || row.status === 'QUALIFIED') && !row.converted_lead_id)
-    .slice(0, 3)
+  // Today shows the same qualified rank as the manager shortlist, not raw
+  // insertion order: converted/archived, rejected, ICP-floor and stale rows are
+  // excluded by rankDossiers.
+  const open = (icp ? rankDossiers(dossiers, icp, new Date(), { sourceHealth, limit: 3 }) : [])
     .map((row) => ({
-      id: row.id,
-      companyName: row.company_name,
-      title: row.title,
-      urgency: row.urgency,
-      recommendedAction: row.recommended_action,
+      id: row.dossier.id,
+      companyName: row.dossier.company_name,
+      title: row.dossier.title,
+      urgency: row.dossier.urgency,
+      recommendedAction: row.dossier.recommended_action,
     }))
 
   const started = new Set(
