@@ -149,7 +149,7 @@ Default run (all 7 fixture cases, 4 used for generation):
 
 - **8 draft generations**: 3 before + 1 teaching + 3 after + 1 post-revoke.
 - **Up to 8 blinded judge calls** (one per recorded draft).
-- **16 model calls total**, plus 2 `retrieve` + 1 `record` + 1 `revoke` DB
+- **16 model calls total**, plus 1 `record` + 4 `retrieve` + 1 `revoke` DB
   round-trips. No org-wide or repeated sampling.
 
 The run is bounded and does not loop over the fixture. `RELAY_V131_LEARNING_BENCH_ONLY`
