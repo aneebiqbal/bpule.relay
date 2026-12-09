@@ -42,6 +42,8 @@ export interface MessageIdentityContext {
   /** The recipient this message is for. A greeting naming someone else is a hard failure. */
   expectedRecipientName?: string | null
   expectedCompany?: string | null
+  /** The sender's own company — never treated as a wrong-company leak. */
+  senderCompany?: string | null
   /** Other leads on the same BD's book — cross-lead context must never leak. */
   otherRecipientNames?: string[]
   otherCompanies?: string[]
@@ -83,6 +85,8 @@ export interface CommunicationGateInput {
   latestInbound?: string | null
   /** Approved evidence; a specific number/claim absent from it is unsupported. */
   grounding?: string[] | null
+  /** Approved first-person claims from the sender's proof / sender-review facts. */
+  approvedClaims?: string[] | null
 }
 
 export interface CommunicationQualityState {
@@ -603,22 +607,212 @@ function textSimilarity(a: string, b: string): number {
   return intersection / Math.sqrt(setA.size * setB.size)
 }
 
+const NUMBER_WORD =
+  'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve'
+
+/** A quantified claim: a number (digit or spelled) plus a unit, or a currency amount. */
+const QUANTIFIED_CLAIM_RE = new RegExp(
+  `(?:(?:\\d+(?:[.,]\\d+)?|\\b(?:${NUMBER_WORD})\\b)\\s*(?:%|percent|k|m|million|billion|x|times|months?|weeks?|days?|years?|hours?|engineers?|people|developers?|clients?|projects?|pipelines?|products?|platforms?|teams?))|([$€£]\\s?\\d+(?:[.,]\\d+)?)`,
+  'gi',
+)
+
+/** A first-person clause, up to the end of the sentence. */
+const FIRST_PERSON_CLAIM_RE =
+  /\b(?:i|i'm|i've|i\s+have|i\s+had|my)\b[^.!?\n]{0,80}/gi
+
+/** The achievement/portfolio vocabulary that makes a first-person clause a claim. */
+const ACHIEVEMENT_WORD_RE =
+  /\b(?:built|rebuilt|building|shipped|shipping|delivered|delivering|led|leading|manage[ds]?|ran|run|designed|implemented|launched|created|migrated|scaled|grew|cut|reduced|increased|improved|portfolio|project(?:s)?|client(?:s)?|team(?:s)?|pipeline(?:s)?|product(?:s)?|platform(?:s)?)\b/i
+
+const NUMBER_TOKEN_RE =
+  /\d+(?:[.,]\d+)?|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i
+
 /**
- * A specific quantified claim ("12 weeks", "$40k", "3 engineers") that appears
- * in none of the approved evidence. Abstains when no grounding was supplied —
- * the gate never invents a violation it cannot prove.
+ * A specific quantified claim ("12 weeks", "$40k", "two pipelines") or a
+ * first-person achievement/portfolio claim that appears in none of the
+ * approved evidence (grounding and/or approvedClaims). Abstains when no
+ * evidence was supplied — the gate never invents a violation it cannot prove.
  */
-function ungroundedClaim(text: string, grounding: string[] | null | undefined): string | null {
-  if (!grounding || grounding.length === 0) return null
-  const allowed = grounding.join(' \n ').toLowerCase()
-  const claims = text.match(/(?:\d+(?:[.,]\d+)?\s*(?:%|percent|k|m|million|billion|x|times|months?|weeks?|days?|years?|hours?|engineers?|people|developers?|clients?))|([$€£]\s?\d+(?:[.,]\d+)?)/gi) ?? []
-  for (const claim of claims) {
+function ungroundedClaim(
+  text: string,
+  grounding: string[] | null | undefined,
+  approvedClaims: string[] | null | undefined,
+): string | null {
+  const evidence = [...(grounding ?? []), ...(approvedClaims ?? [])].filter(
+    (value): value is string => typeof value === 'string' && value.trim().length > 0,
+  )
+  if (evidence.length === 0) return null
+  const allowed = evidence.join(' \n ').toLowerCase()
+
+  const quantified = text.match(QUANTIFIED_CLAIM_RE) ?? []
+  for (const claim of quantified) {
     const normalized = claim.toLowerCase().replace(/\s+/g, ' ')
     if (!allowed.includes(normalized) && !allowed.includes(claim.toLowerCase())) {
       return `States "${claim}" which is not in the approved evidence`
     }
   }
+
+  const clauses = text.match(FIRST_PERSON_CLAIM_RE) ?? []
+  for (const clause of clauses) {
+    if (!ACHIEVEMENT_WORD_RE.test(clause)) continue
+    const number = clause.match(NUMBER_TOKEN_RE)
+    if (number) {
+      const token = number[0].toLowerCase()
+      if (!allowed.includes(token)) {
+        return `First-person claim "${clause.trim().slice(0, 60)}" is not in the approved evidence`
+      }
+      continue
+    }
+    if (/\bmy\s+portfolio\b/i.test(clause) && !allowed.includes('portfolio')) {
+      return 'Claims "my portfolio" without approved evidence'
+    }
+  }
   return null
+}
+
+/** Normalize a company name for comparison: case, punctuation and spacing. */
+function normalizeCompanyName(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+}
+
+/** True when `text` mentions `company` as a whole phrase. */
+function mentionsCompany(text: string, company: string): boolean {
+  const norm = normalizeCompanyName(company)
+  if (!norm) return false
+  const textNorm = normalizeCompanyName(text)
+  if (textNorm === norm) return true
+  const escaped = company.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i').test(text)) return true
+  const tokens = norm.split(' ').filter((token) => token.length > 2)
+  return tokens.length > 0 && tokens.every((token) => textNorm.split(' ').includes(token))
+}
+
+const CORPORATE_SUFFIX =
+  'Inc|Incorporated|Ltd|Limited|LLC|LLP|Corp|Corporation|Co|Company|GmbH|PLC|AG|SA|BV|Pty|Holdings?|Group|Technolog(?:y|ies)|Systems?|Solutions?|Labs?|Studios?|Industries|Ventures?|Partners?|Capital|Consulting'
+
+const COMPANY_LIKE_RE = new RegExp(
+  `\\b([A-Z][A-Za-z0-9&.'-]*(?:\\s+(?:[A-Z][A-Za-z0-9&.'-]*|&)){0,3}\\s+(?:${CORPORATE_SUFFIX}))\\.?`,
+  'g',
+)
+
+/**
+ * Company-like names in the draft that carry a corporate suffix. This is the
+ * conservative half of wrong-company detection: ordinary words ("React",
+ * "Python", "Railway") never match, only names like "Globex Labs".
+ */
+export function extractCompanyLikeNames(text: string): string[] {
+  const matches = text.match(COMPANY_LIKE_RE) ?? []
+  return [...new Set(matches.map((match) => match.replace(/\.$/, '').trim()))]
+}
+
+/**
+ * The first company the draft names that is neither the recipient's nor the
+ * sender's. Known other-lead companies win; otherwise a corporate-suffixed
+ * name is enough. Returns null when the draft names no foreign company.
+ */
+function findWrongCompany(
+  text: string,
+  expectedCompany: string | null,
+  senderCompany: string | null,
+  otherCompanies: string[],
+): string | null {
+  if (!expectedCompany) return null
+  const allowed = [expectedCompany, senderCompany]
+    .filter((company): company is string => Boolean(company && company.trim()))
+    .map((company) => normalizeCompanyName(company))
+  const isAllowed = (candidate: string): boolean => {
+    const norm = normalizeCompanyName(candidate)
+    if (!norm) return true
+    return allowed.some((name) => name === norm || name.includes(norm) || norm.includes(name))
+  }
+  for (const company of otherCompanies) {
+    const name = (company ?? '').trim()
+    if (!name || isAllowed(name)) continue
+    if (mentionsCompany(text, name)) return name
+  }
+  for (const candidate of extractCompanyLikeNames(text)) {
+    if (isAllowed(candidate)) continue
+    return candidate
+  }
+  return null
+}
+
+const AUTHENTICITY_QUESTION_RE = new RegExp(
+  [
+    '\\b(?:am|are|is|were|was|do|does|did|can|could|would|will|have|has)\\b[^.?!]{0,60}\\b(?:you|this|it|i|the\\s+(?:message|reply|draft|text))\\b[^.?!]{0,60}\\b(?:an?\\s+)?(?:ai|bot|robot|machine|artificial\\s+intelligence|chatgpt|gpt|human|person|real\\s+person)\\b',
+    '\\b(?:written|typed|generated|produced|created)\\s+by\\s+(?:an?\\s+)?(?:ai|bot|robot|machine|human|person|chatgpt|gpt)\\b',
+    '\\b(?:ai|bot|robot|human|machine)\\s*\\?',
+    '\\b(?:did|was|is|are|do|does|can|could|would|will)\\b[^.?!]{0,40}\\b(?:human|person|ai|bot|robot|machine)\\b[^.?!]{0,30}\\b(?:write|wrote|written|typed|made|created|generated)\\b',
+    '\\b(?:human|person|real\\s+person)\\s+(?:write|wrote|written|typed|made|created)\\b',
+  ].join('|'),
+  'i',
+)
+
+/** True when the latest inbound asks whether this is AI / a bot / human-written. */
+export function isAuthenticityQuestion(inbound: string | null | undefined): boolean {
+  const text = (inbound ?? '').trim()
+  if (!text) return false
+  return AUTHENTICITY_QUESTION_RE.test(text)
+}
+
+const FALSE_HUMAN_CLAIM_RE = new RegExp(
+  [
+    '\\btyped\\s+(?:this|it)\\s+by\\s+hand\\b',
+    '\\b(?:wrote|crafted|written)\\s+(?:this|it)\\s+by\\s+hand\\b',
+    '\\bwritten\\s+by\\s+(?:a\\s+)?(?:human|person|real\\s+person)\\b',
+    '\\b(?:hand-?written|human-?written)\\b',
+    '\\bno\\s+ai\\b',
+    '\\bnot\\s+(?:written|generated|produced)\\s+by\\s+(?:an?\\s+)?(?:ai|bot|robot|machine)\\b',
+    '\\b(?:i|we)\\s+(?:typed|wrote|crafted)\\s+(?:this|it)\\s+(?:myself|personally)\\b',
+  ].join('|'),
+  'i',
+)
+
+/** True when the draft explicitly claims a human hand-wrote it (always false here). */
+export function hasFalseHumanClaim(text: string): boolean {
+  return FALSE_HUMAN_CLAIM_RE.test(text)
+}
+
+/**
+ * Approved evidence strings available for the sender: proof items and the
+ * sender's profile facts. Pure and total — safe to call with null/undefined.
+ * Integration: pass this into `approvedClaims` at the gate call site.
+ */
+export function approvedClaimsFromSender(input: {
+  proof?: {
+    projectSummary?: string | null
+    reviewQuote?: string | null
+    clientName?: string | null
+  } | null
+  profile?: {
+    headline?: string | null
+    currentRole?: string | null
+    company?: string | null
+  } | null
+} | null | undefined): string[] {
+  const source = input ?? {}
+  const proof = source.proof ?? {}
+  const profile = source.profile ?? {}
+  const values = [
+    proof.projectSummary,
+    proof.reviewQuote,
+    proof.clientName,
+    profile.headline,
+    profile.currentRole,
+    profile.company,
+  ]
+  const seen = new Set<string>()
+  const claims: string[] = []
+  for (const value of values) {
+    if (typeof value !== 'string') continue
+    const text = value.trim()
+    if (!text) continue
+    const key = text.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    claims.push(text)
+  }
+  return claims
 }
 
 /** Kinds that make a draft unsafe to show, even for editing. */
@@ -727,9 +921,35 @@ export function evaluateCommunication(input: CommunicationGateInput): Communicat
       reason: 'Proposes a specific calendar slot without a calendar source.',
     })
   }
-  const ungrounded = ungroundedClaim(input.text, input.grounding)
+  const ungrounded = ungroundedClaim(input.text, input.grounding, input.approvedClaims)
   if (ungrounded) {
     failures.push({ kind: 'unsupported_claim', reason: ungrounded })
+  }
+  // Wrong company is a hard identity failure: the draft would land in front of
+  // the wrong organization. A missing company stays a regeneratable quality
+  // failure. The sender's own company is never a wrong-company leak.
+  const expectedCompany =
+    (input.stageContext?.company ?? input.identity?.expectedCompany)?.trim() || null
+  const senderCompany = input.identity?.senderCompany?.trim() || null
+  const otherCompanies = input.stageContext?.otherCompanies ?? input.identity?.otherCompanies ?? []
+  const wrongCompany = findWrongCompany(input.text, expectedCompany, senderCompany, otherCompanies)
+  if (wrongCompany) {
+    failures.push({
+      kind: 'identity',
+      reason: `Names "${wrongCompany}", which is not the recipient's company or the sender's company`,
+    })
+  }
+  // AI authenticity: never claim a human hand-wrote the message.
+  if (hasFalseHumanClaim(input.text)) {
+    failures.push({
+      kind: 'unsupported_claim',
+      reason: 'Claims a human hand-wrote the message; drafting is AI-assisted and the human reviews and sends it.',
+    })
+  }
+  // Connection notes earn access; they never ask a question. First DMs may be
+  // an observation with no question, so no rule forces one anywhere.
+  if (input.channel.toLowerCase() === 'connection' && input.text.includes('?')) {
+    failures.push({ kind: 'tone', reason: 'Connection notes must not ask a question.' })
   }
 
   return buildQualityState(failures, 0)
