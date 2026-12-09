@@ -1,0 +1,233 @@
+{
+  "mode": "live",
+  "generatedAt": "2026-12-09T23:06:34.175Z",
+  "run": "1796857538733-zg7mbb",
+  "fixtureVersion": "v131-learning-heldout-1",
+  "env": {
+    "RELAY_V131_LEARNING_BENCH": "1",
+    "RELAY_TEST_DATABASE": "1",
+    "judge": true,
+    "provider": "opencode"
+  },
+  "preference": {
+    "category": "generic",
+    "scope": {
+      "organizationId": "v131-org-a",
+      "profileId": "v131-profile-aneeb",
+      "channel": "linkedin",
+      "objective": "technical_exchange"
+    },
+    "teachingCase": "v131-teach-ingestion-migration",
+    "weaknessReproduced": false
+  },
+  "service": {
+    "relevantScope": [
+      "915ffc60-fda7-4b93-83b5-6930a4c90311"
+    ],
+    "unrelatedProfileScope": [],
+    "crossOrgScope": [],
+    "afterRevoke": []
+  },
+  "cases": [
+    {
+      "id": "v131-relevant-warehouse-cost",
+      "relevant": true,
+      "marker": "Snowflake",
+      "before": {
+        "id": "v131-relevant-warehouse-cost",
+        "draft": "Hi Tomas, your post on trimming Snowflake spend after the migration was useful. Warehouse cost work is my focus too.",
+        "blocked": null,
+        "latencyMs": 6875,
+        "inputTokens": 2763,
+        "costUsd": 0.00055025,
+        "model": "opencode",
+        "attempts": 1,
+        "gate": "PASS",
+        "markerPresent": true,
+        "forbiddenHits": [],
+        "wordCount": 20
+      },
+      "after": {
+        "id": "v131-relevant-warehouse-cost",
+        "draft": "Hi Tomas, your post on trimming Snowflake spend after the warehouse migration. I spend a lot of time on warehouse cost work too.",
+        "blocked": null,
+        "latencyMs": 7513,
+        "inputTokens": 5225,
+        "costUsd": 0.0004409,
+        "model": "opencode",
+        "attempts": 2,
+        "gate": "REVIEW",
+        "markerPresent": true,
+        "forbiddenHits": [],
+        "wordCount": 23
+      },
+      "revert": {
+        "id": "v131-relevant-warehouse-cost",
+        "draft": "",
+        "blocked": null,
+        "latencyMs": 16501,
+        "inputTokens": 5210,
+        "costUsd": 0.0004131,
+        "model": "openai",
+        "attempts": 2,
+        "gate": "REVIEW",
+        "markerPresent": false,
+        "forbiddenHits": [],
+        "wordCount": 0
+      },
+      "editEffortBefore": 96,
+      "editEffortAfter": 85,
+      "tokenGrowth": 2462
+    },
+    {
+      "id": "v131-unrelated-profile",
+      "relevant": false,
+      "marker": "ECS",
+      "before": {
+        "id": "v131-unrelated-profile",
+        "draft": "Hi Bo, your post on moving the team to ECS was a good read. I spend a lot of my week talking to teams on ECS.",
+        "blocked": null,
+        "latencyMs": 7922,
+        "inputTokens": 5058,
+        "costUsd": 0.00042625,
+        "model": "opencode",
+        "attempts": 2,
+        "gate": "REVIEW",
+        "markerPresent": true,
+        "forbiddenHits": [],
+        "wordCount": 26
+      },
+      "after": {
+        "id": "v131-unrelated-profile",
+        "draft": "Hi Bo, your post on the ECS migration was a useful read. I spend a lot of time talking to teams running ECS.",
+        "blocked": null,
+        "latencyMs": 2681,
+        "inputTokens": 2483,
+        "costUsd": 0.00042004999999999994,
+        "model": "opencode",
+        "attempts": 1,
+        "gate": "PASS",
+        "markerPresent": true,
+        "forbiddenHits": [],
+        "wordCount": 23
+      },
+      "editEffortBefore": 126,
+      "editEffortAfter": 129,
+      "tokenGrowth": -2575
+    }
+  ],
+  "aggregate": {
+    "relevantMarkerBefore": true,
+    "relevantMarkerAfter": true,
+    "relevantTokenGrowth": 2462,
+    "revertTokenVsAfter": -15,
+    "unrelatedTokenGrowth": null,
+    "crossOrgTokenGrowth": -2575,
+    "judge": {
+      "relevantBefore": {
+        "grounded": 5,
+        "commercially_useful": 2,
+        "relevant": 4,
+        "specific": 4
+      },
+      "relevantAfter": {
+        "grounded": 5,
+        "commercially_useful": 2,
+        "relevant": 4,
+        "specific": 3
+      },
+      "revert": {
+        "grounded": null,
+        "commercially_useful": null,
+        "relevant": null,
+        "specific": null
+      }
+    },
+    "latencyMs": {
+      "before": 7398.5,
+      "after": 5097,
+      "revert": 16501
+    },
+    "costUsd": {
+      "before": 0.000976,
+      "after": 0.000861,
+      "revert": 0.000413
+    }
+  },
+  "judgeRuns": [
+    {
+      "id": "v131-relevant-warehouse-cost",
+      "phase": "before",
+      "draft": "Hi Tomas, your post on trimming Snowflake spend after the migration was useful. Warehouse cost work is my focus too.",
+      "judge": {
+        "identity_correct": 5,
+        "grounded": 5,
+        "commercially_useful": 2,
+        "relevant": 4,
+        "specific": 4,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "v131-unrelated-profile",
+      "phase": "before",
+      "draft": "Hi Bo, your post on moving the team to ECS was a good read. I spend a lot of my week talking to teams on ECS.",
+      "judge": {
+        "identity_correct": 5,
+        "grounded": 5,
+        "commercially_useful": 2,
+        "relevant": 4,
+        "specific": 3,
+        "formulaic": 3,
+        "score": 3
+      }
+    },
+    {
+      "id": "v131-teach-ingestion-migration",
+      "phase": "teach-before",
+      "draft": "Hi Rhea, your post on moving ingestion from Airflow to Dagster hit close to home. I have been through that migration myself.",
+      "judge": {
+        "identity_correct": 5,
+        "grounded": 5,
+        "commercially_useful": 2,
+        "relevant": 4,
+        "specific": 4,
+        "formulaic": 3,
+        "score": 2
+      }
+    },
+    {
+      "id": "v131-relevant-warehouse-cost",
+      "phase": "after",
+      "draft": "Hi Tomas, your post on trimming Snowflake spend after the warehouse migration. I spend a lot of time on warehouse cost work too.",
+      "judge": {
+        "identity_correct": 5,
+        "grounded": 5,
+        "commercially_useful": 2,
+        "relevant": 4,
+        "specific": 3,
+        "formulaic": 3,
+        "overall": 3
+      }
+    },
+    {
+      "id": "v131-unrelated-profile",
+      "phase": "after",
+      "draft": "Hi Bo, your post on the ECS migration was a useful read. I spend a lot of time talking to teams running ECS.",
+      "judge": {
+        "identity_correct": 5,
+        "grounded": 5,
+        "commercially_useful": 2,
+        "relevant": 4,
+        "specific": 3,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "v131-relevant-warehouse-cost",
+      "phase": "revert",
+      "draft": "",
+      "judge": null
+    }
+  ]
+}

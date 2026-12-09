@@ -8,7 +8,7 @@
     "scope": {
       "organizationId": "v131-org-a",
       "profileId": "v131-profile-aneeb",
-      "channel": "connection",
+      "channel": "linkedin",
       "objective": "technical_exchange"
     },
     "teachingCase": "v131-teach-ingestion-migration",
