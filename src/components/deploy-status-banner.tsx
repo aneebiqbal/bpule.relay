@@ -4,8 +4,8 @@
  * Deploy progress banner.
  *
  * Polls /api/deploy-status and, while a deploy is active, shows a slim bar with
- * an indeterminate progress animation and the commit being deployed. When the
- * deploy finishes it confirms briefly and fades. Hidden otherwise.
+ * an indeterminate progress animation and the commit being deployed. A failed
+ * deploy stays until dismissed; a healthy/live state is hidden.
  */
 import { useEffect, useState } from 'react'
 
@@ -25,6 +25,8 @@ function shortSha(sha: string | null): string {
 
 export function DeployStatusBanner() {
   const [status, setStatus] = useState<DeployStatus>(IDLE)
+  // Dismissal must survive the next poll, or a failed deploy reappears in <4s.
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -61,7 +63,9 @@ export function DeployStatusBanner() {
     )
   }
 
-  if (status.state === 'failed') {
+  const dismissKey = status.sha && status.startedAt ? `${status.sha}:${status.startedAt}` : null
+
+  if (status.state === 'failed' && dismissKey !== null && dismissedKey !== dismissKey) {
     return (
       <div role="alert" className="fixed inset-x-0 top-0 z-[60] bg-status-danger text-bone">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-2">
@@ -71,7 +75,10 @@ export function DeployStatusBanner() {
           </span>
           <button
             type="button"
-            onClick={() => setStatus(IDLE)}
+            onClick={() => {
+              setDismissedKey(dismissKey)
+              setStatus(IDLE)
+            }}
             className="rounded-md border border-bone/40 px-2 py-0.5 text-[11px] font-medium"
           >
             Dismiss

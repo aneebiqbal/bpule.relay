@@ -344,7 +344,7 @@ export function JobsWorkspace(props: JobsWorkspaceProps) {
             Genuinely available remote roles, matched to verified profile evidence — never invented fit.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="hidden text-xs text-stone sm:inline">
             Last synced <RelativeTime value={props.lastSyncAt} />
           </span>
@@ -525,7 +525,7 @@ export function JobsWorkspace(props: JobsWorkspaceProps) {
             <div className="col-span-full rounded-2xl border border-dashed border-line bg-bone-raised/50 p-10 text-center">
               <Briefcase className="mx-auto mb-3 size-5 text-stone" aria-hidden />
               <p className="text-sm font-medium text-ink">No jobs in this view yet.</p>
-              <p className="mt-1 text-xs text-graphite">Run discovery, or widen the view. Saved jobs persist across refreshes.</p>
+              <p className="mt-1 text-xs text-graphite">Run discovery, or widen the view.</p>
             </div>
           )}
         </div>

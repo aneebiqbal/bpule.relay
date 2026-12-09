@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ChevronDown } from 'lucide-react'
 import { cn } from 'cn'
@@ -41,17 +41,35 @@ function groupIdentitiesByPerson(
 export function ProfileSwitcher({ role, compact, className }: ProfileSwitcherProps) {
   const { identities, active: activeIdentity, selectIdentity } = useActiveIdentity()
   const [identityOpen, setIdentityOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!identityOpen) return
+    function onPointerDown(event: MouseEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setIdentityOpen(false)
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setIdentityOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [identityOpen])
 
   const orderedIdentities = activeIdentity
     ? [activeIdentity, ...identities.filter((identity) => identity.id !== activeIdentity.id)]
     : identities
 
   return (
-    <div className={cn('relative', className)}>
+    <div ref={rootRef} className={cn('relative', className)}>
       <button
         type="button"
         onClick={() => setIdentityOpen((open) => !open)}
         aria-expanded={identityOpen}
+        aria-haspopup="menu"
         className={cn(
           'flex max-w-[220px] items-center gap-2 rounded-md border border-line bg-bone-raised text-left transition-colors hover:border-orange/30',
           compact ? 'px-2 py-1.5' : 'px-2.5 py-2',
