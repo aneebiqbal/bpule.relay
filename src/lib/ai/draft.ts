@@ -178,9 +178,9 @@ function messageKind(input: DraftInput): string {
   const ceiling = budget ? `${budget.min}–${budget.max} words` : null
   switch (input.type) {
     case 'dm':
-      return `LinkedIn DM. One job${job ? ` (${job})` : ''}. ${ceiling ?? '20–55 words'}. One observation, one question.`
+      return `LinkedIn DM. One job${job ? ` (${job})` : ''}. ${ceiling ?? '20–55 words'}. Open by naming the specific thing they wrote, built or shipped — never a praise adjective. One observation, one question. Never "I work on similar problems".`
     case 'connection':
-      return `LinkedIn connection note. Earn access only. ${ceiling ?? '14-20 words'}. Hard cap 120 characters. Specific observation plus a genuine overlap and a simple reason to connect. Plain sentences only: no question marks, no slashes, no dashes. No pitch. No praise. No service description. Sounds natural spoken aloud.`
+      return `LinkedIn connection note. Earn access only. ${ceiling ?? '14-20 words'}. Hard cap 120 characters. First line names the specific thing they wrote, built or shipped (a post, project, technology or decision) — never a praise adjective. Then one sentence on a concrete overlap: a technology, a problem or a decision you have actually worked on. No pitch. No praise. No service description. Sounds natural spoken aloud. Plain sentences only: no question marks, no slashes, no dashes.`
     case 'upwork':
       return `Upwork cover letter. Specific to the job. No biography dump. ${ceiling ?? '50-150 words'}. One relevant project shape, one specific need from the job, one easy next step.`
     case 'followup':

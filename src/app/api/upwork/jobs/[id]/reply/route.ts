@@ -20,6 +20,7 @@ import {
 } from '@/lib/profiles/assigned-profiles'
 import { classifyClientMessage } from '@/lib/conversation/intent'
 import { resolveRecipientIdentity } from '@/lib/identity/contract'
+import { evaluateCommunication } from '@/lib/relay/message-forge'
 
 /**
  * POST /api/upwork/jobs/[id]/reply
@@ -216,10 +217,27 @@ export async function POST(
       reply = reply.replace(re, '')
     }
 
+    // One deterministic gate for every generation path. This route has its own
+    // prompt, so without this the canonical identity/grounding/permission checks
+    // would only run on the LinkedIn draft path.
+    const gate = evaluateCommunication({
+      text: reply,
+      channel: 'reply',
+      identity: { expectedRecipientName: job.clientName ?? null, expectedCompany: null },
+      permission: 'permitted',
+      threadStatus: 'VERIFIED',
+      priorMessages: (job.messages ?? [])
+        .filter((m) => m.sentText && m.type === 'cover')
+        .map((m) => m.sentText as string),
+      latestInbound: body.clientMessage,
+      grounding: [job.title ?? '', job.description ?? ''],
+    })
+
     return NextResponse.json({
       reply: reply.replace(/\s{2,}/g, ' ').trim(),
       selfCheckPassed: result.data.self_check_passed,
       selfCheckNote: result.data.self_check_note,
+      qualityState: gate,
       profileId: senderProfile.profile.id,
       evidenceUsed: generationContext.rankedProof.map((p) => ({ id: p.id, kind: p.kind, title: p.title, url: p.url })),
       // Workspace context: who the client is, what they last asked for, why this

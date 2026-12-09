@@ -59,6 +59,14 @@ interface DraftMeta {
   attempts?: number
   pickReason?: string
   selfCheck?: { qualityGateReasons?: string[]; test1Note?: string; test2Note?: string }
+  qualityState?: {
+    status?: 'PASS' | 'REGENERATE' | 'REVIEW'
+    passed?: boolean
+    unsafe?: boolean
+    action?: string | null
+    actionHint?: string | null
+    reasons?: string[]
+  } | null
 }
 
 interface Props {
@@ -859,6 +867,24 @@ export function LeadWorkspace({
                 <p role="alert" className="flex items-start gap-1.5 text-[12px] text-status-danger">
                   <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {UNFILLED_VALUES_MESSAGE}
                 </p>
+              )}
+              {draftMeta?.qualityState && draftMeta.qualityState.status !== 'PASS' && (
+                <div
+                  role="status"
+                  className={`flex items-start gap-2 rounded-lg px-3 py-2 text-[11px] ${
+                    draftMeta.qualityState.unsafe
+                      ? 'bg-status-danger/5 text-status-danger'
+                      : 'bg-status-warning/5 text-graphite'
+                  }`}
+                >
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {draftMeta.qualityState.action || 'Review this draft before sending.'}
+                    {draftMeta.qualityState.reasons?.length ? (
+                      <span className="block text-graphite">{draftMeta.qualityState.reasons.slice(0, 2).join(' · ')}</span>
+                    ) : null}
+                  </span>
+                </div>
               )}
               <div className="rounded-lg border border-line/70 bg-bone-raised/40 p-2 text-[11px] text-graphite" aria-label="Generation context">
                 <p><span className="font-medium text-ink">Recipient:</span> {recipient.fullName ?? 'Unknown'}{recipient.role ? ` · ${recipient.role}` : ''}{recipient.company ? ` · ${recipient.company}` : ''}</p>

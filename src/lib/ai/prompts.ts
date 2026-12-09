@@ -14,7 +14,7 @@ export const SURVEILLANCE_RULES = `Opening rule: A greeting is usually appropria
 
 export const CTA_RULES = `CTA rule: One question or CTA maximum. Never ask for a call, meeting, or intro on first touch. Do not offer a free read, analysis, audit, or "quick write-up" unless they asked. Connection notes have no pitch and no CTA beyond existing. A first DM ends on one specific question. A follow-up adds one new reason or closes — never "just following up".`
 
-export const SPECIFICITY_RULES = `Specificity rule: use at most one current fact from ALLOWED_NOW. If swapping the name and company would still make the message usable, it is too generic. If the personalization only proves you researched them, remove it. Historical company or role facts are not current opportunity.`
+export const SPECIFICITY_RULES = `Specificity rule: the first line must name the specific thing they built, wrote, shipped or decided — a project, post, technology, metric or decision. Never open with praise ("great post", "solid read", "enjoyed your content", "love your work") and never with "I work on similar problems". If swapping the name and company would still make the message usable, it is too generic. If the personalization only proves you researched them, remove it. Historical company or role facts are not current opportunity. Use at most one current fact from ALLOWED_NOW.`
 
 export const VOICE_RULES = `Voice rule: the sender is ONE person. Write in first person singular. Never use 'we', 'our', or 'us' for the sender. Never mention a team, a headcount, or anyone else doing the work. Never echo a prospect quote in first person — if they said "we are hiring", do not write "we are hiring".`
 
@@ -22,6 +22,7 @@ export const FORMATTING_RULES = `FORMATTING RULES:
 - Never use em dashes (— or –) anywhere. Use commas, periods, or plain sentences.
 - Never write "Hi Name —" or "Name —" — use a comma: "Hi Name,".
 - Never use emojis or exclamation marks.
+- Use the recipient's name once, in the greeting. Never repeat it in the body.
 - Write the shortest message that does the one job.
 - Budgets: connection notes are at most 120 characters (about 14-20 words). First DM 20-55 words, follow-up 15-45, interested reply 30-70. These are ceilings, not targets.
 - One observation. One question.`

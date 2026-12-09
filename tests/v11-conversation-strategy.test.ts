@@ -6,7 +6,7 @@ import {
   selectReplyObjective,
   type ReplyContext,
 } from '@/lib/relay/conversation-engine'
-import { extractDeferralHorizon, resolveConversationIntent } from '@/lib/conversation/intent'
+import { classifyClientMessage, extractDeferralHorizon, resolveConversationIntent } from '@/lib/conversation/intent'
 import {
   buildRevenueStrategy,
   emptyConversationKnowledge,
@@ -253,5 +253,34 @@ describe('V11 — deferral timing and stickiness', () => {
 
     const reopened = resolveConversationIntent(['Not right now, maybe next quarter.', 'Actually, send me the details'])
     expect(reopened.deferred).toBe(false)
+  })
+})
+
+describe('V12 — closure and referral coverage', () => {
+  it('reads a paused/deprioritized engagement as a decline, not interest', () => {
+    for (const text of [
+      'We decided to pause all external work. Thanks anyway.',
+      'We went in a different direction. No follow-ups please.',
+      'We have put the project on hold.',
+      'We have deprioritized this for now.',
+    ]) {
+      const intent = resolveConversationIntent([text])
+      expect(intent.declined || intent.class === 'CLOSED', text).toBe(true)
+    }
+  })
+
+  it('a decline that offers a referral is a referral, not a rejection', () => {
+    const intent = resolveConversationIntent([
+      'Not for us, but my co-founder brother runs a fleet company — I can intro you.',
+    ])
+    expect(intent.class).not.toBe('NEGATIVE')
+    expect(intent.declined).toBe(false)
+  })
+
+  it('a referral does not suppress a reply', () => {
+    expect(classifyClientMessage('Not for us, but I can intro you to my brother.').intent).toBe('referral')
+    expect(objectiveFromThread(resolveConversationIntent([
+      'Not for us, but I can intro you to my brother.',
+    ]))).not.toBe('no_action')
   })
 })
