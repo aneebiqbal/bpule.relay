@@ -256,6 +256,23 @@ describe('buildCommunicationBrief — structured compile', () => {
     expect(brief.neverClaim).toContain('their budget')
   })
 
+  it('surfaces canonical thingsNotToClaim and prohibited proof claims', () => {
+    const input = briefInput({
+      lead: baseLead({
+        canonicalIntelligence: {
+          profile: richProfile(),
+          outreachContext: { thingsNotToClaim: ['their funding round'] },
+        },
+      }),
+      generationContext: {
+        evidence: { proofCards: [{ forbiddenClaims: ['a 10x speedup'] }] },
+      },
+    })
+    const brief = compileCommunicationBrief(input)
+    expect(brief.neverClaim).toContain('their funding round')
+    expect(brief.neverClaim).toContain('a 10x speedup')
+  })
+
   it('uses only trusted history (unverified inbound is excluded)', () => {
     const brief = compileCommunicationBrief(briefInput())
     expect(brief.history).toHaveLength(2)
