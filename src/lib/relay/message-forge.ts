@@ -910,7 +910,7 @@ export function evaluateCommunication(input: CommunicationGateInput): Communicat
         const token = corrected[1].split(/\s+/)[0].toLowerCase()
         if (token.length >= 3 && !input.text.toLowerCase().includes(token)) {
           failures.push({
-            kind: 'grounding',
+            kind: 'question_coverage',
             reason: `Client corrected the company to "${corrected[1]}"; the reply does not use it.`,
           })
         }
@@ -1028,7 +1028,7 @@ export function evaluateCommunication(input: CommunicationGateInput): Communicat
       const used = contentTokens.some((t) => input.text.toLowerCase().includes(t.toLowerCase()))
       if (!used) {
         failures.push({
-          kind: 'grounding',
+          kind: 'question_coverage',
           reason: `Does not use the client's own word "${contentTokens[0]}" in the reply.`,
         })
       }
