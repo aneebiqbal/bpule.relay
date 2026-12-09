@@ -33,6 +33,7 @@ import {
 } from '@/lib/relay/draft-generation-state'
 import { logClientViolation } from '@/lib/relay/violation-kinds'
 import { ScoreBreakdown } from '@/components/score-breakdown'
+import { MessageFlagControl, useLeadFeedback } from '@/components/conversation/message-flag'
 import { DecisionExplainability } from '@/components/leads/decision-explain'
 import { DecisionTraceView } from '@/components/leads/decision-trace-view'
 import { buildDecisionTrace } from '@/lib/relay/decision-trace'
@@ -153,6 +154,9 @@ export function LeadWorkspace({
   const messages = lead.messages ?? []
   const lastInbound = messages.filter((m) => m.direction === 'inbound').at(0) ?? null
   const [decisionCtx, setDecisionCtx] = useState<DecisionContext | null>(null)
+  // Rep weak-message flags, keyed by message id — the Overview history flags
+  // generated/sent outbound messages in place, no separate page.
+  const { byMessage: feedbackByMessage, reload: reloadFeedback } = useLeadFeedback(lead.id)
 
   // Published products for marketing mode. A failure leaves the list empty,
   // which means no product pitch — never a broken composer.
@@ -1297,6 +1301,16 @@ export function LeadWorkspace({
                     {msg.sentAt && <span>· {timeAgo(msg.sentAt, now)}</span>}
                   </div>
                   <p className="text-[13px] text-ink whitespace-pre-wrap">{msg.sentText || (msg.type === 'connection' ? 'Connection request sent (no note).' : '(empty)')}</p>
+                  {msg.direction !== 'inbound' && (msg.sentText || msg.type !== 'connection') && (
+                    <div className="mt-1">
+                      <MessageFlagControl
+                        leadId={lead.id}
+                        messageId={msg.id}
+                        item={feedbackByMessage.get(msg.id) ?? null}
+                        onFlagged={reloadFeedback}
+                      />
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
