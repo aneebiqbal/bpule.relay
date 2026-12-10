@@ -17,6 +17,7 @@ import {
   projectPublishedProducts,
   publishEntry,
   registerProduct,
+  upsertEntry,
   type CompanyKnowledgeEntry,
 } from '@/lib/knowledge/service'
 
@@ -303,6 +304,23 @@ describe('company products lifecycle', () => {
     await expect(getEntry(db.client, 'org-b', 'entry-1')).rejects.toBeInstanceOf(KnowledgeEntryNotFound)
     expect(await listPublishedProducts(db.client, 'org-b')).toEqual([])
     expect(await listPublishedProducts(db.client, 'org-a')).toHaveLength(1)
+  })
+
+  it('derives a marketable product from a title/body Knowledge entry (UI create path)', async () => {
+    const db = fakeDb()
+    const draft = await upsertEntry(db.client, {
+      orgId: 'org-a',
+      actorRepId: 'rep-admin',
+      category: 'product',
+      title: 'Relay',
+      body: 'Operational sales platform.',
+    })
+    expect(draft.product).toMatchObject({ name: 'Relay', description: 'Operational sales platform.' })
+
+    await publishEntry(db.client, 'org-a', draft.id, 'rep-admin')
+    const products = await listPublishedProducts(db.client, 'org-a')
+    expect(products).toHaveLength(1)
+    expect(products[0].profile.name).toBe('Relay')
   })
 
   it('reuses an explicit key as a new version instead of duplicating the product', async () => {
