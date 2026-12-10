@@ -22,6 +22,11 @@ export type TaskEventType =
   | 'TASK_TRANSFER_APPROVED'
   | 'TASK_TRANSFER_DECLINED'
   | 'TASK_TRANSFER_CANCELLED'
+  | 'TASK_EDITED'
+  | 'TASK_TARGET_CHANGED'
+  | 'TASK_PROGRESS_CHANGED'
+  | 'TASK_DUPLICATED'
+  | 'TASK_RECURRENCE_GENERATED'
 
 /** What a WAITING task is blocked on. */
 export type TaskWaitingOn = 'ADMIN' | 'REP' | 'CLIENT' | 'EXTERNAL'
@@ -154,6 +159,12 @@ export interface CreateAssignedTaskInput {
   profileId?: string | null
   jobId?: string | null
   revenueIdentityId?: string | null
+  quantityTarget?: number | null
+  quantityCompleted?: number
+  reminderAt?: string | null
+  /** Stable recurrence identity; unique per organization. */
+  recurrenceKey?: string | null
+  recurrenceTemplateId?: string | null
 }
 
 export async function createAssignedTask(
@@ -222,6 +233,11 @@ export async function createAssignedTask(
       priority: input.priority ?? 'NORMAL',
       due_at: dueAt,
       status: 'OPEN',
+      quantity_target: input.quantityTarget ?? null,
+      quantity_completed: input.quantityCompleted ?? 0,
+      reminder_at: input.reminderAt ?? null,
+      recurrence_key: input.recurrenceKey ?? null,
+      recurrence_template_id: input.recurrenceTemplateId ?? null,
     })
     .select('*')
     .single()
@@ -356,7 +372,7 @@ export async function reassignAssignedTask(
 }
 
 /** The actor may act on a task when they hold it, created it, or manage its scope. */
-async function canOperateOnTask(
+export async function canOperateOnTask(
   client: DbClient,
   auth: AuthContext,
   task: AssignedTaskRow,

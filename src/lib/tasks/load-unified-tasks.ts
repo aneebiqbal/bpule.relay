@@ -12,6 +12,7 @@ import {
   listUnreadTaskCommentCounts,
   resolveTaskAssigneeScope,
 } from '@/lib/tasks/assigned-tasks'
+import { materializeRecurringTasks } from '@/lib/tasks/assignment'
 import { toUnifiedTaskFromAction, toUnifiedTaskFromAssigned } from '@/lib/tasks/map-unified-task'
 import type { UnifiedTask } from '@/lib/tasks/types'
 
@@ -33,6 +34,14 @@ export async function loadUnifiedTasks(input: {
   const store = await createScoutStore()
   const client = store.getSupabaseClient()
   const { auth, derivedActions, forRepId, includeCompleted } = input
+
+  // Recurring channel activities materialize into the same store before the
+  // read, so manager surfaces see today's occurrences. Idempotent: the stable
+  // recurrence key makes a repeat run a no-op. Only a manager/admin/owner may
+  // trigger generation — a rep must not be able to create work for others.
+  if (auth.isManager || auth.isAdmin || auth.isOwner) {
+    await materializeRecurringTasks(client, auth).catch(() => null)
+  }
 
   const rows = await listAssignedTaskRows(client, auth, {
     includeCompleted: includeCompleted ?? true,

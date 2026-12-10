@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth/current'
-import { getAuthContext } from '@/lib/auth/organization'
+import { getAuthContext, type AuthContext } from '@/lib/auth/organization'
 import { createScoutStore } from '@/lib/store'
 import { buildRoleContext } from '@/lib/relay/role-intelligence'
 import { buildRelayQueue, filterQueueByRole } from '@/lib/relay/queue-engine'
@@ -15,6 +15,7 @@ import {
 } from '@/lib/rep-home/profile-scope'
 import { actionDeepLink } from '@/lib/rep-home/action-presentation'
 import { loadUnifiedTasks, listAssignableReps, canActorAssignTasks } from '@/lib/tasks/load-unified-tasks'
+import { listTaskTemplates } from '@/lib/tasks/assignment'
 import { TaskWorkspaceView } from '@/components/tasks/task-workspace-view'
 import { getPeopleDirectory } from '@/lib/operations/page-context'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
@@ -29,13 +30,14 @@ export default async function TasksPage() {
 
   const showAssignee = auth.isManager || auth.isAdmin || auth.isOwner
   const canAssign = await canActorAssignTasks(auth)
-  const [derivedActions, reps, directory, composerOptions, transferTargets] = await Promise.all([
+  const [derivedActions, reps, directory, composerOptions, transferTargets, templates] = await Promise.all([
     loadDerivedActionsForCurrentUser(),
     listAssignableReps(auth),
     showAssignee ? getPeopleDirectory().catch(() => null) : Promise.resolve(null),
     canAssign ? loadComposerOptions(auth.orgId).catch(() => null) : Promise.resolve(null),
     // Handoff requests need the org list even when the viewer cannot assign.
     loadTransferTargets(auth.orgId),
+    canAssign ? loadTemplates(auth).catch(() => []) : Promise.resolve([]),
   ])
 
   const tasks = await loadUnifiedTasks({
@@ -61,6 +63,7 @@ export default async function TasksPage() {
         leads={composerOptions?.leads ?? []}
         profiles={composerOptions?.profiles ?? []}
         transferTargets={transferTargets}
+        templates={templates}
       />
     </Suspense>
   )
@@ -99,6 +102,12 @@ async function loadComposerOptions(orgId: string): Promise<{
       }))
       .sort((a, b) => a.name.localeCompare(b.name)),
   }
+}
+
+/** Reusable daily templates. Optional: the workspace works without them. */
+async function loadTemplates(auth: AuthContext) {
+  const store = await createScoutStore()
+  return listTaskTemplates(store.getSupabaseClient(), auth)
 }
 
 /** Org reps a handoff may be requested to. Bounded, names only. */

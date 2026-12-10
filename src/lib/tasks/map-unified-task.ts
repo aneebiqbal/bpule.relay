@@ -147,6 +147,12 @@ export function toUnifiedTaskFromAssigned(
     preparation: stagePresentation.preparation,
     nextMilestone: stagePresentation.nextMilestone,
     preparationMinutes: enrich?.preparationMinutes ?? null,
+    quantityTarget: row.quantity_target ?? null,
+    quantityCompleted: row.quantity_completed ?? 0,
+    reminderAt: row.reminder_at ?? null,
+    // The row carries the template link; the recurrence rule lives on the
+    // template, so the mapper never guesses it.
+    recurrenceTemplateId: row.recurrence_template_id ?? null,
   }
 }
 
