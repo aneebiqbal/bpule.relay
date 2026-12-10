@@ -282,7 +282,7 @@ describe('OPERATIONAL DIAGNOSTICS', () => {
       operational_jobs: [
         jobRow({ id: 'p1', state: 'pending' }),
         jobRow({ id: 'p2', state: 'pending' }),
-        jobRow({ id: 'r1', state: 'running', attempt: 1, locked_at: NOW.toISOString() }),
+        jobRow({ id: 'r1', state: 'running', attempt: 1, locked_at: new Date(Date.now() - 60_000).toISOString() }),
         jobRow({
           id: 'r2',
           state: 'running',
