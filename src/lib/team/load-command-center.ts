@@ -1,4 +1,4 @@
-import { getPeopleDirectory, type OpsPageContext } from '@/lib/operations/page-context'
+import { assignableReps, getPeopleDirectory, type OpsPageContext } from '@/lib/operations/page-context'
 import { loadTeamDay } from '@/lib/rep-day/team'
 import { loadCoverageFacts, loadCoveragePlan } from '@/lib/coverage/load'
 import { loadDailyPlanProgress } from '@/lib/targets/load-plan-progress'
@@ -6,8 +6,20 @@ import { getOrganizationDailySummary } from '@/lib/execution/accountability'
 import { loadCanonicalProfileAssignments } from '@/lib/profiles/canonical'
 import { loadTimeline } from '@/lib/operations/activity'
 import { effectiveRepIds } from '@/lib/operations/scope'
-import { businessDateRange } from '@/lib/org-clock'
-import { deriveCommandCenter, type CommandCenterData, type CommandProfileFact } from './command-center'
+import { businessDateRange, currentInstant } from '@/lib/org-clock'
+import { listAssignedTaskRows } from '@/lib/tasks/assigned-tasks'
+import type { UnifiedTaskPriority, UnifiedTaskStatus } from '@/lib/tasks/types'
+import { listDossiers } from '@/lib/opportunities/service'
+import { activityLabel } from '@/lib/accountability/default-targets'
+import {
+  buildTeamOverview,
+  canPerformTeamAction,
+  deriveCommandCenter,
+  type CommandCenterData,
+  type CommandProfileFact,
+  type TeamOverview,
+} from './command-center'
+import type { CoverageStatus } from '@/lib/coverage/engine'
 
 /**
  * Load the Team Command Center in bounded, batched reads.
@@ -81,4 +93,272 @@ export async function loadTeamCommandCenter(ctx: OpsPageContext): Promise<Comman
     repNameById: new Map(directory.rows.map((row) => [row.repId, row.repName])),
     accountability: accountability ?? undefined,
   })
+}
+
+/* ------------------------------------------------------------------ *
+ * V15 Team workspace — one payload for the three tabs.
+ * ------------------------------------------------------------------ */
+
+export interface TeamProfileChannel {
+  identityId: string
+  channel: string
+  name: string
+  status: string
+}
+
+export interface TeamProfileLane {
+  planId: string
+  activityType: string
+  label: string
+  targetCount: number
+  completedCount: number
+}
+
+export interface TeamProfileRow {
+  id: string
+  name: string
+  role: string | null
+  company: string | null
+  url: string | null
+  platform: string
+  archived: boolean
+  channels: TeamProfileChannel[]
+  primary: { repId: string; name: string } | null
+  operators: Array<{ repId: string; name: string }>
+  backups: Array<{ repId: string; name: string }>
+  coverageStatus: CoverageStatus | 'NONE'
+  target: number
+  completed: number
+  remaining: number
+  lanes: TeamProfileLane[]
+}
+
+export interface TeamTaskRow {
+  id: string
+  title: string
+  description: string | null
+  kind: string
+  priority: UnifiedTaskPriority
+  status: UnifiedTaskStatus
+  dueAt: string | null
+  overdue: boolean
+  assignee: { repId: string; name: string }
+  profileId: string | null
+  profileName: string | null
+  identityId: string | null
+  channel: string | null
+  createdAt: string
+}
+
+export interface TeamWorkspaceData {
+  center: CommandCenterData
+  profiles: TeamProfileRow[]
+  tasks: TeamTaskRow[]
+  overview: TeamOverview
+  options: {
+    reps: Array<{ id: string; name: string }>
+    profiles: Array<{ id: string; name: string }>
+    identities: Array<{ id: string; profileId: string; channel: string; name: string }>
+    /** Roster active flag per rep; absent means active (legacy rows). */
+    activeByRep: Record<string, boolean>
+  }
+  permissions: {
+    isOwner: boolean
+    canManagePeople: boolean
+    canManageProfiles: boolean
+    canAssign: boolean
+    canManageTargets: boolean
+    canManageTasks: boolean
+  }
+}
+
+/**
+ * Load the whole Team workspace in one request: the command center (People +
+ * overview), the profile directory (Profiles) and assigned work (Work).
+ *
+ * Every figure is a canonical contract already used elsewhere — the workspace
+ * never recomputes a number the rest of the product would disagree with.
+ */
+export async function loadTeamWorkspace(ctx: OpsPageContext): Promise<TeamWorkspaceData> {
+  const center = await loadTeamCommandCenter(ctx)
+  const canonical = center.canonical ?? null
+  const progress = center.progress ?? []
+
+  const [reps, repActiveRows, profileRows, identityRows, planRows, taskRows, dossiers] = await Promise.all([
+    assignableReps(ctx),
+    ctx.client.from('reps').select('id, active').eq('organization_id', ctx.auth.orgId).limit(2000),
+    ctx.client
+      .from('profiles')
+      .select('id, display_name, full_name, label, current_role, company, profile_url, platform, archived_at')
+      .eq('organization_id', ctx.auth.orgId)
+      .limit(2000),
+    ctx.client
+      .from('revenue_identities')
+      .select('id, profile_id, channel, identity_name, status')
+      .eq('organization_id', ctx.auth.orgId)
+      .limit(5000),
+    ctx.client
+      .from('daily_target_plans')
+      .select('id, revenue_identity_id, activity_type, target_count, active')
+      .eq('organization_id', ctx.auth.orgId)
+      .eq('active', true)
+      .limit(5000),
+    listAssignedTaskRows(ctx.client, ctx.auth, { includeCompleted: false }).catch(() => []),
+    listDossiers(ctx.client, ctx.auth.orgId, { status: 'OPEN', limit: 500 }).catch(() => []),
+  ])
+
+  const repNameById = new Map([
+    ...center.directory.rows.map((row) => [row.repId, row.repName] as const),
+    ...((reps ?? []).map((row) => [row.id, row.name] as const)),
+  ])
+  const identityByProfile = new Map<string, TeamProfileChannel[]>()
+  const identityById = new Map<string, { id: string; profileId: string; channel: string; name: string }>()
+  for (const row of (identityRows.data ?? []) as Array<{
+    id: string
+    profile_id: string | null
+    channel: string
+    identity_name: string
+    status: string
+  }>) {
+    if (!row.profile_id) continue
+    const entry = { identityId: row.id, channel: row.channel, name: row.identity_name, status: row.status }
+    const list = identityByProfile.get(row.profile_id) ?? []
+    list.push(entry)
+    identityByProfile.set(row.profile_id, list)
+    identityById.set(row.id, { id: row.id, profileId: row.profile_id, channel: row.channel, name: row.identity_name })
+  }
+
+  const canonicalByProfile = new Map((canonical?.profiles ?? []).map((profile) => [profile.profileId, profile]))
+  const coverageStatusByProfile = new Map<string, CoverageStatus>(
+    center.coverage.profiles.map((profile) => [profile.profileId, profile.status]),
+  )
+  const progressByIdentity = new Map(progress.map((row) => [row.identityId, row]))
+  const plansByIdentity = new Map<string, Array<{ id: string; activityType: string; targetCount: number }>>()
+  for (const row of (planRows.data ?? []) as Array<{
+    id: string
+    revenue_identity_id: string
+    activity_type: string
+    target_count: number
+    active: boolean
+  }>) {
+    const list = plansByIdentity.get(row.revenue_identity_id) ?? []
+    list.push({ id: row.id, activityType: row.activity_type, targetCount: row.target_count })
+    plansByIdentity.set(row.revenue_identity_id, list)
+  }
+
+  const profiles: TeamProfileRow[] = (profileRows.data ?? [])
+    .map((row) => {
+      const channels = identityByProfile.get(row.id) ?? []
+      const assignment = canonicalByProfile.get(row.id)
+      const lanes: TeamProfileLane[] = []
+      let target = 0
+      let completed = 0
+      for (const channel of channels) {
+        const planProgress = progressByIdentity.get(channel.identityId)
+        if (planProgress) {
+          target += planProgress.target
+          completed += planProgress.completed
+        }
+        const completedByActivity = new Map(
+          (planProgress?.lanes ?? []).map((lane) => [lane.activityType, lane.completedCount]),
+        )
+        for (const plan of plansByIdentity.get(channel.identityId) ?? []) {
+          lanes.push({
+            planId: plan.id,
+            activityType: plan.activityType,
+            label: activityLabel(plan.activityType as never),
+            targetCount: plan.targetCount,
+            completedCount: completedByActivity.get(plan.activityType) ?? 0,
+          })
+        }
+      }
+      return {
+        id: row.id,
+        name: (row.display_name ?? row.full_name ?? row.label ?? 'Unnamed profile') as string,
+        role: (row.current_role as string | null) ?? null,
+        company: (row.company as string | null) ?? null,
+        url: (row.profile_url as string | null) ?? null,
+        platform: (row.platform as string) ?? 'other',
+        archived: Boolean(row.archived_at),
+        channels,
+        primary: assignment?.primaryRepId
+          ? { repId: assignment.primaryRepId, name: assignment.primaryRepName ?? repNameById.get(assignment.primaryRepId) ?? 'Unknown' }
+          : null,
+        operators: (assignment?.operators ?? []).map((seat) => ({
+          repId: seat.repId,
+          name: seat.repName || repNameById.get(seat.repId) || 'Unknown',
+        })),
+        backups: (assignment?.backups ?? []).map((seat) => ({
+          repId: seat.repId,
+          name: seat.repName || repNameById.get(seat.repId) || 'Unknown',
+        })),
+        coverageStatus: (coverageStatusByProfile.get(row.id) ?? 'NONE') as CoverageStatus | 'NONE',
+        target,
+        completed,
+        remaining: Math.max(0, target - completed),
+        lanes,
+      }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+
+  const profileNameById = new Map(profiles.map((profile) => [profile.id, profile.name]))
+  const now = currentInstant().toISOString()
+  const tasks: TeamTaskRow[] = (taskRows ?? []).map((row) => {
+    const identity = row.revenue_identity_id ? identityById.get(row.revenue_identity_id) : null
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description,
+      kind: row.kind,
+      priority: row.priority,
+      status: row.status,
+      dueAt: row.due_at,
+      overdue: Boolean(row.due_at && row.due_at < now && row.status !== 'DONE' && row.status !== 'CANCELLED'),
+      assignee: { repId: row.assignee_rep_id, name: repNameById.get(row.assignee_rep_id) ?? 'Unknown' },
+      profileId: row.profile_id,
+      profileName: row.profile_id ? profileNameById.get(row.profile_id) ?? null : null,
+      identityId: row.revenue_identity_id,
+      channel: identity?.channel ?? null,
+      createdAt: row.created_at,
+    }
+  })
+
+  const overview = buildTeamOverview({
+    summary: center.summary,
+    coverage: center.coverage,
+    matrix: center.matrix,
+    tasks: tasks.map((task) => ({ status: task.status, overdue: task.overdue })),
+    followUpsOverdue: center.directory.rows.reduce((sum, row) => sum + row.followUpsOverdue, 0),
+    opportunities: dossiers.length,
+  })
+
+  const actor = {
+    isOwner: ctx.auth.isOwner,
+    isAdmin: ctx.auth.isAdmin,
+    isManager: ctx.auth.isManager,
+    capabilities: ctx.auth.capabilities,
+  }
+
+  return {
+    center,
+    profiles,
+    tasks,
+    overview,
+    options: {
+      reps: (reps ?? []).map((row) => ({ id: row.id, name: row.name })),
+      profiles: profiles.map((profile) => ({ id: profile.id, name: profile.name })),
+      identities: [...identityById.values()],
+      activeByRep: Object.fromEntries(
+        ((repActiveRows.data ?? []) as Array<{ id: string; active: boolean }>).map((row) => [row.id, row.active !== false]),
+      ),
+    },
+    permissions: {
+      isOwner: ctx.auth.isOwner,
+      canManagePeople: canPerformTeamAction(actor, 'person.invite'),
+      canManageProfiles: canPerformTeamAction(actor, 'profile.create'),
+      canAssign: canPerformTeamAction(actor, 'profile.assign'),
+      canManageTargets: canPerformTeamAction(actor, 'target.edit'),
+      canManageTasks: canPerformTeamAction(actor, 'task.create'),
+    },
+  }
 }
