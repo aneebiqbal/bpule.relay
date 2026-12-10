@@ -4,6 +4,8 @@ import { safeErrorResponse } from '@/lib/errors'
 import { emitAction } from '@/lib/action-ledger'
 import { captureOutcome, findLatestSampleForLead } from '@/lib/dataset/service'
 import { recommendedActionForObjective } from '@/lib/sales/relationship-intelligence'
+import { statusTypeRecord } from '@/lib/sales/meetings'
+import { recordOutcomeEvent } from '@/lib/sales/outcome-events'
 
 const STATUS_TYPES = [
   'meeting_booked',
@@ -98,29 +100,15 @@ export async function POST(
       return NextResponse.json({ ok: true, status_type: statusType, lead_status: 'replied', objective, next_action: nextAction })
     }
 
-    let newStatus: 'won' | 'lost' | null = null
-    let conversationStage: 'interested' | 'meeting' | 'proposal' | 'contacted' | 'replied' | null = null
-
-    switch (statusType) {
-      case 'meeting_booked':
-        // A booked meeting is a meeting, not a won deal (src/lib/sales/meetings.ts).
-        // Lead status is left alone; the stage and a MEETING_BOOKED event record it.
-        conversationStage = 'meeting'
-        break
-      case 'interested':
-        conversationStage = 'interested'
-        break
-      case 'not_interested':
-      case 'closed':
-        newStatus = 'lost'
-        break
-      case 'no_response':
-        conversationStage = 'contacted'
-        break
-      case 'proposal_sent':
-        conversationStage = 'proposal'
-        break
+    // One canonical record per status_type (src/lib/sales/meetings.ts): a
+    // booked meeting is a meeting, never a won deal, and only the outcome route
+    // marks a lead won.
+    const record = statusTypeRecord(statusType)
+    if (!record) {
+      return NextResponse.json({ error: `Invalid status_type.` }, { status: 400 })
     }
+    const newStatus = record.leadStatus
+    const conversationStage = record.conversationStage
 
     if (newStatus) {
       await store.updateLeadStatus(id, newStatus)
@@ -132,9 +120,7 @@ export async function POST(
       })
     }
 
-    const actionType = statusType === 'meeting_booked' ? 'MEETING_BOOKED' as const
-      : statusType === 'interested' ? 'OPPORTUNITY_CREATED' as const
-      : null
+    const actionType = record.actionType
 
     const warnings: string[] = []
     if (actionType) {
@@ -154,6 +140,22 @@ export async function POST(
         // secondary but must never fail silently as a reported success.
         console.error('[status] action ledger failed:', error)
         warnings.push('The status changed, but the action ledger could not be recorded.')
+      }
+    }
+
+    // Canonical outcome event: one row per (lead, stage, UTC day). A repeated
+    // status change on the same day is a no-op, not a second event.
+    if (record.outcomeStage) {
+      try {
+        await recordOutcomeEvent(store.getSupabaseClient(), {
+          organizationId: lead.organizationId,
+          leadId: id,
+          stage: record.outcomeStage,
+          occurredAt: new Date().toISOString(),
+        })
+      } catch (error) {
+        console.error('[status] outcome event failed:', error)
+        warnings.push('The status changed, but the canonical outcome event could not be recorded.')
       }
     }
 

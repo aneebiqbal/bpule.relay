@@ -81,7 +81,7 @@ export function outcomeFromLeadStatus(status: LeadStatus | null | undefined): Sa
 }
 
 /** The conversation stage → the closest canonical outcome. */
-export function outcomeFromConversationStage(stage: ConversationStage | null | undefined): SalesOutcome {
+export function outcomeFromConversationStage(stage: string | null | undefined): SalesOutcome {
   switch (stage) {
     case 'won': return 'WON'
     case 'negotiation':
