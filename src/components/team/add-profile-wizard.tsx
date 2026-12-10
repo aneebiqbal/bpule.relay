@@ -1,5 +1,16 @@
 'use client'
 
+/**
+ * Add profile — the ONE compact create form.
+ *
+ * Default path: name, professional role, company, profile URL, primary operator
+ * and backup operator. One submit. The profile exists as soon as the form is
+ * saved — AI persona onboarding (CV upload) and channel detail are progressive
+ * disclosure behind "Advanced", never a prerequisite for a basic assignment.
+ *
+ * The write is the canonical `/api/team/profile-onboarding` endpoint; this
+ * component holds no second write path.
+ */
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -11,7 +22,7 @@ import { ChannelBadge } from '@/components/ui/channel-badge'
 import { channelLabel, normalizeChannel } from '@/lib/profiles/channel'
 import { pollBatch } from '@/lib/profile-intelligence/batch-poller'
 
-type Step = 'source' | 'review' | 'channels' | 'assign' | 'targets' | 'ready'
+type ChannelId = 'linkedin' | 'upwork' | 'direct_apply' | 'easy_apply'
 
 interface RepOption {
   id: string
@@ -20,7 +31,7 @@ interface RepOption {
 }
 
 interface ChannelState {
-  channel: 'linkedin' | 'upwork' | 'direct_apply' | 'easy_apply'
+  channel: ChannelId
   enabled: boolean
   identityName: string
   title: string
@@ -35,13 +46,11 @@ interface OnboardingResult {
   errors: string[]
 }
 
-const STEPS: Array<{ key: Step; label: string }> = [
-  { key: 'source', label: 'Person' },
-  { key: 'review', label: 'Knowledge' },
-  { key: 'channels', label: 'Channels' },
-  { key: 'assign', label: 'Assignment' },
-  { key: 'targets', label: 'Targets' },
-  { key: 'ready', label: 'Review' },
+const DEFAULT_CHANNELS: ChannelState[] = [
+  { channel: 'linkedin', enabled: true, identityName: '', title: '' },
+  { channel: 'direct_apply', enabled: false, identityName: '', title: '' },
+  { channel: 'easy_apply', enabled: false, identityName: '', title: '' },
+  { channel: 'upwork', enabled: false, identityName: '', title: '' },
 ]
 
 /**
@@ -57,12 +66,6 @@ function channelTargets(channel: string | null | undefined): Array<{ activityTyp
   }))
 }
 
-interface ReviewField {
-  label: string
-  value: string
-  state: 'extracted' | 'missing'
-}
-
 export function AddProfileWizard({
   reps,
   existingPeople = [],
@@ -74,52 +77,28 @@ export function AddProfileWizard({
   onClose: () => void
 }) {
   const router = useRouter()
-  const [step, setStep] = useState<Step>('source')
-  const [source, setSource] = useState<'paste' | 'upload'>('paste')
   const [fullName, setFullName] = useState('')
   const [title, setTitle] = useState('')
+  const [company, setCompany] = useState('')
+  const [profileUrl, setProfileUrl] = useState('')
+  const [primaryRepId, setPrimaryRepId] = useState('')
+  const [backupRepId, setBackupRepId] = useState('')
+  const [advanced, setAdvanced] = useState(false)
+  const [source, setSource] = useState<'paste' | 'upload'>('paste')
   const [summary, setSummary] = useState('')
   const [skills, setSkills] = useState('')
-  const [profileUrl, setProfileUrl] = useState('')
+  const [headline, setHeadline] = useState('')
+  const [channels, setChannels] = useState<ChannelState[]>(DEFAULT_CHANNELS)
   const [profileId, setProfileId] = useState<string | null>(null)
-  const [review, setReview] = useState<ReviewField[]>([])
-  const [channels, setChannels] = useState<ChannelState[]>([
-    { channel: 'linkedin', enabled: true, identityName: '', title: '' },
-    { channel: 'direct_apply', enabled: false, identityName: '', title: '' },
-    { channel: 'easy_apply', enabled: false, identityName: '', title: '' },
-    { channel: 'upwork', enabled: false, identityName: '', title: '' },
-  ])
-  const [repId, setRepId] = useState('')
-  const [repIds, setRepIds] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [processing, setProcessing] = useState(false)
-  const [result, setResult] = useState<OnboardingResult | null>(null)
-  const [targets, setTargets] = useState<Record<string, Record<string, number>>>({})
   const [error, setError] = useState<string | null>(null)
 
   const selectedChannels = channels.filter((channel) => channel.enabled)
-  const selectedRep = reps.find((rep) => rep.id === repId)
-
-  function buildReview(fields: {
-    fullName?: string
-    title?: string
-    summary?: string
-    skills?: string[]
-    profileUrl?: string
-  }): ReviewField[] {
-    const list: ReviewField[] = [
-      { label: 'Name', value: fields.fullName ?? '', state: fields.fullName ? 'extracted' : 'missing' },
-      { label: 'Title', value: fields.title ?? '', state: fields.title ? 'extracted' : 'missing' },
-      { label: 'Summary', value: fields.summary ?? '', state: fields.summary ? 'extracted' : 'missing' },
-      { label: 'Skills', value: (fields.skills ?? []).join(', '), state: (fields.skills ?? []).length > 0 ? 'extracted' : 'missing' },
-      { label: 'Profile URL', value: fields.profileUrl ?? '', state: fields.profileUrl ? 'extracted' : 'missing' },
-    ]
-    return list
-  }
-
-  function handleBatchCreated() {
-    // The uploader only creates the batch; processing is started explicitly.
-  }
+  const selectedPrimary = reps.find((rep) => rep.id === primaryRepId)
+  const duplicate = fullName.trim()
+    ? existingPeople.find((person) => person.name.trim().toLowerCase() === fullName.trim().toLowerCase())
+    : undefined
 
   async function processUpload(batchId: string) {
     setProcessing(true)
@@ -151,23 +130,14 @@ export function AddProfileWizard({
       }
       const profileRes = await fetch(`/api/profile-intelligence/profiles/${source.profile_id}`)
       const profile = await profileRes.json()
-      setProfileId(source.profile_id)
       const profileData = profile?.profile ?? profile ?? {}
+      setProfileId(source.profile_id)
       setFullName(profileData.fullName ?? profileData.full_name ?? profileData.displayName ?? '')
       setTitle(profileData.currentRole ?? profileData.current_role ?? profileData.title ?? '')
       setSummary(profileData.professionalSummary ?? profileData.professional_summary ?? '')
       setSkills((profileData.primarySkills ?? profileData.primary_skills ?? []).join(', '))
       setProfileUrl(profileData.profileUrl ?? profileData.profile_url ?? '')
-      setReview(
-        buildReview({
-          fullName: profileData.fullName ?? profileData.full_name ?? profileData.displayName ?? '',
-          title: profileData.currentRole ?? profileData.current_role ?? '',
-          summary: profileData.professionalSummary ?? profileData.professional_summary ?? '',
-          skills: profileData.primarySkills ?? profileData.primary_skills ?? [],
-          profileUrl: profileData.profileUrl ?? profileData.profile_url ?? '',
-        }),
-      )
-      setStep('review')
+      setSource('paste')
     } catch {
       setError('Could not read the created profile.')
     }
@@ -175,12 +145,8 @@ export function AddProfileWizard({
   }
 
   async function handleSave() {
-    if (selectedChannels.length === 0) {
-      setError('Select at least one channel.')
-      return
-    }
-    if (!repId) {
-      setError('Select a rep to assign this profile to.')
+    if (!fullName.trim()) {
+      setError('Name is required.')
       return
     }
     setSaving(true)
@@ -190,80 +156,45 @@ export function AddProfileWizard({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          profileId,
+          profileId: profileId ?? undefined,
           profile: {
-            fullName: fullName || undefined,
-            title: title || undefined,
-            summary: summary || undefined,
+            fullName: fullName.trim(),
+            title: title.trim() || undefined,
+            company: company.trim() || undefined,
+            summary: summary.trim() || undefined,
             skills: skills.split(',').map((skill) => skill.trim()).filter(Boolean),
-            profileUrl: profileUrl || undefined,
+            profileUrl: profileUrl.trim() || undefined,
+            headline: headline.trim() || undefined,
           },
           channels: selectedChannels.map((channel) => ({
             channel: channel.channel,
-            identityName: channel.identityName.trim() || fullName || channel.channel,
-            title: channel.title || undefined,
-            repId: repIds[channel.channel] || repId,
+            identityName: channel.identityName.trim() || fullName.trim(),
+            title: channel.title.trim() || undefined,
           })),
-          repId,
+          // Both operators are optional: a profile may exist before it is assigned.
+          repId: primaryRepId || undefined,
+          backupRepId: backupRepId || undefined,
         }),
       })
-      const data: OnboardingResult = await res.json()
-      if (!res.ok && !data.status) {
-        setError((data as { error?: string }).error ?? 'Could not save the profile.')
-        setSaving(false)
+      const data: OnboardingResult | null = await res.json().catch(() => null)
+      if (!res.ok && !data?.status) {
+        setError((data as { error?: string } | null)?.error ?? 'Could not save the profile.')
         return
       }
-      setResult(data)
-      // Targets are channel-aware and need the created identity ids, so they are
-      // captured after the profile + channels exist.
-      setStep('targets')
+      if (data?.status === 'failed') {
+        setError(data.errors[0] ?? 'Could not create the profile.')
+        return
+      }
+      // The list is server-rendered; refresh and close so the new row is
+      // visible immediately, with no second navigation.
+      router.refresh()
+      onClose()
     } catch {
       setError('Could not save the profile. Check your connection and try again.')
-    }
-    setSaving(false)
-  }
-
-  /** Persist the channel-aware target template. Failures never strand the person. */
-  async function saveTargets() {
-    if (!result?.identities?.length || !repId) {
-      setStep('ready')
-      return
-    }
-    setSaving(true)
-    setError(null)
-    try {
-      const requests: Array<Promise<unknown>> = []
-      for (const identity of result.identities) {
-        const identityRepId = repIds[identity.channel] || repId
-        for (const item of channelTargets(identity.channel)) {
-          const count = targets[identity.id]?.[item.activityType] ?? item.default
-          if (count <= 0) continue
-          requests.push(
-            fetch('/api/admin/targets', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                repId: identityRepId,
-                revenueIdentityId: identity.id,
-                activityType: item.activityType,
-                targetCount: count,
-              }),
-            }),
-          )
-        }
-      }
-      await Promise.all(requests)
-      setStep('ready')
-      router.refresh()
-    } catch {
-      setError('The profile was created, but some targets could not be saved. Edit them from Team → Profiles.')
-      setStep('ready')
     } finally {
       setSaving(false)
     }
   }
-
-  const stepIndex = STEPS.findIndex((item) => item.key === step)
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-sm">
@@ -271,9 +202,10 @@ export function AddProfileWizard({
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-mono-medium text-[10px] uppercase tracking-[0.18em] text-stone">Add profile</p>
-            <h2 className="mt-1 text-[20px] font-medium tracking-[-0.01em] text-ink">
-              {step === 'ready' ? 'Profile ready' : 'Create a sending profile'}
-            </h2>
+            <h2 className="mt-1 text-[20px] font-medium tracking-[-0.01em] text-ink">Create a sending profile</h2>
+            <p className="mt-1 text-[12px] text-graphite">
+              One form. The profile is visible in Team → Profiles the moment it is saved.
+            </p>
           </div>
           <button
             type="button"
@@ -284,33 +216,80 @@ export function AddProfileWizard({
           </button>
         </div>
 
-        <ol className="mt-5 flex flex-wrap gap-1.5" aria-label="Progress">
-          {STEPS.map((item, index) => (
-            <li
-              key={item.key}
-              className={cn(
-                'rounded-full px-2.5 py-1 text-[10px] font-medium ring-1',
-                index === stepIndex
-                  ? 'bg-solid text-on-solid ring-solid'
-                  : index < stepIndex
-                    ? 'bg-bone text-ink ring-line'
-                    : 'bg-bone text-stone ring-line',
-              )}
-              aria-current={index === stepIndex ? 'step' : undefined}
-            >
-              {index + 1}. {item.label}
-            </li>
-          ))}
-        </ol>
-
         {error && (
           <div role="alert" className="mt-4 rounded-xl border border-status-danger/30 bg-status-danger/5 px-4 py-3 text-[12px] text-graphite">
             {error}
           </div>
         )}
 
-        {step === 'source' && (
-          <div className="mt-5 space-y-4">
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <Field label="Name" value={fullName} onChange={setFullName} placeholder="Jane Doe" required />
+          <Field label="Professional role" value={title} onChange={setTitle} placeholder="Senior Engineer" />
+          <Field label="Company" value={company} onChange={setCompany} placeholder="Optional" />
+          <Field label="Profile URL" value={profileUrl} onChange={setProfileUrl} placeholder="https://linkedin.com/in/…" />
+          <div>
+            <label htmlFor="profile-primary" className="text-[12px] font-medium text-graphite">Primary operator</label>
+            <select
+              id="profile-primary"
+              value={primaryRepId}
+              onChange={(event) => setPrimaryRepId(event.target.value)}
+              className="mt-1.5 h-10 w-full rounded-lg border border-line bg-bone-raised px-3 text-[13px] text-ink"
+            >
+              <option value="">Unassigned — assign later</option>
+              {reps.map((rep) => (
+                <option key={rep.id} value={rep.id}>{rep.name}</option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-stone">Owns this profile&apos;s channels. Leave empty to assign from Team.</p>
+          </div>
+          <div>
+            <label htmlFor="profile-backup" className="text-[12px] font-medium text-graphite">Backup operator</label>
+            <select
+              id="profile-backup"
+              value={backupRepId}
+              onChange={(event) => setBackupRepId(event.target.value)}
+              disabled={!primaryRepId}
+              className="mt-1.5 h-10 w-full rounded-lg border border-line bg-bone-raised px-3 text-[13px] text-ink disabled:opacity-50"
+            >
+              <option value="">No backup</option>
+              {reps.filter((rep) => rep.id !== primaryRepId).map((rep) => (
+                <option key={rep.id} value={rep.id}>{rep.name}</option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-stone">Eligibility only. Never executes unless coverage activates them.</p>
+          </div>
+        </div>
+
+        {duplicate && (
+          <div role="alert" className="mt-4 rounded-xl border border-status-warning/30 bg-status-warning/5 px-4 py-3">
+            <p className="text-[13px] font-medium text-ink">{duplicate.name} already exists</p>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <Link
+                href={`/team/profiles/${duplicate.key}`}
+                className="rounded-lg border border-line bg-bone-raised px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-bone"
+              >
+                Open existing profile
+              </Link>
+              <span className="text-[12px] text-graphite">
+                Continue only to create a separate person. Relay never merges silently.
+              </span>
+            </div>
+          </div>
+        )}
+
+        <div className="mt-4">
+          <button
+            type="button"
+            onClick={() => setAdvanced((current) => !current)}
+            aria-expanded={advanced}
+            className="text-[12px] font-medium text-graphite underline-offset-2 transition-colors hover:text-ink hover:underline"
+          >
+            {advanced ? 'Hide advanced' : 'Advanced: CV, summary, channels, targets'}
+          </button>
+        </div>
+
+        {advanced && (
+          <div className="mt-4 space-y-4 border-t border-line/70 pt-4">
             <div className="flex gap-1.5">
               {(['paste', 'upload'] as const).map((tab) => (
                 <button
@@ -327,196 +306,90 @@ export function AddProfileWizard({
               ))}
             </div>
 
-            {source === 'paste' ? (
-              <div className="space-y-3">
-                <Field label="Name" value={fullName} onChange={setFullName} placeholder="Jane Doe" />
-                <Field label="Title" value={title} onChange={setTitle} placeholder="Senior Engineer" />
-                <Field label="Summary" value={summary} onChange={setSummary} placeholder="Short professional summary" multiline />
-                <Field label="Skills" value={skills} onChange={setSkills} placeholder="React, Node, Postgres" hint="Separate with commas." />
-                <Field label="Profile URL" value={profileUrl} onChange={setProfileUrl} placeholder="https://linkedin.com/in/…" />
-              </div>
-            ) : (
+            {source === 'upload' ? (
               <div className="space-y-3">
                 <UploadBatchUploader
                   orgId={''}
                   isAdmin
                   onBatchCreated={(batch) => {
-                    handleBatchCreated()
                     void processUpload(batch.id)
                   }}
                 />
                 <p className="text-[11px] text-stone">
-                  {processing ? 'Processing the document…' : 'The document is processed before review.'}
+                  {processing ? 'Processing the document…' : 'The document is optional. It fills the fields above; it is never required to save.'}
                 </p>
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Summary" value={summary} onChange={setSummary} placeholder="Short professional summary" multiline />
+                <Field label="Skills" value={skills} onChange={setSkills} placeholder="React, Node, Postgres" hint="Separate with commas." />
+                <Field label="Headline" value={headline} onChange={setHeadline} placeholder="Optional headline" />
               </div>
             )}
 
-            {fullName.trim() && existingPeople.some((person) => person.name.trim().toLowerCase() === fullName.trim().toLowerCase()) && (
-              <div role="alert" className="rounded-xl border border-status-warning/30 bg-status-warning/5 px-4 py-3">
-                <p className="text-[13px] font-medium text-ink">
-                  {existingPeople.find((person) => person.name.trim().toLowerCase() === fullName.trim().toLowerCase())?.name}{' '}
-                  already exists
-                </p>
-                <div className="mt-2 flex flex-wrap items-center gap-3">
-                  <Link
-                    href={`/team/profiles/${existingPeople.find((person) => person.name.trim().toLowerCase() === fullName.trim().toLowerCase())?.key}`}
-                    className="rounded-lg border border-line bg-bone-raised px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-bone"
-                  >
-                    Open existing profile
-                  </Link>
-                  <span className="text-[12px] text-graphite">
-                    Continue only to create a separate person. Relay never merges silently.
-                  </span>
-                </div>
-              </div>
-            )}
-
-            <div className="flex justify-end pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setReview(buildReview({ fullName, title, summary, skills: skills.split(',').map((s) => s.trim()).filter(Boolean), profileUrl }))
-                  setStep('review')
-                }}
-                className="rounded-lg bg-solid px-4 py-2 text-[13px] font-medium text-on-solid transition-transform active:scale-[0.98]"
-              >
-                Continue
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === 'review' && (
-          <div className="mt-5 space-y-4">
-            <div className="overflow-hidden rounded-xl ring-1 ring-line">
-              <ul className="divide-y divide-line/70">
-                {review.map((field) => (
-                  <li key={field.label} className="flex items-baseline justify-between gap-4 px-4 py-2.5">
-                    <span className="text-[12px] text-graphite">{field.label}</span>
-                    <span className={cn('text-[12px] text-right', field.state === 'missing' ? 'text-stone' : 'text-ink')}>
-                      {field.state === 'missing' ? 'Not stated' : field.value}
-                    </span>
-                  </li>
+            <div>
+              <p className="text-[12px] font-medium text-graphite">Channels</p>
+              <p className="mt-0.5 text-[11px] text-stone">
+                One person, many authorized channels. Each channel keeps its own identity, operators and targets.
+              </p>
+              <div className="mt-2 space-y-2">
+                {channels.map((channel) => (
+                  <div key={channel.channel} className="rounded-xl ring-1 ring-line">
+                    <label className="flex cursor-pointer items-center gap-3 px-4 py-2.5">
+                      <input
+                        type="checkbox"
+                        checked={channel.enabled}
+                        onChange={(event) =>
+                          setChannels((prev) =>
+                            prev.map((item) => (item.channel === channel.channel ? { ...item, enabled: event.target.checked } : item)),
+                          )
+                        }
+                        className="size-4 accent-orange"
+                      />
+                      <ChannelBadge channel={channel.channel} />
+                      <span className="text-[12px] text-graphite">{channelLabel(channel.channel)}</span>
+                    </label>
+                    {channel.enabled && (
+                      <div className="grid gap-3 border-t border-line/70 px-4 py-3 sm:grid-cols-2">
+                        <Field
+                          label={`${channelLabel(channel.channel)} identity name`}
+                          value={channel.identityName}
+                          onChange={(value) => setChannels((prev) => prev.map((item) => (item.channel === channel.channel ? { ...item, identityName: value } : item)))}
+                        />
+                        <Field
+                          label="Title"
+                          value={channel.title}
+                          onChange={(value) => setChannels((prev) => prev.map((item) => (item.channel === channel.channel ? { ...item, title: value } : item)))}
+                        />
+                      </div>
+                    )}
+                  </div>
                 ))}
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-bone px-4 py-3 ring-1 ring-line">
+              <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-stone">Daily targets</p>
+              <p className="mt-1 text-[12px] text-graphite">
+                Seeded from the canonical channel pack when the profile is saved. Edit them any time from the profile&apos;s Channels tab.
+              </p>
+              <ul className="mt-2 flex flex-wrap gap-1.5">
+                {selectedChannels.flatMap((channel) =>
+                  channelTargets(channel.channel).map((item) => (
+                    <li key={`${channel.channel}-${item.activityType}`} className="rounded-full bg-bone-raised px-2 py-0.5 text-[11px] text-graphite ring-1 ring-line">
+                      {channelLabel(channel.channel)} · {item.label} {item.default}
+                    </li>
+                  )),
+                )}
               </ul>
             </div>
-            <p className="text-[11px] text-stone">
-              Missing facts stay missing — Relay never invents them. You can edit the source and reprocess.
-            </p>
-            <div className="flex justify-between">
-              <button type="button" onClick={() => setStep('source')} className="rounded-lg border border-line px-4 py-2 text-[13px] font-medium text-graphite hover:text-ink">
-                Back
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setChannels((prev) =>
-                    prev.map((channel) => ({
-                      ...channel,
-                      identityName: channel.identityName || fullName || channel.channel,
-                      title: channel.title || title,
-                    })),
-                  )
-                  setStep('channels')
-                }}
-                className="rounded-lg bg-solid px-4 py-2 text-[13px] font-medium text-on-solid transition-transform active:scale-[0.98]"
-              >
-                Continue
-              </button>
-            </div>
-          </div>
-        )}
 
-        {step === 'channels' && (
-          <div className="mt-5 space-y-4">
-            <p className="text-[13px] text-graphite">Where will this profile be used?</p>
-            <div className="space-y-2">
-              {channels.map((channel) => (
-                <div key={channel.channel} className="rounded-xl ring-1 ring-line">
-                  <label className="flex cursor-pointer items-center gap-3 px-4 py-3">
-                    <input
-                      type="checkbox"
-                      checked={channel.enabled}
-                      onChange={(event) =>
-                        setChannels((prev) =>
-                          prev.map((item) => (item.channel === channel.channel ? { ...item, enabled: event.target.checked } : item)),
-                        )
-                      }
-                      className="size-4 accent-orange"
-                    />
-                    <ChannelBadge channel={channel.channel} />
-                  </label>
-                  {channel.enabled && (
-                    <div className="grid gap-3 border-t border-line/70 px-4 py-3 sm:grid-cols-2">
-                      <Field label={`${channelLabel(channel.channel)} identity name`} value={channel.identityName} onChange={(value) => setChannels((prev) => prev.map((item) => (item.channel === channel.channel ? { ...item, identityName: value } : item)))} />
-                      <Field label="Title" value={channel.title} onChange={(value) => setChannels((prev) => prev.map((item) => (item.channel === channel.channel ? { ...item, title: value } : item)))} />
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="flex justify-between">
-              <button type="button" onClick={() => setStep('review')} className="rounded-lg border border-line px-4 py-2 text-[13px] font-medium text-graphite hover:text-ink">
-                Back
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep('assign')}
-                disabled={selectedChannels.length === 0}
-                className="rounded-lg bg-solid px-4 py-2 text-[13px] font-medium text-on-solid transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Continue
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === 'assign' && (
-          <div className="mt-5 space-y-4">
-            <div>
-              <label htmlFor="onboarding-rep" className="text-[12px] font-medium text-graphite">Assigned rep</label>
-              <select
-                id="onboarding-rep"
-                value={repId}
-                onChange={(event) => setRepId(event.target.value)}
-                className="mt-1.5 h-10 w-full rounded-lg border border-line bg-bone-raised px-3 text-[13px] text-ink"
-              >
-                <option value="">Select a rep</option>
-                {reps.map((rep) => (
-                  <option key={rep.id} value={rep.id}>{rep.name}</option>
-                ))}
-              </select>
-              <p className="mt-1 text-[11px] text-stone">Default for every channel. Override per channel below.</p>
-            </div>
-            <div className="space-y-2">
-              {selectedChannels.map((channel) => (
-                <div key={channel.channel}>
-                  <label htmlFor={`onboarding-rep-${channel.channel}`} className="flex items-center gap-1.5 text-[12px] font-medium text-graphite">
-                    <ChannelBadge channel={channel.channel} />
-                    {channelLabel(channel.channel)} rep
-                  </label>
-                  <select
-                    id={`onboarding-rep-${channel.channel}`}
-                    value={repIds[channel.channel] || repId}
-                    onChange={(event) =>
-                      setRepIds((current) => ({ ...current, [channel.channel]: event.target.value }))
-                    }
-                    className="mt-1.5 h-10 w-full rounded-lg border border-line bg-bone-raised px-3 text-[13px] text-ink"
-                  >
-                    <option value="">Use default…</option>
-                    {reps.map((rep) => (
-                      <option key={rep.id} value={rep.id}>{rep.name}</option>
-                    ))}
-                  </select>
-                </div>
-              ))}
-            </div>
-            {selectedRep && (
+            {selectedPrimary && (
               <div className="rounded-xl bg-bone px-4 py-3 ring-1 ring-line">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-stone">{selectedRep.name} currently has</p>
-                {selectedRep.profiles.length > 0 ? (
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-stone">{selectedPrimary.name} currently has</p>
+                {selectedPrimary.profiles.length > 0 ? (
                   <ul className="mt-2 space-y-1">
-                    {selectedRep.profiles.map((profile) => (
+                    {selectedPrimary.profiles.map((profile) => (
                       <li key={profile} className="text-[12px] text-ink">{profile}</li>
                     ))}
                   </ul>
@@ -525,169 +398,35 @@ export function AddProfileWizard({
                 )}
               </div>
             )}
-            <div className="flex justify-between">
-              <button type="button" onClick={() => setStep('channels')} className="rounded-lg border border-line px-4 py-2 text-[13px] font-medium text-graphite hover:text-ink">
-                Back
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleSave()}
-                disabled={!repId || saving}
-                className="rounded-lg bg-solid px-4 py-2 text-[13px] font-medium text-on-solid transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {saving ? 'Saving…' : 'Save profile'}
-              </button>
-            </div>
           </div>
         )}
 
-        {step === 'targets' && result && (
-          <div className="mt-5 space-y-4">
-            <p className="text-[13px] text-graphite">
-              Channel-aware daily targets. The profile and channels are already saved — targets can be
-              changed any time from the person&apos;s operating center.
-            </p>
-            <div className="space-y-3">
-              {result.identities.map((identity) => {
-                const template = channelTargets(identity.channel)
-                if (template.length === 0) return null
-                const values = targets[identity.id] ?? {}
-                return (
-                  <fieldset key={identity.id} className="rounded-xl ring-1 ring-line">
-                    <legend className="ml-3 rounded-full bg-bone px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.12em] text-graphite">
-                      <ChannelBadge channel={identity.channel} />
-                    </legend>
-                    <div className="grid gap-3 p-4 sm:grid-cols-2">
-                      {template.map((item) => (
-                        <label key={item.activityType} className="block">
-                          <span className="text-[12px] font-medium text-graphite">{item.label}</span>
-                          <input
-                            type="number"
-                            min={0}
-                            value={values[item.activityType] ?? item.default}
-                            onChange={(event) =>
-                              setTargets((prev) => ({
-                                ...prev,
-                                [identity.id]: {
-                                  ...(prev[identity.id] ?? {}),
-                                  [item.activityType]: Math.max(0, Number(event.target.value) || 0),
-                                },
-                              }))
-                            }
-                            className="mt-1.5 h-10 w-full rounded-lg border border-line bg-bone-raised px-3 text-[13px] text-ink"
-                          />
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                )
-              })}
-            </div>
-            <div className="flex justify-between">
-              <button
-                type="button"
-                onClick={() => setStep('assign')}
-                className="rounded-lg border border-line px-4 py-2 text-[13px] font-medium text-graphite hover:text-ink"
-              >
-                Back
-              </button>
-              <button
-                type="button"
-                onClick={() => void saveTargets()}
-                disabled={saving}
-                className="rounded-lg bg-solid px-4 py-2 text-[13px] font-medium text-on-solid transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {saving ? 'Saving…' : 'Save targets'}
-              </button>
-            </div>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[11px] text-stone">
+            {selectedChannels.length === 0
+              ? 'No channels selected — the profile is saved and can be assigned after a channel is added.'
+              : `${selectedChannels.length} channel${selectedChannels.length === 1 ? '' : 's'} selected`}
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-line px-4 py-2 text-[13px] font-medium text-graphite hover:text-ink"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              disabled={saving || processing || !fullName.trim()}
+              className="rounded-lg bg-solid px-4 py-2 text-[13px] font-medium text-on-solid transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? 'Saving…' : 'Create profile'}
+            </button>
           </div>
-        )}
-
-        {step === 'ready' && result && (
-          <div className="mt-5 space-y-4">
-            {result.status === 'failed' ? (
-              <div role="alert" className="rounded-xl border border-status-danger/30 bg-status-danger/5 px-4 py-3 text-[13px] text-ink">
-                The profile could not be created.
-              </div>
-            ) : (
-              <>
-                <div className="rounded-xl bg-bone px-4 py-4 ring-1 ring-line">
-                  <p className="text-[15px] font-medium text-ink">{fullName || result.identities[0]?.identityName}</p>
-                  <p className="mt-0.5 flex flex-wrap gap-1 text-[12px] text-graphite">
-                    {result.identities.map((identity) => <ChannelBadge key={identity.id} channel={identity.channel} />)}
-                  </p>
-                  <p className="mt-3 text-[12px] text-graphite">
-                    {result.identities.map((identity) => {
-                      const rep = reps.find((row) => row.id === (repIds[identity.channel] || repId))
-                      return (
-                        <span key={identity.id} className="mr-3 inline-block">
-                          <ChannelBadge channel={identity.channel} /> → <span className="font-medium text-ink">{rep?.name ?? 'Unassigned'}</span>
-                        </span>
-                      )
-                    })}
-                  </p>
-                </div>
-                <ul className="space-y-1.5">
-                  <ReadyItem ok={Boolean(result.profileId)} label="Visible on the rep's Home" />
-                  <ReadyItem ok={result.identities.some((identity) => identity.channel === 'linkedin')} label="Available for LinkedIn prospecting" />
-                  <ReadyItem ok={result.identities.some((identity) => identity.channel === 'upwork')} label="Available for Upwork proposals" />
-                </ul>
-                {result.status === 'partial' && (
-                  <div role="alert" className="rounded-xl border border-status-warning/30 bg-status-warning/5 px-4 py-3 text-[12px] text-graphite">
-                    Profile created. Assignment needs attention — retry the assignment from Team → Profiles.
-                  </div>
-                )}
-                {result.errors.map((message) => (
-                  <p key={message} className="text-[12px] text-status-danger">{message}</p>
-                ))}
-              </>
-            )}
-            <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-[13px] font-medium text-graphite hover:text-ink">
-                Close
-              </button>
-              {result.profileId && (
-                <Link
-                  href={`/team/profiles/${result.profileId}`}
-                  className="rounded-lg bg-solid px-4 py-2 text-[13px] font-medium text-on-solid transition-transform active:scale-[0.98]"
-                >
-                  Open operating center
-                </Link>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setStep('source')
-                  setResult(null)
-                  setProfileId(null)
-                  setRepId('')
-                  setRepIds({})
-                  setTargets({})
-                  setChannels([
-                    { channel: 'linkedin', enabled: true, identityName: '', title: '' },
-                    { channel: 'upwork', enabled: false, identityName: '', title: '' },
-                  ])
-                }}
-                className="rounded-lg border border-line px-4 py-2 text-[13px] font-medium text-graphite hover:text-ink"
-              >
-                Add another profile
-              </button>
-            </div>
-          </div>
-        )}
+        </div>
       </V4Panel>
     </div>
-  )
-}
-
-function ReadyItem({ ok, label }: { ok: boolean; label: string }) {
-  return (
-    <li className="flex items-center gap-2 text-[12px]">
-      <span className={cn('flex size-4 items-center justify-center rounded-full text-[10px]', ok ? 'bg-status-success/10 text-status-success' : 'bg-bone text-stone ring-1 ring-line')}>
-        {ok ? '✓' : '—'}
-      </span>
-      <span className={ok ? 'text-ink' : 'text-stone'}>{label}</span>
-    </li>
   )
 }
 
@@ -698,6 +437,7 @@ function Field({
   placeholder,
   hint,
   multiline = false,
+  required = false,
 }: {
   label: string
   value: string
@@ -705,11 +445,15 @@ function Field({
   placeholder?: string
   hint?: string
   multiline?: boolean
+  required?: boolean
 }) {
-  const id = `onboarding-${label.toLowerCase().replace(/[^a-z]+/g, '-')}`
+  const id = `profile-${label.toLowerCase().replace(/[^a-z]+/g, '-')}`
   return (
     <div>
-      <label htmlFor={id} className="text-[12px] font-medium text-graphite">{label}</label>
+      <label htmlFor={id} className="text-[12px] font-medium text-graphite">
+        {label}
+        {required && <span className="ml-0.5 text-status-danger" aria-hidden="true">*</span>}
+      </label>
       {multiline ? (
         <textarea
           id={id}
