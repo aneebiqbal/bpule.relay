@@ -125,6 +125,7 @@ export function LeadConversation({
   const [issues, setIssues] = useState<string[]>([])
   const [composing, setComposing] = useState(false)
   const [sending, setSending] = useState(false)
+  const [applyingCorrection, setApplyingCorrection] = useState(false)
   const [instruction, setInstruction] = useState('')
   // How to handle a decline. Null = Relay chooses from the conversation state.
   const [strategy, setStrategy] = useState<ReplyStrategy | null>(null)
@@ -215,6 +216,9 @@ export function LeadConversation({
       setText(res.draft.text)
       setIssues(res.issues)
       setInstruction('')
+      // The composer runs the canonical greeting guard, so the new draft is
+      // safe; the cached-draft warning no longer applies to it.
+      setView((v) => (v ? { ...v, draftIdentity: null } : v))
       if (res.fallback) notifyError('AI is unavailable right now. A plain template was filled in.', 'AI unavailable')
     } catch (err) {
       notifyError(err instanceof Error ? err.message : 'Could not write the message.', 'Could not write the message')
@@ -238,6 +242,12 @@ export function LeadConversation({
 
   const logSent = useCallback(async ({ copyFirst }: { copyFirst: boolean }) => {
     if (!text.trim() && intent !== 'connection') return
+    // Server-side guard is authoritative; this keeps a stale cached click from
+    // logging a draft the UI is warning about.
+    if (view?.draftIdentity && !view.draftIdentity.ok && draft?.text === text) {
+      notifyError('Resolve the greeting warning before logging this as sent.', 'Not logged')
+      return
+    }
     if (copyFirst) await copy()
     setSending(true)
     try {
@@ -253,7 +263,30 @@ export function LeadConversation({
     } finally {
       setSending(false)
     }
-  }, [text, intent, leadId, draft?.updatedAt, copy, applyView, onChanged])
+  }, [text, intent, leadId, draft, view, copy, applyView, onChanged])
+
+  const applyCorrection = useCallback(async () => {
+    const correction = view?.identityCorrection
+    if (!correction || !correction.appliable) return
+    setApplyingCorrection(true)
+    try {
+      await api(`/api/leads/${leadId}/identity-correction`, {
+        method: 'POST',
+        body: JSON.stringify({
+          field: correction.field,
+          action: correction.action === 'clear' ? 'clear' : 'replace',
+          proposed: correction.proposed,
+        }),
+      })
+      await load()
+      onChanged?.()
+      notifySuccess('Identity updated. Research, scores and cached drafts were invalidated.', 'Identity updated')
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : 'Could not apply the correction.', 'Not updated')
+    } finally {
+      setApplyingCorrection(false)
+    }
+  }, [view?.identityCorrection, leadId, load, onChanged])
 
   const addClientMessage = useCallback(async () => {
     if (!clientText.trim()) return
@@ -319,6 +352,12 @@ export function LeadConversation({
     memory.lastClientAnalysis?.intent === 'not_interested' ||
     memory.lastClientAnalysis?.intent === 'not_now'
   const optedOut = view.nextAction.relationship?.communicationPermission === 'opted_out'
+  // A cached draft that greets the wrong person is reviewable: send stays
+  // blocked until the rep edits it or generates a fresh draft.
+  const cachedDraftIsActive = Boolean(view.draft && draft?.text === text)
+  const identityWarning =
+    cachedDraftIsActive && view.draftIdentity && !view.draftIdentity.ok ? view.draftIdentity : null
+  const sendBlocked = Boolean(identityWarning)
 
   return (
     // Thread variant sits under the page's ThreadHeader: flex-1 fills only the
@@ -396,6 +435,53 @@ export function LeadConversation({
           )}
           <div ref={bottomRef} />
         </div>
+
+        {identityWarning && (
+          <div role="alert" className="border-t border-status-warning/30 bg-status-warning/5 px-4 py-2.5 text-[12px] text-status-warning">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <div className="min-w-0 space-y-1.5">
+                <p className="font-medium">
+                  This saved draft greets someone other than {view.contactName ?? 'the recipient'}.
+                </p>
+                <p className="text-[11px] text-graphite">
+                  Edit the greeting or rewrite the draft before logging it as sent. Relay blocks the send until this is resolved.
+                </p>
+                <Button variant="secondary" size="sm" onClick={() => void compose({ refine: Boolean(text.trim()) })} disabled={composing}>
+                  <Sparkles className="size-3" aria-hidden="true" /> Rewrite with AI
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {view.identityCorrection && (
+          <div role="alert" className="border-t border-cobalt/20 bg-cobalt-faint px-4 py-2.5 text-[12px] text-ink">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-cobalt-ink" aria-hidden="true" />
+              <div className="min-w-0 space-y-1.5">
+                <p className="font-medium">Identity correction to review</p>
+                <p className="text-[11px] text-graphite">
+                  {view.identityCorrection.field === 'company'
+                    ? `The client says ${view.identityCorrection.current ?? 'the stored company'} is not their startup.`
+                    : view.identityCorrection.field === 'contactName'
+                      ? `The client says their name is ${view.identityCorrection.proposed}.`
+                      : `The client corrected their role${view.identityCorrection.proposed ? ` to ${view.identityCorrection.proposed}` : ''}.`}
+                  {' '}Evidence: {view.identityCorrection.evidence.phrase}
+                </p>
+                {view.identityCorrection.appliable ? (
+                  <Button variant="secondary" size="sm" onClick={() => void applyCorrection()} disabled={applyingCorrection}>
+                    Apply correction
+                  </Button>
+                ) : (
+                  <p className="text-[11px] text-status-warning">
+                    Needs a human decision — no change was made.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {variant === 'thread' ? (
           <div className="border-t border-line bg-bone p-3">
@@ -490,7 +576,7 @@ export function LeadConversation({
                       <button
                         type="button"
                         role="menuitem"
-                        disabled={!text.trim() || overLimit}
+                        disabled={!text.trim() || overLimit || sendBlocked}
                         onClick={() => { setMoreOpen(false); void logSent({ copyFirst: true }) }}
                         className="block w-full rounded-md px-2.5 py-1.5 text-left text-[13px] text-graphite hover:bg-bone focus-visible:bg-bone focus-visible:outline-none disabled:opacity-50"
                       >
@@ -594,7 +680,7 @@ export function LeadConversation({
                     <Sparkles className="size-3" aria-hidden="true" />
                     {text.trim() ? 'Improve with AI' : 'Generate with AI'}
                   </Button>
-                  <Button variant="secondary" size="sm" onClick={() => void logSent({ copyFirst: false })} loading={sending} disabled={(!text.trim() && intent !== 'connection') || overLimit}>
+                  <Button variant="secondary" size="sm" onClick={() => void logSent({ copyFirst: false })} loading={sending} disabled={(!text.trim() && intent !== 'connection') || overLimit || sendBlocked}>
                     Log as sent
                   </Button>
                   <span className={cn('ml-auto font-mono text-[11px]', overLimit ? 'text-status-danger' : 'text-stone')}>
@@ -784,10 +870,10 @@ export function LeadConversation({
                       {copied ? <Check className="size-3" aria-hidden="true" /> : <Copy className="size-3" aria-hidden="true" />}
                       {copied ? 'Copied' : 'Copy'}
                     </Button>
-                    <Button variant="secondary" size="sm" onClick={() => void logSent({ copyFirst: false })} loading={sending} disabled={(!text.trim() && intent !== 'connection') || overLimit}>
+                    <Button variant="secondary" size="sm" onClick={() => void logSent({ copyFirst: false })} loading={sending} disabled={(!text.trim() && intent !== 'connection') || overLimit || sendBlocked}>
                       Log as sent
                     </Button>
-                    <Button variant="orange" size="sm" onClick={() => void logSent({ copyFirst: true })} loading={sending} disabled={!text.trim() || overLimit}>
+                    <Button variant="orange" size="sm" onClick={() => void logSent({ copyFirst: true })} loading={sending} disabled={!text.trim() || overLimit || sendBlocked}>
                       <Send className="size-3" aria-hidden="true" /> Copy &amp; log as sent
                     </Button>
                   </div>
