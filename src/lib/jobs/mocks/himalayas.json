@@ -15,7 +15,7 @@
       "timezoneRestrictions": [1],
       "categories": ["PHP", "Laravel", "MySQL", "REST", "Docker", "Software-Development"],
       "parentCategories": ["Software Development"],
-      "pubDate": 1789030800,
+      "pubDate": 1796901594,
       "description": "<p>Hyperion Digital is looking for a Senior PHP Developer to join a remote-first team building a payment platform.</p>",
       "applicationLink": "https://himalayas.app/companies/hyperion/jobs/senior-php-developer-hyperion-714619"
     },
@@ -34,7 +34,7 @@
       "timezoneRestrictions": [],
       "categories": ["Python", "FastAPI", "PostgreSQL", "AWS", "Backend"],
       "parentCategories": ["Backend"],
-      "pubDate": 1789214400,
+      "pubDate": 1796897994,
       "description": "<p>Join Northwind Systems in Berlin and help scale a logistics platform used across Europe.</p>",
       "applicationLink": "https://himalayas.app/companies/northwind/jobs/python-backend-engineer-northwind-221"
     },
@@ -53,7 +53,7 @@
       "timezoneRestrictions": [1],
       "categories": ["React", "TypeScript", "Next.js", "Tailwind", "Frontend"],
       "parentCategories": ["Frontend"],
-      "pubDate": 1788856200,
+      "pubDate": 1796894394,
       "description": "<p>Aurora Labs builds design tooling and needs a frontend engineer comfortable with React and TypeScript.</p>",
       "applicationLink": "https://himalayas.app/companies/aurora/jobs/frontend-engineer-aurora-33"
     },
@@ -72,7 +72,7 @@
       "timezoneRestrictions": [1],
       "categories": ["SQL", "Excel", "Looker", "Analytics"],
       "parentCategories": ["Analytics"],
-      "pubDate": 1789466400,
+      "pubDate": 1796890794,
       "description": "<p>Support the analytics practice at Papermill with SQL and dashboarding work.</p>",
       "applicationLink": "https://himalayas.app/companies/papermill/jobs/junior-data-analyst-papermill-91"
     },
@@ -91,7 +91,7 @@
       "timezoneRestrictions": [1],
       "categories": ["Terraform", "Kubernetes", "AWS", "DevOps"],
       "parentCategories": ["DevOps"],
-      "pubDate": 1789110000,
+      "pubDate": 1796887194,
       "description": "<p>CloudCanvas runs multi-region Kubernetes clusters and needs a pragmatic DevOps engineer.</p>",
       "applicationLink": "https://cloudcanvas.com/careers/devops"
     }
