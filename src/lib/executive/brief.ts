@@ -17,6 +17,18 @@ import { isOverdue } from '@/lib/tasks/rank-unified-tasks'
 import type { UnifiedTask, UnifiedTaskKind, UnifiedTaskStatus } from '@/lib/tasks/types'
 import { mapLegacyStatus } from '@/lib/upwork/lifecycle'
 import type { DossierStatus, DossierUrgency, ValueBasis } from '@/lib/opportunities/dossier'
+import {
+  buildExecutiveEffectiveness,
+  type ExecutiveAccountabilityRow,
+  type ExecutiveActionRow,
+  type ExecutiveAiTraceRow,
+  type ExecutiveCoachingTaskRow,
+  type ExecutiveDraftRow,
+  type ExecutiveEffectiveness,
+  type ExecutiveFeedbackRow,
+  type ExecutiveOutcomeRow,
+} from './effectiveness'
+import type { FunnelEvidence } from '@/lib/sales/funnel'
 
 export type Urgency = 'critical' | 'high' | 'normal' | 'low'
 
@@ -35,6 +47,10 @@ export type ExecutiveMetric =
   | 'dossiers'
   | 'brainFeedback'
   | 'commercial'
+  | 'effectiveness'
+  | 'commitments'
+  | 'communication'
+  | 'aiCost'
 
 export const EXECUTIVE_METRICS: readonly ExecutiveMetric[] = [
   'leads',
@@ -49,6 +65,10 @@ export const EXECUTIVE_METRICS: readonly ExecutiveMetric[] = [
   'dossiers',
   'brainFeedback',
   'commercial',
+  'effectiveness',
+  'commitments',
+  'communication',
+  'aiCost',
 ]
 
 export interface ExecutiveLeadRow {
@@ -168,6 +188,15 @@ export interface ExecutiveBriefInput {
   dossiers?: ExecutiveDossierRow[]
   brainFeedbackCount?: number | null
   commercial?: ExecutiveCommercialRow[]
+  /** Canonical funnel authorities; null when the read failed. */
+  funnelEvidence?: FunnelEvidence | null
+  outcomes?: ExecutiveOutcomeRow[]
+  actionEvents?: ExecutiveActionRow[]
+  accountability?: ExecutiveAccountabilityRow[]
+  drafts?: ExecutiveDraftRow[]
+  aiTraces?: ExecutiveAiTraceRow[]
+  feedback?: ExecutiveFeedbackRow[]
+  coachingTasks?: ExecutiveCoachingTaskRow[]
   health?: Partial<Record<ExecutiveMetric, MetricHealth>>
 }
 
@@ -199,6 +228,7 @@ export interface ExecutiveBrief {
     bySource: Array<{ source: string; contractValue: number; collectedValue: number; wonCount: number }>
     wonCount: number
   }
+  effectiveness: ExecutiveEffectiveness
   qualifiedOpportunities: {
     count: number
     byUrgency: Record<Urgency, number>
@@ -614,6 +644,47 @@ export function buildExecutiveBrief(input: ExecutiveBriefInput, nowMs: number = 
     href: '/upwork',
   }
 
+  // ── Operational effectiveness ────────────────────────────────────────────
+  const qualifiedUpworkJobs = input.upworkJobs.filter(isQualifiedUpworkJob).length
+  const qualifiedOpenLeads = liveLeads.filter(
+    (lead) =>
+      isQualifiedLead(lead.canonicalScore) &&
+      !convByLead.get(lead.id)?.lastSentAt &&
+      !convByLead.get(lead.id)?.wonAt &&
+      !convByLead.get(lead.id)?.lostAt,
+  ).length
+  const effectiveness = buildExecutiveEffectiveness({
+    windowStartMs: startMs,
+    windowEndMs: endMs,
+    nowMs,
+    funnelEvidence: input.funnelEvidence ?? null,
+    openActionable: {
+      upworkJobs: openQualifiedJobs.length,
+      dossiers: actionableDossiers.length,
+      qualifiedLeads: qualifiedOpenLeads,
+    },
+    outcomes: input.outcomes ?? [],
+    actionEvents: input.actionEvents ?? [],
+    accountability: input.accountability ?? [],
+    reps: input.reps,
+    drafts: input.drafts ?? [],
+    aiTraces: input.aiTraces ?? [],
+    feedback: input.feedback ?? [],
+    coachingTasks: input.coachingTasks ?? [],
+    upwork: {
+      jobsSaved: upwork.jobsSaved,
+      connectsSpent: upwork.spendConnects,
+      qualifiedJobs: qualifiedUpworkJobs,
+      outcomes: upwork.outcomes,
+    },
+    health: {
+      effectiveness: health.effectiveness,
+      commitments: health.commitments,
+      communication: health.communication,
+      aiCost: health.aiCost,
+    },
+  })
+
   // ── Decisions needing management attention ───────────────────────────────
   const decisionsNeeded: Array<{ kind: string; subject: string; reason: string; href: string }> = []
   for (const rep of team) {
@@ -750,6 +821,7 @@ export function buildExecutiveBrief(input: ExecutiveBriefInput, nowMs: number = 
       pipelineHref: '/upwork',
     },
     commercial,
+    effectiveness,
     qualifiedOpportunities: {
       count: openQualifiedJobs.length + actionableDossiers.length,
       byUrgency,
