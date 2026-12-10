@@ -47,13 +47,28 @@ The scratch WAL figure (64 MB / 4 segments) is **two forced `pg_switch_wal()`
 calls plus the base backup's `-X stream` segment**, not a production rate. Do not
 extrapolate from it.
 
-## 3. Production WAL and disk — NOT measured here (prepared)
+## 3. Production WAL and disk — measured 2026-12-10
 
-The environment had no `VPS_SSH_KEY`, no `VPS_HOST`, no `RELAY_DDL_DATABASE_URL`,
-and no production DSN (`.env.local` points at the local `relay_local_mac`
-clone). The authorized `Relay DB Diagnostic` workflow was also absent from the
-baseline branch. Measurement was therefore **not possible** without bypassing
-the read-only diagnostic contract, which was not done.
+Authorized read-only diagnostic run `48648616026` against production
+(`relay_local`, PostgreSQL 16.16):
+
+| Metric | Value |
+|---|---|
+| WAL generation | **1033 B/s = 85.2 MiB/day = 0.083 GiB/day** |
+| 14-day WAL projection | **1.16 GiB** |
+| Data volume | 77 GiB total, 25 GiB used, **49 GiB free (34%)** |
+| DB size | 250 MB |
+| WAL since init | 32 GB |
+| `archive_mode` / `wal_level` | `off` / `replica` |
+| `archive_command` / `archive_timeout` | `(disabled)` / `0` |
+| `max_wal_size` / `checkpoint_timeout` | 1 GB / 5 min |
+| `pg_stat_archiver` | 0 archived, 0 failed |
+| Durable budget ledger | 28 settled / 28 failed; expired holds 0 |
+| Service/app budget grants | all `t` (`reserve/settle/release/status/recover`, `app_reserve`) |
+
+Sizing conclusion: at 0.083 GiB/day, a 14-day WAL window needs ~1.2 GiB of archive
+space — trivial against 49 GiB free. Disk is not a constraint for PITR; the only
+blocker is the one restart to enable `archive_mode`.
 
 Prepared, read-only path (added):
 
