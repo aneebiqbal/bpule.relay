@@ -88,6 +88,16 @@ const HUMOR =
 const TECHNICAL_DISCUSSION =
   /\b(?:architecture|apis?|integration|integrations|infra(?:structure)?|pipeline|codebase|refactor|migrations?|database|llm|agents?|models?|technical|engineering)\b/i
 
+/**
+ * A first-person statement of a problem or need. This is first-party
+ * commercial evidence — the client told us what is not working — so the reply
+ * may lead with a relevant, evidence-backed value instead of a discovery
+ * question or a bare acknowledgement. Deliberately narrow: a question about us
+ * ("what is your biggest challenge?") is not their stated need.
+ */
+const STATED_NEED =
+  /\b(?:(?:my|our)\s+(?:biggest|main|largest|hardest)\s+(?:challenge|problem|pain(?:\s?point)?|bottleneck)|(?:we(?:'re| are)|i(?:'m| am)|we|i)\s+(?:struggling|struggle|having trouble|finding it hard|finding it difficult)\s+(?:to|with|getting)|(?:we|i)\s+(?:need|want)\s+to\s+(?:cut|reduce|lower|fix|improve|speed\s?up|scale|automate|simplify)|(?:the\s+)?(?:biggest|main|largest)\s+(?:challenge|problem|pain(?:\s?point)?|bottleneck)\s+is|(?:bottleneck|pain\s?point)\s+is|(?:it'?s|they'?re|this\s+is)\s+(?:too\s+(?:expensive|slow|manual|fragile|complicated)|very\s+slow|breaking|falling\s+behind)|(?:costing|driving\s+up)\s+(?:us\s+)?(?:a\s+lot\s+of\s+)?(?:money|costs?)|(?:keep|keeping|drive|driving|cut|cutting|reduce|reducing|lower|lowering)\b[^.!?]{0,40}\b(?:cost|spend|expense|burn)\b|(?:wasting|waste)\s+(?:a\s+lot\s+of\s+)?(?:time|money|tokens?)|manual(?:ly)?\s+(?:process|work|spreadsheet|reconcil(?:iation|ing))|(?:inefficien\w*|unreliable|fragile)\s+(?:process|pipeline|workflow|system))\b/i
+
 /** A channel/partner motion, not a service purchase. */
 const PARTNERSHIP =
   /\b(?:partnership|distribut(?:or|ion|ors)|resell|white[- ]?label|affiliate|channel\s+partner|integrator|referral\s+program)\b/i
@@ -293,6 +303,13 @@ export function analyzeReply(replyText: string, context: ReplyContext): ReplyAna
   analysis.objective = selectReplyObjective(primary)
   analysis.intent = legacyIntentOf(primary, replyText)
 
+  // A client-stated problem is first-party commercial evidence. It outranks a
+  // scrape-derived technical reading: the reply should address the need, not
+  // treat the message as a peer chat.
+  if (statedNeedValue(replyText) && primary !== null && NEEDABLE_INTENTS.has(primary)) {
+    analysis.objective = 'service_opportunity'
+  }
+
   const objectionPatterns = [
     { pattern: /\b(too expensive|out of budget|can't afford)\b/i, objection: 'pricing' },
     { pattern: /\b(not the right time|timing|too busy)\b/i, objection: 'timing' },
@@ -395,6 +412,11 @@ export function extractConversationFacts(
     set('nextCommitment', 'none')
   }
 
+  const statedNeed = statedNeedValue(replyText)
+  if (statedNeed && !declined && primary !== null && NEEDABLE_INTENTS.has(primary) && knowledge.fields.need.status === 'unknown') {
+    set('need', statedNeed)
+  }
+
   if (/\b(already hired|we hired|we('ve| have) (filled|hired)|role is filled|found someone)\b/i.test(lower)) {
     set('need', 'Already hired / role filled')
     set('timeline', 'closed')
@@ -413,7 +435,7 @@ export function extractConversationFacts(
     set('urgency', 'low / future')
   }
 
-  if (analysis.intent === 'pricing' || /\b(rate|pricing|cost|how much|what do you charge)\b/i.test(lower)) {
+  if (analysis.intent === 'pricing') {
     knowledge.fields.budget = { value: null, status: 'unknown' }
     set('proofNeeded', 'They asked for rate or commercial context')
   }
@@ -466,11 +488,18 @@ export function chooseConversationMove(
   if (knowledge.fields.proofNeeded.status === 'known' || analysis.intent === 'pricing') {
     return { move: 'PROVIDE_PROOF', job: 'PROVIDE_PROOF' }
   }
-  if (analysis.intent === 'objection' || primary === 'objection') {
-    return { move: 'CLARIFY', job: 'RESOLVE_OBJECTION' }
-  }
+  // A direct question is the actual conversational need: answer it before an
+  // objection keyword or a lower-priority reading steals the reply.
   if (analysis.questions.length > 0) {
     return { move: 'ANSWER', job: 'CLARIFY_NEXT_STEP' }
+  }
+  // A client-stated problem earns evidence-backed value, not a discovery
+  // question or a bare acknowledgement.
+  if (statedNeedFrom(knowledge)) {
+    return { move: 'PROVIDE_VALUE', job: 'PROVIDE_PROOF' }
+  }
+  if (analysis.intent === 'objection' || primary === 'objection') {
+    return { move: 'CLARIFY', job: 'RESOLVE_OBJECTION' }
   }
   if (knowledge.fields.timeline.status === 'known' && /later|quarter|future/i.test(knowledge.fields.timeline.value ?? '')) {
     return { move: 'CLARIFY', job: 'UNDERSTAND_TIMELINE' }
@@ -598,6 +627,22 @@ export function buildReplyStrategy(
       ctaStrategy: 'None',
       messageJob: 'CLOSE_LOOP',
       nextMove: 'CLOSE',
+      objective,
+    }
+  }
+
+  // A client-stated problem outranks the coarse intent reading: lead with one
+  // relevant, evidence-backed thing rather than a discovery question or a
+  // service pitch. The job/move already say PROVIDE_PROOF / PROVIDE_VALUE.
+  const statedNeed = statedNeedFrom(analysis.knowledge)
+  if (statedNeed) {
+    return {
+      goal: 'Answer their stated problem with one relevant, evidence-backed fact',
+      approach: `They told you the problem: "${clipSentence(statedNeed, 140)}". Lead with one relevant, evidence-backed thing you have actually done or a concrete angle that addresses it. Do not ask a discovery question first and do not pitch services. One question at most. Objective: ${label}.`,
+      tone: 'peer-level, concrete, no fluff',
+      ctaStrategy: 'One question maximum. No meeting ask unless they requested one.',
+      messageJob: job,
+      nextMove: move,
       objective,
     }
   }
@@ -833,3 +878,26 @@ function clipSentence(text: string, maxLen: number): string {
   if (text.length <= maxLen) return text
   return `${text.slice(0, maxLen - 1).trim()}...`
 }
+
+/** The first-party problem/need clause, when the client stated one. */
+function statedNeedValue(replyText: string): string | null {
+  const match = STATED_NEED.exec(replyText)
+  return match ? clipSentence(match[0], 160) : null
+}
+
+/** The client-stated need from conversation knowledge, if it is actionable. */
+function statedNeedFrom(knowledge: ConversationKnowledge): string | null {
+  const value = knowledge.fields.need.value?.trim() ?? ''
+  if (!value) return null
+  if (/not interested|no outside need|already hired|role is filled/i.test(value)) return null
+  return value
+}
+
+/** Intents where a stated need can legitimately drive the reply. */
+const NEEDABLE_INTENTS: ReadonlySet<ReplyIntent> = new Set<ReplyIntent>([
+  'neutral',
+  'technical_discussion',
+  'interest',
+  'discovery_question',
+  'short_answer',
+])

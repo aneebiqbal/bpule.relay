@@ -148,6 +148,11 @@ export interface DraftInput {
   /** Rep-selected communication mode; 'auto' lets the server derive it. */
   communicationMode?: CommunicationMode | null
   /**
+   * Human override of the no-reason gate. The draft route validates it before
+   * generation; a direct caller (preview/tests) leaves it unset and is gated.
+   */
+  forceGenerate?: boolean
+  /**
    * Rep-selected approved product for marketing mode. Only consumed when the
    * resolved mode is commercial and the objective is a commercial one; a
    * product never overrides a decline, opt-out, suppression or closure.
