@@ -40,6 +40,7 @@ import { emitUpworkLifecycleNotifications } from '@/lib/upwork/sweep'
 import { runSavedSearch } from '@/lib/enrichment/search-service'
 import { dailyDigest } from '@/lib/brain/service'
 import { generateExecutiveBrief } from '@/lib/executive/loader'
+import { executeRecoverySync } from '@/lib/opportunities/execution'
 
 export interface SchedulerSummary {
   ok: boolean
@@ -1080,6 +1081,16 @@ export async function executeJob(client: DbClient, row: JobRow): Promise<Record<
     case 'BRAIN_DIGEST': {
       const digest = await dailyDigest(client, organizationId)
       return { digestDate: digest.generatedAt.slice(0, 10), outcomes: Object.keys(digest.outcomes).length }
+    }
+    case 'EXECUTE_RECOVERY': {
+      // Idempotent by stable opportunity key; a replay reports created=0.
+      const result = await executeRecoverySync(client, organizationId)
+      return {
+        created: result.created,
+        existing: result.existing,
+        skippedUnowned: result.skippedUnowned,
+        failed: result.failed,
+      }
     }
     case 'DAILY_GROWTH_CYCLE': {
       // The cycle owns its own checkpoints; the job only owns the lease,

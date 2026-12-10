@@ -38,6 +38,7 @@ export type OperationalJobKind =
   | 'EXECUTIVE_BRIEF'
   | 'BRAIN_DIGEST'
   | 'DAILY_GROWTH_CYCLE'
+  | 'EXECUTE_RECOVERY'
 
 export type DayStage = 'early' | 'midday' | 'at_risk' | 'final' | 'end'
 
@@ -114,6 +115,11 @@ export function planOperationalJobs(input: {
   // Deterministic learning surfaces: one brief and one digest per business day.
   jobs.push(job('EXECUTIVE_BRIEF', 'day'))
   jobs.push(job('BRAIN_DIGEST', 'day'))
+
+  // One recovery-execution pass per business day. It creates the assigned task
+  // for every actionable signal that does not have one yet; the stable
+  // `recovery:<lead>:<signal>:<action>` key makes a replay write nothing.
+  jobs.push(job('EXECUTE_RECOVERY', 'day'))
 
   // V10.1: one orchestrated cycle per business day. It runs its eight steps in
   // order internally; planning it here keeps the existing outbox as the only
