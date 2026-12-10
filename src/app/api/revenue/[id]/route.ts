@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getAuthContext } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
-import { revenueErrorStatus, updateCollected, writeOff } from '@/lib/revenue/service'
+import { revenueErrorStatus, updateCollected, updateInvoiced, writeOff } from '@/lib/revenue/service'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
@@ -29,8 +29,8 @@ export async function PATCH(
     return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 })
   }
   const action = body?.action
-  if (action !== 'collected' && action !== 'written_off') {
-    return NextResponse.json({ error: 'action must be "collected" or "written_off".' }, { status: 400 })
+  if (action !== 'collected' && action !== 'invoiced' && action !== 'written_off') {
+    return NextResponse.json({ error: 'action must be "collected", "invoiced" or "written_off".' }, { status: 400 })
   }
 
   try {
@@ -43,10 +43,18 @@ export async function PATCH(
           at: body.at as string | null,
           note: body.note as string | null,
         })
-      : await writeOff(client, { orgId: auth.orgId, repId: auth.repId }, {
-          id,
-          note: body.note as string | null,
-        })
+      : action === 'invoiced'
+        ? await updateInvoiced(client, { orgId: auth.orgId, repId: auth.repId }, {
+            id,
+            amount: body.amount as number,
+            currency: body.currency as string | null,
+            at: body.at as string | null,
+            note: body.note as string | null,
+          })
+        : await writeOff(client, { orgId: auth.orgId, repId: auth.repId }, {
+            id,
+            note: body.note as string | null,
+          })
     return NextResponse.json({ outcome })
   } catch (err) {
     const status = revenueErrorStatus(err)

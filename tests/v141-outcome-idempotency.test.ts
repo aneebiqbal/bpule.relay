@@ -148,7 +148,7 @@ describe('MEETING_IS_NOT_A_WIN', () => {
   it('the canonical record keeps a meeting and a win apart', () => {
     const meeting = statusTypeRecord('meeting_booked')
     expect(meeting).toMatchObject({ leadStatus: null, conversationStage: 'meeting', actionType: MEETING_EVENT })
-    expect(statusTypeRecord('proposal_sent')).toMatchObject({ leadStatus: null, conversationStage: 'proposal', actionType: null })
+    expect(statusTypeRecord('proposal_sent')).toMatchObject({ leadStatus: null, conversationStage: 'proposal', actionType: 'PROPOSAL_SENT' })
     expect(MEETING_EVENT).not.toBe(WIN_EVENT)
   })
 
@@ -244,18 +244,20 @@ describe('FUNNEL_DENOMINATORS', () => {
 
   it('separates missing tracking from an actual zero', () => {
     const funnel = buildCanonicalFunnel(funnelEvidence)
-    expect(funnel.meetingsProposed).toBeNull()
-    expect(funnel.meetingsCompleted).toBeNull()
-    expect(funnel.missingTracking).toEqual(['meetingsProposed', 'meetingsCompleted'])
-    // A recorded zero is a number, not null.
+    // The V14.2 lifecycle gives proposed/completed meetings a real authority.
+    expect(funnel.meetingsProposed).toBe(0)
+    expect(funnel.meetingsCompleted).toBe(0)
     expect(funnel.meetingsScheduled).toBe(1)
+    // No invoice has been recorded, so invoiced value is missing, not zero.
+    expect(funnel.invoicedValue).toBeNull()
+    expect(funnel.missingTracking).toEqual(['invoicedValue'])
 
     const empty = buildCanonicalFunnel({ messages: [], leads: [], outcomes: [], conversations: [], actionEvents: [], contracts: [] })
     expect(empty.meetingsScheduled).toBe(0)
     expect(empty.contractsWon).toBe(0)
     expect(empty.agreedValue).toBeNull()
     expect(empty.collectedRevenue).toBeNull()
-    expect(empty.missingTracking).toContain('meetingsProposed')
+    expect(empty.missingTracking).toContain('invoicedValue')
   })
 
   it('a meeting is not counted as a win and a win is not counted as a meeting', () => {
@@ -285,7 +287,7 @@ describe('FUNNEL_DENOMINATORS', () => {
       meetingsScheduled: 1,
       contractsWon: 1,
       uniqueContacted: 0,
-      missingTracking: ['meetingsProposed', 'meetingsCompleted'],
+      missingTracking: ['invoicedValue'],
     })
   })
 })

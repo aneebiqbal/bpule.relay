@@ -20,8 +20,10 @@
  *   - contracts won / agreed / collected — `client_contracts`, `CLIENT_WON`
  *     action events, `outcomes`
  *
- * There is no meeting-proposed or meeting-completed authority in the product
- * yet, so those stay NOT_TRACKED instead of being invented.
+ * Meeting proposals, reschedules, completions, cancellations and no-shows are
+ * distinct action-event types, so a completed meeting is never presented as a
+ * booking. Invoiced value has an authority (`client_contracts.invoiced_amount`);
+ * when no invoice has been recorded it is `null` and named in `missingTracking`.
  */
 import type { DbClient } from '@/lib/db/types'
 import { isBetterOutcome, outcomeFromConversationStage, outcomeFromStoredStage, type SalesOutcome } from './outcomes'
@@ -57,6 +59,7 @@ export interface FunnelContractRow {
   leadId?: string | null
   status?: string | null
   contractValue?: number | null
+  invoicedValue?: number | null
   collectedValue?: number | null
 }
 
@@ -85,12 +88,19 @@ export interface CanonicalFunnel {
   meaningfulConversations: number
   positiveCommercialReplies: number
   qualifiedOpportunities: number
-  meetingsProposed: number | null
+  meetingsProposed: number
   meetingsScheduled: number
-  meetingsCompleted: number | null
+  meetingsRescheduled: number
+  meetingsCompleted: number
+  meetingsCancelled: number
+  meetingsNoShow: number
+  proposalsPrepared: number
   proposals: number
+  negotiations: number
+  deferred: number
   contractsWon: number
   agreedValue: number | null
+  invoicedValue: number | null
   collectedRevenue: number | null
   /** Metric keys with no tracking authority; their value is null. */
   missingTracking: string[]
@@ -181,17 +191,33 @@ export function buildCanonicalFunnel(evidence: FunnelEvidence): CanonicalFunnel 
     }
   }
 
-  const meetingsScheduled = new Set<string>()
+  const actionableEvents = evidence.actionEvents.filter((event) => event.executionStatus !== 'failed')
+  const distinctLeadsForType = (actionType: string): Set<string> => {
+    const leads = new Set<string>()
+    for (const event of actionableEvents) {
+      if (event.actionType === actionType && idOf(event.leadId)) leads.add(event.leadId)
+    }
+    return leads
+  }
+
+  // A meeting proposal, booking, reschedule, completion, cancellation and
+  // no-show are distinct event types. Completion never counts as a booking and
+  // a booking never counts as a completion.
+  const meetingsProposed = distinctLeadsForType('MEETING_PROPOSED')
+  const meetingsRescheduled = distinctLeadsForType('MEETING_RESCHEDULED')
+  const meetingsCompleted = distinctLeadsForType('MEETING_COMPLETED')
+  const meetingsCancelled = distinctLeadsForType('MEETING_CANCELLED')
+  const meetingsNoShow = distinctLeadsForType('MEETING_NO_SHOW')
+  const proposalsPrepared = distinctLeadsForType('PROPOSAL_PREPARED')
+  const negotiations = distinctLeadsForType('NEGOTIATION_STARTED')
+  const deferred = distinctLeadsForType('OPPORTUNITY_DEFERRED')
+
+  const meetingsScheduled = distinctLeadsForType(MEETING_EVENT)
   for (const row of evidence.outcomes) {
     if (row.stage === 'meeting' && idOf(row.leadId)) meetingsScheduled.add(row.leadId)
   }
   for (const row of evidence.conversations) {
     if (row.stage === 'meeting') meetingsScheduled.add(row.leadId)
-  }
-  for (const event of evidence.actionEvents) {
-    if (event.actionType === MEETING_EVENT && event.executionStatus !== 'failed' && idOf(event.leadId)) {
-      meetingsScheduled.add(event.leadId)
-    }
   }
 
   const proposals = new Set<string>()
@@ -201,17 +227,26 @@ export function buildCanonicalFunnel(evidence: FunnelEvidence): CanonicalFunnel 
   for (const row of evidence.conversations) {
     if (row.stage === 'proposal' || row.stage === 'negotiation') proposals.add(row.leadId)
   }
+  for (const event of actionableEvents) {
+    if (event.actionType === 'PROPOSAL_SENT' && idOf(event.leadId)) proposals.add(event.leadId)
+  }
 
   const won = new Set<string>()
   let agreedValue = 0
+  let invoicedValue = 0
   let collectedRevenue = 0
   let hasContract = false
+  let hasInvoice = false
   let hasCollection = false
   for (const row of evidence.contracts) {
     if (!idOf(row.leadId) || row.status === 'written_off') continue
     won.add(row.leadId)
     hasContract = true
     agreedValue += row.contractValue ?? 0
+    if (row.invoicedValue != null) {
+      hasInvoice = true
+      invoicedValue += row.invoicedValue
+    }
     if (row.collectedValue != null) {
       hasCollection = true
       collectedRevenue += row.collectedValue
@@ -220,11 +255,12 @@ export function buildCanonicalFunnel(evidence: FunnelEvidence): CanonicalFunnel 
   for (const row of evidence.outcomes) {
     if (row.stage === 'won' && idOf(row.leadId)) won.add(row.leadId)
   }
-  for (const event of evidence.actionEvents) {
-    if (event.actionType === WIN_EVENT && event.executionStatus !== 'failed' && idOf(event.leadId)) {
-      won.add(event.leadId)
-    }
+  for (const event of actionableEvents) {
+    if (event.actionType === WIN_EVENT && idOf(event.leadId)) won.add(event.leadId)
   }
+
+  const missingTracking: string[] = []
+  if (!hasInvoice) missingTracking.push('invoicedValue')
 
   return {
     messagesSent: outbound.length,
@@ -235,15 +271,21 @@ export function buildCanonicalFunnel(evidence: FunnelEvidence): CanonicalFunnel 
     meaningfulConversations,
     positiveCommercialReplies: positiveCommercial.size,
     qualifiedOpportunities: qualified.size,
-    // No authority records a proposed or completed meeting yet.
-    meetingsProposed: null,
+    meetingsProposed: meetingsProposed.size,
     meetingsScheduled: meetingsScheduled.size,
-    meetingsCompleted: null,
+    meetingsRescheduled: meetingsRescheduled.size,
+    meetingsCompleted: meetingsCompleted.size,
+    meetingsCancelled: meetingsCancelled.size,
+    meetingsNoShow: meetingsNoShow.size,
+    proposalsPrepared: proposalsPrepared.size,
     proposals: proposals.size,
+    negotiations: negotiations.size,
+    deferred: deferred.size,
     contractsWon: won.size,
     agreedValue: hasContract ? Math.round(agreedValue * 100) / 100 : null,
+    invoicedValue: hasInvoice ? Math.round(invoicedValue * 100) / 100 : null,
     collectedRevenue: hasCollection ? Math.round(collectedRevenue * 100) / 100 : null,
-    missingTracking: ['meetingsProposed', 'meetingsCompleted'],
+    missingTracking,
     cohort: {
       leads: evidence.leads.length,
       contacted: contacted.size,
@@ -270,11 +312,24 @@ export async function loadFunnelEvidence(client: DbClient, orgId: string): Promi
       .from('action_events')
       .select('lead_id, action_type, execution_status')
       .eq('organization_id', orgId)
-      .in('action_type', [MEETING_EVENT, WIN_EVENT, 'OPPORTUNITY_CREATED'])
+      .in('action_type', [
+        MEETING_EVENT,
+        'MEETING_PROPOSED',
+        'MEETING_RESCHEDULED',
+        'MEETING_COMPLETED',
+        'MEETING_CANCELLED',
+        'MEETING_NO_SHOW',
+        'PROPOSAL_PREPARED',
+        'PROPOSAL_SENT',
+        'NEGOTIATION_STARTED',
+        'OPPORTUNITY_DEFERRED',
+        'OPPORTUNITY_CREATED',
+        WIN_EVENT,
+      ])
       .limit(CAP),
     client
       .from('client_contracts')
-      .select('lead_id, status, budget_earned, collected_amount')
+      .select('lead_id, status, budget_earned, invoiced_amount, collected_amount')
       .eq('organization_id', orgId)
       .limit(CAP),
   ])
@@ -311,6 +366,7 @@ export async function loadFunnelEvidence(client: DbClient, orgId: string): Promi
       leadId: (row.lead_id as string | null) ?? null,
       status: (row.status as string | null) ?? null,
       contractValue: (row.budget_earned as number | null) ?? null,
+      invoicedValue: (row.invoiced_amount as number | null) ?? null,
       collectedValue: (row.collected_amount as number | null) ?? null,
     })),
   }

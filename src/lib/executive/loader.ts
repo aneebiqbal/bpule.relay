@@ -238,7 +238,7 @@ export async function loadExecutiveBriefData(
         health,
         client
           .from('client_contracts')
-          .select('id, lead_id, owner_rep_id, acquisition_source, status, budget_earned, budget_currency, collected_amount, collected_currency')
+          .select('id, lead_id, owner_rep_id, acquisition_source, status, budget_earned, budget_currency, invoiced_amount, invoiced_currency, collected_amount, collected_currency')
           .eq('organization_id', orgId)
           .order('recorded_at', { ascending: false, nullsFirst: false })
           .limit(LIMITS.outcomes),
@@ -336,6 +336,8 @@ export async function loadExecutiveBriefData(
       status: row.status as ExecutiveCommercialRow['status'],
       contractValue: numeric(row.budget_earned),
       contractCurrency: (row.budget_currency as string | null) ?? null,
+      invoicedValue: numeric(row.invoiced_amount),
+      invoicedCurrency: (row.invoiced_currency as string | null) ?? null,
       collectedValue: numeric(row.collected_amount),
       collectedCurrency: (row.collected_currency as string | null) ?? null,
     }))
