@@ -1849,6 +1849,11 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
       if (actorScopeRepIds !== undefined && actorScopeRepIds !== null
         && !actorScopeRepIds.includes(job.ownerRepId ?? '')) return
       if (updates.status) job.status = updates.status
+      if (updates.decision !== undefined || updates.decisionReason !== undefined) {
+        job.decision = updates.decision ?? null
+        job.decisionReason = updates.decisionReason ?? null
+        job.decidedAt = new Date().toISOString()
+      }
     },
     async creditUpworkJobSaved(_jobId: string, _repId: string): Promise<void> {
       // Demo store: extraction credit is a no-op; the UI still shows the save.

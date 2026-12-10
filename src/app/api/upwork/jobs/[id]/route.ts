@@ -6,6 +6,7 @@ import { canActOnUpworkJob } from '@/lib/upwork/scope'
 import { cancelAssignedTask } from '@/lib/tasks/assigned-tasks'
 import { notifyForEvent } from '@/lib/notifications/deliver'
 import { emitAction } from '@/lib/action-ledger'
+import { alreadyRecorded, upworkOutcomeRecording } from '@/lib/upwork/outcomes'
 import type { UpworkApplication } from '@/lib/domain/types'
 
 const VALID_STATUSES: UpworkJobStatus[] = [
@@ -41,10 +42,11 @@ async function cancelPendingFollowUpTasks(
 
 /**
  * PATCH /api/upwork/jobs/[id]
- * Body: { status?, notes?, proposedRate? }
+ * Body: { status?, decision?: 'apply'|'skip', reason? }
  *
  * One canonical transition per call. Client replies, interviews and outcomes
  * persist their timestamps on the application and emit exactly one event.
+ * A decision may accompany a transition or stand alone; a skip requires a reason.
  */
 export async function PATCH(
   request: Request,
@@ -52,11 +54,22 @@ export async function PATCH(
 ) {
   const { id } = await params
 
-  let body: { status?: string }
+  let body: { status?: string; decision?: string; reason?: string }
   try {
     body = await request.json()
   } catch {
     return NextResponse.json({ error: 'Invalid JSON.' }, { status: 400 })
+  }
+
+  const decision = body.decision === 'apply' || body.decision === 'skip' ? body.decision : null
+  if (body.decision != null && !decision) {
+    return NextResponse.json({ error: "Decision must be 'apply' or 'skip'." }, { status: 400 })
+  }
+  const decisionReason = typeof body.reason === 'string' ? body.reason.trim() : null
+  // A skip without a reason is an archive, not a decision: the whole point is
+  // that the queue can explain why a job was not pursued.
+  if (decision === 'skip' && !decisionReason) {
+    return NextResponse.json({ error: 'A skip requires a reason.' }, { status: 400 })
   }
 
   if (body.status && !VALID_STATUSES.includes(body.status as UpworkJobStatus)) {
@@ -99,28 +112,33 @@ export async function PATCH(
 
   const application: UpworkApplication | null = await store.getUpworkApplication(id)
   const now = new Date().toISOString()
+  const outcome = next ? upworkOutcomeRecording(next) : null
 
-  // Lifecycle timestamps live on the application, never on message rows.
-  if (next === 'CLIENT_REPLIED' && application) {
-    await store.updateUpworkApplication(application.id, {
-      firstReplyAt: application.firstReplyAt ?? now,
-      latestReplyAt: now,
-    })
-  }
-  if (next === 'INTERVIEW' && application) {
-    await store.updateUpworkApplication(application.id, { interviewAt: application.interviewAt ?? now })
-  }
-  if (next === 'WON' && application) {
-    await store.updateUpworkApplication(application.id, { wonAt: application.wonAt ?? now })
-  }
-  if (next === 'LOST' && application) {
-    await store.updateUpworkApplication(application.id, { lostAt: application.lostAt ?? now })
+  // Lifecycle timestamps live on the application, never on message rows, and
+  // are first-write-wins so a repeated PATCH cannot move the recorded time.
+  if (outcome && application && !alreadyRecorded(application, outcome)) {
+    if (outcome.timestampField === 'firstReplyAt') {
+      await store.updateUpworkApplication(application.id, {
+        firstReplyAt: application.firstReplyAt ?? now,
+        latestReplyAt: now,
+      })
+    } else {
+      await store.updateUpworkApplication(application.id, { [outcome.timestampField]: application[outcome.timestampField] ?? now })
+    }
   }
   if (next === 'ARCHIVED' && application) {
     await store.updateUpworkApplication(application.id, { status: 'archived', archivedAt: now })
   }
 
-  await store.updateUpworkJob(id, { status: next }, repScope)
+  // One write carries the status transition and, when present, the rep's
+  // apply/skip reasoning. Both are scoped to the caller's Upwork ownership.
+  await store.updateUpworkJob(id, {
+    status: next,
+    // Omitted keys must not clear an earlier decision on a plain status move.
+    decision: decision ?? undefined,
+    decisionReason: decision ? decisionReason : undefined,
+    decidedBy: decision ? authCtx.repId : undefined,
+  }, repScope)
   if (next === 'SAVED') {
     // BUG-44: the save itself is an action, counted immediately and once.
     await store.creditUpworkJobSaved(id, authCtx.repId)
@@ -135,15 +153,11 @@ export async function PATCH(
       | 'UPWORK_ARCHIVED'
       | 'UPWORK_PROPOSAL_PREPARED'
       | 'UPWORK_JOB_SAVED'>> = {
-      CLIENT_REPLIED: 'UPWORK_CLIENT_REPLIED',
-      INTERVIEW: 'UPWORK_INTERVIEW',
-      WON: 'UPWORK_WON',
-      LOST: 'UPWORK_LOST',
       ARCHIVED: 'UPWORK_ARCHIVED',
       DRAFT_READY: 'UPWORK_PROPOSAL_PREPARED',
       SAVED: 'UPWORK_JOB_SAVED',
     }
-    const actionType = eventFor[next]
+    const actionType = outcome?.eventType ?? eventFor[next]
     if (actionType) {
       try {
         await emitAction({
@@ -160,7 +174,7 @@ export async function PATCH(
     }
 
     // The client replied or the job closed: no follow-up is owed.
-    if (next === 'CLIENT_REPLIED' || next === 'WON' || next === 'LOST') {
+    if (outcome?.cancelFollowUps) {
       await cancelPendingFollowUpTasks(store, authCtx, id, `Job moved to ${next}`)
     }
 

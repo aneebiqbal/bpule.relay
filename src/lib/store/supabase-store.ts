@@ -3597,11 +3597,22 @@ export class SupabaseStore implements ScoutStore {
     id: string,
     updates: {
       status?: UpworkJob['status']
+      decision?: UpworkJob['decision']
+      decisionReason?: string | null
+      decidedBy?: string | null
     },
     actorScopeRepIds?: string[] | null,
   ): Promise<void> {
     const payload: Record<string, unknown> = { updated_at: new Date().toISOString() }
     if (updates.status !== undefined) payload.status = updates.status
+    // Apply/skip reasoning is a first-class record, not free-text notes: the
+    // decision and its reason are written together with an actor and time.
+    if (updates.decision !== undefined || updates.decisionReason !== undefined) {
+      payload.decision = updates.decision ?? null
+      payload.decision_reason = updates.decisionReason ?? null
+      payload.decided_at = new Date().toISOString()
+      payload.decided_by = updates.decidedBy ?? null
+    }
     let query = this.client
       .from('upwork_jobs')
       .update(payload)
@@ -9922,7 +9933,7 @@ function mapRelayRun(r: Record<string, unknown>): import('@/lib/domain/types').R
   }
 }
 
-function mapUpworkJob(r: Row): UpworkJob {
+export function mapUpworkJob(r: Row): UpworkJob {
   return {
     id: r.id as string,
     organizationId: r.organization_id as string,
@@ -9961,6 +9972,9 @@ function mapUpworkJob(r: Row): UpworkJob {
     clientEmail: (r.client_email as string) ?? null,
     revenueIdentityId: (r.revenue_identity_id as string) ?? null,
     senderProfileId: (r.sender_profile_id as string) ?? null,
+    decision: (r.decision as UpworkJob['decision']) ?? null,
+    decisionReason: (r.decision_reason as string) ?? null,
+    decidedAt: (r.decided_at as string) ?? null,
     archivedAt: (r.archived_at as string) ?? null,
   }
 }
