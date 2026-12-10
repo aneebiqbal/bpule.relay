@@ -15,6 +15,7 @@ import type { MessageClassification } from './composer'
 import { notifyForEvent } from '@/lib/notifications/deliver'
 import { resolveRecipientIdentity } from '@/lib/identity/contract'
 import { validateRecipientGreeting } from '@/lib/identity/greeting'
+import { detectIdentityCorrection, type IdentityCorrectionProposal } from '@/lib/identity/correction'
 
 export interface SentMessageAssessment {
   classification: MessageClassification
@@ -67,6 +68,8 @@ export interface ConversationView {
   draft: ComposerDraft | null
   /** Canonical recipient-greeting check on a cached draft, so a reopened draft is re-validated. */
   draftIdentity: { ok: boolean; reason: string; salutation: string | null } | null
+  /** A client correction of the stored identity, for a human to review and apply. */
+  identityCorrection: IdentityCorrectionProposal | null
   nextAction: LeadActionResult
   suggestedIntent: ComposeIntent
   awaitingReply: boolean
@@ -94,6 +97,11 @@ const MEMORY_CACHE_MAX = 500
 function cacheMemory(leadId: string, memory: ConversationMemory) {
   if (memoryCache.size >= MEMORY_CACHE_MAX) memoryCache.delete(memoryCache.keys().next().value as string)
   memoryCache.set(leadId, memory)
+}
+
+/** Drop the process-local memory for a lead whose identity was corrected. */
+export function clearConversationMemoryCache(leadId: string): void {
+  memoryCache.delete(leadId)
 }
 
 /**
@@ -152,6 +160,12 @@ export async function loadConversation(store: ScoutStore, leadId: string, scope?
     assignments,
     coverage: coverage.map((c) => ({ ...c, active: true })),
   })
+  const latestClient = [...thread].reverse().find((turn) => turn.role === 'client') ?? null
+  const identityCorrection = latestClient
+    ? detectIdentityCorrection(latestClient.text, lead, latestClient.id)
+    : null
+  // A corrected identity makes the cached memory stale; re-analyze this load.
+  if (identityCorrection) memoryCache.delete(leadId)
   const stored = state?.memory ?? memoryCache.get(leadId) ?? null
   const { memory, changed } = await refreshMemory(lead, thread, stored, state?.stage ?? null)
   cacheMemory(leadId, memory)
@@ -180,6 +194,7 @@ export async function loadConversation(store: ScoutStore, leadId: string, scope?
       draftIdentity: state?.composerDraft
         ? validateRecipientGreeting(state.composerDraft.text, resolveRecipientIdentity({ contactName: lead.contactName }))
         : null,
+      identityCorrection,
       nextAction,
       suggestedIntent: suggestedIntentFor(nextAction.action),
       awaitingReply: awaitingOurReply(thread),
