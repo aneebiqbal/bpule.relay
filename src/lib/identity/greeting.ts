@@ -21,6 +21,16 @@ const HONORIFIC_RE =
 const NAME_TOKEN_RE = /^[\p{L}][\p{L}'’.-]*$/u
 const PARTICLE_RE =
   /^(?:de|da|di|dos|du|del|della|delle|la|le|van|von|der|den|bin|ben|al|el|san|santa|ter|ten|st\.?)$/i
+/**
+ * Stored "contact names" are frequently not a person: an email, a Telegram
+ * handle, a company or a scraped headline. Treating the first token of those as
+ * a first name would make the guard rewrite a correct greeting into a wrong one
+ * ("Hi Wendy" → "Hi Lime" for a lead stored as "Lime Recruit LLC"), so they must
+ * resolve to null and the salutation is omitted instead.
+ */
+const CONTACT_NOISE_RE = /[@:]/u
+const COMPANY_MARKER_RE =
+  /^(?:llc|inc|incorporated|ltd|limited|gmbh|corp|corporation|co|company|group|holdings?|ventures?|capital|labs?|technolog(?:y|ies)|solutions?|services?|studio|agenc(?:y|ies)|consulting|partners?|associates|enterprises?|industries|systems?|software|recruit(?:er|ers|ing|ment)?|staffing|talent|search|sarl|plc|bv|nv|oy|ab|as)$/i
 const ROLE_WORD_RE =
   /\b(founder|co-?founder|ceo|cto|cfo|coo|chief|officer|vp|vice\s+president|head|director|manager|lead|owner|president|engineer|developer|architect|recruiter|rekruter(?:ka)?|headhunter|sourcer|consultant|partner|managing)\b/i
 
@@ -46,8 +56,13 @@ export function recipientFirstName(fullName: string | null | undefined): string 
   const comma = raw.lastIndexOf(',')
   if (comma >= 0) raw = raw.slice(comma + 1).trim()
   if (!raw) return null
+  if (CONTACT_NOISE_RE.test(raw)) return null
+  // A scraped headline in all caps ("TO KILL THESE NEO LIBERAL MODELS") is not a
+  // person's name, however it was stored.
+  if (raw.length > 3 && /[A-Za-z]/.test(raw) && raw === raw.toUpperCase()) return null
 
   const tokens = raw.split(/\s+/).filter(Boolean)
+  if (tokens.some((token) => COMPANY_MARKER_RE.test(token.replace(/[^A-Za-z.\-]/g, '')))) return null
   let index = 0
   while (index < tokens.length && HONORIFIC_RE.test(tokens[index])) index++
   if (index >= tokens.length) return null
@@ -79,15 +94,20 @@ export function stripNameFromGreeting(text: string): string {
 
   const word = normalizeGreetingWord(match[2])
   const token = match[4]
+  const separator = match[5] ?? ''
   const tail = (match[6] ?? '').replace(/^[\s,–—-]+/, '').trim()
   if (!token) return tail ? `${word}, ${tail}` : word
 
   const isNameLike = /^[\p{Lu}][\p{L}'’.-]+$/u.test(token) || ADDRESSEE_WORDS.has(token.toLowerCase())
   if (!isNameLike) return trimmed
 
-  const rest = tail
-    .replace(/^(?:[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){0,3})[\s,–—-]*/u, '')
-    .trim()
+  // A comma after the name ends it. Only a whitespace separator (or the hyphen
+  // inside a compound name, "Jean-Luc") means the name may continue, so
+  // "Hi Pieter, Great to connect" keeps its first body word instead of being
+  // stripped to "Hi Pieter, to connect".
+  const rest = /^\s*$/.test(separator) || separator === '-'
+    ? tail.replace(/^(?:[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){0,3})[\s,–—-]*/u, '').trim()
+    : tail
   return rest ? `${word}, ${rest}` : word
 }
 

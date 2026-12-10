@@ -1,6 +1,6 @@
 import { generate as runtimeGenerate } from '@/lib/ai/runtime'
 import { injectStyleCard } from '@/lib/style/inject'
-import { ANTI_AI_RULES, FACTUALITY_RULES, VOICE_RULES } from '@/lib/ai/prompts'
+import { ANTI_AI_RULES, AUTHENTICITY_RULES, FACTUALITY_RULES, VOICE_RULES } from '@/lib/ai/prompts'
 import { accumulateEditSignals, computeEditDelta } from '@/lib/relay/edit-learning'
 import type { LeadDetail, ScoutStore } from '@/lib/store/types'
 import type { Profile, ProofItem } from '@/lib/domain/types'
@@ -57,6 +57,7 @@ HOW TO WRITE
 ${VOICE_RULES}
 ${FACTUALITY_RULES}
 ${ANTI_AI_RULES}
+${AUTHENTICITY_RULES}
 FORMATTING: no em dashes or en dashes, no emojis, no exclamation marks, no hashtags, no bullet lists, no subject lines, no signature. Greeting only on the first message of the thread ("Hi Name,"). Connection notes are plain sentences: no question marks, no slashes, no dashes used as separators.
 
 Return JSON only:
@@ -384,6 +385,14 @@ export function checkMessage(
   if (thread.some((x) => x.role === 'me' && x.kind !== 'connection') && /^(hi|hey|hello)\b[^,\n]*,/i.test(t) && intent !== 'dm') {
     // A greeting mid-thread is allowed but re-introducing yourself is not.
     if (/\b(my name is|i am a|i'm a)\b/i.test(t)) issues.push('Re-introduces the sender mid-conversation.')
+  }
+  // A prospect who asks whether this is AI must get an honest answer. A denial
+  // ("no AI", "written by a human") is a fabrication and a trust-destroying one.
+  const askedAboutAi = thread.some(
+    (x) => x.role === 'client' && /\b(?:ai|artificial intelligence|bot|robot|chatgpt|gpt|claude|gemini)\b/i.test(x.text),
+  )
+  if (askedAboutAi && /\b(?:no ai|not ai|wasn't ai|was not ai|never used ai|written by a human|hand-?written|i wrote this myself|written by me)\b/i.test(t)) {
+    issues.push('The client asked about AI: answer honestly (AI-assisted drafting you review and send). Never deny AI assistance.')
   }
   return issues
 }

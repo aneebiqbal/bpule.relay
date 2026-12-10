@@ -435,7 +435,10 @@ export function compileCommunicationBrief(input: CommunicationBriefInput): Commu
     permissionReason: permissionState.reason,
     sharedInterests: sharedInterestsFrom(lead, extracted, profile, generationContext),
     objective,
-    mode: modeRecommendation.mode,
+    // Report the mode actually used for the product gate, not the derived
+    // recommendation: an explicit commercial request must not be labelled
+    // "(personal mode)" while a product is attached.
+    mode,
     outreachAllowed: modeRecommendation.outreachAllowed,
     expertise,
     evidence,

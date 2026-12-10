@@ -858,7 +858,7 @@ export function LeadWorkspace({
                 } finally { setMarkingAccepted(false) }
               }}
               className="rounded-lg bg-status-success/10 px-2.5 py-1 text-[11px] font-medium text-status-success hover:bg-status-success/20 transition-colors disabled:opacity-50"
-            >{markingAccepted ? "..." : "Won"}</button>
+            >{markingAccepted ? "..." : "Meeting"}</button>
             <button
               disabled={markingAccepted}
               onClick={async () => {
