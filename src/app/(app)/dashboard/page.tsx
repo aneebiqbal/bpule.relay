@@ -376,7 +376,12 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
         initialScore: lead.canonicalScore ?? lead.score ?? 0,
       })
 
-      if (liveState.supersedesInitialScore && liveState.liveAction === 'REPLY_NOW') {
+      // A canonical progression action is the more specific truth (a meeting
+      // request is still a reply, but "reply now" would hide the coordination
+      // job). Never let the generic live override flatten it.
+      const isProgression =
+        action.humanAction === 'MEETING_COORDINATION' || action.humanAction === 'OPPORTUNITY_ASSESSMENT'
+      if (!isProgression && liveState.supersedesInitialScore && liveState.liveAction === 'REPLY_NOW') {
         action.priority = 'urgent'
         action.humanAction = 'REPLY_NOW'
         action.whatHappened = liveState.reason
@@ -761,6 +766,8 @@ function nbaToActionKind(action: NextBestAction['action']): RelayTaskKind {
     case 'REVIEW_REFERRAL': return 'admin_review'
     case 'APPLY_UPWORK': return 'job_worth_apply'
     case 'RESUME_DRAFT': return 'proposal_ready'
+    case 'MEETING_COORDINATION': return 'meeting_coordination'
+    case 'OPPORTUNITY_ASSESSMENT': return 'opportunity_assessment'
     case 'WAIT': return 'lead_going_cold'
     default: return 'new_opportunity'
   }

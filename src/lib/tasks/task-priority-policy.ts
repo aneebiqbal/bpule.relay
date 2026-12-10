@@ -9,6 +9,8 @@ const FOLLOWUP_SET = new Set<string>(TODAY_FOLLOWUP_KINDS)
 /** Single mapping for derived-task priority — no page-specific overrides. */
 export function derivedTaskPriority(action: RelayTodayAction, now = Date.now()): UnifiedTaskPriority {
   if (action.kind === 'admin_review') return 'CRITICAL'
+  if (action.kind === 'meeting_coordination') return 'CRITICAL'
+  if (action.kind === 'opportunity_assessment') return 'HIGH'
 
   if (REPLY_SET.has(action.kind)) {
     const raw = `${action.whatHappened} ${action.whyItMatters}`.toLowerCase()
@@ -37,6 +39,8 @@ export function derivedTaskPriority(action: RelayTodayAction, now = Date.now()):
 }
 
 export function derivedTaskKind(action: RelayTodayAction): UnifiedTaskKind {
+  if (action.kind === 'meeting_coordination') return 'MEETING'
+  if (action.kind === 'opportunity_assessment') return 'RESEARCH'
   if (REPLY_SET.has(action.kind)) return 'REPLY'
   if (FOLLOWUP_SET.has(action.kind)) return 'FOLLOW_UP'
   if (action.kind === 'proposal_ready' || action.humanAction === 'RESUME_DRAFT') return 'PROPOSAL'

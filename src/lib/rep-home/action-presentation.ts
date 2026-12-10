@@ -39,6 +39,10 @@ export function primaryCtaLabel(action: RelayTodayAction): string {
       return 'Apply'
     case 'RESUME_DRAFT':
       return 'Prepare proposal'
+    case 'MEETING_COORDINATION':
+      return 'Coordinate'
+    case 'OPPORTUNITY_ASSESSMENT':
+      return 'Assess'
     default:
       break
   }
@@ -46,6 +50,10 @@ export function primaryCtaLabel(action: RelayTodayAction): string {
     case 'reply_needed':
     case 'inbound_opportunity':
       return 'Reply'
+    case 'meeting_coordination':
+      return 'Coordinate'
+    case 'opportunity_assessment':
+      return 'Assess'
     case 'followup_due':
       return 'Follow up'
     case 'proposal_ready':
@@ -72,6 +80,8 @@ export function humanWhyNow(action: RelayTodayAction): string {
   }
   if (action.kind === 'reply_needed') return 'Client replied — your turn'
   if (action.kind === 'inbound_opportunity') return 'Inbound message waiting'
+  if (action.kind === 'meeting_coordination') return 'They asked to meet — confirm the time'
+  if (action.kind === 'opportunity_assessment') return 'A concrete problem was disclosed'
   if (action.kind === 'followup_due') return 'Follow-up due'
   if (action.kind === 'connection_dm_due') return 'Send the first message'
   if (action.kind === 'high_fit_lead') return 'High-fit opportunity'
@@ -103,6 +113,8 @@ export function isHighPriorityOpportunity(action: RelayTodayAction): boolean {
 }
 
 export function taskCategoryLabel(action: RelayTodayAction): string {
+  if (action.kind === 'meeting_coordination') return 'Meeting'
+  if (action.kind === 'opportunity_assessment') return 'Opportunity'
   if (REPLY_SET.has(action.kind)) return 'Reply'
   if (FOLLOWUP_SET.has(action.kind)) return 'Follow-up'
   if (action.kind === 'high_fit_lead' || action.humanAction === 'RESEARCH') return 'Research'
