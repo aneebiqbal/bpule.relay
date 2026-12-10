@@ -133,17 +133,38 @@ jobs:
           scp /tmp/relay-ops.tar.gz \
             deploy@"$VPS_HOST":/home/deploy/apps/relay-releases/"$RELEASE_SHA"/ops.tar.gz
 
+      # The DDL secret travels base64-encoded through a 0600 file, never inline in
+      # a command. Substituting ${{ secrets.X }} into the ssh command line lets
+      # the VALUE be parsed as shell text; deploys failed at exit 127 on every
+      # attempt since the secret was first passed this way.
+      - name: Stage owner DDL credential
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          RELAY_DDL_DATABASE_URL: ${{ secrets.RELAY_DDL_DATABASE_URL }}
+        run: |
+          umask 077
+          printf '%s' "$RELAY_DDL_DATABASE_URL" | base64 -w0 > /tmp/relay-ddl.b64
+          scp /tmp/relay-ddl.b64 deploy@"$VPS_HOST":/tmp/relay-ddl.b64
+          rm -f /tmp/relay-ddl.b64
+
       - name: Activate release
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
         run: |
-          ssh deploy@"$VPS_HOST" bash -s -- "$RELEASE_SHA" "${{ secrets.RELAY_DDL_DATABASE_URL }}" <<'REMOTE'
+          ssh deploy@"$VPS_HOST" bash -s -- "$RELEASE_SHA" <<'REMOTE'
           set -euo pipefail
           SHA="$1"
-          export RELAY_DDL_DATABASE_URL="${2:-}"
+          DDL_FROM_DISPATCH=""
+          if [ -f /tmp/relay-ddl.b64 ]; then
+            DDL_FROM_DISPATCH="$(base64 -d /tmp/relay-ddl.b64 || true)"
+            rm -f /tmp/relay-ddl.b64
+          fi
           cd "/home/deploy/apps/relay-releases/$SHA"
           tar -xzf release.tar.gz
           tar -xzf ops.tar.gz
+          if [ -n "$DDL_FROM_DISPATCH" ]; then
+            export RELAY_DDL_DATABASE_URL="$DDL_FROM_DISPATCH"
+          fi
           # Pre-flight: the runner skips 0044 by policy. Load the VPS env so the
           # check sees the same skip list and DSN activation will use, then fail
           # loudly if the hand-run correction is absent — before the app switch.
@@ -152,7 +173,9 @@ jobs:
             set -a
             . /home/deploy/apps/relay/.env.production
             set +a
-            export RELAY_DDL_DATABASE_URL="${2:-$RELAY_DDL_DATABASE_URL:-}"
+            if [ -n "$DDL_FROM_DISPATCH" ]; then
+              export RELAY_DDL_DATABASE_URL="$DDL_FROM_DISPATCH"
+            fi
           fi
           if [ -f scripts/release/v13-preflight-0044.mjs ]; then
             node scripts/release/v13-preflight-0044.mjs

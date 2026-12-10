@@ -413,6 +413,12 @@ export async function upsertEntry(
     created_at: now,
     updated_at: now,
   }
+  // The Knowledge UI's Product category sends only title/body. Derive the
+  // canonical profile here so such an entry is actually marketable instead of
+  // being stored as a dead entry that projectPublishedProducts skips.
+  if (category === 'product' && input.product == null) {
+    payload.product = normalizeProductProfile({ name: title, description: body })
+  }
 
   const { data, error } = await client
     .from(ENTRIES_TABLE)
