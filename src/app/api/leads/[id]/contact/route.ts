@@ -7,6 +7,7 @@ import { safeErrorResponse } from '@/lib/errors'
 import { createServiceSupabase } from '@/lib/supabase/service'
 import { getAuthContext } from '@/lib/auth/organization'
 import { captureHumanEdit, captureSent, findLatestSampleForLead } from '@/lib/dataset/service'
+import { assessSentMessage } from '@/lib/conversation/service'
 
 const TYPES: MessageType[] = ['dm', 'connection', 'followup', 'reply']
 
@@ -63,6 +64,19 @@ export async function POST(
   // BUG-15 fix: Do NOT block sends on locked status here. markContacted()
   // handles locked leads gracefully — message insert succeeds, status update
   // is skipped. This allows reps to log outreach even on no/dead leads.
+
+  // Same fabrication/identity gate as the Conversation send path. Without this,
+  // the Overview "Log Sent" composer could log a greeting naming the wrong
+  // person — the V13.4 defect class this guard exists to prevent.
+  if (sentText) {
+    const assessment = await assessSentMessage(store, id, sentText)
+    if (assessment.blocked) {
+      return NextResponse.json(
+        { error: `DRAFT BLOCKED: ${assessment.reasons.join('; ')}`, classification: assessment.classification },
+        { status: 422 },
+      )
+    }
+  }
 
   try {
     const originalDraft = body.originalDraft?.trim() || sentText
