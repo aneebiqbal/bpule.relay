@@ -47,7 +47,7 @@ export function OutcomeRecorder() {
   const [amount, setAmount] = useState('')
   const [currency, setCurrency] = useState('USD')
   const [note, setNote] = useState('')
-  const [collecting, setCollecting] = useState<{ id: string; amount: string; currency: string } | null>(null)
+  const [collecting, setCollecting] = useState<{ id: string; kind: 'collected' | 'invoiced'; amount: string; currency: string } | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -92,11 +92,11 @@ export function OutcomeRecorder() {
         method: 'PATCH',
         credentials: 'include',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action: 'collected', amount: Number(collecting.amount), currency: collecting.currency }),
+        body: JSON.stringify({ action: collecting.kind, amount: Number(collecting.amount), currency: collecting.currency }),
       })
-      if (!res.ok) throw new Error('The collection could not be recorded.')
+      if (!res.ok) throw new Error('The value could not be recorded.')
       setCollecting(null)
-      setBanner('Collection recorded.')
+      setBanner(collecting.kind === 'invoiced' ? 'Invoice recorded.' : 'Collection recorded.')
       await load()
     } catch (err) {
       setBanner(err instanceof Error ? err.message : 'The collection could not be recorded.')
@@ -237,6 +237,7 @@ export function OutcomeRecorder() {
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-graphite">
                           <span>Agreed <span className="font-medium text-ink">{money(outcome.contractValue, outcome.contractCurrency)}</span></span>
+                          <span>Invoiced <span className="font-medium text-ink">{money(outcome.invoicedAmount, outcome.invoicedCurrency)}</span></span>
                           <span>Collected <span className={cn('font-medium', outcome.collectedAmount != null ? 'text-status-success' : 'text-ink')}>{money(outcome.collectedAmount, outcome.collectedCurrency)}</span></span>
                           {outcome.acquisitionSource ? <span>{sourceLabel(outcome.acquisitionSource)}</span> : null}
                           {outcome.overContract ? <span className="text-status-warning">Over agreed value</span> : null}
@@ -268,10 +269,19 @@ export function OutcomeRecorder() {
                             {outcome.status !== 'collected' && outcome.status !== 'written_off' ? (
                               <button
                                 type="button"
-                                onClick={() => setCollecting({ id: outcome.id, amount: String(outcome.contractValue ?? ''), currency: outcome.contractCurrency ?? 'USD' })}
+                                onClick={() => setCollecting({ id: outcome.id, kind: 'collected', amount: String(outcome.contractValue ?? ''), currency: outcome.contractCurrency ?? 'USD' })}
                                 className="rounded-lg border border-line px-2.5 py-1.5 text-[12px] text-ink hover:bg-bone"
                               >
                                 Mark collected
+                              </button>
+                            ) : null}
+                            {outcome.status !== 'written_off' ? (
+                              <button
+                                type="button"
+                                onClick={() => setCollecting({ id: outcome.id, kind: 'invoiced', amount: String(outcome.invoicedAmount ?? outcome.contractValue ?? ''), currency: outcome.invoicedCurrency ?? outcome.contractCurrency ?? 'USD' })}
+                                className="rounded-lg border border-line px-2.5 py-1.5 text-[12px] text-graphite hover:bg-bone"
+                              >
+                                Record invoice
                               </button>
                             ) : null}
                             {outcome.status !== 'written_off' && outcome.status !== 'collected' ? (
