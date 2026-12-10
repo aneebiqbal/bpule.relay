@@ -77,6 +77,20 @@ audit found the missed commercial signals and the machinery that dropped them.
 ## Tests
 87 V14.1 tests across 9 files; typecheck clean; ESLint 0 errors on changed files.
 
+## Deployed
+
+Production `ab4bda1a1a7710a44f77e58f7181cdff4b4ca877` (`/api/deploy-status=live`).
+Deploy run `48641035021`: `v13-preflight: OK`, `applied=2 skipped=257 failed=0`,
+`missingMigrations: []`, `identityOrPermissionFalsePositives: 0`.
+
+Live smoke: login 200; `/dashboard`, `/api/admin/health`, `/api/knowledge`,
+`/api/me/status`, `/api/eval/communication`, `/api/opportunities/recovery` 200.
+The recovery route returns the real 10-entry queue (6 actions, 4 reviews).
+A live `/api/upwork/extract` call returned a full structured job with
+`degraded: false` (the schema fix works in production).
+
+Full suite: **7592 passed, 0 failed** (560 files). Lint: 0 errors.
+
 ## Owner actions
 1. Apply migrations before the new apply/outcome routes (`applied` by the deploy).
 2. Run `scripts/upwork-backfill-application-fit.ts --apply` for historical fit.
