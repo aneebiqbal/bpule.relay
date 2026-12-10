@@ -97,6 +97,12 @@ export interface RepWorkspaceData {
   signalFeed?: import('@/lib/relay/signal-watch').SignalFeedItem[]
   /** Canonical operational timeline for Today / recent (max 5). */
   activity?: import('@/lib/operations/activity').TimelineRow[]
+  /**
+   * Today's completed activities with their origin (manual vs system). When the
+   * loader omits it, the Rep surface falls back to the canonical timeline,
+   * which is system-recorded.
+   */
+  completedActivities?: import('@/lib/rep-day/surface').RepSurfaceCompleted[]
   /** 12-week canonical daily activity for the heatmap and trend (null when unavailable). */
   activityDaily?: import('@/lib/performance/activity-model').DailyActivity[] | null
   /** Pre-merged 12-week trend points (replies, meetings, tasks) for the chart. */
