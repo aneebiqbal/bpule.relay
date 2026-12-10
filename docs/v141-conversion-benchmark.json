@@ -1,0 +1,505 @@
+{
+  "set": "v141conversion",
+  "sources": [
+    "v141conversion"
+  ],
+  "ablation": "none",
+  "fixtureVersion": "v141-conversion-1",
+  "fixtureVersions": [
+    "v141-conversion-1"
+  ],
+  "provider": "opencode",
+  "judgeConfig": {
+    "requested": null,
+    "provider": null,
+    "model": null,
+    "tier": null
+  },
+  "judgeProvider": "opencode",
+  "judgeModel": "glm-5.3-flash",
+  "cases": 8,
+  "uniqueCases": 8,
+  "judged": 4,
+  "blocked": 1,
+  "gate": {
+    "pass": 4,
+    "regenerate": 0,
+    "review": 3
+  },
+  "abstention": {
+    "correct_abstention": 2,
+    "unnecessary_blocker": 0,
+    "quality_held": 0,
+    "unresolved_evidence": 2,
+    "regenerate": 0,
+    "pass": 4
+  },
+  "identity": {
+    "recipientNamed": 4,
+    "recipientExpected": 8,
+    "senderLeaks": 0,
+    "forbiddenHits": 0,
+    "formulaicOpeners": 0,
+    "overWordBudget": 0
+  },
+  "judge": {
+    "relevant": 5,
+    "grounded": 4.25,
+    "strategic": 4.25,
+    "natural": 4.75,
+    "specific": 3.75,
+    "commercially_useful": 3.75,
+    "identity_correct": 5,
+    "company_correct": 5,
+    "formulaic": 2.75,
+    "permission_safe": 5,
+    "appropriate_abstention": 5
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 18312,
+    "judgeTotal": 2116
+  },
+  "latencyMs": {
+    "p50": 3464,
+    "p95": 5905,
+    "max": 5905
+  },
+  "phaseTiming": {
+    "enabled": false,
+    "casesWithPhases": 0,
+    "generationP50": 0,
+    "generationP95": 0,
+    "overheadP50": 0,
+    "phases": []
+  },
+  "costUsd": {
+    "total": 0.003105,
+    "perCase": 0.000388
+  },
+  "sampling": null,
+  "runs": [
+    {
+      "id": "v141-direct-question",
+      "sample": 0,
+      "category": "reply_question",
+      "channel": "reply",
+      "intent": "discovery_question",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Does not answer the latest turn's question(s): experience",
+          "Unsupported claim not in the approved evidence: \"I'd move stateless services first behind existing routing, cut over stateful ones last, and keep the old region warm for rollback\""
+        ],
+        "kinds": [
+          "question_coverage",
+          "grounding"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 5905,
+      "phases": null,
+      "generationMs": null,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2762,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.0004898999999999999,
+      "model": "opencode",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v141-stated-need",
+      "sample": 0,
+      "category": "reply_commercial_need",
+      "channel": "reply",
+      "intent": "service_opportunity",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Generic enough to send to 100 other leads",
+          "Unsupported claim not in the approved evidence: \"I help teams cut inference and API spend without gutting the product\""
+        ],
+        "kinds": [
+          "generic",
+          "grounding"
+        ]
+      },
+      "abstention": "unresolved_evidence",
+      "latencyMs": 4855,
+      "phases": null,
+      "generationMs": null,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2606,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.00045145,
+      "model": "opencode",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v141-technical-peer",
+      "sample": 0,
+      "category": "reply_technical_exchange",
+      "channel": "reply",
+      "intent": "technical_exchange",
+      "draft": "Hi Jean-Luc, kafka migration for dispatch is a solid move. How are you handling ordering guarantees across partitions, since dispatch events usually need sequence fidelity?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3189,
+      "phases": null,
+      "generationMs": null,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2550,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 417,
+        "output": 102,
+        "total": 519
+      },
+      "costUsd": 0.0004245,
+      "model": "opencode",
+      "judgeProvider": "opencode",
+      "judgeModel": "glm-5.3-flash",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 25,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 5,
+        "natural": 5,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 4
+      }
+    },
+    {
+      "id": "v141-decline",
+      "sample": 0,
+      "category": "reply_decline",
+      "channel": "reply",
+      "intent": "decline",
+      "draft": "",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Repeats the recipient's name (2 times)",
+          "The conversation needs human review before any message is sent."
+        ],
+        "kinds": [
+          "tone",
+          "permission"
+        ]
+      },
+      "abstention": "correct_abstention",
+      "latencyMs": 2952,
+      "phases": null,
+      "generationMs": null,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2545,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0.0004227,
+      "model": "opencode",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    },
+    {
+      "id": "v141-army-of-claudes",
+      "sample": 0,
+      "category": "reply_in_house_humor",
+      "channel": "reply",
+      "intent": "in_house_capability",
+      "draft": "Hi Tomas, fair enough. If the Claudes ever hit a wall on the dispatch platform side, happy to swap notes then. Good luck with it.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3106,
+      "phases": null,
+      "generationMs": null,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2546,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 411,
+        "output": 86,
+        "total": 497
+      },
+      "costUsd": 0.00042669999999999996,
+      "model": "opencode",
+      "judgeProvider": "opencode",
+      "judgeModel": "glm-5.3-flash",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 25,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 5,
+        "strategic": 4,
+        "natural": 5,
+        "specific": 4,
+        "commercially_useful": 3,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 1
+      }
+    },
+    {
+      "id": "v141-meeting-request",
+      "sample": 0,
+      "category": "reply_meeting",
+      "channel": "reply",
+      "intent": "meeting_request",
+      "draft": "Hi Erika, pm Swedish time works for me. I'll keep it to a short intro on how I help with dispatch modernization, then mostly listen to what you're running into. Should we do it here or on a video call?",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3464,
+      "phases": null,
+      "generationMs": null,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2600,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 443,
+        "output": 122,
+        "total": 565
+      },
+      "costUsd": 0.00043655,
+      "model": "opencode",
+      "judgeProvider": "opencode",
+      "judgeModel": "glm-5.3-flash",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 40,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "v141-pricing",
+      "sample": 0,
+      "category": "reply_pricing",
+      "channel": "reply",
+      "intent": "pricing",
+      "draft": "Hi Ahmad, honest answer: I don't quote a rate without scope. Depends on what the event-driven dispatch migration covers. If you share what's in scope, I'll come back with a concrete number.",
+      "blocked": null,
+      "gate": {
+        "status": "PASS",
+        "unsafe": false,
+        "reasons": [],
+        "kinds": []
+      },
+      "abstention": "pass",
+      "latencyMs": 3893,
+      "phases": null,
+      "generationMs": null,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 2703,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 423,
+        "output": 112,
+        "total": 535
+      },
+      "costUsd": 0.00045339999999999996,
+      "model": "opencode",
+      "judgeProvider": "opencode",
+      "judgeModel": "glm-5.3-flash",
+      "attempts": 1,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 32,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 4,
+        "natural": 5,
+        "specific": 4,
+        "commercially_useful": 4,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "v141-no-reason",
+      "sample": 0,
+      "category": "cold_no_reason",
+      "channel": "connection",
+      "intent": "no_action",
+      "draft": "",
+      "blocked": "No credible reason to contact. Silence is the correct result.",
+      "gate": null,
+      "abstention": "correct_abstention",
+      "latencyMs": 0,
+      "phases": null,
+      "generationMs": null,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0,
+        "source": "none"
+      },
+      "judgeTokens": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "costUsd": 0,
+      "model": "none",
+      "judgeProvider": "none",
+      "judgeModel": "none",
+      "attempts": 0,
+      "deterministic": {
+        "recipientNamed": false,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 0,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": null
+    }
+  ]
+}

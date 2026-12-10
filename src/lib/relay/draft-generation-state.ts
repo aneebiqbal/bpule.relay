@@ -94,6 +94,8 @@ export type GenerationBlockKind =
   | 'identity_unresolved'
   | 'permission_sending'
   | 'sending_blocked'
+  /** Policy: no credible reason to contact. Terminal, not actionable. */
+  | 'no_action'
 
 export interface GenerationBlock {
   kind: GenerationBlockKind
