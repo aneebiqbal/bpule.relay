@@ -633,6 +633,9 @@ const QUANTIFIED_CLAIM_RE = new RegExp(
 const FIRST_PERSON_CLAIM_RE =
   /\b(?:i|i'm|i've|i\s+have|i\s+had|my)\b[^.!?\n]{0,80}/gi
 
+/** A negated verb is a disclaimer, not a claim: "I have not built X" is honest. */
+const NEGATION_RE = /\b(?:not|never|no longer|hardly|barely)\b|n['’]t/i
+
 /** The achievement/portfolio vocabulary that makes a first-person clause a claim. */
 const ACHIEVEMENT_WORD_RE =
   /\b(?:built|rebuilt|building|shipped|shipping|delivered|delivering|led|leading|manage[ds]?|ran|run|designed|implemented|launched|created|migrated|scaled|grew|cut|reduced|increased|improved|portfolio|project(?:s)?|client(?:s)?|team(?:s)?|pipeline(?:s)?|product(?:s)?|platform(?:s)?)\b/i
@@ -667,6 +670,7 @@ function ungroundedClaim(
 
   const clauses = text.match(FIRST_PERSON_CLAIM_RE) ?? []
   for (const clause of clauses) {
+    if (NEGATION_RE.test(clause)) continue
     if (!ACHIEVEMENT_WORD_RE.test(clause)) continue
     const number = clause.match(NUMBER_TOKEN_RE)
     if (number) {

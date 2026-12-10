@@ -20,6 +20,7 @@ import {
 } from '@/lib/profiles/assigned-profiles'
 import { classifyClientMessage } from '@/lib/conversation/intent'
 import { resolveRecipientIdentity } from '@/lib/identity/contract'
+import { correctRecipientGreeting } from '@/lib/identity/greeting'
 import { evaluateCommunication } from '@/lib/relay/message-forge'
 import { canActOnUpworkJob } from '@/lib/upwork/scope'
 
@@ -232,6 +233,13 @@ export async function POST(
       const re = new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
       reply = reply.replace(re, '')
     }
+
+    // Same recipient-identity guard as every other outbound writer: the reply
+    // must greet the client, never the sender or a duplicated name.
+    reply = correctRecipientGreeting(
+      reply,
+      resolveRecipientIdentity({ contactName: job.clientName ?? null }),
+    ).text
 
     // One deterministic gate for every generation path. This route has its own
     // prompt, so without this the canonical identity/grounding/permission checks

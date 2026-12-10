@@ -1,6 +1,8 @@
 import type { EmailStrategy, Lead, RevenueIdentity } from '@/lib/domain/types'
 import { generate } from '@/lib/ai/runtime'
 import { generateSubjectCandidates, selectPrimarySubject } from '@/lib/email/subject'
+import { correctRecipientGreeting, recipientFirstName } from '@/lib/identity/greeting'
+import { resolveRecipientIdentity } from '@/lib/identity/contract'
 
 interface GeneratedEmailCopy {
   subjectCandidates: string[]
@@ -30,7 +32,7 @@ function fallbackBody(input: {
   sender: RevenueIdentity
   strategy: EmailStrategy
 }): string {
-  const firstName = input.lead.contactName?.split(' ')[0] ?? 'there'
+  const firstName = recipientFirstName(input.lead.contactName) ?? 'there'
   const evidence = input.strategy.allowedEvidence[0] ?? input.strategy.strongestEvidence ?? `current priorities at ${input.lead.company}`
   return [
     `Hi ${firstName},`,
@@ -109,7 +111,10 @@ export async function generateEmailCopy(input: {
 
     const subjectCandidates = [...new Set(candidatePool)].slice(0, 6)
     const subject = selectPrimarySubject(subjectCandidates)
-    const body = sanitizeEmailBody(generated.data.body)
+    const body = correctRecipientGreeting(
+      sanitizeEmailBody(generated.data.body),
+      resolveRecipientIdentity({ contactName: input.lead.contactName }),
+    ).text
 
     return {
       subjectCandidates,

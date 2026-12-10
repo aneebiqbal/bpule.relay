@@ -1038,7 +1038,15 @@ export function normalizeClientGreeting(draft: string, input: DraftInput): strin
     return rest ? rest.charAt(0).toLowerCase() + rest.slice(1) : ''
   }
   const salutation = `${greeting} ${recipient.preferredFirst}`
-  return rest ? `${salutation}, ${rest.charAt(0).toLowerCase()}${rest.slice(1)}` : salutation
+  // Sentence case after the salutation, but never lowercase the pronoun "I":
+  // "Hi Pieter, I can help" must not become "Hi Pieter, i can help".
+  const body = rest ? lowerFirstSentence(rest) : ''
+  return body ? `${salutation}, ${body}` : salutation
+}
+
+function lowerFirstSentence(text: string): string {
+  if (/^I(?:['’]|\s|$)/.test(text)) return text
+  return text.charAt(0).toLowerCase() + text.slice(1)
 }
 
 function clipWords(text: string, max: number): string {

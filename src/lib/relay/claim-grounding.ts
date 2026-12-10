@@ -191,6 +191,9 @@ interface Detector {
   pattern: RegExp
 }
 
+/** A negated achievement is a disclaimer ("I have not built X"), not a claim. */
+const NEGATION_RE = /\b(?:not|never|no longer|hardly|barely)\b|n['’]t/i
+
 const CURRENCY =
   '[$€£]\\s?\\d+(?:[.,]\\d+)?(?:\\s?(?:k|m|bn|million|billion))?(?:\\s?\\/\\s?(?:month|mo|week|wk|day|hour|hr|year|yr|project|engagement|retainer))?'
 
@@ -385,6 +388,7 @@ export function extractConsequentialClaims(text: string): ConsequentialClaim[] {
       for (const match of matches) {
         const excerpt = match.trim()
         if (!excerpt) continue
+        if (NEGATION_RE.test(excerpt)) continue
         const key = excerpt.toLowerCase()
         if (seen.has(key)) continue
         seen.add(key)
