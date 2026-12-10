@@ -170,7 +170,7 @@ export function LeadWorkspaceAsync({
           ) : null}
           {tab === 'conversation' ? (
             <div className="mt-4">
-              <LeadConversation leadId={lead.id} onChanged={() => router.refresh()} />
+              <LeadConversation leadId={lead.id} sendingProfile={senderProfileName} onChanged={() => router.refresh()} />
             </div>
           ) : null}
           {tab === 'tasks' ? (

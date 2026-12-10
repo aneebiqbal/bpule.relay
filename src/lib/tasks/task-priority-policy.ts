@@ -63,6 +63,9 @@ export function assignedKindToUnified(kind: string): UnifiedTaskKind {
     case 'PREPARE_PROPOSAL':
       return 'PROPOSAL'
     case 'CALL':
+      // A call is meeting coordination — the one commercial step Today ranks
+      // above opportunities and follow-ups.
+      return 'MEETING'
     case 'CUSTOM':
     default:
       return 'CUSTOM'
