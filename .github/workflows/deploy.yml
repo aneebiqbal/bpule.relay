@@ -145,6 +145,9 @@ jobs:
           umask 077
           printf '%s' "$RELAY_DDL_DATABASE_URL" | base64 -w0 > /tmp/relay-ddl.b64
           scp /tmp/relay-ddl.b64 deploy@"$VPS_HOST":/tmp/relay-ddl.b64
+          # scp creates the remote file with the server umask (usually 0644); the
+          # base64 body is decodable, so force 0600 before it is read back.
+          ssh deploy@"$VPS_HOST" "chmod 600 /tmp/relay-ddl.b64"
           rm -f /tmp/relay-ddl.b64
 
       - name: Activate release

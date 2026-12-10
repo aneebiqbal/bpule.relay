@@ -74,6 +74,7 @@ interface JobRow {
   rep_id: string | null
   job_kind: OperationalJobKind
   time_bucket: string
+  dedupe_key: string | null
   attempt: number
   max_attempts: number
   payload: Record<string, unknown>
@@ -103,7 +104,24 @@ function backoffMinutes(attempt: number): number {
 }
 
 /** A RUNNING job whose lock is older than this is considered orphaned. */
-const STALE_RUNNING_MS = 15 * 60_000
+export const STALE_RUNNING_MS = 15 * 60_000
+
+export interface JobRetryOutcome {
+  dead: boolean
+  nextAttemptAt: Date
+}
+
+/**
+ * Bounded-retry decision, shared by the failure path and the stale reaper so
+ * both agree on when a job is terminal. Pure, so tests can pin the boundary.
+ */
+export function jobRetryOutcome(attempt: number, maxAttempts: number, now: Date): JobRetryOutcome {
+  const ceiling = Math.max(1, maxAttempts || 1)
+  return {
+    dead: attempt >= ceiling,
+    nextAttemptAt: new Date(now.getTime() + backoffMinutes(attempt) * 60_000),
+  }
+}
 
 /**
  * Reap orphaned RUNNING jobs. A crashed worker must not strand a job forever:
@@ -118,7 +136,7 @@ export async function reapStaleRunningJobs(
   const staleBefore = new Date(now.getTime() - STALE_RUNNING_MS).toISOString()
   const { data: staleJobs, error } = await client
     .from('operational_jobs')
-    .select('id, attempt, max_attempts')
+    .select('id, organization_id, business_date, job_kind, dedupe_key, attempt, max_attempts')
     .eq('state', 'running')
     .lte('locked_at', staleBefore)
     .limit(limit)
@@ -126,23 +144,183 @@ export async function reapStaleRunningJobs(
 
   let reaped = 0
   let deadLettered = 0
-  for (const row of (staleJobs ?? []) as Array<{ id: string; attempt: number | null; max_attempts: number | null }>) {
-    const dead = (row.attempt ?? 0) >= (row.max_attempts ?? 5)
+  for (const row of (staleJobs ?? []) as Array<{
+    id: string
+    organization_id: string
+    business_date: string
+    job_kind: OperationalJobKind
+    dedupe_key: string | null
+    attempt: number | null
+    max_attempts: number | null
+  }>) {
+    const attempt = row.attempt ?? 0
+    const retry = jobRetryOutcome(attempt, row.max_attempts ?? 5, now)
+    const message = retry.dead ? 'stale running job exceeded max attempts' : 'reaped stale running job'
     const { error: updateError } = await client
       .from('operational_jobs')
       .update({
-        state: dead ? 'dead' : 'pending',
+        state: retry.dead ? 'dead' : 'pending',
         next_attempt_at: now.toISOString(),
-        last_error: dead ? 'stale running job exceeded max attempts' : 'reaped stale running job',
+        last_error: message,
         updated_at: now.toISOString(),
       })
       .eq('id', row.id)
     // An unreaped row must not be counted as reaped; the next tick retries it.
     if (updateError) throw updateError
-    if (dead) deadLettered += 1
-    else reaped += 1
+    if (retry.dead) {
+      deadLettered += 1
+      await alertDeadLetter(client, row, message, attempt)
+    } else {
+      reaped += 1
+    }
   }
   return { reaped, deadLettered }
+}
+
+/**
+ * One actionable notice per terminal failure, to everyone who can act on it.
+ * Dead letters are visible in diagnostics, but visibility alone does not wake
+ * anyone; this does. `dedupeKey` includes the attempt so a replay that fails
+ * again alerts again, while a repeated reap of the same row does not.
+ */
+export async function alertDeadLetter(
+  client: DbClient,
+  row: {
+    id: string
+    organization_id: string
+    business_date: string
+    job_kind: string
+    dedupe_key: string | null
+  },
+  message: string,
+  attempt: number,
+): Promise<void> {
+  const { data: roles, error } = await client
+    .from('organization_roles')
+    .select('person_id')
+    .eq('organization_id', row.organization_id)
+    .in('role', ['OWNER', 'ADMIN', 'MANAGER'])
+  if (error || !roles || roles.length === 0) return
+
+  const recipients = new Set<string>()
+  for (const role of roles) {
+    if (role.person_id) recipients.add(role.person_id as string)
+  }
+
+  const detail = `${row.business_date} · ${row.dedupe_key ?? row.job_kind} · ${message.slice(0, 200)}`
+  for (const recipientId of recipients) {
+    await notifyOnce(client, {
+      organizationId: row.organization_id,
+      recipientId,
+      type: 'job_dead_letter',
+      title: `Job failed permanently: ${row.job_kind}`,
+      body: `${detail}. Fix the cause; an admin can replay the job once it is resolved.`,
+      link: '/admin/health',
+      dedupeKey: `job_dead_letter:${row.id}:${attempt}`,
+    })
+  }
+}
+
+/** Durable "last time this job kind succeeded" ledger, one row per org+kind. */
+export async function recordJobSuccess(
+  client: DbClient,
+  row: JobRow,
+  completedAt: Date,
+): Promise<void> {
+  const { error } = await client
+    .from('operational_job_last_success')
+    .upsert(
+      {
+        organization_id: row.organization_id,
+        job_kind: row.job_kind,
+        business_date: row.business_date,
+        job_id: row.id,
+        completed_at: completedAt.toISOString(),
+      },
+      { onConflict: 'organization_id,job_kind' },
+    )
+  // shortcut: observability only — a ledger write failure must never turn a
+  // finished job into a retry. Upgrade when the ledger becomes authoritative.
+  void error
+}
+
+export interface OperationalJobFilter {
+  organizationId: string
+  jobId?: string
+  dedupeKey?: string
+}
+
+/**
+ * Cancel queued work. Only PENDING jobs are cancelled: a RUNNING job owns its
+ * executor and cannot be interrupted safely, so callers get an honest count of
+ * what actually stopped. A cancelled row keeps its dedupe key, so replanning
+ * the same day does not silently resurrect it.
+ */
+export async function cancelOperationalJobs(
+  client: DbClient,
+  filter: OperationalJobFilter,
+  reason: string,
+  now = new Date(),
+): Promise<{ cancelled: number }> {
+  let query = client
+    .from('operational_jobs')
+    .update({
+      state: 'cancelled',
+      cancelled_at: now.toISOString(),
+      cancel_reason: reason.slice(0, 500),
+      updated_at: now.toISOString(),
+    })
+    .eq('organization_id', filter.organizationId)
+    .eq('state', 'pending')
+  if (filter.jobId) query = query.eq('id', filter.jobId)
+  if (filter.dedupeKey) query = query.eq('dedupe_key', filter.dedupeKey)
+
+  const { data, error } = await query.select('id')
+  if (error) throw error
+  return { cancelled: data?.length ?? 0 }
+}
+
+/**
+ * Idempotent replay of terminal jobs. Only DEAD/CANCELLED rows are eligible;
+ * a second call finds nothing, and a conditional state guard means a concurrent
+ * claimant wins and this call is a no-op. Executors are responsible for their
+ * own side-effect idempotency (email keys, research cache, discovery cursor).
+ */
+export async function replayOperationalJobs(
+  client: DbClient,
+  filter: OperationalJobFilter,
+  now = new Date(),
+): Promise<{ replayed: number }> {
+  let query = client
+    .from('operational_jobs')
+    .select('id, state')
+    .eq('organization_id', filter.organizationId)
+    .in('state', ['dead', 'cancelled'])
+  if (filter.jobId) query = query.eq('id', filter.jobId)
+  if (filter.dedupeKey) query = query.eq('dedupe_key', filter.dedupeKey)
+
+  const { data, error } = await query.limit(100)
+  if (error) throw error
+
+  let replayed = 0
+  for (const row of (data ?? []) as Array<{ id: string; state: string }>) {
+    const { error: updateError } = await client
+      .from('operational_jobs')
+      .update({
+        state: 'pending',
+        attempt: 0,
+        last_error: null,
+        next_attempt_at: now.toISOString(),
+        cancelled_at: null,
+        cancel_reason: null,
+        updated_at: now.toISOString(),
+      })
+      .eq('id', row.id)
+      .eq('state', row.state)
+    if (updateError) throw updateError
+    replayed += 1
+  }
+  return { replayed }
 }
 
 // One notification writer for the whole app (src/lib/notifications/deliver.ts).
@@ -994,17 +1172,19 @@ export async function claimOperationalJob(client: DbClient, row: JobRow, now: Da
 export async function releaseOperationalJob(
   client: DbClient,
   row: JobRow,
-  outcome: { dead: boolean; message: string; attempt: number; now: Date },
-): Promise<void> {
+  outcome: { message: string; attempt: number; now: Date },
+): Promise<{ dead: boolean }> {
+  const retry = jobRetryOutcome(outcome.attempt, row.max_attempts ?? 5, outcome.now)
   await client
     .from('operational_jobs')
     .update({
-      state: outcome.dead ? 'dead' : 'pending',
+      state: retry.dead ? 'dead' : 'pending',
       last_error: outcome.message.slice(0, 1000),
-      next_attempt_at: new Date(outcome.now.getTime() + backoffMinutes(outcome.attempt) * 60_000).toISOString(),
+      next_attempt_at: retry.nextAttemptAt.toISOString(),
       updated_at: new Date().toISOString(),
     })
     .eq('id', row.id)
+  return { dead: retry.dead }
 }
 
 export async function runOperationalScheduler(options: {
@@ -1090,7 +1270,7 @@ export async function runOperationalScheduler(options: {
 
   let dueQuery = client
     .from('operational_jobs')
-    .select('id, organization_id, business_date, rep_id, job_kind, time_bucket, attempt, max_attempts, payload, result')
+    .select('id, organization_id, business_date, rep_id, job_kind, time_bucket, dedupe_key, attempt, max_attempts, payload, result')
     .eq('state', 'pending')
     .lte('next_attempt_at', now.toISOString())
   if (options.organizationId) dueQuery = dueQuery.eq('organization_id', options.organizationId)
@@ -1123,15 +1303,17 @@ export async function runOperationalScheduler(options: {
       // A job whose completion cannot be persisted is a failure: it goes through
       // the normal retry/dead-letter path instead of being reported as executed.
       if (doneError) throw new Error(doneError.message)
+      await recordJobSuccess(client, row, new Date())
       summary.executed += 1
     } catch (error) {
       summary.failed += 1
       const message = error instanceof Error ? error.message : String(error)
-      const dead = attempt >= (row.max_attempts ?? 5)
+      const released = await releaseOperationalJob(client, row, { message, attempt, now })
 
-      if (dead) summary.deadLettered += 1
-
-      await releaseOperationalJob(client, row, { dead, message, attempt, now })
+      if (released.dead) {
+        summary.deadLettered += 1
+        await alertDeadLetter(client, row, message, attempt)
+      }
     }
   }
 

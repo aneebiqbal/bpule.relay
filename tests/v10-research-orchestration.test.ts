@@ -83,6 +83,7 @@ function createStore(initial: OrchestratorRun[] = [], options: FakeStoreOptions 
       reserved.push(cents)
       return options.reservation ?? { ok: true, calls: 1, cents }
     },
+    releaseAiBudget: async () => ({ ok: true }),
   }
   return { store, runs, appended, reserved }
 }

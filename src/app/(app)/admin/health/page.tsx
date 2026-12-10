@@ -1,6 +1,7 @@
 import { createServiceSupabase } from '@/lib/supabase/service'
 import { requireProductAdmin } from '@/lib/auth/admin-page'
 import { computeHealth } from '@/lib/admin/health'
+import { schedulerDiagnostics } from '@/lib/scheduler/diagnostics'
 import { DashHeader, EmptyNote, Panel, Pill, StatTile } from '@/components/dashboard/kit'
 import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 
@@ -39,13 +40,18 @@ export default async function AdminHealthPage() {
   const { user, authCtx } = await requireProductAdmin()
   const orgId = authCtx?.orgId ?? user.organization.id
 
+  const client = createServiceSupabase()
   let report = null
+  let scheduler = null
   let loadError = false
   try {
-    report = await computeHealth(createServiceSupabase(), orgId)
+    report = await computeHealth(client, orgId)
   } catch {
     loadError = true
   }
+  // Diagnostics are fail-soft: the panel degrades to zeros rather than taking
+  // the whole health surface down.
+  scheduler = await schedulerDiagnostics(client, orgId)
 
   const ai = report?.aiHealth
   const aiFailureRate = ai && ai.total > 0 ? (ai.failed / ai.total) * 100 : 0
@@ -91,6 +97,60 @@ export default async function AdminHealthPage() {
                 </li>
               ))}
             </ul>
+          </Panel>
+
+          <Panel
+            title="Background jobs"
+            subtitle="Queued, running and permanently failed operational jobs. Stale leases are reclaimed automatically; dead letters need a human."
+            action={
+              <Pill tone={scheduler.deadJobs > 0 ? 'danger' : 'neutral'}>
+                {scheduler.deadJobs} dead
+              </Pill>
+            }
+          >
+            <div className="grid gap-3 sm:grid-cols-4">
+              <StatTile label="Pending" value={scheduler.pendingJobs} />
+              <StatTile label="Running" value={scheduler.runningJobs} />
+              <StatTile
+                label="Stale leases"
+                value={scheduler.staleRunningJobs}
+                tone={scheduler.staleRunningJobs > 0 ? 'warning' : 'neutral'}
+              />
+              <StatTile
+                label="Dead letters"
+                value={scheduler.deadJobs}
+                tone={scheduler.deadJobs > 0 ? 'danger' : 'neutral'}
+              />
+            </div>
+            <p className="mt-3 text-[12px] text-stone">
+              Last success:{' '}
+              {scheduler.lastSuccess
+                ? `${scheduler.lastSuccess.jobKind} · ${relativeHealth(scheduler.lastSuccess.completedAt)}`
+                : 'never recorded'}
+            </p>
+            {scheduler.recentDeadJobs.length > 0 && (
+              <ul className="mt-3 divide-y divide-line/70">
+                {scheduler.recentDeadJobs.slice(0, 5).map((job) => (
+                  <li
+                    key={job.id}
+                    className="flex flex-wrap items-start justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-medium text-ink">{job.jobKind}</p>
+                      <p className="break-words text-[12px] text-stone">
+                        {job.dedupeKey ?? job.businessDate}
+                      </p>
+                      {job.lastError && (
+                        <p className="break-words text-[12px] text-status-danger">{job.lastError}</p>
+                      )}
+                    </div>
+                    <Pill tone="neutral">
+                      {job.attempt}/{job.maxAttempts}
+                    </Pill>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Panel>
 
           {report.missingMigrations.length > 0 && (

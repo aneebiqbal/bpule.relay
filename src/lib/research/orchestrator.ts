@@ -28,7 +28,12 @@ import {
 } from '@/lib/content/research/run'
 import { errorMessage } from '@/lib/content/research/errors'
 import type { SourceRecord } from '@/lib/content/research/provenance'
-import { reserveRelayAiBudget, researchCallCents, type AiReservation } from '@/lib/ai/research-budget'
+import {
+  releaseRelayAiBudget,
+  reserveRelayAiBudget,
+  researchCallCents,
+  type AiReservation,
+} from '@/lib/ai/research-budget'
 
 export const RESEARCH_SUBJECT_TYPES = ['opportunity', 'dossier'] as const
 export type ResearchSubjectType = (typeof RESEARCH_SUBJECT_TYPES)[number]
@@ -88,6 +93,8 @@ export interface DossierResearchStore {
   /** Newest succeeded run whose normalized query hash matches, or null. */
   findCached(organizationId: string, queryHash: string): Promise<OrchestratorRun | null>
   reserveAiBudget(organizationId: string, cents: number): Promise<AiReservation>
+  /** Return a reservation when the model call never happened. */
+  releaseAiBudget(organizationId: string, cents: number): Promise<AiReservation>
 }
 
 export type DossierInfer = (input: { query: string; findings: ResearchFinding[] }) => Promise<string>
@@ -304,7 +311,15 @@ async function executePipeline(run: OrchestratorRun, ctx: PipelineContext): Prom
       if (!reservation.ok) {
         throw new Error(reservation.reason ?? 'AI budget exceeded')
       }
-      const summary = (await ctx.infer({ query: ctx.query, findings: run.findings })).trim()
+      let summary: string
+      try {
+        summary = (await ctx.infer({ query: ctx.query, findings: run.findings })).trim()
+      } catch (error) {
+        // The model call never happened, so the atomic reservation must come
+        // back or the ledger permanently over-counts the failed attempt.
+        await ctx.store.releaseAiBudget(run.organizationId, researchCallCents())
+        throw error
+      }
       run.aiCalls += 1
       if (summary) {
         run.findings.unshift({
@@ -676,5 +691,6 @@ export function createDossierResearchStore(client: DbClient): DossierResearchSto
     get,
     findCached,
     reserveAiBudget: (organizationId, cents) => reserveRelayAiBudget(client, organizationId, cents),
+    releaseAiBudget: (organizationId, cents) => releaseRelayAiBudget(client, organizationId, cents),
   }
 }

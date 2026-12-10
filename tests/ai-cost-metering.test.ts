@@ -103,29 +103,29 @@ describe('budget reservation + reconciliation', () => {
     budget.resetBudgetState()
   })
 
-  it('holds funds atomically and rejects a hold that crosses the cap', () => {
-    const a = budget.reserveBudget({ estimatedCostUsd: 6, organizationId: 'org-1', feature: 'test' })
+  it('holds funds atomically and rejects a hold that crosses the cap', async () => {
+    const a = await budget.reserveBudget({ estimatedCostUsd: 6, organizationId: 'org-1', feature: 'test' })
     expect(a).not.toBeNull()
     const status = budget.getBudgetStatus('org-1')
     expect(status.heldUsd).toBe(6)
     expect(status.availableUsd).toBe(4)
 
-    const b = budget.reserveBudget({ estimatedCostUsd: 6, organizationId: 'org-1' })
+    const b = await budget.reserveBudget({ estimatedCostUsd: 6, organizationId: 'org-1' })
     expect(b).toBeNull()
 
     // Another org has its own headroom.
-    const c = budget.reserveBudget({ estimatedCostUsd: 6, organizationId: 'org-2' })
+    const c = await budget.reserveBudget({ estimatedCostUsd: 6, organizationId: 'org-2' })
     expect(c).not.toBeNull()
   })
 
-  it('settle releases the hold so only actual spend remains', () => {
-    const res = budget.reserveBudget({ estimatedCostUsd: 5, organizationId: 'org-1' })!
+  it('settle releases the hold so only actual spend remains', async () => {
+    const res = await budget.reserveBudget({ estimatedCostUsd: 5, organizationId: 'org-1' })!
     budget.recordCost({
       feature: 'test', operation: 'extract', provider: 'opencode', model: 'glm-5.3-flash',
       inputTokens: 100, outputTokens: 50, latencyMs: 10, cacheHit: false, retryCount: 0,
       fallback: false, estimatedCostUsd: 1, costTier: 'tier1', organizationId: 'org-1',
     })
-    budget.settleReservation(res)
+    await budget.settleReservation(res)
 
     const status = budget.getBudgetStatus('org-1')
     expect(status.heldUsd).toBe(0)
@@ -133,34 +133,34 @@ describe('budget reservation + reconciliation', () => {
     expect(status.availableUsd).toBe(9)
   })
 
-  it('release returns the full hold when nothing was spent', () => {
-    const res = budget.reserveBudget({ estimatedCostUsd: 7, organizationId: 'org-1' })!
-    budget.releaseReservation(res)
+  it('release returns the full hold when nothing was spent', async () => {
+    const res = await budget.reserveBudget({ estimatedCostUsd: 7, organizationId: 'org-1' })!
+    await budget.releaseReservation(res)
     expect(budget.getBudgetStatus('org-1').heldUsd).toBe(0)
     expect(budget.getBudgetStatus('org-1').availableUsd).toBe(10)
   })
 
-  it('enforces the monthly cap independently of the daily cap', () => {
+  it('enforces the monthly cap independently of the daily cap', async () => {
     process.env.AI_DAILY_BUDGET = '1000'
     process.env.AI_MONTHLY_BUDGET = '8'
     budget.resetBudgetState()
-    expect(budget.reserveBudget({ estimatedCostUsd: 6, organizationId: 'org-1' })).not.toBeNull()
-    expect(budget.reserveBudget({ estimatedCostUsd: 6, organizationId: 'org-1' })).toBeNull()
+    expect(await budget.reserveBudget({ estimatedCostUsd: 6, organizationId: 'org-1' })).not.toBeNull()
+    expect(await budget.reserveBudget({ estimatedCostUsd: 6, organizationId: 'org-1' })).toBeNull()
   })
 
-  it('fails closed on non-finite estimates (unknown pricing)', () => {
-    expect(budget.reserveBudget({ estimatedCostUsd: NaN, organizationId: 'org-1' })).toBeNull()
-    expect(budget.reserveBudget({ estimatedCostUsd: -1, organizationId: 'org-1' })).toBeNull()
+  it('fails closed on non-finite estimates (unknown pricing)', async () => {
+    expect(await budget.reserveBudget({ estimatedCostUsd: NaN, organizationId: 'org-1' })).toBeNull()
+    expect(await budget.reserveBudget({ estimatedCostUsd: -1, organizationId: 'org-1' })).toBeNull()
   })
 
-  it('blocks new holds once the daily budget is spent', () => {
+  it('blocks new holds once the daily budget is spent', async () => {
     budget.recordCost({
       feature: 'test', operation: 'extract', provider: 'opencode', model: 'glm-5.3-flash',
       inputTokens: 1, outputTokens: 1, latencyMs: 1, cacheHit: false, retryCount: 0,
       fallback: false, estimatedCostUsd: 10, costTier: 'tier1', organizationId: 'org-1',
     })
     expect(budget.isBudgetExceeded('org-1')).toBe(true)
-    expect(budget.reserveBudget({ estimatedCostUsd: 0, organizationId: 'org-1' })).toBeNull()
+    expect(await budget.reserveBudget({ estimatedCostUsd: 0, organizationId: 'org-1' })).toBeNull()
   })
 })
 

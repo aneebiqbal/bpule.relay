@@ -43,6 +43,17 @@ function intFrom(env: NodeJS.ProcessEnv, key: string, fallback: number): number 
   return Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : fallback
 }
 
+/**
+ * The Supabase (PostgREST) adapter resolves an RPC to the function's return
+ * value; the SQL adapters resolve `select * from fn(...)` to rows whose single
+ * column is named after the function. Accept either.
+ */
+function rpcPayload<T>(data: unknown, functionName: string): Partial<T> {
+  const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null | undefined
+  if (row && typeof row === 'object' && functionName in row) return row[functionName] as Partial<T>
+  return (row ?? {}) as Partial<T>
+}
+
 /** Caps are deployment policy, not schema. Conservative defaults; override by env. */
 export function aiBudgetCaps(env: NodeJS.ProcessEnv = process.env): AiBudgetCaps {
   return {
@@ -132,6 +143,115 @@ export async function researchBudgetToday(
   }
 }
 
+export interface ResearchBudgetReconciliation {
+  /** UTC day the report was computed for. */
+  date: string
+  monthToDateCalls: number
+  monthToDateCents: number
+  /** Model calls recorded by research runs, and their expected cost. */
+  expectedCalls: number
+  expectedCents: number
+  /** Ledger minus expected. Non-zero means reserved calls never happened. */
+  driftCalls: number
+  driftCents: number
+  runsWithModelCalls: number
+  ok: boolean
+}
+
+/**
+ * Reconcile the AI ledger against actual research-run model calls.
+ *
+ * `relay_ai_reserve` increments before the model call and is the authority for
+ * cap enforcement; a reservation whose call never happened (infer threw) is
+ * released by the orchestrator. This read-only comparison surfaces any residual
+ * drift so a capped organisation is never silently over-charged, and returns
+ * null when either source cannot be read rather than reporting a false zero.
+ */
+export async function reconcileResearchBudget(
+  client: DbClient,
+  organizationId: string,
+  now = new Date(),
+): Promise<ResearchBudgetReconciliation | null> {
+  const date = now.toISOString().slice(0, 10)
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+    .toISOString()
+    .slice(0, 10)
+
+  const [usage, runs] = await Promise.all([
+    client
+      .from('relay_ai_usage')
+      .select('usage_date, calls, cents')
+      .eq('organization_id', organizationId)
+      .gte('usage_date', monthStart)
+      .limit(31),
+    client
+      .from('content_research_runs')
+      .select('id, ai_calls, updated_at')
+      .eq('organization_id', organizationId)
+      .gte('updated_at', monthStart)
+      .gt('ai_calls', 0)
+      // shortcut: bounded read, newest-first drift detection rather than a
+      // full audit; upgrade if an exact historical reconciliation is needed.
+      .order('updated_at', { ascending: false })
+      .limit(500),
+  ])
+  if (usage.error || runs.error) return null
+
+  let monthToDateCalls = 0
+  let monthToDateCents = 0
+  for (const row of (usage.data ?? []) as Array<{ calls: number; cents: number }>) {
+    monthToDateCalls += Number(row.calls) || 0
+    monthToDateCents += Number(row.cents) || 0
+  }
+
+  let expectedCalls = 0
+  const runRows = (runs.data ?? []) as Array<{ ai_calls: number }>
+  for (const row of runRows) expectedCalls += Number(row.ai_calls) || 0
+  const expectedCents = expectedCalls * researchCallCents()
+
+  const driftCalls = monthToDateCalls - expectedCalls
+  const driftCents = monthToDateCents - expectedCents
+
+  return {
+    date,
+    monthToDateCalls,
+    monthToDateCents,
+    expectedCalls,
+    expectedCents,
+    driftCalls,
+    driftCents,
+    runsWithModelCalls: runRows.length,
+    ok: driftCalls === 0 && driftCents === 0,
+  }
+}
+
+/**
+ * Return one reserved call after the model call did not happen. Fail closed:
+ * an unavailable ledger is reported, never treated as a successful release.
+ */
+export async function releaseRelayAiBudget(
+  client: DbClient,
+  organizationId: string,
+  cents: number,
+): Promise<AiReservation> {
+  try {
+    const { data, error } = await client.rpc('relay_ai_release', {
+      p_org: organizationId,
+      p_cents: cents,
+    })
+    if (error) return { ok: false, reason: 'AI usage tracking unavailable' }
+    const payload = rpcPayload<AiReservation>(data, 'relay_ai_release')
+    return {
+      ok: Boolean(payload.ok),
+      reason: payload.reason ?? undefined,
+      calls: typeof payload.calls === 'number' ? payload.calls : undefined,
+      cents: typeof payload.cents === 'number' ? payload.cents : undefined,
+    }
+  } catch {
+    return { ok: false, reason: 'AI usage tracking unavailable' }
+  }
+}
+
 /**
  * Reserve one model call against the org's caps. Fail closed: an unknown
  * ledger state is a refusal, never permission to spend untracked.
@@ -152,7 +272,7 @@ export async function reserveRelayAiBudget(
       p_monthly_cents: caps.monthlyCents,
     })
     if (error) return { ok: false, reason: 'AI usage tracking unavailable' }
-    const payload = (data ?? {}) as Partial<AiReservation>
+    const payload = rpcPayload<AiReservation>(data, 'relay_ai_reserve')
     return {
       ok: Boolean(payload.ok),
       reason: payload.reason ?? undefined,

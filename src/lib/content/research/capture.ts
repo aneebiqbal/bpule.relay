@@ -107,7 +107,9 @@ export async function enqueueResearchRun(
   const runnableRunId = typeof existingRunId === 'string' ? existingRunId : runId
 
   if (existing) {
-    if (existing.state === 'dead') {
+    // A dead or cancelled row keeps its dedupe key, so an explicit re-run is a
+    // re-arm, not a duplicate job.
+    if (existing.state === 'dead' || existing.state === 'cancelled') {
       await client
         .from('operational_jobs')
         .update({ state: 'pending', attempt: 0, next_attempt_at: new Date().toISOString(), updated_at: new Date().toISOString() })

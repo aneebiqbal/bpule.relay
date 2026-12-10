@@ -29,7 +29,8 @@ import {
   type RoutableProvider,
 } from './model-router'
 import { ContentCache } from '@/lib/ai/cache'
-import { isBudgetExceeded, recordCost, reserveBudget, releaseReservation, type BudgetReservation, type CostRecord } from '@/lib/ai/budget'
+import type { DbClient } from '@/lib/db/types'
+import { isBudgetExceeded, recordCost, reserveBudget, releaseReservation, settleReservation, type BudgetReservation, type CostRecord } from '@/lib/ai/budget'
 import { lookupModelPricing, costFromPricing, estimateCallCostUsd, type ModelPricing } from '@/lib/ai/cost'
 import { partialStreamUsage } from '@/lib/ai/streaming-usage'
 import { startPhases, markPhase, finishPhases, setLastPhaseTiming, type PhaseTiming } from './phase-timing'
@@ -333,21 +334,41 @@ export function cacheKey(opts: Pick<GenerateOptions, 'task' | 'system' | 'user' 
 }
 
 
-async function resolveTraceScope(options: GenerateOptions): Promise<{ organizationId?: string; repId?: string }> {
+async function resolveTraceScope(options: GenerateOptions): Promise<{ organizationId?: string; repId?: string; authUserId?: string }> {
   let organizationId = options.organizationId
   let repId = options.repId
-  if (organizationId && repId) return { organizationId, repId }
+  let authUserId: string | undefined
   try {
     const { getAuthContext } = await import('@/lib/auth/organization')
     const auth = await getAuthContext()
     if (auth) {
       organizationId = organizationId ?? auth.orgId
       repId = repId ?? auth.repId
+      // The durable budget guard binds `p_org` to the signed-in rep's org via
+      // this id; without it the call falls back to the per-process guard.
+      authUserId = auth.authUserId
     }
   } catch {
     // Scripts and tests have no request. The call still runs; the trace is skipped.
   }
-  return { organizationId, repId }
+  return { organizationId, repId, authUserId }
+}
+
+/**
+ * The durable budget ledger needs a SQL-capable client carrying the caller's
+ * RLS identity, so the database can bind `p_org` to the signed-in rep's
+ * organization. Production requests resolve the auth user id; without one
+ * (scripts, ad-hoc calls) the budget falls back to the per-process guard inside
+ * `budget.ts`. A resolved client that cannot reach the ledger fails closed
+ * there, so this never turns into permission to spend.
+ */
+async function resolveBudgetClient(scope: { authUserId?: string }): Promise<DbClient | null> {
+  try {
+    const { getDbClient } = await import('@/lib/db/provider')
+    return scope.authUserId ? await getDbClient(scope.authUserId) : await getDbClient()
+  } catch {
+    return null
+  }
 }
 
 export async function generate<T = Record<string, unknown>>(
@@ -367,6 +388,7 @@ async function generateOnce<T>(
   const taskId = generateTaskId()
   const phases = startPhases()
   const scope = await resolveTraceScope(options)
+  const budgetClient = await resolveBudgetClient(scope)
   markPhase(phases, 'context')
   const ambient = getTraceContext()
   const traceBase = {
@@ -494,25 +516,20 @@ async function generateOnce<T>(
       costPerOutputToken: pricing.outputPerMillion,
     }
 
-    // Hold funds before the call; released on every exit path below.
-    const reservation = reserveBudget({
+    // Hold funds before the call; settled/released on every exit path below.
+    const reservation = await reserveBudget({
       estimatedCostUsd: estimateCallCostUsd(pricing, options.system.length + user.length, maxTokens),
       organizationId: orgId,
       feature,
+      client: budgetClient,
+      isGpt: step.provider === 'openai',
+      ttlSeconds: Math.ceil(timeoutMs / 1000) * 2 + 60,
     })
     if (!reservation) {
       const reason = 'budget_exceeded'
       skippedProviders.push({ provider: resolved.provider, model: resolved.model, reason })
       errors.push({ provider: resolved.provider, model: resolved.model, error: 'budget_exceeded: AI budget exceeded' })
       continue
-    }
-
-    let reservationReleased = false
-    const releaseReservationOnce = () => {
-      if (!reservationReleased) {
-        reservationReleased = true
-        releaseReservation(reservation)
-      }
     }
 
     const stepStartedAt = Date.now()
@@ -571,10 +588,13 @@ async function generateOnce<T>(
         if (!validation.valid && validationRetries < 1) {
           validationRetries++
           // The corrective call costs real money too — reserve and settle it.
-          const retryReservation = reserveBudget({
+          const retryReservation = await reserveBudget({
             estimatedCostUsd: estimateCallCostUsd(pricing, options.system.length + user.length, maxTokens),
             organizationId: orgId,
             feature,
+            client: budgetClient,
+            isGpt: step.provider === 'openai',
+            ttlSeconds: Math.ceil(timeoutMs / 1000) * 2 + 60,
           })
           if (retryReservation) {
             try {
@@ -614,7 +634,7 @@ async function generateOnce<T>(
                 recordFailure(resolved.provider, resolved.model, step.credentialId, 'malformed', result.latencyMs)
               }
             } finally {
-              releaseReservation(retryReservation)
+              await releaseReservation(retryReservation)
             }
           } else {
             schemaValid = false
@@ -632,10 +652,28 @@ async function generateOnce<T>(
         (typeof result.data === 'object' && JSON.stringify(result.data) === '{}')
 
       if (isEmptyOutput && !options.stream) {
+        // The provider still billed for the prompt. Account for it as a failed
+        // attempt instead of releasing the hold for free.
+        const emptyCostUsd = costFromPricing(pricing, totalUsage.inputTokens, totalUsage.outputTokens, totalUsage.cacheReadTokens)
         errors.push({ provider: resolved.provider, model: resolved.model, error: 'empty_output' })
         skippedProviders.push({ provider: resolved.provider, model: resolved.model, reason: 'malformed' })
         recordFailure(resolved.provider, resolved.model, step.credentialId, 'malformed')
-        releaseReservationOnce()
+        recordCost({
+          feature,
+          operation: options.task,
+          provider: resolved.provider,
+          model: resolved.model,
+          inputTokens: totalUsage.inputTokens,
+          outputTokens: totalUsage.outputTokens,
+          latencyMs: result.latencyMs,
+          cacheHit: false,
+          retryCount: validationRetries,
+          fallback: i > 0,
+          estimatedCostUsd: emptyCostUsd,
+          costTier: step.provider === 'openai' ? 'tier4' : 'tier1',
+          organizationId: orgId ?? undefined,
+        })
+        await settleReservation(reservation, { costUsd: emptyCostUsd, status: 'failed' })
         continue
       }
 
@@ -696,7 +734,7 @@ async function generateOnce<T>(
       }
       markPhase(phases, 'settle')
 
-      releaseReservationOnce()
+      await settleReservation(reservation, { costUsd, status: 'settled' })
       logTrace(trace)
       if (scope.organizationId) void persistTrace(trace, scope.organizationId)
       markPhase(phases, 'persist')
@@ -712,7 +750,9 @@ async function generateOnce<T>(
     } catch (err) {
       // A stream that died after emitting content still cost the provider real
       // tokens. Settle the hold against a labelled partial estimate instead of
-      // releasing it for free.
+      // releasing it for free; a call that failed before producing usage is
+      // still accounted as a failed attempt.
+      const errorMsg = err instanceof Error ? err.message : String(err)
       const partial = partialStreamUsage(err)
       if (partial) {
         const partialCost = costFromPricing(pricing, partial.usage.inputTokens, partial.usage.outputTokens, partial.usage.cacheReadTokens)
@@ -731,9 +771,10 @@ async function generateOnce<T>(
           costTier: step.provider === 'openai' ? 'tier4' : 'tier1',
           organizationId: orgId ?? undefined,
         })
+        await settleReservation(reservation, { costUsd: partialCost, status: 'partial', error: errorMsg })
+      } else {
+        await settleReservation(reservation, { costUsd: 0, status: 'failed', error: errorMsg })
       }
-      releaseReservationOnce()
-      const errorMsg = err instanceof Error ? err.message : String(err)
       errors.push({ provider: resolved.provider, model: resolved.model, error: errorMsg })
       // Surface the classified reason in the trace, not just the free-text log.
       skippedProviders.push({
