@@ -71,6 +71,9 @@ export async function POST(
       if (/Claim safety/i.test(error.message)) {
         return NextResponse.json({ error: error.message }, { status: 422 })
       }
+      if (/Recipient identity/i.test(error.message)) {
+        return NextResponse.json({ error: error.message }, { status: 422 })
+      }
       if (/mailbox/i.test(error.message)) {
         return NextResponse.json({ error: error.message }, { status: 409 })
       }
