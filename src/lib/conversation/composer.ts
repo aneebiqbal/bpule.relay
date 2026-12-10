@@ -7,8 +7,17 @@ import type { Profile, ProofItem } from '@/lib/domain/types'
 import type { ComposeIntent, ComposeRationale, ConversationMemory, ConversationTurn, ReplyStrategy } from './types'
 import { REPLY_STRATEGY_META } from './types'
 import { awaitingOurReply, clip, renderTurnsSecure } from './thread'
+import { resolveConversationIntent } from './intent'
 import { DEAL_STAGE_LABEL, goalFor, type StageGoal } from './stage'
 import { VERBATIM_WINDOW } from './memory'
+import { objectiveFromThread } from '@/lib/relay/conversation-engine'
+import { reopenObjectiveFrom } from '@/lib/sales/relationship-intelligence'
+import {
+  buildRevenueStrategy,
+  noContactReason,
+  sourceFromLead,
+  type StrategyChannel,
+} from '@/lib/relay/revenue-strategy'
 import {
   resolveRecipientIdentity as resolveCanonicalRecipient,
   type RecipientIdentity,
@@ -117,6 +126,64 @@ function objectiveFromLead(lead: LeadDetail): string | null {
   const state = lead.commercialState as Record<string, unknown> | null | undefined
   const objective = state?.objective
   return typeof objective === 'string' && objective.trim() ? objective : null
+}
+
+/** Thrown when the canonical ContactDecision says this thread must stay silent. */
+export class ComposerContactBlockedError extends Error {
+  readonly reason: string
+
+  constructor(reason: string) {
+    super(reason)
+    this.name = 'ComposerContactBlockedError'
+    this.reason = reason
+  }
+}
+
+/**
+ * The canonical ContactDecision gate for the composer path. `streamDraft` runs
+ * the same `noContactReason` check before any model call; the Conversation
+ * writer is a second live writer and without this it could draft a fresh pitch
+ * past a decline, deferral or opt-out.
+ *
+ * A rep-selected decline-handling `ReplyStrategy` is the one allowed human
+ * reply for a decline/deferral. An opt-out (`no_action`) is never overridable.
+ *
+ * shortcut: only a thread-derived decline/deferral/opt-out is gated here, not
+ * every `noContactReason` outcome; upgrade to the full strategy check when the
+ * composer grows a canonical `OutreachStrategy` input like `streamDraft`.
+ */
+export function composerContactGate(
+  lead: LeadDetail,
+  thread: ConversationTurn[],
+  intent: ComposeIntent,
+  strategy: ReplyStrategy | null,
+): { blocked: boolean; reason: string | null } {
+  // A human reopen outranks the old refusal for the next action; the decline,
+  // the history and any opt-out are preserved untouched.
+  if (reopenObjectiveFrom(lead.commercialState)) return { blocked: false, reason: null }
+
+  const clientTexts = thread
+    .filter((turn) => turn.role === 'client' && turn.text.trim())
+    .map((turn) => turn.text)
+  const objective = objectiveFromThread(resolveConversationIntent(clientTexts))
+  if (!objective) return { blocked: false, reason: null }
+
+  const channel: StrategyChannel =
+    intent === 'connection' ? 'connection'
+    : intent === 'followup' ? 'followup'
+    : intent === 'reply' ? 'reply'
+    : 'dm'
+  const revenue = buildRevenueStrategy(
+    sourceFromLead(lead, null, {
+      channel,
+      relationshipStage: channel === 'reply' ? 'reply' : 'first_touch',
+    }),
+    { objective },
+  )
+  const reason = noContactReason({ contact: revenue.contact })
+  if (!reason) return { blocked: false, reason: null }
+  if (strategy && objective !== 'no_action') return { blocked: false, reason: null }
+  return { blocked: true, reason }
 }
 
 interface RawCompose {
@@ -464,6 +531,8 @@ function fallbackMessage(ctx: ComposeContext, intent: ComposeIntent): string {
 export async function composeMessage(ctx: ComposeContext, input: ComposeInput): Promise<ComposeResult> {
   const startedAt = Date.now()
   const goal = goalFor(ctx.memory.stage, input.intent, ctx.memory)
+  const gate = composerContactGate(ctx.lead, ctx.thread, input.intent, input.strategy ?? null)
+  if (gate.blocked) throw new ComposerContactBlockedError(gate.reason ?? 'No credible reason to contact.')
   const user = buildComposeUserPrompt(ctx, input, goal)
   // Live conversations get the stronger model; openers stay on the cheap tier.
   const live = ctx.thread.some((t) => t.role === 'client')

@@ -15,6 +15,7 @@ import type { MessageClassification } from './composer'
 import { notifyForEvent } from '@/lib/notifications/deliver'
 import { resolveRecipientIdentity } from '@/lib/identity/contract'
 import { validateRecipientGreeting } from '@/lib/identity/greeting'
+import { classifyContactName, type ContactNameAudit } from '@/lib/identity/audit'
 import { detectIdentityCorrection, type IdentityCorrectionProposal } from '@/lib/identity/correction'
 
 export interface SentMessageAssessment {
@@ -68,6 +69,8 @@ export interface ConversationView {
   draft: ComposerDraft | null
   /** Canonical recipient-greeting check on a cached draft, so a reopened draft is re-validated. */
   draftIdentity: { ok: boolean; reason: string; salutation: string | null } | null
+  /** Audit of the stored recipient name: person, company, email, handle, headline, sender-name or ambiguous. */
+  contactIdentity: ContactNameAudit | null
   /** A client correction of the stored identity, for a human to review and apply. */
   identityCorrection: IdentityCorrectionProposal | null
   nextAction: LeadActionResult
@@ -178,6 +181,11 @@ export async function loadConversation(store: ScoutStore, leadId: string, scope?
   }
   await notifyRequestIntent(store, lead, stored?.lastClientAnalysis?.turnId ?? null, memory)
   const nextAction = deriveNextLeadAction(lead)
+  const senderProfile = profiles.find((p) => p.id === lead.senderProfileId) ?? null
+  const contactIdentity = classifyContactName(lead.contactName, {
+    senderName: senderProfile?.displayName ?? senderProfile?.fullName ?? senderProfile?.label ?? null,
+    company: lead.company,
+  })
   return {
     lead,
     view: {
@@ -194,6 +202,7 @@ export async function loadConversation(store: ScoutStore, leadId: string, scope?
       draftIdentity: state?.composerDraft
         ? validateRecipientGreeting(state.composerDraft.text, resolveRecipientIdentity({ contactName: lead.contactName }))
         : null,
+      contactIdentity,
       identityCorrection,
       nextAction,
       suggestedIntent: suggestedIntentFor(nextAction.action),
