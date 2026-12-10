@@ -116,6 +116,24 @@ describe('durable budget seam (no database)', () => {
     await budget.releaseReservation(res!)
   })
 
+  it('fails closed in production when no durable org/client is resolvable', async () => {
+    const prevNode = process.env.NODE_ENV
+    const prevAllow = process.env.RELAY_AI_ALLOW_MEMORY_BUDGET
+    process.env.NODE_ENV = 'production'
+    delete process.env.RELAY_AI_ALLOW_MEMORY_BUDGET
+    try {
+      expect(await budget.reserveBudget({ estimatedCostUsd: 0.01, organizationId: ORG, feature: 'cron' })).toBeNull()
+      process.env.RELAY_AI_ALLOW_MEMORY_BUDGET = '1'
+      const res = await budget.reserveBudget({ estimatedCostUsd: 0.01, organizationId: ORG, feature: 'cron' })
+      expect(res).not.toBeNull()
+      await budget.releaseReservation(res!)
+    } finally {
+      process.env.NODE_ENV = prevNode
+      if (prevAllow === undefined) delete process.env.RELAY_AI_ALLOW_MEMORY_BUDGET
+      else process.env.RELAY_AI_ALLOW_MEMORY_BUDGET = prevAllow
+    }
+  })
+
   it('accepts the SQL-adapter row shape (array-wrapped jsonb)', async () => {
     const client = fakeClient(async () => ({
       data: [{ relay_ai_budget_reserve: { ok: true, reservation_id: randomUUID(), held_micro_usd: 1_000_000 } }],
