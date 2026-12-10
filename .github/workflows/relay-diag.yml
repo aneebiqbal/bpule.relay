@@ -39,3 +39,19 @@ jobs:
           echo "diag_rc=$?"
           rm -f /tmp/relay-diag.sql
           REMOTE
+      - name: Identity remediation dry-run (read-only)
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          scp -q scripts/release/v134-identity-remediation.mjs deploy@"$VPS_HOST":/home/deploy/apps/relay-current/scripts/release/v134-identity-remediation.mjs
+          ssh deploy@"$VPS_HOST" 'bash -s' <<'REMOTE'
+          set -uo pipefail
+          PW="$(grep -oE 'PGPASSWORD=[^ ]+' /home/deploy/pgbackups/dump.sh | head -1 | cut -d= -f2-)"
+          DIR=/home/deploy/apps/relay-current
+          [ -d "$DIR/node_modules/pg" ] || DIR=/home/deploy/apps/relay
+          cd "$DIR"
+          RELAY_DDL_DATABASE_URL="postgres://relay_admin:${PW}@127.0.0.1:5432/relay_local" DATABASE_SSL=false \
+            node scripts/release/v134-identity-remediation.mjs
+          echo "remediation_rc=$?"
+          rm -f scripts/release/v134-identity-remediation.mjs
+          REMOTE
