@@ -1,0 +1,107 @@
+#!/usr/bin/env node
+/**
+ * Retrospective fit-evidence backfill for Upwork applications.
+ *
+ * The 16 production applications predate the apply route persisting
+ * fit_score/fit_reason/risks/profile_match, so those columns are null/empty.
+ * This recomputes the same deterministic evidence the apply route now writes
+ * and labels every row it touches `fit_evidence_retrospective = true`, so a
+ * historical row is never mistaken for evidence computed at submission.
+ *
+ * Dry-run by default; --apply writes. Deterministic and idempotent: only rows
+ * with a null fit_score are selected, and a written row is labelled so a rerun
+ * skips it.
+ *
+ *   npx tsx scripts/upwork-backfill-application-fit.ts
+ *   npx tsx scripts/upwork-backfill-application-fit.ts --apply
+ */
+import { createServiceSupabase } from '@/lib/supabase/service'
+import { mapUpworkJob } from '@/lib/store/supabase-store'
+import { loadSenderProfiles } from '@/lib/relay/routing-context'
+import { matchUpworkJob, type UpworkJobMatchItem } from '@/lib/upwork/match'
+import { buildApplicationFitEvidence } from '@/lib/upwork/application-fit'
+
+function arg(name: string): string | undefined {
+  const i = process.argv.indexOf(`--${name}`)
+  return i >= 0 ? process.argv[i + 1] : undefined
+}
+
+const apply = process.argv.includes('--apply')
+const onlyJobId = arg('job')
+
+async function main() {
+  const client = createServiceSupabase()
+  let query = client
+    .from('upwork_applications')
+    .select('id, job_id, rep_id, person_profile_id, fit_score, fit_evidence_retrospective')
+    .is('fit_score', null)
+    .limit(500)
+  if (onlyJobId) query = query.eq('job_id', onlyJobId)
+  const { data: apps, error } = await query
+  if (error) throw error
+
+  let written = 0
+  let skipped = 0
+  for (const app of (apps ?? []) as Array<Record<string, unknown>>) {
+    const jobRow = await client.from('upwork_jobs').select('*').eq('id', app.job_id).maybeSingle()
+    if (!jobRow.data) {
+      skipped += 1
+      console.log(`skip ${app.id}: job ${app.job_id} not found`)
+      continue
+    }
+    const job = mapUpworkJob(jobRow.data as never)
+
+    let senderMatch: UpworkJobMatchItem | null = null
+    try {
+      if (app.rep_id) {
+        const eligible = new Set<string>(
+          typeof app.person_profile_id === 'string' ? [app.person_profile_id] : [],
+        )
+        const senders = await loadSenderProfiles(
+          client,
+          job.organizationId,
+          String(app.rep_id),
+          eligible.size ? eligible : null,
+        )
+        senderMatch = matchUpworkJob(job, senders, eligible.size ? eligible : null, job.revenueIdentityId ?? null)
+          .matches.find((m) => m.profileId === app.person_profile_id) ?? null
+      }
+    } catch (matchErr) {
+      // Evidence degrades to no profile match; the application is still repaired.
+      console.warn(`warn ${app.id}: profile match unavailable:`, matchErr instanceof Error ? matchErr.message : matchErr)
+    }
+
+    const evidence = buildApplicationFitEvidence(job, senderMatch)
+    console.log(
+      `${apply ? 'write' : 'would write'} ${app.id} job=${app.job_id} fit=${evidence.fitScore} ` +
+      `match=${evidence.profileMatch?.matchScore ?? 'none'} reason=${evidence.fitReason ?? 'none'}`,
+    )
+    if (!apply) continue
+
+    const { error: updateError } = await client
+      .from('upwork_applications')
+      .update({
+        fit_score: evidence.fitScore,
+        fit_reason: evidence.fitReason ?? '',
+        risks: evidence.risks,
+        profile_match: evidence.profileMatch,
+        fit_evidence_retrospective: true,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', app.id)
+    if (updateError) {
+      skipped += 1
+      console.error(`failed ${app.id}:`, updateError.message)
+    } else {
+      written += 1
+    }
+  }
+
+  console.log(`${apply ? 'written' : 'would write'}: ${written}, skipped: ${skipped}`)
+  if (!apply) console.log('Dry run. Re-run with --apply to write.')
+}
+
+main().catch((err) => {
+  console.error(err)
+  process.exit(1)
+})

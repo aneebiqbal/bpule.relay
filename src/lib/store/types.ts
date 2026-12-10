@@ -650,6 +650,10 @@ export interface ScoutStore {
     screeningAnswers?: UpworkScreeningAnswer[]
     connectsSpent?: number | null
     boostConnects?: number
+    fitScore?: number | null
+    fitReason?: string | null
+    risks?: string[]
+    profileMatch?: unknown
   }): Promise<{ application: UpworkApplication; created: boolean }>
   getUpworkApplication(jobId: string): Promise<UpworkApplication | null>
   /** BUG-44: idempotent immediate credit for saving an Upwork extraction. */
