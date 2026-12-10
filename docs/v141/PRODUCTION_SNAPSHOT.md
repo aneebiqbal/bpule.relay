@@ -23,19 +23,19 @@ Only 1 inbound was classified `positive_commercial_reply`.
 | 479a5b28… | (journalism) | prefers WhatsApp; emailed | yes | channel preference |
 
 ## Declined / closed (do not reopen)
-Patrizia (RENUVAIT), Suwin (withdrew), Mikael V., Lou M., Boyko, Erika, Vlad, Mark Ravin, Kate Wilson, Patrizia.
+P. (RENUVAIT), S. (withdrew), M. V., L. M., B., E., V., M. R., K. W.
 
 ## Identity contamination (stored `contact_name` is not a person)
 `82e776e8` "analyzing trends and making data-driven"; `8ac22688` "the developer to get the";
 `f6fdda91` "the intersection of artificial intelligence"; `434b40f2` "doing a keynote session";
 `09fa5db7` "someone ahead of everyone else"; `4c817774` "a proven track record in";
 `b0e6834c` "strong DevOps Engineering background"; `479a5b28` a scraped headline;
-`82e776e8` etc. Full list: `/tmp/v141-snapshot/identity_suspicious_contact_names.json`.
+`82e776e8` etc. Full list held in the authorized extract (not committed).
 
 ## Upwork
 97 jobs, 16 applications, all `submitted`, 0 replies, `fit_score` null on all.
-Extraction reservations: 23 failed / 5 settled on 2026-12-10; failure `Groq json_validate_failed`
-(structured output rejected) and one `This operation was aborted`.
+Extraction reservations: 23 failed / 5 settled on 2026-12-10. Failure mix: 13 aborts
+(8s `FAST_STRUCTURED` timeout), 9 Groq 429 rate limits, 1 `json_validate_failed`.
 
 ## Outcomes
 32 rows / 19 leads. Duplicate `replied` rows: lead 479a5b28 (4 on 12-07), 84185fdb (2, 12-09),
