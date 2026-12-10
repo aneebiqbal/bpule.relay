@@ -119,6 +119,7 @@ export interface ExecutiveEffectivenessInput {
 export interface ExecutiveProgression {
   qualifiedOpportunities: number | 'NOT_TRACKED'
   opportunitiesProgressed: number | 'NOT_TRACKED'
+  meetingsProposed: number | 'NOT_TRACKED'
   meetingsScheduled: number | 'NOT_TRACKED'
   meetingsCompleted: number | 'NOT_TRACKED'
   proposals: number | 'NOT_TRACKED'
@@ -416,7 +417,9 @@ export function buildExecutiveEffectiveness(input: ExecutiveEffectivenessInput):
 
   const qualified = funnel && progressionAvailable ? funnel.qualifiedOpportunities : 'NOT_TRACKED'
   const progressed = opportunitiesProgressed(input)
+  const meetingsProposed = funnel && progressionAvailable ? funnel.meetingsProposed : 'NOT_TRACKED'
   const meetingsScheduled = funnel && progressionAvailable ? funnel.meetingsScheduled : 'NOT_TRACKED'
+  const meetingsCompleted = funnel && progressionAvailable ? funnel.meetingsCompleted : 'NOT_TRACKED'
   const proposals = funnel && progressionAvailable ? funnel.proposals : 'NOT_TRACKED'
   const wonContracts = funnel && progressionAvailable ? funnel.contractsWon : 'NOT_TRACKED'
   const agreedValue = funnel && progressionAvailable ? notTrackedNumber(funnel.agreedValue) : 'NOT_TRACKED'
@@ -425,9 +428,9 @@ export function buildExecutiveEffectiveness(input: ExecutiveEffectivenessInput):
   const progression: ExecutiveProgression = {
     qualifiedOpportunities: qualified,
     opportunitiesProgressed: progressed,
+    meetingsProposed,
     meetingsScheduled,
-    // No product authority records a completed meeting yet (sales/funnel.ts).
-    meetingsCompleted: 'NOT_TRACKED',
+    meetingsCompleted,
     proposals,
     wonContracts,
     agreedValue,
@@ -459,9 +462,8 @@ export function buildExecutiveEffectiveness(input: ExecutiveEffectivenessInput):
 
   const missingTracking: string[] = []
   if (!progressionAvailable) missingTracking.push('commercialProgression')
-  // These two have no product authority at all, so they are always reported as
-  // missing tracking regardless of whether the funnel read succeeded.
-  missingTracking.push('meetingsProposed', 'meetingsCompleted')
+  if (meetingsProposed === 'NOT_TRACKED') missingTracking.push('meetingsProposed')
+  if (meetingsCompleted === 'NOT_TRACKED') missingTracking.push('meetingsCompleted')
   if (funnel && progressionAvailable) {
     for (const key of funnel.missingTracking) missingTracking.push(key)
   }
