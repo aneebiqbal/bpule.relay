@@ -24,6 +24,7 @@ const DEV_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v12-live-communi
 const HELDOUT_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v12-live-heldout-cases.json')
 const V122_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v122-live-heldout-cases.json')
 const V134_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v134-identity-cases.json')
+const V141_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v141-conversion-cases.json')
 
 const CHANNELS = ['connection', 'dm', 'reply', 'followup', 'upwork'] as const
 
@@ -130,13 +131,14 @@ describe('V12.3 benchmark set selection', () => {
 
   it('adds v12.3 and v13.4 to the all concatenation', () => {
     const s = selectBenchmarkCases({ RELAY_LIVE_BENCH_SET: 'all' })
-    expect(s.sources).toEqual(['dev', 'heldout', 'v122heldout', 'v123heldout', 'v134identity'])
+    expect(s.sources).toEqual(['dev', 'heldout', 'v122heldout', 'v123heldout', 'v134identity', 'v141conversion'])
     expect(s.cases.length).toBe(
       readFixture(DEV_FIXTURE).cases.length
       + readFixture(HELDOUT_FIXTURE).cases.length
       + readFixture(V122_FIXTURE).cases.length
       + readFixture(V123_FIXTURE).cases.length
-      + readFixture(V134_FIXTURE).cases.length,
+      + readFixture(V134_FIXTURE).cases.length
+      + readFixture(V141_FIXTURE).cases.length,
     )
   })
 

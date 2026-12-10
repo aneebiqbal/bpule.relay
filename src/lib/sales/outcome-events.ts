@@ -7,7 +7,7 @@
  *
  * One canonical event is `(lead_id, stage, UTC day)`, stored as `event_key`
  * and arbitrated by the partial unique index from
- * `20261220000000_v141_outcome_event_key.sql`. Repeats on the same day are
+ * `20261220010000_v141_outcome_event_key.sql`. Repeats on the same day are
  * dropped with ON CONFLICT DO NOTHING; a later reply on another day is a new
  * event and still records.
  */
