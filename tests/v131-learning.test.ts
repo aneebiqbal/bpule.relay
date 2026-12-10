@@ -299,6 +299,29 @@ describe('retrieveCommunicationPreferences', () => {
     expect(rows.some((row) => row.id === 'revoked')).toBe(false)
   })
 
+  it('orders conflicting guidance deterministically: newest first, then id', async () => {
+    const db = stub({
+      communication_preferences: [
+        prefRow({ id: 'older', preference: 'Be formal', created_at: '2026-12-01T10:00:00.000Z' }),
+        prefRow({ id: 'newer', preference: 'Be casual', created_at: '2026-12-02T10:00:00.000Z' }),
+        prefRow({
+          id: 'tie-b',
+          preference: 'Second on tie',
+          category: 'incorrect_tone',
+          created_at: '2026-12-03T10:00:00.000Z',
+        }),
+        prefRow({
+          id: 'tie-a',
+          preference: 'First on tie',
+          category: 'incorrect_tone',
+          created_at: '2026-12-03T10:00:00.000Z',
+        }),
+      ],
+    })
+    const rows = await retrieveCommunicationPreferences(db.client, auth(), { limit: 20 })
+    expect(rows.map((row) => row.preference)).toEqual(['First on tie', 'Second on tie', 'Be casual', 'Be formal'])
+  })
+
   it('excludes rows scoped to another organization', async () => {
     const db = stub({
       communication_preferences: [prefRow({ id: 'other-org', organization_id: 'org-2' })],

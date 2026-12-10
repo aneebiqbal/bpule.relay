@@ -82,10 +82,18 @@ function sanitizedConnectionString(connectionString) {
 
 async function main() {
   const skipMigrations = process.env.RELAY_SKIP_MIGRATIONS ?? ''
+  const appOnly = skipMigrations === '1'
   const url =
     process.env.RELAY_DDL_DATABASE_URL || process.env.DATABASE_URL || process.env.SERVICE_DATABASE_URL
   if (!url) {
-    console.warn('v13-preflight: no database URL; cannot verify 0044 (need RELAY_DDL_DATABASE_URL or DATABASE_URL)')
+    // Without a connection the correction cannot be verified. When 0044 is
+    // skipped this is exactly the case the guard exists for, so fail closed;
+    // otherwise the runner itself fails loudly on a pending 0044.
+    if (!appOnly && skipMigrations.split(',').map((v) => v.trim()).includes('0044')) {
+      console.error('v13-preflight: FAILED — no database URL, cannot verify the 0044 hand-run correction.')
+      process.exit(1)
+    }
+    console.warn('v13-preflight: no database URL; 0044 is not skipped, so the runner will fail loudly if it is pending')
     return
   }
   const ssl = resolveSsl()

@@ -22,6 +22,7 @@ SOURCE_DB="${SOURCE_DB:-relay_local_mac}"
 SCRATCH_DB="${SCRATCH_DB:-relay_v13_rehearsal}"
 SKIP_MIGRATIONS="${SKIP_MIGRATIONS:-0044,0079,0080}"
 PROBE_SEEDS=0
+PROBE_FAILURES=0
 [ "${1:-}" = "--probe-seeds" ] && PROBE_SEEDS=1
 
 case "$SOURCE_DB" in *aivencloud*|*relay_prod*) echo "refusing a non-local source: $SOURCE_DB" >&2; exit 2 ;; esac
@@ -65,6 +66,10 @@ if [ "$PROBE_SEEDS" = 1 ]; then
       echo "PASS $file"
     else
       echo "FAIL $file :: $(grep -m1 ERROR /tmp/v13_probe.log || tail -1 /tmp/v13_probe.log)"
+      PROBE_FAILURES=$((PROBE_FAILURES + 1))
     fi
   done
+  # A failing probe is a verdict, not a note: a release rehearsal that exits 0
+  # while a seed migration fails would certify nothing.
+  [ "$PROBE_FAILURES" -eq 0 ] || { echo "$PROBE_FAILURES seed migration(s) failed" >&2; exit 1; }
 fi
