@@ -240,10 +240,10 @@ describe('V14.1 — reply next-action priority', () => {
     expect(analysis.objective).toBe('service_opportunity')
     expect(analysis.knowledge.fields.need.status).toBe('known')
     expect(analysis.knowledge.nextMove).toBe('PROVIDE_VALUE')
-    expect(analysis.knowledge.messageJob).toBe('PROVIDE_PROOF')
+    expect(analysis.knowledge.messageJob).toBe('ASSESS_OPPORTUNITY')
 
     const strategy = buildReplyStrategy(analysis, ctx(text), null)
-    expect(strategy.messageJob).toBe('PROVIDE_PROOF')
+    expect(strategy.messageJob).toBe('ASSESS_OPPORTUNITY')
     expect(strategy.nextMove).toBe('PROVIDE_VALUE')
     expect(strategy.approach).toMatch(/evidence/i)
     expect(strategy.ctaStrategy).not.toBe('None')
