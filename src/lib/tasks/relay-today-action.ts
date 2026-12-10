@@ -16,6 +16,8 @@ export type ActionKind =
   | 'content_opportunity'
   | 'admin_review'
   | 'inbound_opportunity'
+  | 'meeting_coordination'
+  | 'opportunity_assessment'
 
 export interface RelayTodayAction {
   id: string

@@ -62,6 +62,8 @@ const KIND_PRIORITY_BASE: Record<RelayTaskKind, number> = {
   content_opportunity: 30,
   admin_review: 75,
   inbound_opportunity: 95,
+  meeting_coordination: 100,
+  opportunity_assessment: 90,
 }
 
 /** Priority follows the canonical qualification band — one policy, no local cut-offs. */

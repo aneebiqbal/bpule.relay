@@ -204,6 +204,10 @@ function nbaToActionKind(action: NextBestAction['action']): RelayTaskKind {
       return 'job_worth_apply'
     case 'RESUME_DRAFT':
       return 'proposal_ready'
+    case 'MEETING_COORDINATION':
+      return 'meeting_coordination'
+    case 'OPPORTUNITY_ASSESSMENT':
+      return 'opportunity_assessment'
     case 'WAIT':
       return 'lead_going_cold'
     default:

@@ -55,6 +55,7 @@ export type MessageJob =
   | 'RESOLVE_OBJECTION'
   | 'PROVIDE_PROOF'
   | 'MOVE_TO_CALL'
+  | 'ASSESS_OPPORTUNITY'
   | 'ACKNOWLEDGE_AND_HOLD'
   | 'CLARIFY_NEXT_STEP'
   | 'CLOSE_LOOP'
@@ -846,7 +847,19 @@ function inferScope(entry: EvidenceEntry, text: string, source: StrategySource):
   return 'UNKNOWN_TIME'
 }
 
+/**
+ * A concrete problem the client disclosed themselves in the thread. Scrape
+ * problems (`explicitProblems`) are separate; this is first-party evidence and
+ * is what turns a generic question into an opportunity assessment.
+ */
+function disclosedProblem(source: StrategySource): string | null {
+  const field = source.conversation?.fields.problem
+  if (field && field.status === 'known' && field.value?.trim()) return field.value.trim()
+  return null
+}
+
 function assessFitIntentConfidence(source: StrategySource, scoped: ScopedItem[]): FitIntentConfidence {
+  const disclosed = disclosedProblem(source)
   const currentOpportunity = scoped.filter((s) => s.scope === 'CURRENT_OPPORTUNITY')
   const hasIdentity = Boolean(source.name || source.title) && source.company !== 'Unknown company'
   const completeness = source.extractionCompleteness ?? 0
@@ -915,6 +928,7 @@ function assessFitIntentConfidence(source: StrategySource, scoped: ScopedItem[])
     || source.opportunitySignals.includes('hiring_pressure')
     || source.urgency === 'near_term'
     || source.explicitProblems.length > 0
+    || disclosed !== null
   ) {
     intent = 'MEDIUM'
     intentWhy = 'A demonstrated problem or near-term pressure exists, not a direct ask.'
@@ -1002,6 +1016,20 @@ function decideContact(
     && currentOpportunity.length === 0
   const irrelevant = source.hardNegatives.includes('IRRELEVANT_OR_INSUFFICIENT_INPUT')
     || /irrelevant/i.test(source.hardNegatives.join(' '))
+
+  // A problem the client disclosed themselves is first-party evidence. It
+  // outranks the generic "they wrote back" reply path: assess the opportunity
+  // against their own words instead of asking another discovery question.
+  const disclosed = disclosedProblem(source)
+  if (disclosed) {
+    return {
+      reason: 'DEMONSTRATED_PROBLEM',
+      action: 'CONTACT_NOW',
+      why: `They disclosed a concrete problem: "${clip(disclosed, 120)}". Assess the opportunity against their own words.`,
+      messageRecommended: true,
+      noMessageReason: null,
+    }
+  }
 
   if (source.relationshipStage === 'reply') {
     return {
@@ -1159,11 +1187,13 @@ function decideContact(
     }
   }
 
-  if (source.opportunitySignals.includes('technical_problem') || source.explicitProblems.length > 0) {
+  if (disclosed || source.opportunitySignals.includes('technical_problem') || source.explicitProblems.length > 0) {
     return {
       reason: 'DEMONSTRATED_PROBLEM',
       action: 'CONTACT_NOW',
-      why: 'A current problem is in evidence. Confirm relevance; do not diagnose from scrape.',
+      why: disclosed
+        ? `They disclosed a concrete problem: "${clip(disclosed, 120)}". Assess the opportunity against their own words.`
+        : 'A current problem is in evidence. Confirm relevance; do not diagnose from scrape.',
       messageRecommended: true,
       noMessageReason: null,
     }
@@ -1269,6 +1299,9 @@ function selectMessageJob(
 ): MessageJob | null {
   if (!contact.messageRecommended) return null
   if (objective && isRelationshipObjective(objective)) return 'CLARIFY_NEXT_STEP'
+  // A disclosed problem is first-party evidence: the strategy's job is the
+  // assessment, even if a caller passed a conversation without that move.
+  if (disclosedProblem(source)) return 'ASSESS_OPPORTUNITY'
   if (conversation) return conversation.messageJob
 
   if (source.channel === 'followup' || source.relationshipStage === 'followup') {
@@ -1283,7 +1316,9 @@ function selectMessageJob(
     return 'TEST_DELIVERY_MODEL'
   }
   if (contact.reason === 'EXPLICIT_NEED') return 'CONFIRM_RELEVANCE'
-  if (contact.reason === 'DEMONSTRATED_PROBLEM') return 'CONFIRM_RELEVANCE'
+  if (contact.reason === 'DEMONSTRATED_PROBLEM') {
+    return disclosedProblem(source) ? 'ASSESS_OPPORTUNITY' : 'CONFIRM_RELEVANCE'
+  }
   if (contact.reason === 'RELEVANT_CHANGE') return 'EARN_CONNECTION'
   return 'DISCOVER_NEED'
 }
@@ -1373,6 +1408,7 @@ function defaultNextMove(contact: ContactDecision, job: MessageJob | null): Conv
   if (job === 'CLOSE_LOOP') return 'CLOSE'
   if (job === 'PROVIDE_PROOF') return 'PROVIDE_PROOF'
   if (job === 'MOVE_TO_CALL') return 'CALL'
+  if (job === 'ASSESS_OPPORTUNITY') return 'PROVIDE_VALUE'
   if (job === 'RESOLVE_OBJECTION') return 'CLARIFY'
   return 'ASK'
 }
@@ -1387,6 +1423,7 @@ function describeNextAction(contact: ContactDecision, job: MessageJob | null, so
   if (job === 'EARN_CONNECTION') return 'Send a short connection note — earn access only'
   if (job === 'TEST_DELIVERY_MODEL') return 'Ask whether they are set on hiring or open to owned delivery'
   if (job === 'CONFIRM_RELEVANCE') return 'Ask one question that confirms the current need'
+  if (job === 'ASSESS_OPPORTUNITY') return 'Assess the problem they disclosed, grounded in their own words'
   if (job === 'CLOSE_LOOP') return 'Add one new reason to reply, or close gracefully'
   if (contact.action === 'CONTACT_NOW') return 'Contact now with one job and one question'
   return 'Do not write yet'
@@ -1447,6 +1484,8 @@ function successConditionFor(job: MessageJob | null, contact: ContactDecision): 
       return 'The specific credibility concern is answered.'
     case 'MOVE_TO_CALL':
       return 'A call is offered only because a sync is more efficient than another message.'
+    case 'ASSESS_OPPORTUNITY':
+      return 'They confirm the problem and its impact, or correct it with their own words.'
     case 'ACKNOWLEDGE_AND_HOLD':
       return 'They feel heard, not pitched. Door stays open for future contact.'
     case 'CLARIFY_NEXT_STEP':
@@ -1473,6 +1512,8 @@ function oneCtaFor(job: MessageJob | null): string {
       return 'One new reason to reply, or an easy "not now".'
     case 'MOVE_TO_CALL':
       return 'Offer a call only if the thread now needs a sync.'
+    case 'ASSESS_OPPORTUNITY':
+      return 'One evidence-backed observation about the problem they stated, then one question.'
     case null:
       return 'None. Do not write.'
     default:

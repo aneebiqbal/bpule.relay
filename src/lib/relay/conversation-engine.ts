@@ -13,6 +13,7 @@ import {
   type ConversationMove,
   type MessageJob,
 } from '@/lib/relay/revenue-strategy'
+import { detectDisclosedProblem } from '@/lib/relay/meeting-coordination'
 
 /**
  * Conversation Engine
@@ -305,6 +306,9 @@ export function analyzeReply(replyText: string, context: ReplyContext): ReplyAna
   analysis.objections = [...new Set(analysis.objections)]
 
   analysis.knowledge = extractConversationFacts(replyText, analysis)
+  if (analysis.knowledge.fields.problem.status === 'known') {
+    analysis.nextBestAction = 'assess_opportunity'
+  }
   return analysis
 }
 
@@ -430,6 +434,14 @@ export function extractConversationFacts(
     set('nextCommitment', 'They asked to talk')
   }
 
+  // A problem the client disclosed themselves is first-party evidence. Record
+  // it so the strategy assesses the opportunity instead of asking a generic
+  // discovery question.
+  const disclosedProblem = detectDisclosedProblem(replyText)
+  if (disclosedProblem) {
+    set('problem', disclosedProblem)
+  }
+
   if (primary === 'referral') {
     set('nextCommitment', 'They pointed to another person')
   }
@@ -462,6 +474,9 @@ export function chooseConversationMove(
   if (analysis.intent === 'meeting_request'
     || /talk|call|meet/i.test(knowledge.fields.nextCommitment.value ?? '')) {
     return { move: 'CALL', job: 'MOVE_TO_CALL' }
+  }
+  if (knowledge.fields.problem.status === 'known') {
+    return { move: 'PROVIDE_VALUE', job: 'ASSESS_OPPORTUNITY' }
   }
   if (knowledge.fields.proofNeeded.status === 'known' || analysis.intent === 'pricing') {
     return { move: 'PROVIDE_PROOF', job: 'PROVIDE_PROOF' }
@@ -598,6 +613,21 @@ export function buildReplyStrategy(
       ctaStrategy: 'None',
       messageJob: 'CLOSE_LOOP',
       nextMove: 'CLOSE',
+      objective,
+    }
+  }
+
+  // A disclosed business problem is first-party evidence. The reply's job is
+  // to assess that opportunity against their own words, not to ask another
+  // generic discovery question.
+  if (job === 'ASSESS_OPPORTUNITY') {
+    return {
+      goal: 'Assess the problem they disclosed, grounded in their own words',
+      approach: `They told you their problem. Reflect the specific evidence they gave, then ask one question that scopes its impact. Do not pitch and do not diagnose from a scrape. Objective: ${label}.`,
+      tone: 'peer-level, specific, no pressure',
+      ctaStrategy: 'One question about the impact or constraints of the problem they named.',
+      messageJob: job,
+      nextMove: move,
       objective,
     }
   }

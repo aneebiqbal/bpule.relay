@@ -31,6 +31,7 @@ const COUNTRY_TIMEZONES: Record<string, string[]> = {
 }
 
 const TIMEZONE_OFFSETS: Record<string, number> = {
+  'UTC': 0,
   'Asia/Karachi': 5,
   'America/New_York': -5,
   'America/Chicago': -6,
@@ -41,6 +42,7 @@ const TIMEZONE_OFFSETS: Record<string, number> = {
   'Europe/London': 0,
   'Europe/Berlin': 1,
   'Europe/Paris': 1,
+  'Europe/Stockholm': 1,
   'Asia/Dubai': 4,
   'Asia/Kolkata': 5.5,
   'Asia/Shanghai': 8,
