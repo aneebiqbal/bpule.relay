@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { createScoutStore } from '@/lib/store'
 import { computeUpworkScore } from '@/lib/score/upwork-rubric'
 import { matchUpworkJob, type UpworkJobMatch } from '@/lib/upwork/match'
+import { decideUpworkApplication } from '@/lib/upwork/decision'
 import { loadSenderProfiles } from '@/lib/relay/routing-context'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { getAuthContext } from '@/lib/auth/organization'
@@ -138,6 +139,16 @@ export default async function UpworkJobPage({
   } catch { profileMatch = null }
 
   const verdict = job.verdict ? VERDICT_CHIP[job.verdict] : VERDICT_CHIP.skip
+  // Apply/skip reasoning uses the same canonical score and match; it never
+  // changes either number, it only states what they mean for a Connect spend.
+  const decision = decideUpworkApplication({
+    verdict: job.verdict,
+    score: job.score ?? (score.canonical.score != null ? Math.round(score.canonical.score / 10) : null),
+    reasons: score.canonical.reasons,
+    watchOut: score.canonical.watchOut,
+    suspicious: score.canonical.suspicious,
+    profileMatchScore: profileMatch?.matches[0]?.matchScore ?? null,
+  })
   // Read the canonical job facts for honest display: a source proposal range
   // is shown verbatim, and missing Connects stays unknown (QA BUG-11-02/03).
   const jobFacts = (job.jobFacts ?? null) as {
@@ -225,6 +236,13 @@ export default async function UpworkJobPage({
               : job.connectsCost
                 ? `Spend ${job.connectsCost} Connects only if you are sending this proposal.`
                 : 'Connects cost not stated — confirm it on Upwork before applying.'}
+          </p>
+
+          <p className="text-[13px] text-ink">
+            <span className={cn('font-medium', decision.action === 'apply' ? 'text-status-success' : 'text-status-warning')}>
+              {decision.action === 'apply' ? 'Apply' : 'Skip'}
+            </span>
+            <span className="text-graphite"> · {decision.reason}</span>
           </p>
 
           {(score.canonical.reasons.length > 0 || score.canonical.watchOut.length > 0) && (

@@ -7,6 +7,7 @@ import { injectStyleCard } from '@/lib/style/inject'
 import { sanitizeDraft } from '@/lib/facts/sanitize'
 import { evaluateCoverLetter, evaluateScreeningAnswers, hasGenericShape, summarizeApplicationGate } from '@/lib/upwork/application-gate'
 import { pickUpworkProfile } from '@/lib/upwork-v2'
+import { selectApprovedPortfolio } from '@/lib/upwork/portfolio'
 import { resolveRecipientIdentity } from '@/lib/identity/contract'
 import { evaluateCommunication } from '@/lib/relay/message-forge'
 import { canActOnUpworkJob } from '@/lib/upwork/scope'
@@ -159,6 +160,10 @@ export async function POST(
   // history, reviews and approved claims. This is the only proof the proposal
   // may reference — never a second, prompt-local copy of profile facts.
   const evidence = await store.getProfileEvidence(profile.id)
+  // The approved subset the rep may cite. Unverified proof stays in the
+  // generator's context but is named here as not-approved, so an explicit
+  // selection never quietly relies on it.
+  const approvedPortfolio = selectApprovedPortfolio(job.requiredSkills ?? [], evidence)
   const budget = job.budgetMin || job.hourlyRateMin
     ? job.budgetMin
       ? `$${job.budgetMin}–$${job.budgetMax} fixed`
@@ -594,6 +599,13 @@ export async function POST(
         title: p.title,
         url: p.url,
       })),
+      // The approved selection (verified/approved cards, permission-on-file
+      // items) with the unapproved items named as dropped.
+      approvedPortfolio: {
+        items: approvedPortfolio.items.map((item) => ({ id: item.id, kind: item.kind, title: item.title, claim: item.claim, url: item.url })),
+        dropped: approvedPortfolio.dropped,
+        missingSkills: approvedPortfolio.missingSkills,
+      },
       // Canonical links only — never an invented portfolio or case-study URL.
       attachmentsOrLinks: [
         ...(generationContext.profile.profileUrl

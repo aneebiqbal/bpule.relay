@@ -509,8 +509,11 @@ function extractTitleFromRaw(text: string): string {
  * Zero-AI extraction, used only when the provider path fails or returns an
  * unusable object. Every fact comes from the deterministic scanners; anything
  * the scanners cannot see stays null/empty — nothing is invented.
+ *
+ * Exported so reliability measurement can compare this V14.1 fallback against
+ * the repaired `readUpworkJobFacts` authority on the same text.
  */
-function buildDeterministicJob(rawText: string): ExtractedUpworkJob {
+export function buildDeterministicJob(rawText: string): ExtractedUpworkJob {
   const cleaned = cleanRawUpworkText(rawText)
   const backfilled = backfillFromRawText({
     rawText: cleaned,
