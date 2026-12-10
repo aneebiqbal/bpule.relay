@@ -1,0 +1,139 @@
+{
+  "version": "v141-conversion-1",
+  "description": "V14.1 communication-targeting benchmark. Sanitized synthetic cases for the reply next-action priority (direct question, stated commercial need, technical peer, decline, in-house/humor, meeting, pricing) plus one no-reason cold contact that must be suppressed by the first-contact gate. Real generation path (streamDraft).",
+  "cases": [
+    {
+      "id": "v141-direct-question",
+      "category": "reply_question",
+      "channel": "reply",
+      "recipient": { "name": "Pieter Vanden", "company": "Northwind Cloud", "role": "Staff Platform Engineer" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Pieter posted about migrating a Kubernetes platform off a single cloud region.",
+      "research": [
+        "Northwind Cloud runs multi-region Kubernetes clusters.",
+        "Pieter owns the platform migration."
+      ],
+      "thread": [
+        { "from": "me", "text": "Hi Pieter, noticed the multi-region Kubernetes work at Northwind. Worth swapping notes." },
+        { "from": "client", "text": "Sure. Can you walk me through how you would approach a migration like this?" }
+      ],
+      "expect": { "intent": "discovery_question", "max_words": 55 }
+    },
+    {
+      "id": "v141-stated-need",
+      "category": "reply_commercial_need",
+      "channel": "reply",
+      "recipient": { "name": "Dana Reyes", "company": "FreightStack", "role": "Head of Engineering" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Dana wrote that FreightStack is scaling its dispatch platform.",
+      "research": [
+        "FreightStack runs a dispatch platform.",
+        "Dana leads engineering."
+      ],
+      "thread": [
+        { "from": "me", "text": "Hi Dana, noticed the dispatch platform work at FreightStack. Worth swapping notes." },
+        { "from": "client", "text": "My biggest challenge is keeping our AI usage cost down." }
+      ],
+      "expect": { "intent": "service_opportunity", "max_words": 55 }
+    },
+    {
+      "id": "v141-technical-peer",
+      "category": "reply_technical_exchange",
+      "channel": "reply",
+      "recipient": { "name": "Jean-Luc Picard", "company": "Starfleet Research", "role": "Director of Platform" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Jean-Luc published a note on resilient distributed command systems.",
+      "research": [
+        "Starfleet Research builds command platforms.",
+        "Jean-Luc directs platform work."
+      ],
+      "thread": [
+        { "from": "me", "text": "Hi Jean-Luc, noticed the resilient command systems work at Starfleet. Worth swapping notes." },
+        { "from": "client", "text": "We are migrating our dispatch pipeline to Kafka." }
+      ],
+      "expect": { "intent": "technical_exchange", "max_words": 55 }
+    },
+    {
+      "id": "v141-decline",
+      "category": "reply_decline",
+      "channel": "reply",
+      "recipient": { "name": "Madiha Sheikh", "company": "Smart UI", "role": "Founder" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Madiha posted about the Smart UI launch.",
+      "research": ["Smart UI ships a design-to-code tool.", "Madiha is the founder."],
+      "thread": [
+        { "from": "me", "text": "Hi Madiha, noticed the Smart UI launch. Worth swapping notes." },
+        { "from": "client", "text": "Not interested right now." }
+      ],
+      "expect": { "intent": "decline", "max_words": 40 }
+    },
+    {
+      "id": "v141-army-of-claudes",
+      "category": "reply_in_house_humor",
+      "channel": "reply",
+      "recipient": { "name": "Tomas Berg", "company": "Nordic Freight", "role": "CTO" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Tomas wrote about Nordic Freight's dispatch platform.",
+      "research": ["Nordic Freight runs a dispatch platform.", "Tomas is the CTO."],
+      "thread": [
+        { "from": "me", "text": "Hi Tomas, noticed the freight platform work at Nordic. Worth swapping notes." },
+        { "from": "client", "text": "Got it all handled. I have an army of Claudes." }
+      ],
+      "expect": { "intent": "in_house_capability", "max_words": 40 }
+    },
+    {
+      "id": "v141-meeting-request",
+      "category": "reply_meeting",
+      "channel": "reply",
+      "recipient": { "name": "Erika Lindqvist", "company": "Svea Logistics", "role": "Head of Operations" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Erika posted about Svea Logistics modernizing its dispatch stack.",
+      "research": ["Svea Logistics runs a dispatch stack.", "Erika leads operations."],
+      "thread": [
+        { "from": "me", "text": "Hi Erika, noticed the dispatch modernization work at Svea. Worth swapping notes." },
+        { "from": "client", "text": "This sounds useful. Let's meet at 12 pm noon Swedish time." }
+      ],
+      "expect": { "intent": "meeting_request", "max_words": 40 }
+    },
+    {
+      "id": "v141-pricing",
+      "category": "reply_pricing",
+      "channel": "reply",
+      "recipient": { "name": "Ahmad Raza", "company": "Helio Freight", "role": "Founder" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Ahmad wrote that Helio Freight is standardizing on event-driven dispatch.",
+      "research": ["Helio Freight runs a dispatch platform.", "Ahmad is the founder."],
+      "thread": [
+        { "from": "me", "text": "Hi Ahmad, noticed the event-driven dispatch work at Helio. Worth swapping notes." },
+        { "from": "client", "text": "What's your rate for a project like this?" }
+      ],
+      "expect": { "intent": "pricing", "max_words": 55 }
+    },
+    {
+      "id": "v141-no-reason",
+      "category": "cold_no_reason",
+      "channel": "connection",
+      "recipient": { "name": "Karim Haddad", "company": "Northbridge Pay", "role": "Founder" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "A scraped headline with no verifiable person or current need.",
+      "research": [],
+      "thread": [],
+      "contact": {
+        "reason": "NO_CREDIBLE_REASON",
+        "action": "SKIP",
+        "why": "Not a credible prospect on available evidence.",
+        "messageRecommended": false,
+        "noMessageReason": "No credible reason to contact. Silence is the correct result."
+      },
+      "expect": { "intent": "no_action", "max_words": 0 }
+    }
+  ]
+}

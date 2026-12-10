@@ -19,7 +19,9 @@
  *     heldout      tests/fixtures/v12-live-heldout-cases.json (28 V12.1 unseen cases)
  *     v122heldout  tests/fixtures/v122-live-heldout-cases.json (42 V12.2 unseen cases)
  *     v123heldout  tests/fixtures/v123-live-heldout-cases.json (39 V12.3 unseen cases)
- *     all          all four fixtures concatenated
+ *     v134identity tests/fixtures/v134-identity-cases.json (9 V13.4 identity cases)
+ *     v141conversion tests/fixtures/v141-conversion-cases.json (8 V14.1 targeting cases)
+ *     all          all six fixtures concatenated
  *
  * Optional:
  *   RELAY_LIVE_BENCH_LIMIT=8            only the first N selected cases (smoke run)
@@ -63,6 +65,7 @@ import { getUsageSummary } from '@/lib/ai/budget'
 import { SCORING_VERSION } from '@/lib/intelligence-v3/versions'
 import type { Lead, Message, OutreachStrategy, Profile } from '@/lib/domain/types'
 import { COMMERCIAL_OBJECTIVE_LABEL, type CommercialObjective } from '@/lib/sales/relationship-intelligence'
+import type { ContactAction, ContactReason } from '@/lib/relay/revenue-strategy'
 
 export interface FixtureCase {
   id: string
@@ -82,10 +85,21 @@ export interface FixtureCase {
   }
   /** Historical root cause: a style card that stored the sender's name. */
   styleCardGreeting?: string
+  /**
+   * Per-case contact decision. Defaults to a credible contact; a case can set
+   * `messageRecommended: false` / a SKIP action to exercise the no-reason gate.
+   */
+  contact?: {
+    reason: ContactReason
+    action: ContactAction
+    why?: string
+    messageRecommended: boolean
+    noMessageReason?: string | null
+  }
 }
 
-type BenchSet = 'dev' | 'heldout' | 'v122heldout' | 'v123heldout' | 'v134identity' | 'all'
-type FixtureSource = 'dev' | 'heldout' | 'v122heldout' | 'v123heldout' | 'v134identity'
+type BenchSet = 'dev' | 'heldout' | 'v122heldout' | 'v123heldout' | 'v134identity' | 'v141conversion' | 'all'
+type FixtureSource = 'dev' | 'heldout' | 'v122heldout' | 'v123heldout' | 'v134identity' | 'v141conversion'
 export type AblationMode = 'brief' | 'evidence' | 'prompt' | 'none'
 type Abstention = 'pass' | 'correct_abstention' | 'unnecessary_blocker' | 'quality_held' | 'unresolved_evidence' | 'regenerate'
 type JudgeTier = 'luna' | 'terra' | 'sol'
@@ -158,6 +172,7 @@ const HELDOUT_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v12-live-hel
 const V122_HELDOUT_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v122-live-heldout-cases.json')
 const V123_HELDOUT_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v123-live-heldout-cases.json')
 const V134_IDENTITY_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v134-identity-cases.json')
+const V141_CONVERSION_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v141-conversion-cases.json')
 
 /** Intents where withholding a draft is the right outcome, not a defect. */
 const CORRECT_ABSTENTION_INTENTS = new Set(['opt_out', 'closed', 'closing', 'decline', 'no_action'])
@@ -168,7 +183,7 @@ export function readFixture(file: string): { version: string; description?: stri
 
 /** Unknown values fall back to dev so an old invocation keeps its meaning. */
 function resolveBenchSet(value: string | undefined): BenchSet {
-  if (value === 'heldout' || value === 'v122heldout' || value === 'v123heldout' || value === 'v134identity' || value === 'all') return value
+  if (value === 'heldout' || value === 'v122heldout' || value === 'v123heldout' || value === 'v134identity' || value === 'v141conversion' || value === 'all') return value
   return 'dev'
 }
 
@@ -188,6 +203,7 @@ export function selectBenchmarkCases(env: SelectionEnv = process.env): CaseSelec
   const v122 = readFixture(V122_HELDOUT_FIXTURE)
   const v123 = readFixture(V123_HELDOUT_FIXTURE)
   const v134 = readFixture(V134_IDENTITY_FIXTURE)
+  const v141 = readFixture(V141_CONVERSION_FIXTURE)
 
   let cases: FixtureCase[]
   let sources: FixtureSource[]
@@ -208,10 +224,14 @@ export function selectBenchmarkCases(env: SelectionEnv = process.env): CaseSelec
     cases = v134.cases
     sources = ['v134identity']
     fixtureVersions = [v134.version]
+  } else if (set === 'v141conversion') {
+    cases = v141.cases
+    sources = ['v141conversion']
+    fixtureVersions = [v141.version]
   } else if (set === 'all') {
-    cases = [...dev.cases, ...heldout.cases, ...v122.cases, ...v123.cases, ...v134.cases]
-    sources = ['dev', 'heldout', 'v122heldout', 'v123heldout', 'v134identity']
-    fixtureVersions = [dev.version, heldout.version, v122.version, v123.version, v134.version]
+    cases = [...dev.cases, ...heldout.cases, ...v122.cases, ...v123.cases, ...v134.cases, ...v141.cases]
+    sources = ['dev', 'heldout', 'v122heldout', 'v123heldout', 'v134identity', 'v141conversion']
+    fixtureVersions = [dev.version, heldout.version, v122.version, v123.version, v134.version, v141.version]
   } else {
     cases = dev.cases
     sources = ['dev']
@@ -506,11 +526,11 @@ function strategyFor(c: FixtureCase): OutreachStrategy {
     ctaStrategy: 'one specific question',
     mode: 'direct',
     contact: {
-      reason: 'CREDIBLE_SIGNAL',
-      action: 'WRITE',
-      why: c.signal,
-      messageRecommended: true,
-      noMessageReason: null,
+      reason: c.contact?.reason ?? 'STRONG_FIT',
+      action: c.contact?.action ?? 'CONTACT_NOW',
+      why: c.contact?.why ?? c.signal,
+      messageRecommended: c.contact?.messageRecommended ?? true,
+      noMessageReason: c.contact?.noMessageReason ?? null,
     },
     wordBudget: budget,
     uiRationale: c.signal,
@@ -1114,7 +1134,7 @@ function readRunJson(file: string): ScoredRun[] {
 
 const FIXTURE_BY_ID: Map<string, FixtureCase> = (() => {
   const map = new Map<string, FixtureCase>()
-  for (const f of [DEV_FIXTURE, HELDOUT_FIXTURE, V122_HELDOUT_FIXTURE, V123_HELDOUT_FIXTURE]) {
+  for (const f of [DEV_FIXTURE, HELDOUT_FIXTURE, V122_HELDOUT_FIXTURE, V123_HELDOUT_FIXTURE, V141_CONVERSION_FIXTURE]) {
     for (const c of readFixture(f).cases) map.set(c.id, c)
   }
   return map
@@ -1434,14 +1454,24 @@ describe('V12 benchmark set selection', () => {
   it('selects every held-out fixture for all', () => {
     const s = selectBenchmarkCases({ RELAY_LIVE_BENCH_SET: 'all' })
     expect(s.set).toBe('all')
-    expect(s.sources).toEqual(['dev', 'heldout', 'v122heldout', 'v123heldout', 'v134identity'])
+    expect(s.sources).toEqual(['dev', 'heldout', 'v122heldout', 'v123heldout', 'v134identity', 'v141conversion'])
     expect(s.cases.length).toBe(
       readFixture(DEV_FIXTURE).cases.length
       + readFixture(HELDOUT_FIXTURE).cases.length
       + readFixture(V122_HELDOUT_FIXTURE).cases.length
       + readFixture(V123_HELDOUT_FIXTURE).cases.length
-      + readFixture(V134_IDENTITY_FIXTURE).cases.length,
+      + readFixture(V134_IDENTITY_FIXTURE).cases.length
+      + readFixture(V141_CONVERSION_FIXTURE).cases.length,
     )
+  })
+
+  it('selects the v14.1 conversion fixture', () => {
+    const s = selectBenchmarkCases({ RELAY_LIVE_BENCH_SET: 'v141conversion' })
+    expect(s.set).toBe('v141conversion')
+    expect(s.sources).toEqual(['v141conversion'])
+    expect(s.cases).toEqual(readFixture(V141_CONVERSION_FIXTURE).cases)
+    expect(s.cases.length).toBeGreaterThanOrEqual(6)
+    expect(s.cases.length).toBeLessThanOrEqual(9)
   })
 
   it('selects the v12.2 held-out fixture', () => {

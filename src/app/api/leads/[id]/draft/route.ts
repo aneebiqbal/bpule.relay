@@ -567,6 +567,7 @@ export async function POST(
           // a product pitch — product selection is a separate surface.
           objective: draftObjective,
           communicationMode: requestedMode,
+          forceGenerate: body.forceGenerate === true,
           selectedProduct,
           safeFacts,
           generationContext: generationContext ?? undefined,
