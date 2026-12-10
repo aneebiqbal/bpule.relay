@@ -398,14 +398,30 @@ async function openMessageCoachingTask(
     .maybeSingle()
   if (existing.data) return { taskId: String(existing.data.id), created: false }
 
-  const task = await createAssignedTask(client, auth, {
-    assigneeRepId: repId,
-    kind: 'REVIEW',
-    title: coachingTaskTitle(messageId),
-    description: note,
-    leadId: message.lead_id ? String(message.lead_id) : null,
-  })
-  return { taskId: task.id, created: true }
+  try {
+    const created = await createAssignedTask(client, auth, {
+      assigneeRepId: repId,
+      kind: 'REVIEW',
+      title: coachingTaskTitle(messageId),
+      description: note,
+      leadId: message.lead_id ? String(message.lead_id) : null,
+    })
+    return { taskId: created.id, created: true }
+  } catch (error) {
+    // A concurrent review can win the race between the check and the insert;
+    // adopt its task instead of surfacing a duplicate or failing the review.
+    const raced = await client
+      .from('assigned_tasks')
+      .select('id')
+      .eq('organization_id', auth.orgId)
+      .eq('assignee_rep_id', repId)
+      .eq('kind', 'REVIEW')
+      .eq('title', coachingTaskTitle(messageId))
+      .in('status', ['OPEN', 'IN_PROGRESS'])
+      .maybeSingle()
+    if (raced.data) return { taskId: String(raced.data.id), created: false }
+    throw error
+  }
 }
 
 function coachingTaskTitle(messageId: string): string {

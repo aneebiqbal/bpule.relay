@@ -226,7 +226,10 @@ export async function retrieveCommunicationPreferences(
   applicable.sort((a, b) => {
     const score = specificity(b, { profileId, channel, objective }) - specificity(a, { profileId, channel, objective })
     if (score !== 0) return score
-    return String(b.created_at ?? '').localeCompare(String(a.created_at ?? ''))
+    const created = String(b.created_at ?? '').localeCompare(String(a.created_at ?? ''))
+    if (created !== 0) return created
+    // Equal scope and timestamp must not depend on DB row order.
+    return String(a.id ?? '').localeCompare(String(b.id ?? ''))
   })
 
   const out: CommunicationPreference[] = []

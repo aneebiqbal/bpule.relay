@@ -44,17 +44,20 @@ const SEND_TYPES = ['DM_SENT', 'FOLLOWUP_SENT', 'REPLY_SENT', 'CONNECTION_SENT']
 export async function computeHealth(client: DbClient, orgId: string): Promise<HealthReport> {
   const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
 
+  // ai_traces has no `status` column; a failed attempt is one that recorded an
+  // error, and fallback attempts are counted separately. Selecting a
+  // non-existent column made the whole query fail and the panel render zeros.
   const { data: aiTraces } = await client
     .from('ai_traces')
-    .select('status, feature')
+    .select('error, fallback')
     .eq('organization_id', orgId)
     .gte('created_at', since24h)
 
   const aiHealth = {
     total: aiTraces?.length ?? 0,
-    succeeded: aiTraces?.filter((t) => t.status === 'SUCCESS').length ?? 0,
-    failed: aiTraces?.filter((t) => t.status === 'FAILED').length ?? 0,
-    fallback: aiTraces?.filter((t) => t.status === 'FALLBACK').length ?? 0,
+    succeeded: aiTraces?.filter((t) => !(t as { error?: string | null }).error).length ?? 0,
+    failed: aiTraces?.filter((t) => Boolean((t as { error?: string | null }).error)).length ?? 0,
+    fallback: aiTraces?.filter((t) => Boolean((t as { fallback?: boolean }).fallback)).length ?? 0,
   }
 
   const { data: actionEvents } = await client
