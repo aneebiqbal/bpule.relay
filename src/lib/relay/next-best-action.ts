@@ -1,6 +1,8 @@
 import type { RelayQueue, RelayTask, Message } from '@/lib/domain/types'
 import type { Lead } from '@/lib/domain/types'
 import { deriveNextLeadAction } from './lead-state-machine'
+import { resolveConversationIntent } from '@/lib/conversation/intent'
+import { detectMeetingCoordination, type CommercialProgressionSignal } from './meeting-coordination'
 import type { LeadDetail } from '@/lib/store/types'
 
 export type NextBestActionType =
@@ -11,6 +13,9 @@ export type NextBestActionType =
   | 'REVIEW_REFERRAL'
   | 'APPLY_UPWORK'
   | 'RESUME_DRAFT'
+  | 'MEETING_COORDINATION'
+  | 'OPPORTUNITY_ASSESSMENT'
+  | 'NO_ACTION'
   | 'RESEARCH'
   | 'WAIT'
 
@@ -18,6 +23,7 @@ export type NextBestActionChannel =
   | 'LINKEDIN'
   | 'UPWORK'
   | 'INBOUND'
+  | 'EMAIL'
   | 'EMAIL_FUTURE'
 
 export interface NextBestAction {
@@ -32,6 +38,11 @@ export interface NextBestAction {
   confidence: number
   title: string
   subtitle: string
+  /**
+   * Raw proposed meeting time from the client's own message. Never a confirmed
+   * booking: absent when no time was stated or the request has expired.
+   */
+  proposedTime?: string | null
 }
 
 export interface NextBestActionInput {
@@ -59,6 +70,7 @@ export function rankNextActions(input: NextBestActionInput): NextBestAction[] {
   const now = input.now ?? Date.now()
   const actions: NextBestAction[] = []
   const seenLeads = new Set<string>()
+  const progressionByLead = buildProgressionMap(input, now)
 
   // 1. Tasks already ranked by buildRelayQueue — trust their priority order
   for (const task of input.queue.tasks) {
@@ -67,7 +79,8 @@ export function rankNextActions(input: NextBestActionInput): NextBestAction[] {
       seenLeads.add(task.entityId)
 
       const action = taskToAction(task, input, now)
-      if (action) actions.push(action)
+      const progressed = applyProgression(action, progressionByLead.get(task.entityId))
+      if (progressed) actions.push(progressed)
     } else if (task.entityType === 'job' && task.entityId) {
       actions.push(jobTaskToAction(task, now))
     }
@@ -92,7 +105,8 @@ export function rankNextActions(input: NextBestActionInput): NextBestAction[] {
 
     const channel: NextBestActionChannel = lead.direction === 'inbound' ? 'INBOUND' : 'LINKEDIN'
     const nbaAction = leadActionToNba(leadAction, leadDetail, channel, now)
-    if (nbaAction) actions.push(nbaAction)
+    const progressed = applyProgression(nbaAction, progressionByLead.get(lead.id))
+    if (progressed) actions.push(progressed)
   }
 
   // 3. Sort: reply first, then follow-ups ahead of fresh research, then priority
@@ -106,6 +120,12 @@ export function rankNextActions(input: NextBestActionInput): NextBestAction[] {
     const isResearch = (action: NextBestActionType) => action === 'RESEARCH' || action === 'WAIT'
     if (a.action === 'SEND_FOLLOWUP' && isResearch(b.action)) return -1
     if (b.action === 'SEND_FOLLOWUP' && isResearch(a.action)) return 1
+    // Commercial progression outranks collection: a meeting request or a
+    // disclosed problem is the live opportunity, research can wait.
+    const isProgression = (action: NextBestActionType) =>
+      action === 'MEETING_COORDINATION' || action === 'OPPORTUNITY_ASSESSMENT'
+    if (isProgression(a.action) && isResearch(b.action)) return -1
+    if (isProgression(b.action) && isResearch(a.action)) return 1
     // Then by priority score
     if (b.priority !== a.priority) return b.priority - a.priority
     // Then by due date (sooner first)
@@ -130,6 +150,12 @@ function taskToAction(task: RelayTask, input: NextBestActionInput, _now: number)
     case 'reply_needed':
     case 'inbound_opportunity':
       action = 'REPLY_NOW'
+      break
+    case 'meeting_coordination':
+      action = 'MEETING_COORDINATION'
+      break
+    case 'opportunity_assessment':
+      action = 'OPPORTUNITY_ASSESSMENT'
       break
     case 'followup_due':
       action = 'SEND_FOLLOWUP'
@@ -235,6 +261,71 @@ function leadActionToNba(
     confidence: 0.5,
     title: lead.company,
     subtitle: lead.contactName ?? leadAction.primaryLabel,
+  }
+}
+
+/**
+ * One deterministic read of each lead's latest inbound message. A meeting
+ * request or a disclosed problem is commercial progression and outranks the
+ * ordinary queue task; a decline/deferral/opt-out suppresses outreach.
+ */
+function buildProgressionMap(
+  input: NextBestActionInput,
+  now: number,
+): Map<string, CommercialProgressionSignal> {
+  const map = new Map<string, CommercialProgressionSignal>()
+  for (const [leadId, messages] of input.messagesByLead) {
+    const inbound = messages
+      .filter((m) => m.direction === 'inbound' && (m.sentText ?? m.draftText ?? '').trim())
+      .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))
+    if (inbound.length === 0) continue
+    const texts = inbound.map((m) => (m.sentText ?? m.draftText ?? '').trim())
+    const intent = resolveConversationIntent(texts)
+    const latest = inbound[inbound.length - 1]
+    const signal = detectMeetingCoordination({
+      text: texts[texts.length - 1] ?? '',
+      sentAt: latest.sentAt ?? latest.createdAt,
+      now,
+      declined: intent.declined,
+      deferred: intent.deferred,
+    })
+    if (signal.action !== null || signal.requestedChannel) map.set(leadId, signal)
+  }
+
+  // Inbound-first leads keep their opening message on the lead, not in the
+  // thread map. A meeting request there is still a request.
+  for (const lead of input.leads) {
+    const opening = lead.inboundMessage?.trim()
+    if (!opening || map.has(lead.id)) continue
+    const intent = resolveConversationIntent([opening])
+    const signal = detectMeetingCoordination({
+      text: opening,
+      sentAt: lead.createdAt,
+      now,
+      declined: intent.declined,
+      deferred: intent.deferred,
+    })
+    if (signal.action !== null || signal.requestedChannel) map.set(lead.id, signal)
+  }
+  return map
+}
+
+function applyProgression(
+  action: NextBestAction | null,
+  signal: CommercialProgressionSignal | undefined,
+): NextBestAction | null {
+  if (!action) return null
+  if (!signal) return action
+  if (signal.action === 'NO_ACTION') return null
+  const channel: NextBestActionChannel = signal.requestedChannel === 'EMAIL' ? 'EMAIL' : action.channel
+  if (!signal.action) return { ...action, channel }
+  return {
+    ...action,
+    action: signal.action,
+    priority: signal.priority,
+    reason: signal.reason,
+    channel,
+    proposedTime: signal.proposedTime,
   }
 }
 
