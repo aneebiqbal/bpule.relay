@@ -15,6 +15,7 @@ import { cn } from 'cn'
 import { PageHeader } from '@/components/ui/page-header'
 import { EmptyNote, Initials, Meter, Pill, Panel, StatTile, type Tone } from '@/components/dashboard/kit'
 import type { ExecutiveBrief, Urgency } from '@/lib/executive/brief'
+import type { ExecutiveEffectiveness } from '@/lib/executive/effectiveness'
 
 const DAY_OPTIONS = [
   { value: 7, label: '7 days' },
@@ -140,6 +141,7 @@ export function ExecutiveBriefView() {
       ) : data ? (
         <div className={cn('space-y-6 transition-opacity', loading && 'opacity-60')}>
           <RevenueSection brief={data} />
+          <EffectivenessSection brief={data} />
           <OpportunitiesSection brief={data} />
           <FunnelSection brief={data} />
           <TeamSection brief={data} />
@@ -259,6 +261,167 @@ function OpportunitiesSection({ brief }: { brief: ExecutiveBrief }) {
         )}
       </Panel>
     </section>
+  )
+}
+
+function EffectivenessSection({ brief }: { brief: ExecutiveBrief }) {
+  const e = brief.effectiveness
+  const p = e.progression
+  const moneyOrTracked = (value: number | 'NOT_TRACKED'): string =>
+    value === 'NOT_TRACKED' ? 'Not tracked' : money(value)
+  const countOrTracked = (value: number | 'NOT_TRACKED'): string =>
+    value === 'NOT_TRACKED' ? 'Not tracked' : String(value)
+
+  return (
+    <section aria-label="Operational effectiveness" className="space-y-3">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <StatTile
+          label="Open actionable"
+          value={e.openActionable.count}
+          href={e.openActionable.hrefs.upwork}
+          tone="cobalt"
+          icon={<Briefcase className="size-3.5" />}
+          sub={`${e.openActionable.upworkJobs} Upwork · ${e.openActionable.dossiers} dossiers · ${e.openActionable.qualifiedLeads} leads`}
+        />
+        <StatTile
+          label="Overdue commitments"
+          value={e.commitments.overdue}
+          href={e.commitments.href}
+          tone={e.commitments.overdue > 0 ? 'danger' : 'success'}
+          sub={e.commitments.basis === 'RECORDED' ? 'Past due or at risk' : 'Not tracked'}
+        />
+        <StatTile
+          label="Progressed in window"
+          value={countOrTracked(p.opportunitiesProgressed)}
+          href={p.hrefs.progressed}
+          sub="Reached qualified or later"
+        />
+        <StatTile label="Meetings scheduled" value={countOrTracked(p.meetingsScheduled)} href={p.hrefs.meetings} sub="Booked, not completed" />
+        <StatTile label="Meetings completed" value={countOrTracked(p.meetingsCompleted)} sub="No tracking authority" />
+        <StatTile label="Proposals" value={countOrTracked(p.proposals)} href={p.hrefs.proposals} sub="Recorded proposal stage" />
+        <StatTile label="Won contracts" value={countOrTracked(p.wonContracts)} href={p.hrefs.won} tone="success" sub="client_contracts" />
+        <StatTile label="Agreed value" value={moneyOrTracked(p.agreedValue)} sub="Recorded, not revenue" />
+        <StatTile label="Collected revenue" value={moneyOrTracked(p.collectedRevenue)} tone="success" sub="Money received" />
+        <StatTile
+          label="Cost per qualified"
+          value={e.cost.costPerQualified === 'NOT_TRACKED' ? 'Not tracked' : money(e.cost.costPerQualified)}
+          href={e.cost.href}
+          tone={e.cost.basis === 'PARTIAL_ESTIMATE' ? 'warning' : 'cobalt'}
+          sub={e.cost.basis === 'NOT_TRACKED' ? 'Not tracked' : `${e.cost.basis === 'ESTIMATE' ? 'Estimate' : 'Partial estimate'} · ${e.cost.totalCost.toFixed(2)} spend`}
+        />
+        <StatTile
+          label="Draft corrections"
+          value={e.communication.draftCorrections}
+          href="/manager/feedback"
+          sub={e.communication.draftCorrectionRate === null ? 'No reviewed drafts' : `${e.communication.draftCorrectionRate}% of ${e.communication.reviewedDrafts} reviewed`}
+        />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <ProgressionPanel effectiveness={e} />
+        <CommitmentsPanel effectiveness={e} />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <CommunicationPanel effectiveness={e} />
+        <MissingTrackingPanel effectiveness={e} />
+      </div>
+    </section>
+  )
+}
+
+function ProgressionPanel({ effectiveness }: { effectiveness: ExecutiveEffectiveness }) {
+  const p = effectiveness.progression
+  return (
+    <Panel title="Where commercial progression fails" subtitle="Recorded-stage drop-offs, largest first" flush>
+      {p.failurePoints.length === 0 ? (
+        <EmptyNote>{p.qualifiedOpportunities === 'NOT_TRACKED' ? 'Commercial progression is not tracked.' : 'No recorded stage drop-off.'}</EmptyNote>
+      ) : (
+        <ul className="divide-y divide-line/70">
+          {p.failurePoints.map((point) => (
+            <li key={`${point.from}-${point.to}`} className="px-4 py-2.5 sm:px-5">
+              <p className="text-[13px] font-medium text-ink">
+                {point.from} → {point.to}: <span className="text-status-danger">{point.count}</span>
+              </p>
+              <p className="mt-0.5 text-[11px] text-stone">{point.note}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  )
+}
+
+function CommitmentsPanel({ effectiveness }: { effectiveness: ExecutiveEffectiveness }) {
+  const c = effectiveness.commitments
+  return (
+    <Panel title="Overdue commercial commitments" subtitle="Daily targets past due or flagged at risk" flush>
+      {c.rows.length === 0 ? (
+        <EmptyNote>{c.basis === 'RECORDED' ? 'No overdue commitments in the records read.' : 'Commitments are not tracked.'}</EmptyNote>
+      ) : (
+        <ul className="divide-y divide-line/70">
+          {c.rows.map((row) => (
+            <li key={`${row.repId}-${row.activityType}-${row.targetDate}`}>
+              <Link href={row.href} className="flex items-center gap-3 px-4 py-2.5 hover:bg-bone sm:px-5">
+                <Initials name={row.repName} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-medium text-ink">{row.repName}</p>
+                  <p className="truncate text-[11px] text-stone">{row.activityType} · due {row.targetDate}</p>
+                </div>
+                <Pill tone="danger">{row.shortfall} short</Pill>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  )
+}
+
+function CommunicationPanel({ effectiveness }: { effectiveness: ExecutiveEffectiveness }) {
+  const c = effectiveness.communication
+  return (
+    <Panel title="Communication weaknesses and coaching" subtitle="Recurring weak-message reasons and coaching follow-through" flush>
+      <div className="px-4 py-3 text-[12px] text-graphite sm:px-5">
+        <span className="font-medium text-ink">{c.coaching.completed}</span> of <span className="font-medium text-ink">{c.coaching.tasks}</span> coaching tasks
+        completed{c.coaching.completionRate !== null ? ` (${Math.round(c.coaching.completionRate * 100)}%)` : ''}.
+        <Link href={c.coaching.href} className="ml-1 text-cobalt-ink hover:underline">Open training</Link>
+      </div>
+      {c.recurring.length === 0 ? (
+        <EmptyNote>{c.basis === 'RECORDED' ? 'No recurring weak-message reason recorded.' : 'Communication feedback is not tracked.'}</EmptyNote>
+      ) : (
+        <ul className="divide-y divide-line/70 border-t border-line/70">
+          {c.recurring.map((row) => (
+            <li key={row.reason}>
+              <Link href={row.href} className="flex items-center gap-3 px-4 py-2.5 hover:bg-bone sm:px-5">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-medium text-ink">{row.reason}</p>
+                  <p className="text-[11px] text-stone">Raised {row.count} times · review in Feedback</p>
+                </div>
+                <Pill tone="warning">{row.count}×</Pill>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  )
+}
+
+function MissingTrackingPanel({ effectiveness }: { effectiveness: ExecutiveEffectiveness }) {
+  return (
+    <Panel title="Missing tracking" subtitle="Metrics with no authority in this window" flush>
+      {effectiveness.missingTracking.length === 0 ? (
+        <EmptyNote>Every effectiveness metric has a recorded authority.</EmptyNote>
+      ) : (
+        <ul className="divide-y divide-line/70">
+          {effectiveness.missingTracking.map((key) => (
+            <li key={key} className="flex items-center gap-2 px-4 py-2 text-[12px] text-graphite sm:px-5">
+              <AlertTriangle className="size-3.5 shrink-0 text-status-warning" aria-hidden="true" />
+              <span className="font-mono text-[11px]">{key}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   )
 }
 
