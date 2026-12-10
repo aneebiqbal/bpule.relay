@@ -106,7 +106,7 @@ not recorded". This is reported as unknown, not as zero engagement.
   deterministic decision; applying records `decision='apply'` plus the fit
   reason; a rep can record `skip` with a mandatory reason through
   `PATCH /api/upwork/jobs/[id]`. New additive migration
-  `20261221000000_upwork_decision_reasons.sql`.
+  `20261221010000_upwork_decision_reasons.sql`.
 - **Approved portfolio selection**: `src/lib/upwork/portfolio.ts` cites only
   verified/approved proof cards and permission-on-file items, and names what it
   dropped.
