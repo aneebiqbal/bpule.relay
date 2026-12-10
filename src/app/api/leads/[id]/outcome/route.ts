@@ -6,6 +6,7 @@ import { getAuthContext } from '@/lib/auth/organization'
 import { canOpenLead, resolveOperationalScope } from '@/lib/operations/scope'
 import { recordLeadOutcomeLearning } from '@/lib/brain/outcomes'
 import { maybeOpenCoachingFromOutcome } from '@/lib/training/coaching'
+import { recordOutcomeEvent } from '@/lib/sales/outcome-events'
 
 export const maxDuration = 30
 
@@ -76,6 +77,19 @@ export async function POST(
     // Attribution is the lead owner, so a manager/admin action still transitions
     // the rep's lead instead of silently matching zero rows.
     await store.updateLeadStatus(id, body.outcome, ownerRepId)
+
+    // Canonical outcome row (idempotent per lead/stage/day). The route is the
+    // only path that records a win or a loss as an outcome.
+    try {
+      await recordOutcomeEvent(client, {
+        organizationId: detail.organizationId,
+        leadId: id,
+        stage,
+        occurredAt: now,
+      })
+    } catch (error) {
+      console.error('outcome event failed:', error)
+    }
 
     // Bounded, reversible learning from the real outcome. Never breaks the
     // outcome write; a cross-rep manager action records the decision but may

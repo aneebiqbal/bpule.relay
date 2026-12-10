@@ -13,6 +13,7 @@ import { evaluateFollowUpPolicy } from '@/lib/conversation/follow-up-policy'
 import { LeadAccessDeniedError } from '@/lib/errors'
 import { DraftConflictError } from '@/lib/content/draft-workspace'
 import { classifyInboundReply, storedStageForOutcome } from '@/lib/sales/outcomes'
+import { recordOutcomeEvent } from '@/lib/sales/outcome-events'
 import { extractConversationFacts } from '@/lib/conversation/conversation-intelligence-v2'
 import type {
   ContentDraft,
@@ -2247,9 +2248,14 @@ export class SupabaseStore implements ScoutStore {
     }
 
     try {
-      await this.client
-        .from('outcomes')
-        .insert({ organization_id: this.orgId, lead_id: leadId, stage: storedStage, occurred_at: now })
+      // Idempotent: one canonical (lead, stage, UTC day) event. A double
+      // submit of the same reply must not create a second outcomes row.
+      await recordOutcomeEvent(this.client, {
+        organizationId: this.orgId,
+        leadId,
+        stage: storedStage,
+        occurredAt: now,
+      })
     } catch {
     }
 

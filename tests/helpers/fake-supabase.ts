@@ -97,6 +97,7 @@ class FakeQueryBuilder implements PromiseLike<{ data: any; error: Error | null; 
   private payloadRows: Row[] = []
   private updatePatch: Row = {}
   private upsertOnConflict: string | null = null
+  private upsertIgnoreDuplicates = false
   private filters: Filter[] = []
   private orFilters: OrFilter[] = []
   private orderBy: Array<{ field: string; ascending: boolean }> = []
@@ -126,10 +127,11 @@ class FakeQueryBuilder implements PromiseLike<{ data: any; error: Error | null; 
     return this
   }
 
-  upsert(rows: Row | Row[], options?: { onConflict?: string }) {
+  upsert(rows: Row | Row[], options?: { onConflict?: string; ignoreDuplicates?: boolean }) {
     this.action = 'upsert'
     this.payloadRows = toArray(rows)
     this.upsertOnConflict = options?.onConflict ?? null
+    this.upsertIgnoreDuplicates = options?.ignoreDuplicates ?? false
     return this
   }
 
@@ -336,6 +338,24 @@ class FakeQueryBuilder implements PromiseLike<{ data: any; error: Error | null; 
           }
         }
       }
+      // outcomes_org_event_key_idx: partial unique (organization_id, event_key)
+      // where event_key is not null. Historical rows (NULL key) never clash.
+      if (this.table === 'outcomes') {
+        for (const row of this.payloadRows) {
+          if (row.event_key != null) {
+            const clash = table.some(
+              (existing) => existing.organization_id === row.organization_id && existing.event_key === row.event_key,
+            )
+            if (clash) {
+              const conflictError = Object.assign(
+                new Error('duplicate key value violates unique constraint "outcomes_org_event_key_idx"'),
+                { code: '23505' },
+              )
+              return { data: null, error: conflictError }
+            }
+          }
+        }
+      }
       const inserted = this.payloadRows.map((row) => {
         const next = computeGeneratedColumns(this.table, clone(row))
         if (!next.id) next.id = this.assignId(this.table)
@@ -365,6 +385,13 @@ class FakeQueryBuilder implements PromiseLike<{ data: any; error: Error | null; 
       const affected: Row[] = []
       for (const payload of this.payloadRows) {
         const next = computeGeneratedColumns(this.table, clone(payload))
+        // ON CONFLICT DO NOTHING: a repeated canonical outcome event is dropped.
+        if (this.upsertIgnoreDuplicates && this.table === 'outcomes' && next.event_key != null) {
+          const clash = table.some(
+            (row) => row.organization_id === next.organization_id && row.event_key === next.event_key,
+          )
+          if (clash) continue
+        }
         let existing: Row | undefined
         if (conflictFields.length > 0) {
           existing = table.find((row) => conflictFields.every((f) => row[f] === next[f]))

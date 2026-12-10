@@ -63,6 +63,45 @@ export function isInMeetingStage(stage: string | null | undefined): boolean {
   return stage === 'meeting'
 }
 
+// ── Canonical status_type transitions ────────────────────────────────────────
+
+/**
+ * The one allowed record for each `status_type`. A meeting is never a win:
+ * `meeting_booked` leaves the lead status alone and emits MEETING_BOOKED, while
+ * a win is the separate POST /api/leads/[id]/outcome path that emits CLIENT_WON.
+ */
+export type StatusTypeRecordKey =
+  | 'meeting_booked'
+  | 'proposal_sent'
+  | 'interested'
+  | 'not_interested'
+  | 'no_response'
+  | 'closed'
+  | 'reviewed'
+
+export interface StatusTypeRecord {
+  /** Lead status transition; null leaves the status untouched. */
+  leadStatus: 'won' | 'lost' | null
+  conversationStage: 'interested' | 'meeting' | 'proposal' | 'contacted' | 'replied' | null
+  actionType: typeof MEETING_EVENT | 'OPPORTUNITY_CREATED' | null
+  /** Canonical `outcomes.stage` to record, or null for no outcome row. */
+  outcomeStage: string | null
+}
+
+const STATUS_TYPE_RECORDS: Record<StatusTypeRecordKey, StatusTypeRecord> = {
+  meeting_booked: { leadStatus: null, conversationStage: 'meeting', actionType: MEETING_EVENT, outcomeStage: 'meeting' },
+  proposal_sent: { leadStatus: null, conversationStage: 'proposal', actionType: null, outcomeStage: 'proposal' },
+  interested: { leadStatus: null, conversationStage: 'interested', actionType: 'OPPORTUNITY_CREATED', outcomeStage: null },
+  not_interested: { leadStatus: 'lost', conversationStage: null, actionType: null, outcomeStage: 'lost' },
+  closed: { leadStatus: 'lost', conversationStage: null, actionType: null, outcomeStage: 'lost' },
+  no_response: { leadStatus: null, conversationStage: 'contacted', actionType: null, outcomeStage: null },
+  reviewed: { leadStatus: null, conversationStage: null, actionType: null, outcomeStage: null },
+}
+
+export function statusTypeRecord(statusType: string): StatusTypeRecord | null {
+  return STATUS_TYPE_RECORDS[statusType as StatusTypeRecordKey] ?? null
+}
+
 /**
  * Historical "did this lead ever reach a meeting" (training data, routing
  * evidence): a MEETING_BOOKED event for the lead, or a conversation stage at
