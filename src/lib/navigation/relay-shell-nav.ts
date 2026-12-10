@@ -75,6 +75,9 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       { id: 'upcoming', label: 'Upcoming', href: '/tasks?view=upcoming', visible: (role) => !managerUp(role), group: 'Daily' },
       { id: 'completed', label: 'Completed', href: '/tasks?view=completed', visible: (role) => !managerUp(role), group: 'Daily' },
       { id: 'training', label: 'Training', href: '/training', visible: (role) => !managerUp(role), group: 'Daily' },
+      // Rep consistency surface ("Your Consistency") — a personal view, not a
+      // manager report, so it stays under Today.
+      { id: 'consistency', label: 'Consistency', href: '/performance', visible: (role) => !managerUp(role), group: 'Daily' },
       // One canonical Inbox contract: the four primary views. Secondary
       // conditions live in the /chats Filters drawer, not in global navigation.
       ...INBOX_PRIMARY_VIEWS.map((view) => ({
@@ -226,7 +229,10 @@ export function domainForPathname(pathname: string): RelayNavDomain | null {
   }
   if (pathname.startsWith('/content') || pathname.startsWith('/studio')) return 'content'
   // Reports are Team insight surfaces, not a fifth operating domain.
-  if (pathname.startsWith('/reports') || pathname.startsWith('/performance')) return 'team'
+  if (pathname.startsWith('/reports')) return 'team'
+  // /performance is the rep's personal consistency view; managers reach team
+  // performance through /team/performance.
+  if (pathname.startsWith('/performance')) return 'home'
   if (pathname === '/settings' || pathname === '/account' || pathname === '/notifications') return 'settings'
   if (
     pathname === '/accounts' ||

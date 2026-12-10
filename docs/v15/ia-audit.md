@@ -71,7 +71,7 @@ navigation entries are retired.
 
 | # | Label | Href | Secondary |
 |---|---|---|---|
-| 1 | Today | `/dashboard` | My Tasks, Due Today, Overdue, Upcoming, Completed (reps), Training (reps), Inbox queue group |
+| 1 | Today | `/dashboard` | My Tasks, Due Today, Overdue, Upcoming, Completed (reps), Training (reps), Consistency (reps), Inbox queue group |
 | 2 | Team | `/team` | People, Profiles, Work, Performance, Insights, Pipeline, Revenue, Activity, Training, Structure |
 | 3 | Sales | `/leads` | Prospects, Leads, Pipeline, Opportunities, Companies*, Import Leads, Upwork, Email |
 | 4 | Projects | `/jobs` | Ready Today, Prepared, In Progress, History, Discover, Sources & Health* |
@@ -84,7 +84,9 @@ Today, Team, Sales, More (reps: Today, Sales, Projects, More — Team is not
 visible to reps, so the slot carries the next visible operating domain).
 
 `Work/tasks` resolves to **Team** for manager/admin/owner and **Today** for reps;
-`Inbox` and `Insights` are always secondary (Today / Team). Every old URL keeps
+`Inbox` and `Insights` are always secondary (Today / Team). Reports (`/reports/*`)
+are manager-facing and live under Team; the rep's personal consistency view
+(`/performance`) stays under Today so no rep surface is lost. Every old URL keeps
 working; the only new shim is `/team/people` → `/team`.
 
 ## 4. Before / after click counts

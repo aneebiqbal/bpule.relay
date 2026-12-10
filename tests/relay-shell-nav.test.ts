@@ -99,7 +99,7 @@ describe('V3_NAV_PRIMARY_SINGLE_ACTIVE', () => {
     ['/content/growth', 'content'],
     ['/reports/sales', 'team'],
     ['/reports/pipeline', 'team'],
-    ['/performance', 'team'],
+    ['/performance', 'home'],
     ['/profile-intelligence', 'team'],
     ['/settings', 'settings'],
     ['/notifications', 'settings'],
@@ -136,6 +136,12 @@ describe('V3_NAV_PRIMARY_SINGLE_ACTIVE', () => {
     expect(resolvePrimaryActiveId('/team', rep)).toBeNull()
     expect(resolvePrimaryActiveId('/team/performance', rep)).toBeNull()
     expect(resolvePrimaryActiveId('/reports/sales', rep)).toBeNull()
+  })
+
+  it('keeps the rep consistency view reachable under Today', () => {
+    expect(resolvePrimaryActiveId('/performance', rep)).toBe('home')
+    expect(resolveSecondaryActiveId('home', '/performance', search(''), rep)).toBe('consistency')
+    expect(secondaryItems('home', manager).map((i) => i.href)).not.toContain('/performance')
   })
 })
 
@@ -337,6 +343,7 @@ describe('V3_NAV_HIDDEN_FEATURES_EXPOSED', () => {
     ['/revenue/email', rep],
     ['/team/profiles', manager],
     ['/training', rep],
+    ['/performance', rep],
     ['/tasks', rep],
     ['/tasks', admin],
     ['/reports/sales', admin],
