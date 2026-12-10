@@ -11,7 +11,7 @@
  * Fixtures are synthetic and masked; no production rows are committed.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createFakeSupabase } from './helpers/fake-supabase'
 import { SupabaseStore } from '@/lib/store/supabase-store'
@@ -90,7 +90,10 @@ describe('IDEMPOTENT_RECORDING', () => {
   })
 
   it('migration adds a partial unique index and documents its rollback', () => {
-    const sql = readFileSync(join(process.cwd(), 'supabase/migrations/20261220000000_v141_outcome_event_key.sql'), 'utf8')
+    const migration = readdirSync(join(process.cwd(), 'supabase/migrations'))
+      .find((name) => name.endsWith('_v141_outcome_event_key.sql'))
+    expect(migration).toBeTruthy()
+    const sql = readFileSync(join(process.cwd(), 'supabase/migrations', migration!), 'utf8')
     expect(sql).toContain('alter table outcomes add column if not exists event_key text')
     expect(sql).toContain('create unique index if not exists outcomes_org_event_key_idx')
     expect(sql).toContain('where event_key is not null')
