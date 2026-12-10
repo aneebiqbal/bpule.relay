@@ -83,6 +83,20 @@ into execution.
 155 V14.2 tests across 9 files; full suite green; typecheck clean; ESLint 0
 errors on changed files.
 
+## Deployed
+
+Production `b44a932c3f53f141c6679aa07999aedd23498d92` (`/api/deploy-status=live`).
+Deploy run `48658136187`: `v13-preflight: OK`, `applied=2 skipped=259 failed=0`,
+`missingMigrations: []`, `identityOrPermissionFalsePositives: 0`.
+
+Live smoke: login 200; `/dashboard`, `/api/admin/health`, `/api/knowledge`,
+`/api/me/status`, `/api/eval/communication`, `/api/opportunities/recovery` 200.
+The recovery route returns the real 10-entry queue (6 actions, 4 reviews).
+
+Full suite: 7746 passed, 1 failed — `hardening-regression-daria`, a live-model
+test that passes 3/3 in isolation (provider occasionally returns an empty
+response under parallel load). Typecheck clean; ESLint 0 errors.
+
 ## Owner actions
 1. Deploy through the authorized workflow (applies 4 migrations: V14.1's two +
    `20261221000000_v142_commercial_lifecycle`, `20261221010000_upwork_decision_reasons`).
