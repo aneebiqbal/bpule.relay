@@ -1,10 +1,13 @@
-\echo '=== TEST LEADS ==='
-select id, organization_id, contact_name, company, is_test, source_kind, created_at::date d
-from leads
-where is_test = true or source_kind = 'TEST'
-order by created_at desc limit 10;
-\echo '=== LEADS WITH CONTACT NAME (recent) ==='
-select id, organization_id, contact_name, company, is_test, source_kind, created_at::date d
-from leads
-where contact_name is not null and contact_name <> ''
-order by created_at desc limit 10;
+\echo '=== TABLES BY ROWS ==='
+select relname, n_live_tup, pg_size_pretty(pg_total_relation_size(relid)) sz
+from pg_stat_user_tables
+where schemaname='public'
+order by n_live_tup desc
+limit 140;
+\echo '=== KEY TABLE COLUMNS ==='
+select table_name, string_agg(column_name || ':' || data_type, ', ' order by ordinal_position) cols
+from information_schema.columns
+where table_schema='public'
+and table_name in ('messages','conversation_states','leads','reps','voice_profiles','organizations','opportunities','commercial_outcomes','upwork_jobs','upwork_proposals','company_products','products','communication_preferences','relay_ai_budget_holds','relay_ai_budget_ledger','feedback','review_tasks','action_ledger','daily_actions','discovery_sources','job_applications','accounts','revenue_identities')
+group by table_name
+order by table_name;
