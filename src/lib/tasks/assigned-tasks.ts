@@ -6,6 +6,7 @@ import { listExecutableIdentitiesForRep } from '@/lib/coverage/access'
 import { loadIdentityChains } from '@/lib/profiles/chain'
 import { currentInstant, orgDate } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
+import { preparationMinutesFromEvents } from '@/lib/tasks/preparation-time'
 
 export type TaskEventType =
   | 'TASK_CREATED'
@@ -1123,6 +1124,44 @@ export async function listLatestTaskComments(
   for (const [taskId, comment] of out) {
     const row = (data ?? []).find((r) => r.subject_id === taskId)
     comment.authorName = row ? names.get(row.author_rep_id) ?? null : null
+  }
+  return out
+}
+
+/**
+ * Measured preparation minutes per task, from the canonical start/completion
+ * events. One bounded read for the whole list — never one query per row.
+ * Tasks with no start→completion pair are simply absent from the map.
+ */
+export async function listTaskPreparationMinutes(
+  client: DbClient,
+  auth: AuthContext,
+  taskIds: string[],
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  if (taskIds.length === 0) return out
+
+  const { data, error } = await client
+    .from('task_events')
+    .select('task_id, event_type, created_at')
+    .eq('organization_id', auth.orgId)
+    .in('task_id', taskIds)
+    .in('event_type', ['TASK_STARTED', 'TASK_COMPLETED'])
+    .limit(2000)
+  if (error) {
+    if (isMissingRelation(error)) return out
+    throw error
+  }
+
+  const byTask = new Map<string, Array<{ eventType: string; createdAt: string }>>()
+  for (const row of (data ?? []) as Array<{ task_id: string; event_type: string; created_at: string }>) {
+    const list = byTask.get(row.task_id) ?? []
+    list.push({ eventType: row.event_type, createdAt: row.created_at })
+    byTask.set(row.task_id, list)
+  }
+  for (const [taskId, events] of byTask) {
+    const minutes = preparationMinutesFromEvents(events, Date.now())
+    if (minutes !== null) out.set(taskId, minutes)
   }
   return out
 }

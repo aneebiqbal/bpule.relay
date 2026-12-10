@@ -1,10 +1,12 @@
 /**
  * V14.1 — Today priority contract.
  *
- * Today must surface the highest-value commercial actions first:
- *   meeting coordination → client questions / genuine interest → outstanding
- *   commitments → qualified opportunities → relevant follow-ups → Upwork
- *   applications → coaching → other work.
+ * Today must surface the highest-value commercial actions first. V14.2 made the
+ * order explicit and evidence-backed:
+ *   direct meeting coordination → outstanding commitments → genuine commercial
+ *   interest → unanswered actionable questions → active qualified opportunities
+ *   → relevant Upwork opportunities → appropriate follow-ups → research /
+ *   prospecting → coaching.
  *
  * Urgency still outranks the commercial order (a live client reply is never
  * buried), and every row must carry a concrete reason. This exercises the real
@@ -96,10 +98,10 @@ describe('TODAY_PRIORITY_ORDER', () => {
       'task:meeting',
       'task:commit',
       'task:opp',
-      'task:follow',
       'task:apply',
-      'task:coach',
+      'task:follow',
       'task:other',
+      'task:coach',
     ])
   })
 

@@ -11,6 +11,8 @@ import type { RepCoverageView } from '@/lib/coverage/load'
 import type { UnifiedTask } from '@/lib/tasks/types'
 import { channelLabel } from '@/lib/profiles/channel'
 import { followUpDueAt, isArchiveCandidate } from '@/lib/upwork/lifecycle'
+import { commercialStageForTask, presentationForStage } from '@/lib/tasks/task-priority-policy'
+import type { CommercialStage } from '@/lib/tasks/types'
 import { compareDailyActions, URGENCY_RANK, type DailyAction, type DailyActionType } from './types'
 import { v9DailyActions } from './v9-queue'
 
@@ -44,24 +46,32 @@ function remainingText(remaining: number): string {
  * Today's commercial priority inside one urgency class (lower = do it first).
  *
  * The contract, highest value first:
- *   meeting coordination → client questions / genuine interest → outstanding
- *   commitments → qualified opportunities → relevant follow-ups → Upwork
- *   applications → coaching → other work.
+ *   direct meeting coordination → outstanding commitments → genuine commercial
+ *   interest → unanswered actionable questions → active qualified opportunities
+ *   → relevant Upwork opportunities → appropriate follow-ups → research /
+ *   prospecting → coaching.
  *
  * Urgency (P0 blocker, P1 live conversation, P2 overdue commitment) still
  * outranks this: a client waiting on a reply is never buried under a meeting.
+ * Raw outreach volume is never a stage.
  */
-function commercialRankForTask(task: UnifiedTask): number {
-  if (task.kind === 'MEETING') return 0
-  if (task.kind === 'REPLY') return 1
-  if (task.source === 'ASSIGNED') return 2
-  if (task.kind === 'RESEARCH') return 3
-  if (task.kind === 'FOLLOW_UP') return 4
-  // Upwork: a saved job worth applying to maps to ADMIN, a drafted proposal to
-  // PROPOSAL. Both are the same commercial step.
-  if (task.kind === 'PROPOSAL' || task.kind === 'ADMIN') return 5
-  if (task.kind === 'REVIEW') return 6
-  return 7
+function stageForTask(task: UnifiedTask): CommercialStage {
+  return task.stage ?? commercialStageForTask(task)
+}
+
+/** The five things every Today row must show, from the task when it has them. */
+function contentForTask(task: UnifiedTask, stage: CommercialStage): Pick<
+  DailyAction,
+  'nextAction' | 'evidence' | 'preparation' | 'nextMilestone' | 'preparationMinutes'
+> {
+  const stagePresentation = presentationForStage(stage)
+  return {
+    nextAction: task.nextAction?.trim() || stagePresentation.nextAction,
+    evidence: task.evidence?.trim() || task.note?.trim() || task.reason,
+    preparation: task.preparation?.trim() || stagePresentation.preparation,
+    nextMilestone: task.nextMilestone?.trim() || stagePresentation.nextMilestone,
+    preparationMinutes: task.preparationMinutes ?? null,
+  }
 }
 
 export interface ProjectDailyActionsInput {
@@ -106,7 +116,8 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
       : profileLabel(null, task.companyName)
     const id = `task:${task.id}`
     const due = task.dueAt ?? task.createdAt ?? null
-    const commercial = commercialRankForTask(task)
+    const stage = stageForTask(task)
+    const content = contentForTask(task, stage)
 
     if (task.source === 'ASSIGNED') {
       const overdue = due ? Date.parse(due) < now : false
@@ -115,7 +126,7 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
         type: 'TASK',
         urgency: overdue ? 'P2' : 'P3',
         urgencyRank: URGENCY_RANK[overdue ? 'P2' : 'P3'],
-        commercialRank: commercial,
+        stage,
         source: 'Tasks',
         profile,
         channel,
@@ -127,6 +138,8 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
         destination: `/tasks?task=${task.id}`,
         blocking: overdue,
         owner: 'You',
+        ...content,
+        leadId: task.leadId ?? null,
       })
       continue
     }
@@ -137,7 +150,7 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
         type: 'FOLLOW_UP',
         urgency: 'P3',
         urgencyRank: URGENCY_RANK.P3,
-        commercialRank: commercial,
+        stage,
         source: 'Follow-ups',
         profile,
         channel,
@@ -148,6 +161,8 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
         destination: task.action?.href ?? '/tasks',
         blocking: false,
         owner: 'You',
+        ...content,
+        leadId: task.leadId ?? null,
       })
       continue
     }
@@ -158,7 +173,7 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
         type: 'INBOX_REPLY',
         urgency: 'P1',
         urgencyRank: URGENCY_RANK.P1,
-        commercialRank: commercial,
+        stage,
         source: 'Inbox',
         profile,
         channel,
@@ -169,6 +184,8 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
         destination: task.action?.href ?? '/chats',
         blocking: false,
         owner: 'You',
+        ...content,
+        leadId: task.leadId ?? null,
       })
       continue
     }
@@ -181,7 +198,7 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
       type: 'TASK',
       urgency: 'P3',
       urgencyRank: URGENCY_RANK.P3,
-      commercialRank: commercial,
+      stage,
       source: 'Tasks',
       profile,
       channel,
@@ -192,6 +209,8 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
       destination: `/tasks?task=${task.id}`,
       blocking: false,
       owner: 'You',
+      ...content,
+      leadId: task.leadId ?? null,
     })
   }
 
@@ -204,7 +223,6 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
       type: 'TARGET',
       urgency: 'P5',
       urgencyRank: URGENCY_RANK.P5,
-      commercialRank: 8,
       source: 'Targets',
       profile: label,
       channel: actionChannel(profile.channels[0]),
@@ -218,6 +236,14 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
       destination: '/dashboard',
       blocking: false,
       owner: 'You',
+      // A shortfall is a volume signal, never a commercial stage: it sorts last
+      // inside its urgency class so it cannot outrank a meeting or a commitment.
+      stage: 9,
+      nextAction: 'Continue the profile work',
+      evidence: 'Daily target progress from the canonical accountability rows',
+      preparation: 'Review the profile’s recent activity and today’s remaining actions.',
+      nextMilestone: 'Daily target met',
+      preparationMinutes: null,
     })
   }
 
@@ -234,7 +260,6 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
           type: 'COVERAGE',
           urgency: 'P0',
           urgencyRank: URGENCY_RANK.P0,
-          commercialRank: 0,
           source: 'Coverage',
           profile: label,
           channel: actionChannel(profile.channels[0]),
@@ -253,6 +278,13 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
           // The current operator is the covering rep when cover is active —
           // never the primary who is away.
           owner: profile.activeCoveringRepName ?? profile.primaryRepName ?? 'Unassigned',
+          // Operational blocker: urgency carries it, the commercial stage is last.
+          stage: 9,
+          nextAction: 'Confirm an operator for this profile',
+          evidence: profile.recommendationReasons[0] ?? 'No confirmed operator',
+          preparation: 'Check who is available and the coverage window.',
+          nextMilestone: 'Profile covered',
+          preparationMinutes: null,
         })
       }
     }
@@ -267,7 +299,6 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
         type: 'READINESS',
         urgency: 'P4',
         urgencyRank: URGENCY_RANK.P4,
-        commercialRank: 8,
         source: 'Readiness',
         profile: name,
         channel: actionChannel(
@@ -281,6 +312,12 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
         destination: '/dashboard',
         blocking: false,
         owner: 'You',
+        stage: 9,
+        nextAction: 'Confirm profile access',
+        evidence: 'Profile access is not confirmed',
+        preparation: 'Verify the channel login and permissions.',
+        nextMilestone: 'Access confirmed',
+        preparationMinutes: null,
       })
     }
   }
@@ -289,12 +326,21 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
   for (const job of input.data.upworkJobs ?? []) {
     const action = upworkDailyAction(job, now)
     if (!action) continue
+    // A client reply is genuine interest (or an actionable question); a
+    // follow-up is stage 7; saved jobs, drafts and interviews are stage 6.
+    const question = /\b(question|asked|how much|how many|how long|what|when|can you|could you|do you)\b/i.test(action.reason)
+    const stage = action.type === 'INBOX_REPLY'
+      ? (question ? 4 : 3)
+      : action.type === 'FOLLOW_UP'
+        ? 7
+        : 6
+    const stagePresentation = presentationForStage(stage)
     actions.push({
       id: `upwork:${job.id}`,
       type: action.type,
       urgency: action.urgency,
       urgencyRank: URGENCY_RANK[action.urgency],
-      commercialRank: action.type === 'INBOX_REPLY' ? 1 : action.type === 'FOLLOW_UP' ? 4 : 5,
+      stage,
       source: 'Upwork',
       profile: job.company || 'Upwork job',
       channel: 'Upwork',
@@ -305,6 +351,11 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
       destination: `/upwork/${job.id}`,
       blocking: false,
       owner: 'You',
+      nextAction: stagePresentation.nextAction,
+      evidence: job.fitScore != null ? `Fit evidence: ${job.fitScore}/100` : 'Saved Upwork job',
+      preparation: stagePresentation.preparation,
+      nextMilestone: stagePresentation.nextMilestone,
+      preparationMinutes: null,
     })
   }
 
