@@ -57,7 +57,8 @@ describe('phase timer', () => {
     const done = finishPhases(t)
     expect(done!.phases.map((p) => p.name)).toEqual(['context', 'provider'])
     expect(done!.phases.every((p) => p.ms >= 0)).toBe(true)
-    expect(done!.totalMs).toBeGreaterThanOrEqual(done!.phases.reduce((s, p) => s + p.ms, 0))
+    // Tolerance: totalMs and the per-phase sum are separate float accumulations.
+    expect(done!.totalMs + 1e-9).toBeGreaterThanOrEqual(done!.phases.reduce((s, p) => s + p.ms, 0))
   })
 })
 
