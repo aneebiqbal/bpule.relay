@@ -1,4 +1,5 @@
 import type { Profile, MatchedProof } from '@/lib/domain/types'
+import { correctRecipientGreeting, validateRecipientGreeting } from '@/lib/identity/greeting'
 
 /**
  * Connection Note Quality
@@ -447,6 +448,14 @@ function couldSendTo100Prospects(text: string, company: string | null): boolean 
  */
 export function normalizeGreeting(text: string, prospectName: string | null): string {
   if (!text) return text
+
+  // Wrong-name guard first: "Hi Dawood Pieter" with recipient "Pieter" must be
+  // corrected, not passed through because the recipient's name is present.
+  const recipient = { fullName: prospectName }
+  const validation = validateRecipientGreeting(text, recipient)
+  if (!validation.ok && validation.reason === 'wrong_recipient_name') {
+    return correctRecipientGreeting(text, recipient).text
+  }
 
   const firstName = extractFirstName(prospectName)
   const trimmed = text.trim()

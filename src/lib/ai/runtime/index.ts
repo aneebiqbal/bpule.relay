@@ -233,6 +233,10 @@ export interface GenerateOptions {
   skipCache?: boolean
   /** Organization ID for telemetry persistence. Filled from the signed-in rep when omitted. */
   organizationId?: string
+  /** Signed-in auth user id. Cron/service callers pass this to make the durable budget ledger reachable. */
+  authUserId?: string
+  /** SQL-capable client for the durable budget ledger. Cron/service callers pass their service client. */
+  budgetClient?: DbClient | null
   /** Rep who triggered the call. */
   repId?: string
   /** Lead this call is about, when there is one. */
@@ -337,7 +341,7 @@ export function cacheKey(opts: Pick<GenerateOptions, 'task' | 'system' | 'user' 
 async function resolveTraceScope(options: GenerateOptions): Promise<{ organizationId?: string; repId?: string; authUserId?: string }> {
   let organizationId = options.organizationId
   let repId = options.repId
-  let authUserId: string | undefined
+  let authUserId: string | undefined = options.authUserId
   try {
     const { getAuthContext } = await import('@/lib/auth/organization')
     const auth = await getAuthContext()
@@ -346,7 +350,7 @@ async function resolveTraceScope(options: GenerateOptions): Promise<{ organizati
       repId = repId ?? auth.repId
       // The durable budget guard binds `p_org` to the signed-in rep's org via
       // this id; without it the call falls back to the per-process guard.
-      authUserId = auth.authUserId
+      authUserId = authUserId ?? auth.authUserId
     }
   } catch {
     // Scripts and tests have no request. The call still runs; the trace is skipped.
@@ -388,7 +392,7 @@ async function generateOnce<T>(
   const taskId = generateTaskId()
   const phases = startPhases()
   const scope = await resolveTraceScope(options)
-  const budgetClient = await resolveBudgetClient(scope)
+  const budgetClient = options.budgetClient ?? await resolveBudgetClient(scope)
   markPhase(phases, 'context')
   const ambient = getTraceContext()
   const traceBase = {

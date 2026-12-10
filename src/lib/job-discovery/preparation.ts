@@ -273,7 +273,7 @@ export async function prepareHighFitJobs(db: DbClient, options: PrepareOptions =
             missingSections: ats.extraction.missingLines,
           },
         })
-        const documents = await generateJobDocuments(profile, evidence, best.job)
+        const documents = await generateJobDocuments(profile, evidence, best.job, db)
         const cvDoc = documents.find((doc) => doc.kind === 'cv')
         if (cvDoc) {
           cvDoc.content = { ...cvDoc.content, suggestions: buildJobSuggestions(resume, extractJobRequirements(best.job), evidence), ats }

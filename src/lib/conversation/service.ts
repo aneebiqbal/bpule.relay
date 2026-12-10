@@ -13,6 +13,8 @@ import { resolveConversationIntent } from '@/lib/conversation/intent'
 import type { Profile, ProofItem } from '@/lib/domain/types'
 import type { MessageClassification } from './composer'
 import { notifyForEvent } from '@/lib/notifications/deliver'
+import { resolveRecipientIdentity } from '@/lib/identity/contract'
+import { validateRecipientGreeting } from '@/lib/identity/greeting'
 
 export interface SentMessageAssessment {
   classification: MessageClassification
@@ -33,7 +35,19 @@ export async function assessSentMessage(store: ScoutStore, leadId: string, text:
     const profile = profiles.find((p) => p.id === lead.senderProfileId) ?? profiles[0] ?? null
     const proof = await store.matchProofItems(lead.tags ?? [], 3, profile?.id ?? null).catch(() => [] as ProofItem[])
     const claimable = `${claimableText({ profile, proof })}\n${lead.company}\n${lead.contactName ?? ''}`
-    return assessMessageQuality({ text, issues: [], claimable })
+    const assessment = assessMessageQuality({ text, issues: [], claimable })
+    // Final outbound identity guard: a greeting that names someone other than
+    // the recipient is never logged as a clean send. A shared first name is a
+    // match, not a failure.
+    const greeting = validateRecipientGreeting(text, resolveRecipientIdentity({ contactName: lead.contactName }))
+    if (!greeting.ok && greeting.reason === 'wrong_recipient_name') {
+      return {
+        classification: 'FABRICATED',
+        blocked: true,
+        reasons: [`Greeting does not name the recipient ${lead.contactName ?? ''}`.trim()],
+      }
+    }
+    return assessment
   } catch {
     // Never block a send because the check itself failed.
     return { classification: 'SALES_READY', blocked: false, reasons: [] }
@@ -51,6 +65,8 @@ export interface ConversationView {
   memory: ConversationMemory
   stageLabel: string
   draft: ComposerDraft | null
+  /** Canonical recipient-greeting check on a cached draft, so a reopened draft is re-validated. */
+  draftIdentity: { ok: boolean; reason: string; salutation: string | null } | null
   nextAction: LeadActionResult
   suggestedIntent: ComposeIntent
   awaitingReply: boolean
@@ -161,6 +177,9 @@ export async function loadConversation(store: ScoutStore, leadId: string, scope?
       memory,
       stageLabel: DEAL_STAGE_LABEL[memory.stage],
       draft: state?.composerDraft ?? null,
+      draftIdentity: state?.composerDraft
+        ? validateRecipientGreeting(state.composerDraft.text, resolveRecipientIdentity({ contactName: lead.contactName }))
+        : null,
       nextAction,
       suggestedIntent: suggestedIntentFor(nextAction.action),
       awaitingReply: awaitingOurReply(thread),

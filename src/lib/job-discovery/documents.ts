@@ -191,6 +191,8 @@ interface AiDocumentOptions {
   channel: GenerationChannel
   wordBand: [number, number]
   kind: 'cover_letter' | 'upwork_proposal'
+  /** Durable budget ledger client for cron/service callers. */
+  budgetClient?: import('@/lib/db/types').DbClient | null
 }
 
 async function generateAiDocument(options: AiDocumentOptions): Promise<GeneratedDocument> {
@@ -257,6 +259,7 @@ async function generateAiDocument(options: AiDocumentOptions): Promise<Generated
       jobId: job.id,
       repId: profile.repId,
       organizationId: profile.organizationId,
+      budgetClient: options.budgetClient ?? null,
     })
     const raw = (result.data?.text ?? '').trim()
     const evaluation = evaluateCoverLetter(
@@ -359,6 +362,7 @@ export async function generateJobDocuments(
   profile: Profile,
   evidence: ProfileEvidence,
   job: DiscoveryJob,
+  budgetClient?: import('@/lib/db/types').DbClient | null,
 ): Promise<GeneratedDocument[]> {
   const documents = [buildCvDocument(profile, evidence, job)]
   const linkedinNote = buildLinkedInNote(profile, job)
@@ -372,8 +376,8 @@ export async function generateJobDocuments(
     attachments: extractPortfolioLinks(profile, evidence),
   })
   const [coverLetter, proposal] = await Promise.all([
-    generateAiDocument({ profile, evidence, job, channel: 'email', wordBand: [80, 220], kind: 'cover_letter' }),
-    generateAiDocument({ profile, evidence, job, channel: 'upwork', wordBand: [60, 180], kind: 'upwork_proposal' }),
+    generateAiDocument({ profile, evidence, job, channel: 'email', wordBand: [80, 220], kind: 'cover_letter', budgetClient }),
+    generateAiDocument({ profile, evidence, job, channel: 'upwork', wordBand: [60, 180], kind: 'upwork_proposal', budgetClient }),
   ])
   documents.push(coverLetter, proposal)
   return documents

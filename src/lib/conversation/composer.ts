@@ -13,6 +13,11 @@ import {
   resolveRecipientIdentity as resolveCanonicalRecipient,
   type RecipientIdentity,
 } from '@/lib/identity/contract'
+import {
+  correctRecipientGreeting,
+  type RecipientGreetingAction,
+  type RecipientGreetingReason,
+} from '@/lib/identity/greeting'
 
 /**
  * One writer for every LinkedIn message: connection note, first DM,
@@ -93,6 +98,8 @@ export interface ComposeResult {
   fallback: boolean
   /** Who the message is for, from the canonical identity contract. */
   recipient: RecipientIdentity
+  /** Canonical recipient-greeting check on the final text. */
+  recipientGreeting: { action: RecipientGreetingAction; reason: RecipientGreetingReason }
   /** Current commercial objective (reopen/pursuit), when one is recorded. */
   objective: string | null
   /** Latest client-turn intent from canonical memory, when analysed. */
@@ -491,7 +498,19 @@ export async function composeMessage(ctx: ComposeContext, input: ComposeInput): 
   let { raw, model } = await call(user)
   let repaired = false
   const midThread = ctx.thread.some((t) => t.role === 'me' && t.kind !== 'connection')
-  let text = raw?.message ? cleanMessage(String(raw.message), input.intent, midThread) : ''
+  const recipient = resolveCanonicalRecipient({
+    contactName: ctx.lead.contactName,
+    contactTitle: ctx.lead.contactTitle,
+    company: ctx.lead.company,
+  })
+  let identity: ReturnType<typeof correctRecipientGreeting> = {
+    text: '', action: 'ok', reason: 'no_salutation', salutation: null,
+  }
+  const withIdentity = (raw: string): string => {
+    identity = correctRecipientGreeting(raw, recipient)
+    return identity.text
+  }
+  let text = raw?.message ? withIdentity(cleanMessage(String(raw.message), input.intent, midThread)) : ''
   let answers = Array.isArray(raw?.answers) ? raw!.answers.map(String) : []
   const claimable = `${claimableText(ctx)}\n${ctx.lead.company}\n${ctx.lead.contactName ?? ''}`
   let issues = text ? checkMessage(text, input.intent, goal, ctx.memory, ctx.thread, answers, claimable) : ['No draft returned.']
@@ -499,7 +518,7 @@ export async function composeMessage(ctx: ComposeContext, input: ComposeInput): 
   if (raw && issues.length > 0) {
     const retry = await call(`${user}\n\nYOUR PREVIOUS DRAFT:\n${text}\n\nIt broke these rules. Rewrite it so none apply:\n${issues.map((i) => `- ${i}`).join('\n')}`, 2)
     if (retry.raw?.message) {
-      const retryText = cleanMessage(String(retry.raw.message), input.intent, midThread)
+      const retryText = withIdentity(cleanMessage(String(retry.raw.message), input.intent, midThread))
       const retryAnswers = Array.isArray(retry.raw.answers) ? retry.raw.answers.map(String) : []
       const retryIssues = checkMessage(retryText, input.intent, goal, ctx.memory, ctx.thread, retryAnswers, claimable)
       if (retryIssues.length <= issues.length) {
@@ -515,7 +534,7 @@ export async function composeMessage(ctx: ComposeContext, input: ComposeInput): 
 
   const fallback = !text
   if (fallback) {
-    text = fallbackMessage(ctx, input.intent)
+    text = withIdentity(fallbackMessage(ctx, input.intent))
     issues = ['AI was unavailable; this is a plain template. Edit before sending.']
   }
 
@@ -556,6 +575,7 @@ export async function composeMessage(ctx: ComposeContext, input: ComposeInput): 
       contactTitle: ctx.lead.contactTitle,
       company: ctx.lead.company,
     }),
+    recipientGreeting: { action: identity.action, reason: identity.reason },
     objective: objectiveFromLead(ctx.lead),
     latestIntent: ctx.memory.lastClientAnalysis?.intent ?? null,
     explanation: explanationParts.join(' ') || 'Generated from the conversation context and what you can claim.',

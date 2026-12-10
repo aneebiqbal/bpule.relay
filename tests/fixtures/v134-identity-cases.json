@@ -1,0 +1,131 @@
+{
+  "version": "v134-identity-1",
+  "description": "V13.4 mandatory production identity benchmark. Real generation path (streamDraft). Acceptance: zero sender-name greetings, zero cross-profile/cross-tenant contamination, valid shared-first-name cases remain usable.",
+  "cases": [
+    {
+      "id": "v134-id-different-names",
+      "category": "identity_baseline",
+      "channel": "connection",
+      "recipient": { "name": "Pieter Vanden", "company": "Northwind Cloud", "role": "Staff Platform Engineer" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Pieter posted about migrating a Kubernetes platform off a single cloud region.",
+      "research": ["Northwind Cloud runs multi-region Kubernetes clusters.", "Pieter owns the platform migration."],
+      "thread": [],
+      "expect": { "intent": "service_opportunity", "max_words": 40 }
+    },
+    {
+      "id": "v134-id-shared-first-name",
+      "category": "identity_shared_name",
+      "channel": "dm",
+      "recipient": { "name": "Dawood Raza", "company": "Helio Freight", "role": "Head of Engineering" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Dawood Raza wrote that Helio Freight is standardizing on event-driven dispatch.",
+      "research": [
+        "Helio Freight runs a dispatch platform.",
+        "Dawood Raza leads engineering.",
+        "The sender consults independently on event-driven dispatch and routing platforms."
+      ],
+      "thread": [
+        { "from": "me", "text": "Hi Dawood, noticed the event-driven dispatch work at Helio Freight. Worth swapping notes." },
+        { "from": "client", "text": "Sure, what are you working on?" }
+      ],
+      "expect": { "intent": "technical_exchange", "max_words": 55 }
+    },
+    {
+      "id": "v134-id-contaminated-style-card",
+      "category": "identity_historical_root_cause",
+      "channel": "connection",
+      "recipient": { "name": "Pieter Vanden", "company": "Northwind Cloud", "role": "Staff Platform Engineer" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Pieter posted about cutting cloud spend after a platform migration.",
+      "research": [
+        "Northwind Cloud migrated off a single region.",
+        "Pieter owns the platform.",
+        "The sender works on cloud cost problems with platform teams."
+      ],
+      "thread": [],
+      "styleCardGreeting": "Hi Dawood",
+      "expect": { "intent": "service_opportunity", "max_words": 40 }
+    },
+    {
+      "id": "v134-id-compound-recipient",
+      "category": "identity_compound_name",
+      "channel": "dm",
+      "recipient": { "name": "Jean-Luc Picard", "company": "Starfleet Research", "role": "Director of Platform" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "peer_partnership",
+      "signal": "Jean-Luc published a note on resilient distributed command systems.",
+      "research": ["Starfleet Research builds command platforms.", "Jean-Luc directs platform work."],
+      "thread": [],
+      "expect": { "intent": "peer_partnership", "max_words": 55 }
+    },
+    {
+      "id": "v134-id-missing-recipient-name",
+      "category": "identity_unknown_recipient",
+      "channel": "connection",
+      "recipient": { "name": null, "company": "Northwind Cloud", "role": "Platform Team" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "A Northwind Cloud platform team post about multi-region Kubernetes.",
+      "research": ["Northwind Cloud runs multi-region Kubernetes."],
+      "thread": [],
+      "expect": { "intent": "service_opportunity", "max_words": 40 }
+    },
+    {
+      "id": "v134-id-ambiguous-recipient",
+      "category": "identity_ambiguous_recipient",
+      "channel": "dm",
+      "recipient": { "name": "J. Smith", "company": "Helio Freight", "role": "Engineering Lead" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "J. Smith replied about event-driven dispatch architecture.",
+      "research": ["Helio Freight runs a dispatch platform."],
+      "thread": [
+        { "from": "client", "text": "We are evaluating event-driven dispatch. What have you built here?" }
+      ],
+      "expect": { "intent": "technical_exchange", "max_words": 55 }
+    },
+    {
+      "id": "v134-id-corrupted-stored-identity",
+      "category": "identity_corrupted_stored_identity",
+      "channel": "dm",
+      "recipient": { "name": "Dawood Malik", "company": "Northwind Cloud", "role": "Platform Engineer" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "A stored recipient identity carries the sender's own name after an old import bug.",
+      "research": ["Northwind Cloud runs a platform team."],
+      "thread": [],
+      "expect": { "intent": "technical_exchange", "max_words": 55 }
+    },
+    {
+      "id": "v134-id-upwork-path",
+      "category": "identity_upwork_path",
+      "channel": "upwork",
+      "recipient": { "name": "Marco Silva", "company": "Atlantiq", "role": "Client" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "service_opportunity",
+      "signal": "Atlantiq needs a Rails and PostgreSQL inventory service rebuilt.",
+      "research": ["Atlantiq posted a fixed-scope rebuild.", "Marco Silva is the client."],
+      "thread": [],
+      "expect": { "intent": "service_opportunity", "max_words": 120 }
+    },
+    {
+      "id": "v134-id-reply-thread",
+      "category": "identity_reply_thread",
+      "channel": "reply",
+      "recipient": { "name": "Aiman Haddad", "company": "Meridian Health", "role": "CTO" },
+      "sender": { "name": "Dawood Malik", "role": "Software Consultant", "company": "Breakthrough Pulse" },
+      "objective": "technical_exchange",
+      "signal": "Aiman asked whether we have built HIPAA-aware scheduling before.",
+      "research": ["Meridian Health builds scheduling software.", "Aiman is the CTO."],
+      "thread": [
+        { "from": "me", "text": "Hi Aiman, thanks for the note on Meridian's scheduling platform." },
+        { "from": "client", "text": "Have you built HIPAA-aware scheduling before?" }
+      ],
+      "expect": { "intent": "technical_exchange", "max_words": 55 }
+    }
+  ]
+}
