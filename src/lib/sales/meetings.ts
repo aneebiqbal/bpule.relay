@@ -83,14 +83,14 @@ export interface StatusTypeRecord {
   /** Lead status transition; null leaves the status untouched. */
   leadStatus: 'won' | 'lost' | null
   conversationStage: 'interested' | 'meeting' | 'proposal' | 'contacted' | 'replied' | null
-  actionType: typeof MEETING_EVENT | 'OPPORTUNITY_CREATED' | null
+  actionType: typeof MEETING_EVENT | 'OPPORTUNITY_CREATED' | 'PROPOSAL_SENT' | null
   /** Canonical `outcomes.stage` to record, or null for no outcome row. */
   outcomeStage: string | null
 }
 
 const STATUS_TYPE_RECORDS: Record<StatusTypeRecordKey, StatusTypeRecord> = {
   meeting_booked: { leadStatus: null, conversationStage: 'meeting', actionType: MEETING_EVENT, outcomeStage: 'meeting' },
-  proposal_sent: { leadStatus: null, conversationStage: 'proposal', actionType: null, outcomeStage: 'proposal' },
+  proposal_sent: { leadStatus: null, conversationStage: 'proposal', actionType: 'PROPOSAL_SENT', outcomeStage: 'proposal' },
   interested: { leadStatus: null, conversationStage: 'interested', actionType: 'OPPORTUNITY_CREATED', outcomeStage: null },
   not_interested: { leadStatus: 'lost', conversationStage: null, actionType: null, outcomeStage: 'lost' },
   closed: { leadStatus: 'lost', conversationStage: null, actionType: null, outcomeStage: 'lost' },
