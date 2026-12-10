@@ -113,6 +113,15 @@ async function main() {
         seedIdentities = 0 // older schema without the table
       }
     }
+  } catch (error) {
+    // A connection/tenant failure must never read as "correction present".
+    const reason = error instanceof Error ? error.message : String(error)
+    if (!appOnly && skipMigrations.split(',').map((v) => v.trim()).includes('0044')) {
+      console.error(`v13-preflight: FAILED — could not verify the 0044 hand-run correction: ${reason}`)
+      process.exit(1)
+    }
+    console.warn(`v13-preflight: could not reach the database (${reason}); 0044 is not skipped`)
+    return
   } finally {
     await pool.end()
   }
