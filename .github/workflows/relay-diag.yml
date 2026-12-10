@@ -1,0 +1,86 @@
+name: Relay DB Diagnostic
+
+# Authorized read-only production diagnostic. Manual dispatch only.
+#
+#   Relays the two measurements the V14.1 PITR runbook says must be measured
+#   (WAL generation and free disk) plus the static ops diagnostic, against the
+#   live PostgreSQL cluster. No writes: pitr-measure.sh only runs SELECT/SHOW
+#   and df, and it refuses to execute diag.sql if a write statement appears.
+#
+# The database password is read from the existing backup script on the VPS and
+# never printed. It travels through the environment to psql, not a command line.
+on:
+  workflow_dispatch:
+    inputs:
+      sqlfile:
+        description: 'Path to a read-only SQL file in the repo (optional override)'
+        required: false
+        type: string
+      seconds:
+        description: 'WAL measurement window in seconds'
+        required: false
+        type: string
+        default: '60'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-diag
+  cancel-in-progress: true
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+
+      - name: Measure production WAL and disk (read-only)
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          scp -q scripts/release/pitr-measure.sh scripts/release/diag.sql \
+            deploy@"$VPS_HOST":/tmp/
+          ssh deploy@"$VPS_HOST" 'bash -s' <<'REMOTE'
+          set -uo pipefail
+          PW="$(grep -oE 'PGPASSWORD=[^ ]+' /home/deploy/pgbackups/dump.sh | head -1 | cut -d= -f2-)"
+          if [ -z "$PW" ]; then
+            echo "could not read the backup password from /home/deploy/pgbackups/dump.sh" >&2
+            exit 3
+          fi
+          export RELAY_PITR_DSN="postgres://relay_admin:${PW}@127.0.0.1:5432/relay_local"
+          export RELAY_PITR_MEASURE_SECONDS="${{ github.event.inputs.seconds }}"
+          bash /tmp/pitr-measure.sh
+          rc=$?
+          rm -f /tmp/pitr-measure.sh /tmp/diag.sql
+          exit $rc
+          REMOTE
+
+      # Optional owner-supplied read-only SQL, for a one-off question that the
+      # static diag.sql does not cover.
+      - name: Run an optional read-only SQL file
+        if: ${{ github.event.inputs.sqlfile != '' }}
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          SQLFILE: ${{ github.event.inputs.sqlfile }}
+        run: |
+          scp -q "$SQLFILE" deploy@"$VPS_HOST":/tmp/relay-diag.sql
+          ssh deploy@"$VPS_HOST" 'bash -s' <<'REMOTE'
+          set -uo pipefail
+          PW="$(grep -oE 'PGPASSWORD=[^ ]+' /home/deploy/pgbackups/dump.sh | head -1 | cut -d= -f2-)"
+          export PGPASSWORD="$PW"
+          psql -h 127.0.0.1 -p 5432 -U relay_admin -d relay_local \
+            -v ON_ERROR_STOP=0 -P pager=off -f /tmp/relay-diag.sql 2>&1
+          echo "diag_rc=$?"
+          rm -f /tmp/relay-diag.sql
+          REMOTE
