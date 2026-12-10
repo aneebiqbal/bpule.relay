@@ -1,5 +1,5 @@
 
-import { generate } from '@/lib/ai/runtime'
+import { generate, withAiRetry } from '@/lib/ai/runtime'
 import { normalizeExternalInput } from '@/lib/intelligence-v3/normalize-external-input'
 
 export interface UpworkJobInput {
@@ -28,27 +28,34 @@ export interface ExtractedUpworkJob {
   connectsCost: number | null
 }
 
-const UPWORK_EXTRACTION_SCHEMA = {
+/**
+ * JSON Schema for the extraction call. Nullable fields use `type: ["x","null"]`
+ * (never the invalid `nullable: true`) and enums never contain `null`; strict
+ * structured-output providers reject both. Groq's adapter currently sends
+ * best-effort `json_object` and ignores this schema, but it must stay valid for
+ * every provider that does enforce it.
+ */
+export const UPWORK_EXTRACTION_SCHEMA = {
   type: 'object',
   properties: {
     title: { type: 'string', description: 'Job title exactly as stated' },
     description: { type: 'string', description: 'Clean job description without navigation noise. Preserve all requirements, responsibilities, and application instructions.' },
     skills: { type: 'array', items: { type: 'string' }, description: 'ALL technical skills, technologies, frameworks, platforms mentioned. Be thorough — list every one.' },
-    budget: { type: 'number', nullable: true, description: 'Fixed-price project budget only. Do NOT put monthly compensation here — use hourlyRateMin/Max for $/month or $/hour rates' },
-    budgetType: { type: 'string', enum: ['fixed', 'hourly', null] },
-    hourlyRateMin: { type: 'number', nullable: true, description: 'Minimum hourly rate in USD' },
-    hourlyRateMax: { type: 'number', nullable: true, description: 'Maximum hourly rate in USD' },
-    experienceLevel: { type: 'string', nullable: true, description: 'Entry, Intermediate, Expert, or specific years' },
-    projectLength: { type: 'string', nullable: true, description: 'Duration: e.g. 3 months, 6+ months, ongoing' },
+    budget: { type: ['number', 'null'], description: 'Fixed-price project budget only. Do NOT put monthly compensation here — use hourlyRateMin/Max for $/month or $/hour rates' },
+    budgetType: { type: ['string', 'null'], enum: ['fixed', 'hourly'] },
+    hourlyRateMin: { type: ['number', 'null'], description: 'Minimum hourly rate in USD' },
+    hourlyRateMax: { type: ['number', 'null'], description: 'Maximum hourly rate in USD' },
+    experienceLevel: { type: ['string', 'null'], description: 'Entry, Intermediate, Expert, or specific years' },
+    projectLength: { type: ['string', 'null'], description: 'Duration: e.g. 3 months, 6+ months, ongoing' },
     locationRestrictions: { type: 'array', items: { type: 'string' } },
-    clientName: { type: 'string', nullable: true },
+    clientName: { type: ['string', 'null'] },
     screeningQuestions: { type: 'array', items: { type: 'string' }, description: 'ALL questions the applicant must answer verbatim' },
-    engagementType: { type: 'string', nullable: true, description: 'Full-time, part-time, contract, contract-to-hire' },
-    weeklyHours: { type: 'string', nullable: true, description: 'Hours per week if stated' },
-    duration: { type: 'string', nullable: true, description: 'Project duration if stated' },
+    engagementType: { type: ['string', 'null'], description: 'Full-time, part-time, contract, contract-to-hire' },
+    weeklyHours: { type: ['string', 'null'], description: 'Hours per week if stated' },
+    duration: { type: ['string', 'null'], description: 'Project duration if stated' },
     applicationRequirements: { type: 'array', items: { type: 'string' }, description: 'What the applicant must submit: resume, portfolio, rate, availability, references, etc.' },
-    proposalCount: { type: 'number', nullable: true, description: 'Number of existing proposals if stated (e.g. 10, 15, 20)' },
-    connectsCost: { type: 'number', nullable: true, description: 'Number of Connects required to submit a proposal' },
+    proposalCount: { type: ['number', 'null'], description: 'Number of existing proposals if stated (e.g. 10, 15, 20)' },
+    connectsCost: { type: ['number', 'null'], description: 'Number of Connects required to submit a proposal' },
   },
   required: ['title', 'description', 'skills', 'screeningQuestions', 'applicationRequirements'],
   additionalProperties: false,
@@ -60,15 +67,20 @@ export type UpworkExtractionError =
   | 'SCHEMA_FAILURE'
   | 'TIMEOUT'
 
+export interface UpworkExtractionDiagnostics {
+  /** Provider that produced the AI result, or 'none' for a deterministic fallback. */
+  provider: string
+  textLength: number
+  stage: string
+  /** AI attempts made (1 = no retry). */
+  attempt: number
+}
+
 export interface UpworkExtractionResult {
   job: ExtractedUpworkJob | null
   error: UpworkExtractionError | null
   degraded: boolean
-  diagnostics: {
-    provider: string
-    textLength: number
-    stage: string
-  }
+  diagnostics: UpworkExtractionDiagnostics
 }
 
 // these functions fill the gaps. Zero AI cost.
@@ -494,6 +506,50 @@ function extractTitleFromRaw(text: string): string {
 }
 
 /**
+ * Zero-AI extraction, used only when the provider path fails or returns an
+ * unusable object. Every fact comes from the deterministic scanners; anything
+ * the scanners cannot see stays null/empty — nothing is invented.
+ */
+function buildDeterministicJob(rawText: string): ExtractedUpworkJob {
+  const cleaned = cleanRawUpworkText(rawText)
+  const backfilled = backfillFromRawText({
+    rawText: cleaned,
+    aiSkills: [],
+    aiQuestions: [],
+    aiReqs: [],
+    aiHourlyMin: null,
+    aiHourlyMax: null,
+    aiBudget: null,
+    aiBudgetType: null,
+    aiExperience: null,
+    aiProjectLength: null,
+    aiEngagement: null,
+    aiWeeklyHours: null,
+    aiDuration: null,
+  })
+  return {
+    title: extractTitleFromRaw(cleaned),
+    description: cleaned.slice(0, 3000),
+    skills: backfilled.skills,
+    budget: backfilled.budget,
+    budgetType: backfilled.budgetType,
+    hourlyRateMin: backfilled.hourlyRateMin,
+    hourlyRateMax: backfilled.hourlyRateMax,
+    experienceLevel: backfilled.experienceLevel,
+    projectLength: backfilled.projectLength,
+    locationRestrictions: [],
+    clientName: null,
+    screeningQuestions: backfilled.screeningQuestions,
+    engagementType: backfilled.engagementType,
+    weeklyHours: backfilled.weeklyHours,
+    duration: backfilled.duration,
+    applicationRequirements: backfilled.applicationRequirements,
+    proposalCount: backfilled.proposalCount,
+    connectsCost: backfilled.connectsCost,
+  }
+}
+
+/**
  * Extract structured data from raw Upwork job paste.
  *
  * Returns typed failure with diagnostics instead of silent null.
@@ -501,7 +557,7 @@ function extractTitleFromRaw(text: string): string {
 export async function extractUpworkJob(input: UpworkJobInput): Promise<UpworkExtractionResult> {
   const textLength = input.rawText.trim().length
   if (textLength < 50) {
-    return { job: null, error: 'INVALID_INPUT', degraded: false, diagnostics: { provider: 'none', textLength, stage: 'validation' } }
+    return { job: null, error: 'INVALID_INPUT', degraded: false, diagnostics: { provider: 'none', textLength, stage: 'validation', attempt: 0 } }
   }
 
   const rawText = cleanRawUpworkText(input.rawText)
@@ -530,7 +586,7 @@ Be thorough. If information exists in the text, extract it. Do not leave fields 
 ${rawText.slice(0, 10000)}`
 
   // Helper: parse AI output into structured job
-  const parseJob = (data: Record<string, unknown>, provider: string, degraded: boolean): UpworkExtractionResult => {
+  const parseJob = (data: Record<string, unknown>, provider: string, attempt: number): UpworkExtractionResult => {
         const aiSkills = Array.isArray(data.skills) ? (data.skills as string[]) : []
     const aiQuestions = Array.isArray(data.screeningQuestions) ? (data.screeningQuestions as string[]) : []
     const aiReqs = Array.isArray(data.applicationRequirements) ? (data.applicationRequirements as string[]) : []
@@ -612,38 +668,55 @@ ${rawText.slice(0, 10000)}`
         connectsCost: backfilled.connectsCost,
       },
       error: null,
-      degraded,
-      diagnostics: { provider, textLength, stage: 'parsed' },
+      degraded: false,
+      diagnostics: { provider, textLength, stage: 'parsed', attempt },
     }
   }
 
+  // Bounded retry: rate limits and aborts clear with time, and the 8s
+  // FAST_STRUCTURED timeout is tight for a long paste. One extra attempt.
+  const AI_ATTEMPTS = 2
+  let attempt = 0
   try {
-    const result = await generate<Record<string, unknown>>({
-      task: 'FAST_STRUCTURED',
-      system: systemPrompt,
-      user: userPrompt,
-      schema: UPWORK_EXTRACTION_SCHEMA as unknown as Record<string, unknown>,
-      schemaName: 'upwork_extraction',
-      maxTokens: 2000,
-      callSite: 'upwork-v2:extract',
-      feature: 'upwork_extraction',
-    })
+    const result = await withAiRetry(
+      () => {
+        attempt += 1
+        return generate<Record<string, unknown>>({
+          task: 'FAST_STRUCTURED',
+          system: systemPrompt,
+          user: userPrompt,
+          schema: UPWORK_EXTRACTION_SCHEMA as unknown as Record<string, unknown>,
+          schemaName: 'upwork_extraction',
+          maxTokens: 4096,
+          timeoutMs: 15_000,
+          callSite: 'upwork-v2:extract',
+          feature: 'upwork_extraction',
+        })
+      },
+      { attempts: AI_ATTEMPTS - 1, baseDelayMs: 500, maxDelayMs: 1_500 },
+    )
 
-    if (result.data && typeof result.data === 'object') {
+    if (result.data && typeof result.data === 'object' && !Array.isArray(result.data) && Object.keys(result.data).length > 0) {
       try {
-        return parseJob(result.data, 'runtime', false)
+        return parseJob(result.data, result.trace.provider || 'runtime', attempt)
       } catch (parseErr) {
         console.error('[upwork-extract] Runtime parse failed:', parseErr instanceof Error ? parseErr.message : JSON.stringify(parseErr))
-        // Fall through to raw extraction
+        // Fall through to deterministic extraction
       }
     }
   } catch (err) {
     console.error('[upwork-extract] Runtime router failed:', err instanceof Error ? err.message : JSON.stringify(err))
   }
 
-  // Runtime V3 is the only provider path; a total failure is reported, never
-  // silently degraded through a second direct-call generator.
-  return { job: null, error: 'AI_PROVIDER_FAILURE', degraded: false, diagnostics: { provider: 'all', textLength, stage: 'all-providers-failed' } }
+  // Never fail the rep's save: the deterministic scanners already cover title,
+  // rates, skills, questions and requirements. Callers can attribute this via
+  // degraded/stage instead of treating it as an extraction failure.
+  return {
+    job: buildDeterministicJob(input.rawText),
+    error: null,
+    degraded: true,
+    diagnostics: { provider: 'none', textLength, stage: 'deterministic-fallback', attempt },
+  }
 }
 
 export interface UpworkProfileMatch {

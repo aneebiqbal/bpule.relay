@@ -273,7 +273,7 @@ export interface AiRetryOptions {
 
 // Rate limits, timeouts, overload and provider cooldowns clear with time;
 // missing credentials, budget blocks and bad requests do not.
-const RETRYABLE_AI_ERROR = /\b(?:429|rate[ _-]?limit|too many requests|quota|timeout|timed out|aborted|abort|overloaded|unavailable|503|502|500|504|econnreset|etimedout|socket hang up|fetch failed|network|skipped_unhealthy|empty_output|unable to normalize|malformed)\b/i
+const RETRYABLE_AI_ERROR = /\b(?:429|rate[ _-]?limit|too many requests|quota|timeout|timed out|aborted|abort|overloaded|unavailable|503|502|500|504|econnreset|etimedout|socket hang up|fetch failed|network|skipped_unhealthy|empty_output|unable to normalize|malformed|json_validate_failed|invalid_schema)\b/i
 const NON_RETRYABLE_AI_ERROR = /\b(?:budget exceeded|missing_credentials|invalid api key|unauthorized|401|403)\b/i
 
 export function isRetryableAiError(err: unknown): boolean {
