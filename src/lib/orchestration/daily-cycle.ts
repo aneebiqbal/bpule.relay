@@ -170,7 +170,7 @@ async function enrich(ctx: DailyCycleContext): Promise<Record<string, unknown>> 
   if (!dossier) return { skipped: 'dossier_not_found' }
 
   const store = createDossierResearchStore(ctx.client)
-  const actor = { orgId: ctx.orgId }
+  const actor = { orgId: ctx.orgId, budgetClient: ctx.client }
   const started = await startDossierResearch(store, actor, {
     dossierId: dossier.id,
     subjectType: 'opportunity',

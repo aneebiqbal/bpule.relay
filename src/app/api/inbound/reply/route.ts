@@ -14,6 +14,8 @@ import type { ProofItem } from '@/lib/domain/types'
 import type { InboundReplyInput } from '@/lib/inbound/reply'
 import { buildSalesGenerationContext } from '@/lib/generation/sales-context'
 import { getKnowledgeVersionBlock } from '@/lib/knowledge/service'
+import { normalizeGreetingWord, correctRecipientGreeting } from '@/lib/identity/greeting'
+import { resolveRecipientIdentity } from '@/lib/identity/contract'
 
 export const maxDuration = 60
 
@@ -75,7 +77,7 @@ export async function POST(req: NextRequest) {
           voiceProfileRow.styleCard.formality ? `Formality: ${voiceProfileRow.styleCard.formality}/5` : '',
           voiceProfileRow.styleCard.sentence_length ? `Sentence rhythm: ${voiceProfileRow.styleCard.sentence_length}` : '',
           voiceProfileRow.styleCard.openers ? `Opener style: ${voiceProfileRow.styleCard.openers}` : '',
-          voiceProfileRow.styleCard.greeting ? `Greeting: ${voiceProfileRow.styleCard.greeting}` : '',
+          voiceProfileRow.styleCard.greeting ? `Greeting: ${normalizeGreetingWord(voiceProfileRow.styleCard.greeting)}` : '',
           voiceProfileRow.styleCard.sign_off ? `Sign-off: ${voiceProfileRow.styleCard.sign_off}` : '',
           voiceProfileRow.styleCard.never_words.length ? `Never use: ${voiceProfileRow.styleCard.never_words.join(', ')}` : '',
         ].filter(Boolean).join('\n')
@@ -206,10 +208,17 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    // Final outbound identity guard: the reply must greet the recipient, never
+    // the sender. One safe correction; unknown recipient omits the salutation.
+    const recipient = resolveRecipientIdentity({ contactName: lead.contactName })
+    const greeting = correctRecipientGreeting(text, recipient)
+    text = greeting.text
+
     return NextResponse.json({
       text,
       selfCheckPassed: true,
       selfCheckNote: null,
+      recipientGreeting: { action: greeting.action, reason: greeting.reason },
     })
   } catch (err) {
     console.error('[inbound/reply] failed:', err)

@@ -287,6 +287,13 @@ export async function reserveBudget(opts: ReserveBudgetOptions): Promise<BudgetR
     return reservation
   }
 
+  // Production has a durable ledger. A call with no resolvable org/client fails
+  // closed rather than silently spending from a per-process bucket that a
+  // restart or second instance resets. Tests and local dev opt back in.
+  const allowMemoryBudget =
+    process.env.RELAY_AI_ALLOW_MEMORY_BUDGET === '1' || process.env.NODE_ENV !== 'production'
+  if (!allowMemoryBudget) return null
+
   // Per-process fallback (no database in scope). JS is single-threaded, so the
   // check-and-increment below is atomic within this process.
   const status = getBudgetStatus(opts.organizationId ?? null)

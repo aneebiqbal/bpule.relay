@@ -44,6 +44,8 @@ export interface DossierResearchActor {
   isOwner?: boolean
   isAdmin?: boolean
   isManager?: boolean
+  /** Durable budget ledger client; cron passes its service client. */
+  budgetClient?: import('@/lib/db/types').DbClient | null
 }
 
 /** Manager/admin/owner gate shared by every write route. */
@@ -549,6 +551,7 @@ export function createRuntimeInfer(actor: DossierResearchActor): DossierInfer {
       user: `Research query: ${query}\n\nVerified findings:\n${brief}\n\nWrite a concise research brief (max 180 words) with the opportunity-relevant implications.`,
       organizationId: actor.orgId,
       repId: actor.repId ?? undefined,
+      budgetClient: actor.budgetClient ?? null,
       callSite: 'dossier-research:synthesis',
       feature: 'dossier_research',
     })

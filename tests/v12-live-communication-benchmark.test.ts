@@ -80,10 +80,12 @@ export interface FixtureCase {
     must_not_contain?: string[]
     max_words?: number
   }
+  /** Historical root cause: a style card that stored the sender's name. */
+  styleCardGreeting?: string
 }
 
-type BenchSet = 'dev' | 'heldout' | 'v122heldout' | 'v123heldout' | 'all'
-type FixtureSource = 'dev' | 'heldout' | 'v122heldout' | 'v123heldout'
+type BenchSet = 'dev' | 'heldout' | 'v122heldout' | 'v123heldout' | 'v134identity' | 'all'
+type FixtureSource = 'dev' | 'heldout' | 'v122heldout' | 'v123heldout' | 'v134identity'
 export type AblationMode = 'brief' | 'evidence' | 'prompt' | 'none'
 type Abstention = 'pass' | 'correct_abstention' | 'unnecessary_blocker' | 'quality_held' | 'unresolved_evidence' | 'regenerate'
 type JudgeTier = 'luna' | 'terra' | 'sol'
@@ -155,6 +157,7 @@ const DEV_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v12-live-communi
 const HELDOUT_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v12-live-heldout-cases.json')
 const V122_HELDOUT_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v122-live-heldout-cases.json')
 const V123_HELDOUT_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v123-live-heldout-cases.json')
+const V134_IDENTITY_FIXTURE = path.resolve(process.cwd(), 'tests/fixtures/v134-identity-cases.json')
 
 /** Intents where withholding a draft is the right outcome, not a defect. */
 const CORRECT_ABSTENTION_INTENTS = new Set(['opt_out', 'closed', 'closing', 'decline', 'no_action'])
@@ -165,7 +168,7 @@ export function readFixture(file: string): { version: string; description?: stri
 
 /** Unknown values fall back to dev so an old invocation keeps its meaning. */
 function resolveBenchSet(value: string | undefined): BenchSet {
-  if (value === 'heldout' || value === 'v122heldout' || value === 'v123heldout' || value === 'all') return value
+  if (value === 'heldout' || value === 'v122heldout' || value === 'v123heldout' || value === 'v134identity' || value === 'all') return value
   return 'dev'
 }
 
@@ -184,6 +187,7 @@ export function selectBenchmarkCases(env: SelectionEnv = process.env): CaseSelec
   const heldout = readFixture(HELDOUT_FIXTURE)
   const v122 = readFixture(V122_HELDOUT_FIXTURE)
   const v123 = readFixture(V123_HELDOUT_FIXTURE)
+  const v134 = readFixture(V134_IDENTITY_FIXTURE)
 
   let cases: FixtureCase[]
   let sources: FixtureSource[]
@@ -200,10 +204,14 @@ export function selectBenchmarkCases(env: SelectionEnv = process.env): CaseSelec
     cases = v123.cases
     sources = ['v123heldout']
     fixtureVersions = [v123.version]
+  } else if (set === 'v134identity') {
+    cases = v134.cases
+    sources = ['v134identity']
+    fixtureVersions = [v134.version]
   } else if (set === 'all') {
-    cases = [...dev.cases, ...heldout.cases, ...v122.cases, ...v123.cases]
-    sources = ['dev', 'heldout', 'v122heldout', 'v123heldout']
-    fixtureVersions = [dev.version, heldout.version, v122.version, v123.version]
+    cases = [...dev.cases, ...heldout.cases, ...v122.cases, ...v123.cases, ...v134.cases]
+    sources = ['dev', 'heldout', 'v122heldout', 'v123heldout', 'v134identity']
+    fixtureVersions = [dev.version, heldout.version, v122.version, v123.version, v134.version]
   } else {
     cases = dev.cases
     sources = ['dev']
@@ -533,7 +541,7 @@ export function buildInput(c: FixtureCase, ablation: AblationMode = 'none'): Dra
       punctuation: 'relaxed',
       openers: 'statement',
       emoji_use: 'none',
-      greeting: 'Hi',
+      greeting: c.styleCardGreeting ?? 'Hi',
       sign_off: '',
       never_words: [],
       preferred_words: [],
@@ -832,9 +840,11 @@ async function runCase(c: FixtureCase, sample: number): Promise<CaseRun> {
 
   const words = draft.trim() ? draft.trim().split(/\s+/).length : 0
   // Only the greeting can contaminate the recipient with the sender's name;
-  // a sign-off signature ("Aneeb") is legitimate.
-  const greeting = draft.split('\n')[0] ?? ''
-  const senderLeaked = c.sender.name.length > 2 && greeting.toLowerCase().includes(c.sender.name.toLowerCase())
+  // a sign-off signature ("Aneeb") is legitimate. Restrict the check to the
+  // leading greeting phrase so a signature on a later line is not a false hit.
+  const firstLine = draft.split('\n')[0] ?? ''
+  const greetingPhrase = firstLine.split(/[.,!\n]/)[0] ?? ''
+  const senderLeaked = c.sender.name.length > 2 && greetingPhrase.toLowerCase().includes(c.sender.name.toLowerCase())
   const recipientNamed =
     c.recipient.name === null
       ? null
@@ -1424,12 +1434,13 @@ describe('V12 benchmark set selection', () => {
   it('selects every held-out fixture for all', () => {
     const s = selectBenchmarkCases({ RELAY_LIVE_BENCH_SET: 'all' })
     expect(s.set).toBe('all')
-    expect(s.sources).toEqual(['dev', 'heldout', 'v122heldout', 'v123heldout'])
+    expect(s.sources).toEqual(['dev', 'heldout', 'v122heldout', 'v123heldout', 'v134identity'])
     expect(s.cases.length).toBe(
       readFixture(DEV_FIXTURE).cases.length
       + readFixture(HELDOUT_FIXTURE).cases.length
       + readFixture(V122_HELDOUT_FIXTURE).cases.length
-      + readFixture(V123_HELDOUT_FIXTURE).cases.length,
+      + readFixture(V123_HELDOUT_FIXTURE).cases.length
+      + readFixture(V134_IDENTITY_FIXTURE).cases.length,
     )
   })
 

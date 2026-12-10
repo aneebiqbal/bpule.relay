@@ -173,3 +173,67 @@ export function validateRecipientGreeting(
   }
   return { ok: false, reason: 'wrong_recipient_name', salutation }
 }
+
+export type RecipientGreetingAction = 'ok' | 'corrected'
+
+export interface RecipientGreetingCorrection {
+  text: string
+  action: RecipientGreetingAction
+  reason: RecipientGreetingReason
+  salutation: string | null
+}
+
+/**
+ * Rebuild the salutation from the canonical recipient first name. Only the
+ * greeting phrase is touched — a name elsewhere in the body is never rewritten.
+ */
+function applyRecipientSalutation(text: string, firstName: string): string {
+  const { word, rest } = splitGreeting(stripNameFromGreeting(text))
+  const salutation = `${word ?? 'Hi'} ${firstName}`
+  const body = rest.trim()
+  return body ? `${salutation}, ${body}` : salutation
+}
+
+/**
+ * The one authority every outbound surface runs before a draft is usable.
+ * A greeting that names the wrong person is corrected once, from the recipient
+ * identity only; when that identity is unknown the salutation is omitted rather
+ * than guessed. A sender/recipient shared first name stays valid.
+ */
+export function correctRecipientGreeting(
+  text: string,
+  recipient: Partial<RecipientIdentity> | null | undefined,
+): RecipientGreetingCorrection {
+  const trimmed = (text ?? '').trim()
+  if (!trimmed) return { text, action: 'ok', reason: 'no_salutation', salutation: null }
+  const firstName = recipient?.preferredFirst?.trim() || recipientFirstName(recipient?.fullName)
+  const validation = validateRecipientGreeting(trimmed, recipient)
+
+  if (validation.ok) {
+    // Addressee words, missing salutations and unknown recipients pass through
+    // unchanged; a real recipient name is reduced to the first name.
+    if (validation.reason !== 'ok' || !firstName) {
+      return { text: trimmed, action: 'ok', reason: validation.reason, salutation: validation.salutation }
+    }
+    const corrected = applyRecipientSalutation(trimmed, firstName)
+    return {
+      text: corrected,
+      action: corrected === trimmed ? 'ok' : 'corrected',
+      reason: 'ok',
+      salutation: validation.salutation,
+    }
+  }
+
+  // wrong_recipient_name: the recipient first name is known by construction
+  // (validateRecipientGreeting only fails when it resolved one), so the wrong
+  // name is always replaceable with the intended identity.
+  const body = splitGreeting(stripNameFromGreeting(trimmed)).rest.trim()
+  const word = splitGreeting(stripNameFromGreeting(trimmed)).word ?? 'Hi'
+  const salutation = `${word} ${firstName}`
+  return {
+    text: body ? `${salutation}, ${body}` : salutation,
+    action: 'corrected',
+    reason: 'wrong_recipient_name',
+    salutation,
+  }
+}
