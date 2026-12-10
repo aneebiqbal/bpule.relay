@@ -8,6 +8,7 @@
  */
 import type { RepWorkspaceData } from '@/lib/rep-home/rep-workspace-data'
 import type { RepCoverageView } from '@/lib/coverage/load'
+import type { UnifiedTask } from '@/lib/tasks/types'
 import { channelLabel } from '@/lib/profiles/channel'
 import { followUpDueAt, isArchiveCandidate } from '@/lib/upwork/lifecycle'
 import { compareDailyActions, URGENCY_RANK, type DailyAction, type DailyActionType } from './types'
@@ -37,6 +38,30 @@ function ageText(from: string | null | undefined, now: number): string {
 
 function remainingText(remaining: number): string {
   return `${remaining} remaining`
+}
+
+/**
+ * Today's commercial priority inside one urgency class (lower = do it first).
+ *
+ * The contract, highest value first:
+ *   meeting coordination → client questions / genuine interest → outstanding
+ *   commitments → qualified opportunities → relevant follow-ups → Upwork
+ *   applications → coaching → other work.
+ *
+ * Urgency (P0 blocker, P1 live conversation, P2 overdue commitment) still
+ * outranks this: a client waiting on a reply is never buried under a meeting.
+ */
+function commercialRankForTask(task: UnifiedTask): number {
+  if (task.kind === 'MEETING') return 0
+  if (task.kind === 'REPLY') return 1
+  if (task.source === 'ASSIGNED') return 2
+  if (task.kind === 'RESEARCH') return 3
+  if (task.kind === 'FOLLOW_UP') return 4
+  // Upwork: a saved job worth applying to maps to ADMIN, a drafted proposal to
+  // PROPOSAL. Both are the same commercial step.
+  if (task.kind === 'PROPOSAL' || task.kind === 'ADMIN') return 5
+  if (task.kind === 'REVIEW') return 6
+  return 7
 }
 
 export interface ProjectDailyActionsInput {
@@ -81,6 +106,7 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
       : profileLabel(null, task.companyName)
     const id = `task:${task.id}`
     const due = task.dueAt ?? task.createdAt ?? null
+    const commercial = commercialRankForTask(task)
 
     if (task.source === 'ASSIGNED') {
       const overdue = due ? Date.parse(due) < now : false
@@ -89,11 +115,13 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
         type: 'TASK',
         urgency: overdue ? 'P2' : 'P3',
         urgencyRank: URGENCY_RANK[overdue ? 'P2' : 'P3'],
+        commercialRank: commercial,
         source: 'Tasks',
         profile,
         channel,
         subject: task.title,
-        reason: task.reason || 'Assigned to you',
+        // The description is the why; "Assigned by X" alone explains nothing.
+        reason: task.note?.trim() || task.reason || 'Assigned to you',
         age: ageText(due, now),
         dueAt: due,
         destination: `/tasks?task=${task.id}`,
@@ -109,6 +137,7 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
         type: 'FOLLOW_UP',
         urgency: 'P3',
         urgencyRank: URGENCY_RANK.P3,
+        commercialRank: commercial,
         source: 'Follow-ups',
         profile,
         channel,
@@ -129,6 +158,7 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
         type: 'INBOX_REPLY',
         urgency: 'P1',
         urgencyRank: URGENCY_RANK.P1,
+        commercialRank: commercial,
         source: 'Inbox',
         profile,
         channel,
@@ -151,6 +181,7 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
       type: 'TASK',
       urgency: 'P3',
       urgencyRank: URGENCY_RANK.P3,
+      commercialRank: commercial,
       source: 'Tasks',
       profile,
       channel,
@@ -173,6 +204,7 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
       type: 'TARGET',
       urgency: 'P5',
       urgencyRank: URGENCY_RANK.P5,
+      commercialRank: 8,
       source: 'Targets',
       profile: label,
       channel: actionChannel(profile.channels[0]),
@@ -202,6 +234,7 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
           type: 'COVERAGE',
           urgency: 'P0',
           urgencyRank: URGENCY_RANK.P0,
+          commercialRank: 0,
           source: 'Coverage',
           profile: label,
           channel: actionChannel(profile.channels[0]),
@@ -234,6 +267,7 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
         type: 'READINESS',
         urgency: 'P4',
         urgencyRank: URGENCY_RANK.P4,
+        commercialRank: 8,
         source: 'Readiness',
         profile: name,
         channel: actionChannel(
@@ -260,6 +294,7 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
       type: action.type,
       urgency: action.urgency,
       urgencyRank: URGENCY_RANK[action.urgency],
+      commercialRank: action.type === 'INBOX_REPLY' ? 1 : action.type === 'FOLLOW_UP' ? 4 : 5,
       source: 'Upwork',
       profile: job.company || 'Upwork job',
       channel: 'Upwork',

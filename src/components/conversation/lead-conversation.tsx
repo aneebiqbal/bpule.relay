@@ -335,6 +335,20 @@ export function LeadConversation({
               {view.nextAction.primaryLabel}
             </span>
             <span className="text-[11px] text-graphite">{view.nextAction.reason}</span>
+            {/* The full variant is the lead workspace's Conversation tab. It
+                owns no page header, so it must state the sending identity —
+                otherwise a draft can be written under an unintended profile. */}
+            <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-stone">
+              Sending as{' '}
+              {sendingProfile ? (
+                <span className="truncate font-medium text-graphite">{sendingProfile}</span>
+              ) : (
+                <>
+                  <span className="text-status-warning">No sending profile</span>
+                  <Link href="/team/profiles" className="text-cobalt-ink hover:underline">Assign profile</Link>
+                </>
+              )}
+            </span>
             {view.url && (
               <a href={view.url} target="_blank" rel="noopener" className="ml-auto inline-flex items-center gap-1 text-[11px] text-cobalt-ink hover:underline">
                 Open on LinkedIn <ExternalLink className="size-3" aria-hidden="true" />

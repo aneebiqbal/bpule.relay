@@ -42,6 +42,12 @@ export interface DailyAction {
   type: DailyActionType
   urgency: DailyActionUrgency
   urgencyRank: number
+  /**
+   * Commercial value inside one urgency class (lower = first). Optional so a
+   * hand-built action keeps the urgency/due/blocking/id contract; the Today
+   * projection always sets it. See `commercialRankForTask` in project.ts.
+   */
+  commercialRank?: number
   source: DailyActionSource
   /** Profile label, never a bare person name when it could be ambiguous. */
   profile: string
@@ -73,6 +79,11 @@ export const URGENCY_RANK: Record<DailyActionUrgency, number> = {
 export function compareDailyActions(a: DailyAction, b: DailyAction): number {
   const byRank = a.urgencyRank - b.urgencyRank
   if (byRank !== 0) return byRank
+  // Within one urgency class, commercial value decides: a meeting outranks a
+  // routine task even when both are "normal". Actions without a commercial rank
+  // (hand-built fixtures) fall through to the original due/blocking/id order.
+  const byCommercial = (a.commercialRank ?? 99) - (b.commercialRank ?? 99)
+  if (byCommercial !== 0) return byCommercial
   // Soonest due first; undated after dated.
   const at = a.dueAt ? Date.parse(a.dueAt) : Number.POSITIVE_INFINITY
   const bt = b.dueAt ? Date.parse(b.dueAt) : Number.POSITIVE_INFINITY

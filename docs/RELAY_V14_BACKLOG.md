@@ -69,4 +69,19 @@ desktop + mobile workflows. No external sends, no real job applications.
 
 ## Integration log
 
-(agents append: file changed, test added, result, evidence ref)
+- **V14.1 Today priority + lead-workspace identity** — `src/lib/daily-actions/{types,project,v9-queue}.ts`,
+  `src/lib/tasks/task-priority-policy.ts`, `src/components/lead-workspace-async.tsx`,
+  `src/components/conversation/lead-conversation.tsx`; test `tests/v141-today-priority.test.ts`
+  (6 passed) plus the existing daily-action/unified-task/v102 suites (66 passed); `tsc --noEmit` clean.
+  Today now ranks meeting coordination → client questions/interest → outstanding commitments →
+  qualified opportunities → relevant follow-ups → Upwork applications → coaching → other work
+  (urgency still outranks it, so a live reply is never buried), and every row keeps its concrete
+  reason. An assigned Call maps to MEETING so meeting coordination is reachable. The lead
+  Conversation tab now states the sending identity (or "No sending profile"), matching the Inbox.
+  Browser: Playwright + Chromium available; authenticated desktop→mobile smoke against
+  `https://relay.bpulse.dev` as `madiha@scout.dev` (read-only, no sends) passed — Do this next
+  rendered with reasons, lead Conversation opened, 390px viewport had no horizontal overflow, zero
+  page errors. Prep-time tooling: none; the lead workspace reports `generationMs`. Manual method:
+  DOM click capture + wall clock on Today→lead→conversation — 1 click, lead open 40ms. Run the
+  same pass on staging/local before release; production still runs the pre-change build.
+
