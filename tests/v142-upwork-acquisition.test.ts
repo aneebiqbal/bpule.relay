@@ -231,7 +231,7 @@ describe('V142 apply/skip reasoning', () => {
     expect(apply).toContain("decision: 'apply'")
     expect(apply).toContain('decisionReason: fitEvidence.fitReason')
 
-    const migration = read('supabase/migrations/20261221000000_upwork_decision_reasons.sql')
+    const migration = read('supabase/migrations/20261221010000_upwork_decision_reasons.sql')
     expect(migration).toContain("decision text check (decision in ('apply', 'skip'))")
     expect(migration).toContain('decision_reason text')
   })
