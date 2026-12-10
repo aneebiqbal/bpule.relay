@@ -371,9 +371,10 @@ describe('Admin Team Command contracts', () => {
     expect(route).toContain('reassignAssignedTask')
   })
 
-  it('the surface is reachable from admin navigation', () => {
+  it('the surface is reachable from navigation', () => {
     const nav = read('src/lib/navigation/relay-shell-nav.ts')
-    expect(nav).toMatch(/admin-command-center[\s\S]*href: '\/dashboard'/)
+    // V15: the operating dashboard is the Today domain, not an Admin alias.
+    expect(nav).toMatch(/label: 'Today'[\s\S]*href: '\/dashboard'/)
   })
 })
 
