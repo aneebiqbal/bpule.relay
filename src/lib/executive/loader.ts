@@ -27,6 +27,17 @@ import {
   type MetricHealth,
 } from './brief'
 import type { UnifiedTaskKind, UnifiedTaskStatus } from '@/lib/tasks/types'
+import { loadFunnelEvidence } from '@/lib/sales/funnel'
+import { MEETING_EVENT, WIN_EVENT } from '@/lib/sales/meetings'
+import type {
+  ExecutiveAccountabilityRow,
+  ExecutiveActionRow,
+  ExecutiveAiTraceRow,
+  ExecutiveCoachingTaskRow,
+  ExecutiveDraftRow,
+  ExecutiveFeedbackRow,
+  ExecutiveOutcomeRow,
+} from './effectiveness'
 
 const DAY_MS = 86_400_000
 
@@ -42,6 +53,11 @@ const LIMITS = {
   researchRuns: 500,
   dossiers: 500,
   outcomes: 2000,
+  accountability: 1000,
+  messages: 2000,
+  aiTraces: 2000,
+  feedback: 2000,
+  coachingTasks: 500,
 } as const
 
 const OPEN_TASK_STATUSES: readonly UnifiedTaskStatus[] = ['OPEN', 'IN_PROGRESS', 'WAITING']
@@ -127,7 +143,7 @@ export async function loadExecutiveBriefData(
   const health: Partial<Record<ExecutiveMetric, MetricHealth>> = {}
   const { start, days } = executiveWindow(windowDays, now)
 
-  const [leadRows, conversationRows, upworkJobRows, upworkApplicationRows, taskRows, repRows, trainingRows, scoringFeedbackCount, researchRunRows, dossierRows, brainFeedbackCount, commercialRows] =
+  const [leadRows, conversationRows, upworkJobRows, upworkApplicationRows, taskRows, repRows, trainingRows, scoringFeedbackCount, researchRunRows, dossierRows, brainFeedbackCount, commercialRows, outcomeRows, actionEventRows, accountabilityRows, messageRows, aiTraceRows, feedbackRows, coachingTaskRows, funnelEvidence] =
     await Promise.all([
       readRows<Record<string, unknown>>(
         'leads',
@@ -243,6 +259,91 @@ export async function loadExecutiveBriefData(
           .order('recorded_at', { ascending: false, nullsFirst: false })
           .limit(LIMITS.outcomes),
       ),
+      readRows<Record<string, unknown>>(
+        'effectiveness',
+        health,
+        client
+          .from('outcomes')
+          .select('lead_id, stage, occurred_at')
+          .eq('organization_id', orgId)
+          .gte('occurred_at', start)
+          .order('occurred_at', { ascending: false })
+          .limit(LIMITS.outcomes),
+      ),
+      readRows<Record<string, unknown>>(
+        'effectiveness',
+        health,
+        client
+          .from('action_events')
+          .select('lead_id, action_type, execution_status, occurred_at')
+          .eq('organization_id', orgId)
+          .gte('occurred_at', start)
+          .in('action_type', [MEETING_EVENT, WIN_EVENT, 'OPPORTUNITY_CREATED'])
+          .order('occurred_at', { ascending: false })
+          .limit(LIMITS.outcomes),
+      ),
+      readRows<Record<string, unknown>>(
+        'commitments',
+        health,
+        client
+          .from('daily_accountability')
+          .select('rep_id, activity_type, target_date, target_count, completed_count, status')
+          .eq('organization_id', orgId)
+          .lte('target_date', new Date(now).toISOString().slice(0, 10))
+          .order('target_date', { ascending: false })
+          .limit(LIMITS.accountability),
+      ),
+      readRows<Record<string, unknown>>(
+        'communication',
+        health,
+        client
+          .from('messages')
+          .select('id, lead_id, direction, send_disposition, sent_at, draft_text, sent_text, created_at')
+          .eq('organization_id', orgId)
+          .gte('created_at', start)
+          .order('created_at', { ascending: false })
+          .limit(LIMITS.messages),
+      ),
+      readRows<Record<string, unknown>>(
+        'aiCost',
+        health,
+        client
+          .from('ai_traces')
+          .select('estimated_cost_usd, created_at')
+          .eq('organization_id', orgId)
+          .gte('created_at', start)
+          .order('created_at', { ascending: false })
+          .limit(LIMITS.aiTraces),
+      ),
+      readRows<Record<string, unknown>>(
+        'communication',
+        health,
+        client
+          .from('message_feedback')
+          .select('signal_type, reason, rep_id, created_at')
+          .eq('organization_id', orgId)
+          .gte('created_at', start)
+          .order('created_at', { ascending: false })
+          .limit(LIMITS.feedback),
+      ),
+      readRows<Record<string, unknown>>(
+        'communication',
+        health,
+        client
+          .from('assigned_tasks')
+          .select('kind, status')
+          .eq('organization_id', orgId)
+          .eq('kind', 'REVIEW')
+          .limit(LIMITS.coachingTasks),
+      ),
+      // Canonical funnel authorities (all-time). One failed table marks the
+      // whole effectiveness progression block unavailable; it never takes the
+      // brief down.
+      loadFunnelEvidence(client, orgId).catch((err) => {
+        health.effectiveness = 'unavailable'
+        console.error('[executive-brief] funnel evidence read failed', err instanceof Error ? err.message : err)
+        return null
+      }),
     ])
 
   const leads: ExecutiveLeadRow[] = leadRows.map((row) => ({
@@ -340,6 +441,49 @@ export async function loadExecutiveBriefData(
       collectedCurrency: (row.collected_currency as string | null) ?? null,
     }))
 
+  const outcomes: ExecutiveOutcomeRow[] = (health.effectiveness === 'unavailable' ? [] : outcomeRows).map((row) => ({
+    leadId: (row.lead_id as string | null) ?? null,
+    stage: (row.stage as string | null) ?? null,
+    occurredAt: (row.occurred_at as string | null) ?? null,
+  }))
+
+  const actionEvents: ExecutiveActionRow[] = (health.effectiveness === 'unavailable' ? [] : actionEventRows).map((row) => ({
+    leadId: (row.lead_id as string | null) ?? null,
+    actionType: (row.action_type as string | null) ?? null,
+    executionStatus: (row.execution_status as string | null) ?? null,
+    occurredAt: (row.occurred_at as string | null) ?? null,
+  }))
+
+  const accountability: ExecutiveAccountabilityRow[] = (health.commitments === 'unavailable' ? [] : accountabilityRows).map((row) => ({
+    repId: row.rep_id as string,
+    activityType: (row.activity_type as string | null) ?? null,
+    targetDate: (row.target_date as string | null) ?? null,
+    targetCount: (row.target_count as number | null) ?? null,
+    completedCount: (row.completed_count as number | null) ?? null,
+    status: (row.status as string | null) ?? null,
+  }))
+
+  const drafts: ExecutiveDraftRow[] = (health.communication === 'unavailable' ? [] : messageRows).map((row) => ({
+    id: row.id as string,
+    direction: (row.direction as string | null) ?? null,
+    sendDisposition: (row.send_disposition as string | null) ?? null,
+    sentAt: (row.sent_at as string | null) ?? null,
+  }))
+
+  const aiTraces: ExecutiveAiTraceRow[] = (health.aiCost === 'unavailable' ? [] : aiTraceRows).map((row) => ({
+    estimatedCostUsd: numeric(row.estimated_cost_usd),
+  }))
+
+  const feedback: ExecutiveFeedbackRow[] = (health.communication === 'unavailable' ? [] : feedbackRows).map((row) => ({
+    signalType: (row.signal_type as string | null) ?? null,
+    reason: (row.reason as string | null) ?? null,
+  }))
+
+  const coachingTasks: ExecutiveCoachingTaskRow[] = (health.communication === 'unavailable' ? [] : coachingTaskRows).map((row) => ({
+    kind: (row.kind as string | null) ?? null,
+    status: (row.status as string | null) ?? null,
+  }))
+
   return {
     windowDays: days,
     leads,
@@ -354,6 +498,14 @@ export async function loadExecutiveBriefData(
     dossiers,
     brainFeedbackCount,
     commercial,
+    funnelEvidence,
+    outcomes,
+    actionEvents,
+    accountability,
+    drafts,
+    aiTraces,
+    feedback,
+    coachingTasks,
     health,
   }
 }
