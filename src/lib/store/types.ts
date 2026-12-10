@@ -636,7 +636,12 @@ export interface ScoutStore {
   updateUpworkJobFields(id: string, fields: Partial<Parameters<ScoutStore['createUpworkJob']>[0]>): Promise<void>
   updateUpworkJobScore(id: string, score: { total: number; verdict: UpworkJob['verdict']; canonicalScore?: number | null; scoreVersion?: string | null; scoreBreakdown?: unknown; jobFacts?: unknown; profileMatch?: unknown }): Promise<void>
   /** Status transition; optional actor scope (null = org-wide, omitted = legacy owner-only). */
-  updateUpworkJob(id: string, updates: { status?: UpworkJob['status'] }, actorScopeRepIds?: string[] | null): Promise<void>
+  updateUpworkJob(id: string, updates: {
+    status?: UpworkJob['status']
+    decision?: UpworkJob['decision']
+    decisionReason?: string | null
+    decidedBy?: string | null
+  }, actorScopeRepIds?: string[] | null): Promise<void>
   /** Canonical application submission: version + application + job status commit together. */
   submitUpworkApplication(input: {
     jobId: string

@@ -10,6 +10,7 @@ import {
 } from '@/lib/profiles/assigned-profiles'
 import { loadSenderProfiles } from '@/lib/relay/routing-context'
 import { matchUpworkJob } from '@/lib/upwork/match'
+import { decideUpworkApplication } from '@/lib/upwork/decision'
 
 export const dynamic = 'force-dynamic'
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -73,5 +74,15 @@ export async function GET(
   )
 
   const match = matchUpworkJob(job, senders, eligibleProfileIds, job.revenueIdentityId ?? null)
-  return NextResponse.json(match)
+  // The apply/skip recommendation is derived from the same canonical score and
+  // match, so the workspace can show why before the rep spends a Connect.
+  const decision = decideUpworkApplication({
+    verdict: match.score.verdict,
+    score: job.score ?? (match.score.score != null ? Math.round(match.score.score / 10) : null),
+    reasons: match.score.reasons,
+    watchOut: match.score.watchOut,
+    suspicious: match.score.suspicious,
+    profileMatchScore: match.matches[0]?.matchScore ?? null,
+  })
+  return NextResponse.json({ ...match, decision })
 }

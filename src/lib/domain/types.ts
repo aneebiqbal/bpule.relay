@@ -252,6 +252,10 @@ export interface UpworkJob {
   revenueIdentityId?: string | null
   /** The profile the proposal is written for. */
   senderProfileId?: string | null
+  /** Rep's explicit apply/skip decision; null = not decided. */
+  decision?: 'apply' | 'skip' | null
+  decisionReason?: string | null
+  decidedAt?: string | null
   /** When the job left the active queue. */
   archivedAt?: string | null
   messages?: UpworkMessage[]

@@ -185,6 +185,18 @@ export async function POST(
       profileMatch: fitEvidence.profileMatch,
     })
 
+    // Applying is itself an explicit decision; record why so the queue can
+    // explain every Connect spent. Never blocks the submission.
+    try {
+      await store.updateUpworkJob(jobId, {
+        decision: 'apply',
+        decisionReason: fitEvidence.fitReason ?? `Fit score ${fitEvidence.fitScore ?? 'n/a'}`,
+        decidedBy: actingRepId,
+      }, repScope)
+    } catch {
+      /* decision recording must never fail an application */
+    }
+
     // The first follow-up enters the canonical task engine — no second
     // scheduler. A retry of an already-submitted application must not create a
     // second reminder.

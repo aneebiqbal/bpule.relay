@@ -10,7 +10,7 @@
 import { useState, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Check, Copy, RefreshCw, Sparkles, UserPlus, AlertTriangle, Archive, Trash2 } from 'lucide-react'
+import { Check, Copy, RefreshCw, Sparkles, UserPlus, AlertTriangle, Archive, Trash2, Loader2, CalendarCheck } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import { useModalA11y } from '@/components/ui/use-modal-a11y'
 import { cn } from 'cn'
@@ -112,6 +112,15 @@ export function UpworkJobActions({
   const [boostConnects, setBoostConnects] = useState('0')
   const [submitting, setSubmitting] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [outcomeBusy, setOutcomeBusy] = useState(false)
+  const [prepOpen, setPrepOpen] = useState(false)
+  const [prepLoading, setPrepLoading] = useState(false)
+  const [prep, setPrep] = useState<{
+    questions: Array<{ question: string; why: string; proofClaim: string | null }>
+    gaps: string[]
+    logistics: Array<{ label: string; value: string }>
+    approvedProof: Array<{ title: string; claim: string }>
+  } | null>(null)
   const proofHint = matchedProofs[0]?.projectSummary ?? null
   const actingRep = reps.find((rep) => rep.id === actingRepId) ?? null
 
@@ -269,6 +278,71 @@ export function UpworkJobActions({
       setBusy(false)
     }
   }, [jobId, actingRepId, router])
+
+  const recordOutcome = useCallback(async (status: string) => {
+    setOutcomeBusy(true)
+    setError(null)
+    try {
+      const res = await fetch(`/api/upwork/jobs/${jobId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        throw new Error(data?.error || 'Failed to record the outcome.')
+      }
+      router.refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to record the outcome.')
+    } finally {
+      setOutcomeBusy(false)
+    }
+  }, [jobId, router])
+
+  const skipJob = useCallback(async () => {
+    const reason = window.prompt('Why are you skipping this job? (recorded with the job)')
+    if (!reason?.trim()) return
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch(`/api/upwork/jobs/${jobId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision: 'skip', reason: reason.trim() }),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        throw new Error(data?.error || 'Failed to record the skip.')
+      }
+      router.refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to record the skip.')
+    } finally {
+      setBusy(false)
+    }
+  }, [jobId, router])
+
+  const loadPrep = useCallback(async () => {
+    if (prepOpen) return
+    setPrepOpen(true)
+    setPrepLoading(true)
+    setError(null)
+    try {
+      const query = activeProfileId ? `?profileId=${encodeURIComponent(activeProfileId)}` : ''
+      const res = await fetch(`/api/upwork/jobs/${jobId}/prepare${query}`)
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        throw new Error(data?.error || 'Failed to prepare the interview brief.')
+      }
+      const data = await res.json()
+      setPrep(data.prep)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to prepare the interview brief.')
+    } finally {
+      setPrepLoading(false)
+    }
+  }, [prepOpen, jobId, activeProfileId])
 
   const remove = useCallback(async () => {
     if (!window.confirm('Delete this saved job? This permanently removes it.')) return
@@ -635,6 +709,15 @@ export function UpworkJobActions({
             </button>
             <button
               type="button"
+              onClick={() => void loadPrep()}
+              disabled={prepLoading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-[13px] text-ink transition-colors hover:bg-bone disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {prepLoading ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <CalendarCheck className="size-3.5" aria-hidden />}
+              Prepare interview
+            </button>
+            <button
+              type="button"
               onClick={() => void archive()}
               disabled={busy}
               className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-[13px] text-graphite transition-colors hover:bg-bone hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
@@ -643,20 +726,87 @@ export function UpworkJobActions({
               Archive
             </button>
           </div>
+
+          {/* Outcome recording: one explicit transition, never auto-applied. */}
+          {jobStatus !== 'WON' && jobStatus !== 'LOST' && jobStatus !== 'ARCHIVED' && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+              <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Record outcome</span>
+              {(['CLIENT_REPLIED', 'INTERVIEW', 'WON', 'LOST'] as const).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => void recordOutcome(status)}
+                  disabled={outcomeBusy}
+                  className="rounded-full border border-line px-2.5 py-1 text-[11px] text-graphite transition-colors hover:bg-bone hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {status === 'CLIENT_REPLIED' ? 'Client replied' : status === 'INTERVIEW' ? 'Interview' : status === 'WON' ? 'Won' : 'Lost'}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {prepOpen && (
+            <div className="space-y-3 rounded-xl bg-bone p-3 ring-1 ring-line">
+              <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Interview preparation</p>
+              {!prep ? (
+                <p className="text-[12px] text-graphite">No brief available.</p>
+              ) : (
+                <>
+                  {prep.logistics.length > 0 && (
+                    <p className="text-[12px] text-graphite">{prep.logistics.map((item) => `${item.label}: ${item.value}`).join(' · ')}</p>
+                  )}
+                  <ul className="space-y-2">
+                    {prep.questions.map((item, index) => (
+                      <li key={`${item.question}-${index}`} className="text-[12px]">
+                        <p className="font-medium text-ink">{item.question}</p>
+                        <p className="text-graphite">{item.why}</p>
+                        {item.proofClaim && <p className="mt-0.5 text-cobalt-ink">Proof: {item.proofClaim}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                  {prep.approvedProof.length > 0 && (
+                    <div>
+                      <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Approved proof to cite</p>
+                      <ul className="mt-1 space-y-0.5">
+                        {prep.approvedProof.slice(0, 4).map((item) => (
+                          <li key={item.title} className="text-[12px] text-graphite">• {item.title}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {prep.gaps.length > 0 && (
+                    <p className="text-[12px] text-status-warning">
+                      No approved proof for: {prep.gaps.slice(0, 5).join(', ')}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </div>
       )}
 
-      {!application && canDelete && (
-        <div className="flex justify-end">
+      {!application && (canDelete || jobStatus === 'SAVED' || jobStatus === 'DRAFT_READY') && (
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => void remove()}
+            onClick={() => void skipJob()}
             disabled={busy}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] text-stone transition-colors hover:text-status-danger disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] text-stone transition-colors hover:text-status-warning disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <Trash2 className="size-3.5" aria-hidden />
-            Delete saved job
+            Skip with reason
           </button>
+          {canDelete && (
+            <button
+              type="button"
+              onClick={() => void remove()}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] text-stone transition-colors hover:text-status-danger disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Trash2 className="size-3.5" aria-hidden />
+              Delete saved job
+            </button>
+          )}
         </div>
       )}
 
