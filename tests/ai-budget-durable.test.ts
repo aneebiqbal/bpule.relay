@@ -354,7 +354,11 @@ describe.skipIf(!probe.available)(`durable AI budget ledger (PostgreSQL: ${probe
 
   it('enforces the monthly cap across days, not just the daily cap', async () => {
     const client = postgresServiceDbClient(pool)
-    const monthStart = await pool.query("select date_trunc('month', current_date)::date as d")
+    // The ledger keys on the UTC date; the test database session may run in
+    // another timezone where current_date is already the next day.
+    const monthStart = await pool.query(
+      "select date_trunc('month', (now() at time zone 'UTC')::date)::date as d",
+    )
     const day = monthStart.rows[0].d
 
     // $9 already spent earlier in the month; daily is high so only the monthly
@@ -382,7 +386,7 @@ describe.skipIf(!probe.available)(`durable AI budget ledger (PostgreSQL: ${probe
     await budget.settleReservation(held!, { costUsd: 2 })
 
     const adjusted = await pool.query(
-      "select public.relay_ai_budget_adjust($1::uuid, current_date, $2::bigint, $3::text, null::uuid) as out",
+      "select public.relay_ai_budget_adjust($1::uuid, (now() at time zone 'UTC')::date, $2::bigint, $3::text, null::uuid) as out",
       [org, -1_000_000, 'correction for duplicate trace'],
     )
     expect(adjusted.rows[0].out).toMatchObject({ ok: true, delta_micro_usd: -1_000_000, spent_micro_usd: 1_000_000 })
@@ -393,7 +397,7 @@ describe.skipIf(!probe.available)(`durable AI budget ledger (PostgreSQL: ${probe
     expect(status?.spentMicroUsd).toBe(1_000_000)
 
     const blank = await pool.query(
-      "select public.relay_ai_budget_adjust($1::uuid, current_date, $2::bigint, '   ', null::uuid) as out",
+      "select public.relay_ai_budget_adjust($1::uuid, (now() at time zone 'UTC')::date, $2::bigint, '   ', null::uuid) as out",
       [org, 1_000_000],
     )
     expect(blank.rows[0].out.ok).toBe(false)

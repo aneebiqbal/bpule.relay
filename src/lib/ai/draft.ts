@@ -22,6 +22,7 @@ import {
 } from '@/lib/ai/routing'
 import { hasProvider } from '@/lib/ai/config'
 import { structuredJsonChain } from '@/lib/ai/provider'
+import type { DbClient } from '@/lib/db/types'
 import { injectStyleCard } from '@/lib/style/inject'
 import { resolveRecipientIdentity } from '@/lib/identity/contract'
 import { normalizeGreetingWord, recipientFirstName, sentenceCaseAfterSalutation, splitGreeting, stripNameFromGreeting } from '@/lib/identity/greeting'
@@ -454,7 +455,7 @@ export function buildUserPrompt(
  */
 export async function generateDraft(
   input: DraftInput,
-  options?: { demo?: boolean },
+  options?: { demo?: boolean; organizationId?: string; budgetClient?: DbClient | null },
 ): Promise<DraftResult> {
   if (input.type === 'reply' && !input.conversationContext) {
     throw new Error(
@@ -529,7 +530,7 @@ export async function generateDraft(
 
   // Attempt 1: LongCat (primary writer)
   const longcatChain = buildLongcatDraftChain()
-  const resultA = await runDraftAttemptWithFallback(longcatChain, 'longcat', systemPrompt, userPrompt, callLog, buyerQuestions)
+  const resultA = await runDraftAttemptWithFallback(longcatChain, 'longcat', systemPrompt, userPrompt, callLog, buyerQuestions, options)
     .catch((err) => {
       console.error('[draft] LongCat attempt failed:', err instanceof Error ? err.message : String(err))
       return null
@@ -564,6 +565,7 @@ export async function generateDraft(
       feedback ? `${userPrompt}\n\n${feedback}` : userPrompt,
       callLog,
       buyerQuestions,
+      options,
     ).catch((err) => {
       console.error('[draft] Groq retry failed:', err instanceof Error ? err.message : String(err))
       return null
@@ -593,6 +595,7 @@ export async function generateDraft(
         gptFeedback ? `${userPrompt}\n\n${gptFeedback}` : userPrompt,
         callLog,
         buyerQuestions,
+        options,
       ).catch((err) => {
         console.error('[draft] GPT escalation failed:', err instanceof Error ? err.message : String(err))
         return null
@@ -642,9 +645,10 @@ async function runDraftAttemptWithFallback(
   userPrompt: string,
   callLog: DraftCallLog[],
   buyerQuestions: BuyerQuestion[] = [],
+  options?: { organizationId?: string; budgetClient?: DbClient | null },
 ): Promise<ReturnType<typeof runDraftAttempt> | null> {
   if (chain.length === 0) return null
-  return runDraftAttempt(chain, system, userPrompt, callLog, buyerQuestions)
+  return runDraftAttempt(chain, system, userPrompt, callLog, buyerQuestions, options)
 }
 
 /** Empty result used when a candidate completely fails. */
@@ -728,6 +732,7 @@ async function runDraftAttempt(
   userPrompt: string,
   callLog: DraftCallLog[],
   buyerQuestions: BuyerQuestion[] = [],
+  options?: { organizationId?: string; budgetClient?: DbClient | null },
 ): Promise<{ output: DraftModelOutput; passed: boolean; codeChecks: SelfCheck['codeChecks']; hostLabel: string; questionGateReasons?: string[] }> {
   // json_object mode only, never strict schema — same reasoning as
   // extraction: DeepSeek's own strict mode has an open bug returning
@@ -738,6 +743,8 @@ async function runDraftAttempt(
     system,
     user: userPrompt,
     schema: DRAFT_SCHEMA,
+    organizationId: options?.organizationId,
+    budgetClient: options?.budgetClient ?? null,
   })
   callLog.push({ costTier: result.costTier, host: result.host, estimatedCostUsd: result.estimatedCostUsd })
   const output = result.data

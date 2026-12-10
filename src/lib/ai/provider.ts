@@ -6,6 +6,7 @@ import type { ChainStep } from '@/lib/ai/routing'
 import { estimateCostUsd, estimateTokens, type CostTier } from '@/lib/ai/cost'
 import { scanForSecrets } from '@/lib/ai/secrets'
 import { recordHealth, type HealthOutcome } from '@/lib/ai/health'
+import type { DbClient } from '@/lib/db/types'
 
 /**
  * Multi-host, multi-tier model provider (architecture v2.1, September 2026).
@@ -230,6 +231,10 @@ export interface JsonCallOptions {
   maxTokens?: number
   /** Emitted during rate-limit backoff and host fallback so the UI can show the queue/fallback state. */
   onStatus?: (message: string) => void
+  /** Org scope for the durable AI budget ledger. Omitted = signed-in rep's org. */
+  organizationId?: string
+  /** SQL client for the durable AI budget ledger; cron/service callers pass theirs. */
+  budgetClient?: DbClient | null
 }
 
 function isJsonObjectOut(obj: unknown): obj is Record<string, unknown> {
@@ -397,6 +402,8 @@ export async function structuredJsonChain<T>(
     maxTokens: 1024,
     callSite: 'legacy:structuredJsonChain',
     feature: 'legacy_call',
+    organizationId: opts.organizationId,
+    budgetClient: opts.budgetClient ?? null,
   })
   const host = result.trace.provider
   const tier = host === 'openai' ? 'tier4' : host === 'groq' ? 'tier1' : host === 'opencode' ? 'tier1' : 'tier1'
