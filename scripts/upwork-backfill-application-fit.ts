@@ -10,10 +10,12 @@
  *
  * Dry-run by default; --apply writes. Deterministic and idempotent: only rows
  * with a null fit_score are selected, and a written row is labelled so a rerun
- * skips it.
+ * skips it. `--verify` is read-only and exits non-zero while any application
+ * still lacks fit evidence.
  *
  *   npx tsx scripts/upwork-backfill-application-fit.ts
  *   npx tsx scripts/upwork-backfill-application-fit.ts --apply
+ *   npx tsx scripts/upwork-backfill-application-fit.ts --verify
  */
 import { createServiceSupabase } from '@/lib/supabase/service'
 import { mapUpworkJob } from '@/lib/store/supabase-store'
@@ -27,10 +29,30 @@ function arg(name: string): string | undefined {
 }
 
 const apply = process.argv.includes('--apply')
+const verify = process.argv.includes('--verify')
 const onlyJobId = arg('job')
 
 async function main() {
   const client = createServiceSupabase()
+
+  if (verify) {
+    const { data, error } = await client
+      .from('upwork_applications')
+      .select('id, job_id, fit_score, fit_evidence_retrospective')
+      .limit(1000)
+    if (error) throw error
+    const apps = (data ?? []) as Array<Record<string, unknown>>
+    const missing = apps.filter((row) => row.fit_score == null)
+    const retrospective = apps.filter((row) => row.fit_evidence_retrospective === true)
+    console.log(`applications=${apps.length} missing_fit_score=${missing.length} retrospective=${retrospective.length}`)
+    if (missing.length > 0) {
+      console.error(`verify failed: ${missing.length} application(s) still lack fit evidence`)
+      process.exit(1)
+    }
+    console.log('verify ok: every application carries fit evidence')
+    return
+  }
+
   let query = client
     .from('upwork_applications')
     .select('id, job_id, rep_id, person_profile_id, fit_score, fit_evidence_retrospective')
