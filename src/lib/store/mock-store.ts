@@ -101,6 +101,7 @@ import { resolveSendPolicy, type EffectiveSendPolicy } from '@/lib/email/effecti
 import { currentInstant, normalizePolicy } from '@/lib/org-clock'
 import { DEFAULT_POLICY } from '@/lib/org-clock/policy'
 import { determineFollowup } from '@/lib/relay/followup-engine'
+import { outcomeEventKey } from '@/lib/sales/outcome-events'
 import { calendarDaysBetween, evaluateFollowUpPolicy } from '@/lib/conversation/follow-up-policy'
 import { defaultTargetsForChannel } from '@/lib/accountability/default-targets'
 import { computeRates, type RateBucket } from '@/lib/store/rates'
@@ -1298,7 +1299,12 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
       // Auto-restore on reply — mirrors SupabaseStore.recordProspectReply.
       lead.archived = false
       lead.archivedAt = null
-      outcomes.push({ id: nextId('out'), organizationId: DEMO_ORG_ID, leadId, stage: 'replied', occurredAt: now })
+      // Idempotent, mirroring SupabaseStore.recordProspectReply: one canonical
+      // (lead, stage, UTC day) outcome event.
+      const eventKey = outcomeEventKey(leadId, 'replied', now)
+      if (!outcomes.some((o) => outcomeEventKey(o.leadId, o.stage, o.occurredAt) === eventKey)) {
+        outcomes.push({ id: nextId('out'), organizationId: DEMO_ORG_ID, leadId, stage: 'replied', occurredAt: now })
+      }
       const existingState = conversationStates.find((s) => s.leadId === leadId)
       if (existingState) { existingState.stage = 'replied'; existingState.lastReplyAt = now; existingState.updatedAt = now }
       else conversationStates.push({ id: nextId('cs'), organizationId: DEMO_ORG_ID, leadId, stage: 'replied', lastSentAt: null, lastSentMessageId: null, lastReplyAt: now, senderProfileId: null, lastStrategy: null, lastAngle: null, lastCta: null, followupCount: 0, nextFollowupAt: null, wonAt: null, lostAt: null, lostReason: null, createdAt: now, updatedAt: now })
