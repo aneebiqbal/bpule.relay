@@ -5,6 +5,8 @@ import type { CoveragePlan, CoverageProfileResult, CoverageStatus } from '@/lib/
 import type { IdentityPlanProgress } from '@/lib/targets/load-plan-progress'
 import type { OrganizationDailySummary } from '@/lib/execution/accountability'
 import type { CanonicalAssignmentSet } from '@/lib/profiles/canonical'
+import type { UnifiedTaskPriority, UnifiedTaskStatus } from '@/lib/tasks/types'
+import { isInviteEmail } from '@/lib/auth/invitations'
 
 /**
  * Team Command Center — one derived operational picture.
@@ -105,6 +107,10 @@ export interface CommandCenterData {
   team: TeamDaySummary
   directory: PeopleDirectory
   accountability: OrganizationDailySummary | null
+  /** Optional so existing callers/tests can still build a CommandCenterData.
+   *  `loadTeamCommandCenter` always populates them. */
+  canonical?: CanonicalAssignmentSet
+  progress?: IdentityPlanProgress[]
 }
 
 export interface CommandCenterInput {
@@ -448,10 +454,265 @@ export function deriveCommandCenter(input: CommandCenterInput): CommandCenterDat
     team: input.team,
     directory: input.directory,
     accountability: input.accountability ?? null,
+    canonical: input.canonical,
+    progress: input.progress,
   }
 }
 
 /** Coverage profile names by id — used by the page for drilldown labels. */
 export function coverageProfileName(plan: CoveragePlan, profileId: string): string | null {
   return plan.profiles.find((profile: CoverageProfileResult) => profile.profileId === profileId)?.name ?? null
+}
+
+/* ------------------------------------------------------------------ *
+ * V15 Team workspace — pure permission, validation and overview logic.
+ * The UI renders; these functions decide what is allowed and true.
+ * ------------------------------------------------------------------ */
+
+export type TeamActorAction =
+  | 'person.invite'
+  | 'person.role'
+  | 'person.activate'
+  | 'profile.create'
+  | 'profile.assign'
+  | 'profile.channel'
+  | 'target.edit'
+  | 'task.create'
+  | 'task.edit'
+  | 'task.bulk'
+
+export interface TeamActor {
+  isOwner: boolean
+  isAdmin: boolean
+  isManager: boolean
+  capabilities: ReadonlySet<string>
+}
+
+/**
+ * One authority for every Team workspace action. Mirrors the server gates in
+ * `src/app/api/team/**` so a disabled control and a rejected request can never
+ * disagree. Role grants are data (`capabilities`), never hard-coded names.
+ */
+export function canPerformTeamAction(
+  actor: TeamActor,
+  action: TeamActorAction,
+  targetRole?: string | null,
+): boolean {
+  // People management writes `organization_roles`, whose RLS policy admits
+  // org admins only — the same gate as the canonical invitation route.
+  const memberManager = actor.isOwner || actor.isAdmin
+  const identityManager =
+    actor.isOwner || actor.isAdmin || actor.capabilities.has('MANAGE_REVENUE_IDENTITIES')
+  const targetManager =
+    actor.isOwner || actor.isAdmin || actor.capabilities.has('MANAGE_TEAM_TARGETS')
+  const taskManager = actor.isOwner || actor.isAdmin || actor.isManager
+
+  switch (action) {
+    case 'person.invite':
+    case 'person.activate':
+      return memberManager
+    case 'person.role':
+      // Only an owner may grant another owner.
+      return memberManager && (targetRole !== 'OWNER' || actor.isOwner)
+    case 'profile.create':
+    case 'profile.assign':
+    case 'profile.channel':
+      return identityManager
+    case 'target.edit':
+      return targetManager
+    case 'task.create':
+    case 'task.edit':
+    case 'task.bulk':
+      return taskManager
+    default:
+      return false
+  }
+}
+
+export const PERSON_ROLES = ['OWNER', 'ADMIN', 'MANAGER', 'MEMBER'] as const
+export type PersonRole = (typeof PERSON_ROLES)[number]
+
+export interface PersonDraft {
+  name: string
+  email: string
+  role: PersonRole
+  active: boolean
+}
+
+/**
+ * Validate the compact "add person" form. Pure: the same rules run on the
+ * server route, so the client can pre-check without trusting its own answer.
+ */
+export function parsePersonDraft(raw: unknown): { ok: true; value: PersonDraft } | { ok: false; errors: string[] } {
+  const errors: string[] = []
+  const body = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+  const name = typeof body.name === 'string' ? body.name.trim() : ''
+  const role = typeof body.role === 'string' ? (body.role.toUpperCase() as PersonRole) : 'MEMBER'
+  const active = body.active !== false
+
+  if (!isInviteEmail(email)) errors.push('Enter a valid email address.')
+  if (name.length === 0) errors.push('Name is required.')
+  if (name.length > 120) errors.push('Name is too long.')
+  if (!(PERSON_ROLES as readonly string[]).includes(role)) errors.push('Choose a valid role.')
+
+  if (errors.length > 0) return { ok: false, errors }
+  return { ok: true, value: { name, email, role, active } }
+}
+
+export const TEAM_TASK_KINDS = [
+  'REVIEW',
+  'REQUEST_UPDATE',
+  'FOLLOW_UP',
+  'CALL',
+  'RESEARCH',
+  'PREPARE_PROPOSAL',
+  'ADMIN',
+  'CUSTOM',
+] as const
+
+export const TEAM_TASK_PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'CRITICAL'] as const
+
+export interface TaskDraft {
+  assigneeRepIds: string[]
+  kind: (typeof TEAM_TASK_KINDS)[number]
+  title: string
+  description: string | null
+  priority: (typeof TEAM_TASK_PRIORITIES)[number]
+  dueAt: string | null
+  profileId: string | null
+  revenueIdentityId: string | null
+}
+
+/** Validate a quick-create / duplicate task draft. Pure. */
+export function parseTaskDraft(raw: unknown): { ok: true; value: TaskDraft } | { ok: false; errors: string[] } {
+  const errors: string[] = []
+  const body = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const title = typeof body.title === 'string' ? body.title.trim() : ''
+  const kind = typeof body.kind === 'string' ? body.kind : 'REVIEW'
+  const priority = typeof body.priority === 'string' ? body.priority : 'NORMAL'
+  const assignees = Array.isArray(body.assigneeRepIds)
+    ? body.assigneeRepIds.filter((value): value is string => typeof value === 'string' && value.length > 0)
+    : []
+  const dueAt = typeof body.dueAt === 'string' && body.dueAt.trim() ? body.dueAt.trim() : null
+
+  if (title.length === 0) errors.push('Title is required.')
+  if (title.length > 200) errors.push('Title is too long.')
+  if (!(TEAM_TASK_KINDS as readonly string[]).includes(kind)) errors.push('Choose a valid task type.')
+  if (!(TEAM_TASK_PRIORITIES as readonly string[]).includes(priority)) errors.push('Choose a valid priority.')
+  if (assignees.length === 0) errors.push('Choose at least one assignee.')
+  if (dueAt && Number.isNaN(Date.parse(dueAt))) errors.push('Due date is not valid.')
+
+  if (errors.length > 0) return { ok: false, errors }
+  return {
+    ok: true,
+    value: {
+      assigneeRepIds: [...new Set(assignees)],
+      kind: kind as TaskDraft['kind'],
+      title,
+      description: typeof body.description === 'string' && body.description.trim() ? body.description.trim() : null,
+      priority: priority as TaskDraft['priority'],
+      dueAt,
+      profileId: typeof body.profileId === 'string' && body.profileId ? body.profileId : null,
+      revenueIdentityId:
+        typeof body.revenueIdentityId === 'string' && body.revenueIdentityId ? body.revenueIdentityId : null,
+    },
+  }
+}
+
+/** Bulk edit patch drafted in the Work tab. */
+export interface TaskBulkPatch {
+  assigneeRepId: string | null
+  dueAt: string | null
+  priority: UnifiedTaskPriority | null
+  status: UnifiedTaskStatus | null
+}
+
+export interface TaskSelectionState {
+  ids: string[]
+  patch: TaskBulkPatch
+}
+
+export type TaskSelectionAction =
+  | { type: 'toggle'; id: string }
+  | { type: 'set'; ids: string[] }
+  | { type: 'clear' }
+  | { type: 'patch'; patch: Partial<TaskBulkPatch> }
+
+export const EMPTY_TASK_PATCH: TaskBulkPatch = {
+  assigneeRepId: null,
+  dueAt: null,
+  priority: null,
+  status: null,
+}
+
+/** Selection + bulk-patch reducer. Pure, so the Work tab state is testable. */
+export function reduceTaskSelection(
+  state: TaskSelectionState,
+  action: TaskSelectionAction,
+): TaskSelectionState {
+  switch (action.type) {
+    case 'toggle': {
+      const ids = state.ids.includes(action.id)
+        ? state.ids.filter((id) => id !== action.id)
+        : [...state.ids, action.id]
+      return { ...state, ids }
+    }
+    case 'set':
+      return { ...state, ids: [...new Set(action.ids)] }
+    case 'clear':
+      return { ...state, ids: [], patch: EMPTY_TASK_PATCH }
+    case 'patch':
+      return { ...state, patch: { ...state.patch, ...action.patch } }
+    default:
+      return state
+  }
+}
+
+export interface TeamOverviewInput {
+  summary: CommandSummary
+  coverage: CoveragePlan
+  matrix: CommandMatrixRow[]
+  /** Assigned open work; `overdue` is precomputed by the loader. */
+  tasks: Array<{ status: string; waitingOn?: string | null; overdue: boolean }>
+  followUpsOverdue: number
+  opportunities: number
+}
+
+export interface TeamOverview {
+  coverageCovered: number
+  coverageTotal: number
+  coverageAtRisk: number
+  operators: number
+  target: number
+  completed: number
+  remaining: number
+  unassignedProfiles: number
+  overdueTasks: number
+  commitments: number
+  blocked: number
+  opportunities: number
+}
+
+/**
+ * The 30-second team picture. Every figure is a canonical count already
+ * present in the command center or the task rows; nothing is recomputed from a
+ * second source.
+ */
+export function buildTeamOverview(input: TeamOverviewInput): TeamOverview {
+  const blocked = input.tasks.filter((task) => task.status === 'WAITING' || Boolean(task.waitingOn)).length
+  return {
+    coverageCovered: input.coverage.counts.COVERED + input.coverage.counts.BACKUP_ACTIVE,
+    coverageTotal: input.coverage.totalProfiles,
+    coverageAtRisk: input.coverage.counts.AT_RISK + input.coverage.counts.UNCOVERED,
+    operators: input.matrix.length,
+    target: input.summary.target,
+    completed: input.summary.completed,
+    remaining: input.summary.remaining,
+    unassignedProfiles: input.summary.unassignedProfiles,
+    overdueTasks: input.summary.overdueTasks,
+    commitments: input.followUpsOverdue + blocked,
+    blocked,
+    opportunities: input.opportunities,
+  }
 }
