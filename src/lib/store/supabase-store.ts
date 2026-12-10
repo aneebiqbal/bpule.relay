@@ -6280,6 +6280,27 @@ export class SupabaseStore implements ScoutStore {
     if (error) throw error
   }
 
+  async updateLeadIdentity(leadId: string, patch: {
+    contactName?: string | null
+    company?: string | null
+    contactTitle?: string | null
+  }): Promise<void> {
+    const update: Record<string, unknown> = {
+      // Research and the qualification score described the old identity; the
+      // next refresh recomputes them from the stored raw research.
+      canonical_intelligence: null,
+      canonical_score: null,
+      score_breakdown: null,
+      intelligence_input_hash: null,
+      scored_at: new Date().toISOString(),
+    }
+    if (patch.contactName !== undefined) update.contact_name = patch.contactName?.trim() || null
+    if (patch.company !== undefined) update.company = patch.company?.trim() || ''
+    if (patch.contactTitle !== undefined) update.contact_title = patch.contactTitle?.trim() || null
+    const { error } = await this.client.from('leads').update(update).eq('id', leadId).eq('organization_id', this.organizationId)
+    if (error) throw error
+  }
+
   async captureProspect(input: {
     rawInput: string
     extractedName: string | null

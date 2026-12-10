@@ -3116,6 +3116,18 @@ export function buildMockStore(ctx: StoreContext): ScoutStore {
       const lead = leads.find((l) => l.id === leadId)
       if (lead) (lead as Lead & { senderProfileId?: string | null }).senderProfileId = senderProfileId
     },
+    async updateLeadIdentity(leadId: string, patch: { contactName?: string | null; company?: string | null; contactTitle?: string | null }) {
+      const lead = leads.find((l) => l.id === leadId)
+      if (!lead) throw new Error('Lead not found')
+      if (patch.contactName !== undefined) lead.contactName = patch.contactName?.trim() || null
+      if (patch.company !== undefined) lead.company = patch.company?.trim() || ''
+      if (patch.contactTitle !== undefined) lead.contactTitle = patch.contactTitle?.trim() || null
+      lead.canonicalIntelligence = null
+      lead.canonicalScore = null
+      lead.scoreBreakdown = null
+      lead.intelligenceInputHash = null
+      lead.scoredAt = new Date().toISOString()
+    },
     async updateLeadStatus(leadId: string, status: 'won' | 'lost', asRepId?: string) {
       const lead = leads.find((l) => l.id === leadId)
       if (lead && (asRepId === undefined || lead.ownerRepId === asRepId)) lead.status = status

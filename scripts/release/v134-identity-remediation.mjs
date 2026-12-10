@@ -10,6 +10,7 @@
  *
  *   node scripts/release/v134-identity-remediation.mjs             # dry-run (default)
  *   node scripts/release/v134-identity-remediation.mjs --apply    # idempotent repair + audit
+ *   node scripts/release/v134-identity-remediation.mjs --audit    # evidence only: what apply recorded
  *   node scripts/release/v134-identity-remediation.mjs --rollback # restore from audit
  *   node scripts/release/v134-identity-remediation.mjs --self-check
  *
@@ -219,6 +220,16 @@ async function apply(client) {
   return summary
 }
 
+async function audit(client) {
+  await auditTable(client)
+  const rows = (await client.query(
+    `select table_name, row_id, field, reason, before_text, after_text, evidence, applied_at, rolled_back_at
+     from relay_identity_remediation_audit order by applied_at`,
+  )).rows
+  console.log(JSON.stringify({ mode: 'audit', rows: rows.length, audits: rows }, null, 2))
+  return { rows: rows.length }
+}
+
 async function rollback(client) {
   await auditTable(client)
   const rows = (await client.query(
@@ -246,11 +257,13 @@ async function rollback(client) {
 async function main() {
   const isApply = process.argv.includes('--apply')
   const isRollback = process.argv.includes('--rollback')
+  const isAudit = process.argv.includes('--audit')
   const client = new pg.Client({ connectionString: connectionString() })
   await client.connect()
   try {
     if (isRollback) await rollback(client)
     else if (isApply) await apply(client)
+    else if (isAudit) await audit(client)
     else await dryRun(client)
   } finally {
     await client.end()

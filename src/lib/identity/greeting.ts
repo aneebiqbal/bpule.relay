@@ -29,8 +29,11 @@ const PARTICLE_RE =
  * resolve to null and the salutation is omitted instead.
  */
 const CONTACT_NOISE_RE = /[@:]/u
-const COMPANY_MARKER_RE =
-  /^(?:llc|inc|incorporated|ltd|limited|gmbh|corp|corporation|co|company|group|holdings?|ventures?|capital|labs?|technolog(?:y|ies)|solutions?|services?|studio|agenc(?:y|ies)|consulting|partners?|associates|enterprises?|industries|systems?|software|recruit(?:er|ers|ing|ment)?|staffing|talent|search|sarl|plc|bv|nv|oy|ab|as)$/i
+export const COMPANY_MARKER_RE =
+  /^(?:llc|inc|incorporated|ltd|limited|gmbh|corp|corporation|co|company|group|holdings?|ventures?|capital|labs?|technolog(?:y|ies)|solutions?|services?|studio|agenc(?:y|ies)|consulting|partners?|associates|enterprises?|industries|systems?|software|recruit(?:er|ers|ing|ment)?|staffing|talent|search|sarl|plc|bv|nv|oy|ab|as|profits?|university|universidad|college|institute|academy|association|foundation|ministry|government)$/i
+
+/** Suffixes that follow a full name ("Pellegrino, PhD"), never a given name. */
+const CREDENTIAL_RE = /^(?:phd|md|jd|dds|dvm|esq|mba|cpa|rn|jr|sr|ii|iii|iv|v)\.?$/i
 const ROLE_WORD_RE =
   /\b(founder|co-?founder|ceo|cto|cfo|coo|chief|officer|vp|vice\s+president|head|director|manager|lead|owner|president|engineer|developer|architect|recruiter|rekruter(?:ka)?|headhunter|sourcer|consultant|partner|managing)\b/i
 
@@ -54,7 +57,12 @@ export function recipientFirstName(fullName: string | null | undefined): string 
   let raw = (fullName ?? '').trim()
   if (!raw) return null
   const comma = raw.lastIndexOf(',')
-  if (comma >= 0) raw = raw.slice(comma + 1).trim()
+  if (comma >= 0) {
+    // "Smith, John" is a given name; "Pellegrino, PhD" is a credential and the
+    // given name is before the comma.
+    const after = raw.slice(comma + 1).trim()
+    raw = CREDENTIAL_RE.test(after) ? raw.slice(0, comma).trim() : after
+  }
   if (!raw) return null
   if (CONTACT_NOISE_RE.test(raw)) return null
 

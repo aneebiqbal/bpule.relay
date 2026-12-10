@@ -1096,6 +1096,16 @@ export interface ScoutStore {
   /** The current rep's most recent sends where the AI draft was edited, newest first. */
   listRecentEdits(limit: number): Promise<Array<{ originalText: string; editedText: string; createdAt: string }>>
   updateLeadSenderProfile(leadId: string, senderProfileId: string | null): Promise<void>
+  /**
+   * Apply a human-approved identity correction. Changing the identity
+   * invalidates the research/qualification derived from the old one, so the
+   * canonical intelligence and score are cleared for a refresh to recompute.
+   */
+  updateLeadIdentity(leadId: string, patch: {
+    contactName?: string | null
+    company?: string | null
+    contactTitle?: string | null
+  }): Promise<void>
   updateLeadStatus(leadId: string, status: 'won' | 'lost', asRepId?: string): Promise<void>
   /**
    * Reopen a lost opportunity. Preserves the conversation and every activity
