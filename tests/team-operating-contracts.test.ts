@@ -25,13 +25,30 @@ describe('TEAM_NAV_MAX_FIVE_PRIMARY_SURFACES', () => {
     const items = secondaryItems('team', manager)
     expect(items.map((item) => item.href)).toEqual([
       '/team',
-      '/team/people',
       '/team/profiles',
-      '/team/performance',
       '/team/training',
       '/team/groups',
+      '/tasks',
+      '/team/performance',
+      '/reports/sales',
+      '/reports/pipeline',
+      '/reports/revenue',
+      '/reports/activity',
+      '/manager/feedback',
     ])
-    expect(items.map((item) => item.label)).toEqual(['Reps', 'People', 'Profiles', 'Performance', 'Training', 'Structure'])
+    expect(items.map((item) => item.label)).toEqual([
+      'People',
+      'Profiles',
+      'Training',
+      'Structure',
+      'Work',
+      'Performance',
+      'Insights',
+      'Pipeline',
+      'Revenue',
+      'Activity',
+      'Feedback',
+    ])
   })
 
   it('no retired surface is reachable from the Team rail', () => {

@@ -268,7 +268,19 @@ describe('ROLE_VISIBILITY', () => {
 
   it('ROLE_TEAM_RAIL: Team is operating surfaces plus Structure', () => {
     const hrefs = secondaryItems('team', manager).map((i) => i.href)
-    expect(hrefs).toEqual(['/team', '/team/people', '/team/profiles', '/team/performance', '/team/training', '/team/groups'])
+    expect(hrefs).toEqual([
+      '/team',
+      '/team/profiles',
+      '/team/training',
+      '/team/groups',
+      '/tasks',
+      '/team/performance',
+      '/reports/sales',
+      '/reports/pipeline',
+      '/reports/revenue',
+      '/reports/activity',
+      '/manager/feedback',
+    ])
     expect(hrefs).not.toContain('/admin/command')
     expect(secondaryItems('team', admin).map((i) => i.href)).toEqual(hrefs)
     expect(secondaryItems('admin', admin).map((i) => i.href)).toContain('/admin/people')
