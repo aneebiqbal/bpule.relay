@@ -157,7 +157,7 @@ work:     V15 intro task (CUSTOM, A Manager) · Evidence task (REVIEW, A Admin)
   (directory, team day, coverage) do not filter on it yet, so a deactivated
   person may still appear there until those loaders adopt the column.
 - **Assign backup without a primary** is blocked by the canonical
-  `/api/team/assignments` contract (`primaryRepId` required). The drawerPrefill
+  `/api/team/assignments` contract (`primaryRepId` required). The drawer prefill
   makes the common case (existing primary) 3 clicks; a profile with no primary
   must be assigned a primary first.
 - **Invite ≠ add rep:** Relay is invite-only, so "add person" and "invite user"
