@@ -146,13 +146,22 @@ Day cell (verbatim; `72` = the resolved requirement for that date):
 
 ### Add channel (owned by Agent 3 — integration)
 
-Adding a **channel identity** lives in the Profiles wizard (`add-profile-wizard.tsx`, Agent 3):
-enable a channel type → enter identity name/title → continue → save. That is the canonical
-"select type, enter details, save" flow and it is where a new `revenue_identities` row is
-created. Agent 4 does not duplicate it. Once the identity exists, `/admin/channels` lists
-it and `/admin/channels/[identityId]` edits its targets. **Integration need:** Agent 3 should
-link each channel row to `/admin/channels/[identityId]` (or embed `ChannelTargetEditor` with
-`showSeats={false}`).
+Adding a **channel identity** lives in the Profiles wizard (`add-profile-wizard.tsx`, Agent 3),
+not in Agent 4's surface. Measured from that wizard's source, the flow is:
+
+| Step | Control | Interactions |
+|---|---|---|
+| Select type | channel checkbox (`Channels` step) | 1 click |
+| Enter details | `<Channel> identity name` field | 1 field |
+| Optional detail | `Title` field | 1 field |
+| Continue | `Continue` button | 1 click |
+| Assign / save | rep select → final save | 2 clicks |
+
+That is the canonical "select type, enter details, save" flow and the only place a new
+`revenue_identities` row is created. Agent 4 does not duplicate it. Once the identity exists,
+`/admin/channels` lists it and `/admin/channels/[identityId]` edits its targets.
+**Integration need:** Agent 3 should link each channel row to `/admin/channels/[identityId]`
+(or embed `ChannelTargetEditor` with `showSeats={false}`).
 
 ## Tests
 
