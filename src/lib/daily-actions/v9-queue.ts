@@ -7,6 +7,7 @@
  */
 import { TRAINING_CURRICULUM } from '@/lib/training/curriculum'
 import { URGENCY_RANK, compareDailyActions, type DailyAction } from './types'
+import { presentationForStage } from '@/lib/tasks/task-priority-policy'
 
 export interface V9TodayDossier {
   id: string
@@ -47,12 +48,13 @@ export function v9DailyActions(queue: V9TodayQueue): DailyAction[] {
   )
   if (dossier) {
     const urgency = dossier.urgency === 'URGENT' || dossier.urgency === 'CURRENT' ? 'P2' : 'P3'
+    const stagePresentation = presentationForStage(5)
     actions.push({
       id: `dossier:${dossier.id}`,
       type: 'OPPORTUNITY',
       urgency,
       urgencyRank: URGENCY_RANK[urgency],
-      commercialRank: 3,
+      stage: 5,
       source: 'Opportunities',
       profile: dossier.companyName || 'Opportunity',
       channel: 'Discovery',
@@ -63,16 +65,22 @@ export function v9DailyActions(queue: V9TodayQueue): DailyAction[] {
       destination: `/opportunities/${dossier.id}`,
       blocking: false,
       owner: 'You',
+      nextAction: stagePresentation.nextAction,
+      evidence: dossier.recommendedAction || 'Qualified dossier evidence',
+      preparation: stagePresentation.preparation,
+      nextMilestone: stagePresentation.nextMilestone,
+      preparationMinutes: null,
     })
   }
 
   if (queue.trainingDay != null) {
+    const stagePresentation = presentationForStage(9)
     actions.push({
       id: `training:day-${queue.trainingDay}`,
       type: 'TASK',
       urgency: 'P5',
       urgencyRank: URGENCY_RANK.P5,
-      commercialRank: 8,
+      stage: 9,
       source: 'Tasks',
       profile: 'BD onboarding',
       channel: 'Training',
@@ -83,6 +91,11 @@ export function v9DailyActions(queue: V9TodayQueue): DailyAction[] {
       destination: '/training',
       blocking: false,
       owner: 'You',
+      nextAction: stagePresentation.nextAction,
+      evidence: 'Training progress shows no activity on this day',
+      preparation: stagePresentation.preparation,
+      nextMilestone: stagePresentation.nextMilestone,
+      preparationMinutes: null,
     })
   }
 

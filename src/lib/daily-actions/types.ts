@@ -6,6 +6,8 @@
  * counts independently and never asks a model for priority.
  */
 
+import type { CommercialStage } from '@/lib/tasks/types'
+
 export type DailyActionType =
   | 'INBOX_REPLY'
   | 'TASK'
@@ -36,6 +38,23 @@ export type DailyActionSource =
   | 'Upwork'
   | 'Opportunities'
 
+/**
+ * The Today commercial command-center order. Index + 1 is the stage; stage 1 is
+ * the most valuable commercial work. This is the product contract, not a tuning
+ * exercise. Raw outreach volume is never a stage.
+ */
+export const COMMERCIAL_STAGES = [
+  'Direct meeting coordination',
+  'Outstanding commitments',
+  'Genuine commercial interest',
+  'Unanswered actionable questions',
+  'Active qualified opportunities',
+  'Relevant Upwork opportunities',
+  'Appropriate follow-ups',
+  'Research / prospecting',
+  'Coaching',
+] as const
+
 export interface DailyAction {
   /** Stable, deterministic id — the last sort key. */
   id: string
@@ -43,17 +62,30 @@ export interface DailyAction {
   urgency: DailyActionUrgency
   urgencyRank: number
   /**
-   * Commercial value inside one urgency class (lower = first). Optional so a
-   * hand-built action keeps the urgency/due/blocking/id contract; the Today
-   * projection always sets it. See `commercialRankForTask` in project.ts.
+   * Commercial value inside one urgency class (1..9, lower = first). Optional so
+   * a hand-built action keeps the urgency/due/blocking/id contract; the Today
+   * projection always sets it. See `commercialStageForTask`.
    */
-  commercialRank?: number
+  stage?: CommercialStage
   source: DailyActionSource
   /** Profile label, never a bare person name when it could be ambiguous. */
   profile: string
   channel: string
   subject: string
+  /** Why it matters — the commercial reason, never a bare "Assigned by X". */
   reason: string
+  /** What the BD should do next. */
+  nextAction?: string
+  /** The canonical evidence behind the task. */
+  evidence?: string
+  /** What must be ready before the BD acts. */
+  preparation?: string
+  /** The next commercial milestone this task moves toward. */
+  nextMilestone?: string
+  /** Measured start→completion minutes; null when the tooling has no measure. */
+  preparationMinutes?: number | null
+  /** Lead this task acts on, when one is linked — powers Record outcome. */
+  leadId?: string | null
   /** Human age/remaining text, e.g. "22m ago" or "12 remaining". */
   age: string
   dueAt: string | null
@@ -80,10 +112,10 @@ export function compareDailyActions(a: DailyAction, b: DailyAction): number {
   const byRank = a.urgencyRank - b.urgencyRank
   if (byRank !== 0) return byRank
   // Within one urgency class, commercial value decides: a meeting outranks a
-  // routine task even when both are "normal". Actions without a commercial rank
+  // routine task even when both are "normal". Actions without a stage
   // (hand-built fixtures) fall through to the original due/blocking/id order.
-  const byCommercial = (a.commercialRank ?? 99) - (b.commercialRank ?? 99)
-  if (byCommercial !== 0) return byCommercial
+  const byStage = (a.stage ?? 99) - (b.stage ?? 99)
+  if (byStage !== 0) return byStage
   // Soonest due first; undated after dated.
   const at = a.dueAt ? Date.parse(a.dueAt) : Number.POSITIVE_INFINITY
   const bt = b.dueAt ? Date.parse(b.dueAt) : Number.POSITIVE_INFINITY

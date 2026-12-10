@@ -1,5 +1,15 @@
 /** Unified task presentation contract — derived + assigned. */
 
+/**
+ * The Today commercial priority order, 1 = do it first. The numbers are the
+ * product contract; the labels are for humans. `COMMERCIAL_STAGES` in
+ * `daily-actions/types.ts` is the single label authority.
+ */
+export type CommercialStage = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
+
+/** What the inbound work actually is, so a reply can be ranked precisely. */
+export type CommercialIntent = 'interest' | 'question' | 'opportunity' | 'commitment'
+
 export type UnifiedTaskSource = 'DERIVED' | 'ASSIGNED'
 
 export type UnifiedTaskKind =
@@ -65,6 +75,19 @@ export interface UnifiedTask {
   completedAt?: string | null
   note?: string | null
   action: { label: string; href: string }
+  /** Today commercial stage (1..9). Derived from kind + intent; never stored. */
+  stage?: CommercialStage
+  commercialIntent?: CommercialIntent | null
+  /** What the BD should do next, in one imperative line. */
+  nextAction?: string | null
+  /** The canonical evidence behind the task. */
+  evidence?: string | null
+  /** What must be ready before the BD acts. */
+  preparation?: string | null
+  /** The next commercial milestone this task moves toward. */
+  nextMilestone?: string | null
+  /** Measured start→completion minutes from task_events; null when unmeasured. */
+  preparationMinutes?: number | null
 }
 
 export type AssignedTaskKind =
