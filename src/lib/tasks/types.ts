@@ -28,6 +28,9 @@ export type UnifiedTaskPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL'
 
 export type UnifiedTaskStatus = 'OPEN' | 'IN_PROGRESS' | 'WAITING' | 'DONE' | 'CANCELLED'
 
+/** How a reusable template regenerates work. NONE is a one-off shape. */
+export type TaskRecurrence = 'NONE' | 'DAILY' | 'WEEKDAYS'
+
 /** What a WAITING task is blocked on. */
 export type UnifiedTaskWaitingOn = 'ADMIN' | 'REP' | 'CLIENT' | 'EXTERNAL'
 
@@ -88,6 +91,14 @@ export interface UnifiedTask {
   nextMilestone?: string | null
   /** Measured start→completion minutes from task_events; null when unmeasured. */
   preparationMinutes?: number | null
+  /** Optional quantity goal; `quantityCompleted` counts toward it. */
+  quantityTarget?: number | null
+  quantityCompleted?: number
+  /** Follow-up reminder instant; surfaced on the task, never an external send. */
+  reminderAt?: string | null
+  /** Set when this task was generated from a recurring template. */
+  recurrence?: TaskRecurrence | null
+  recurrenceTemplateId?: string | null
 }
 
 export type AssignedTaskKind =
@@ -128,4 +139,9 @@ export interface AssignedTaskRow {
   cancelled_at: string | null
   cancel_reason: string | null
   previous_assignee_rep_id: string | null
+  quantity_target?: number | null
+  quantity_completed?: number
+  reminder_at?: string | null
+  recurrence_key?: string | null
+  recurrence_template_id?: string | null
 }

@@ -7,16 +7,18 @@ import { cn } from 'cn'
 import { Drawer } from '@/components/ui/drawer'
 import { PageHeader } from '@/components/ui/page-header'
 import { relativeTime } from '@/components/operations/ops-primitives'
-import type { UnifiedTask, UnifiedTaskKind, UnifiedTaskPriority } from '@/lib/tasks/types'
+import type { UnifiedTask, UnifiedTaskPriority } from '@/lib/tasks/types'
 import {
   classifyUnifiedTaskTab,
   filterUnifiedTasks,
   isOverdue,
   type UnifiedTaskTab,
 } from '@/lib/tasks/rank-unified-tasks'
-import { assignedTaskIdFromUnified, isDerivedTaskId } from '@/lib/tasks/map-unified-task'
 import { AssignTaskDialog } from '@/components/tasks/assign-task-dialog'
 import { TaskDetailDrawer } from '@/components/tasks/task-detail-drawer'
+import { TaskAssignmentTable } from '@/components/tasks/task-assignment-table'
+import { TaskTemplateDialog } from '@/components/tasks/task-template-dialog'
+import type { TaskTemplateRow } from '@/lib/tasks/assignment'
 
 type WorkView = UnifiedTaskTab | 'transfers'
 
@@ -119,6 +121,7 @@ export function TaskWorkspaceView({
   leads = [],
   profiles = [],
   transferTargets,
+  templates = [],
   timeZone = 'UTC',
   now,
 }: {
@@ -131,6 +134,7 @@ export function TaskWorkspaceView({
   leads?: Array<{ id: string; company: string | null }>
   profiles?: Array<{ id: string; name: string }>
   transferTargets?: Array<{ id: string; name: string }>
+  templates?: TaskTemplateRow[]
   /** Org timezone — the one zone the server and client both render in. */
   timeZone?: string
   /** Server-computed once per request so SSR and hydration classify tabs identically. */
@@ -140,6 +144,7 @@ export function TaskWorkspaceView({
   const searchParams = useSearchParams()
   const [assignOpen, setAssignOpen] = useState(false)
   const [assignDefaultRep, setAssignDefaultRep] = useState<string | undefined>()
+  const [templatesOpen, setTemplatesOpen] = useState(false)
 
   const viewParam = searchParams.get('view')
   const openTaskId = searchParams.get('task')
@@ -288,13 +293,22 @@ export function TaskWorkspaceView({
         description={headerSubtitle}
         action={
           canAssign ? (
-            <button
-              type="button"
-              onClick={() => setAssignOpen(true)}
-              className="rounded-lg bg-ink px-3 py-2 text-[13px] font-medium text-bone transition-transform active:scale-[0.98] hover:opacity-90"
-            >
-              Assign task
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setTemplatesOpen(true)}
+                className="rounded-lg border border-line bg-bone px-3 py-2 text-[13px] font-medium text-ink transition-transform active:scale-[0.98] hover:bg-bone-raised"
+              >
+                Templates
+              </button>
+              <button
+                type="button"
+                onClick={() => setAssignOpen(true)}
+                className="rounded-lg bg-ink px-3 py-2 text-[13px] font-medium text-bone transition-transform active:scale-[0.98] hover:opacity-90"
+              >
+                Assign task
+              </button>
+            </div>
           ) : undefined
         }
       />
@@ -438,105 +452,17 @@ export function TaskWorkspaceView({
         </div>
       ) : (
         <>
-          {/* Desktop table */}
-          {/* contain-layout keeps the wide table's scroll overflow from
-              widening the document; the container still scrolls. */}
-          <div className="hidden contain-layout overflow-x-auto rounded-lg border border-line bg-bone-raised md:block">
-            <table className="w-full min-w-[900px] border-collapse text-left text-[13px]">
-              <thead>
-                <tr className="border-b border-line text-[11px] uppercase tracking-wide text-stone">
-                  <th className="px-3 py-2.5 font-medium">Task</th>
-                  <th className="px-3 py-2.5 font-medium">Lead / company</th>
-                  {showAssignee && <th className="px-3 py-2.5 font-medium">Assignee</th>}
-                  <th className="px-3 py-2.5 font-medium">Source</th>
-                  <th className="px-3 py-2.5 font-medium">Priority</th>
-                  <th className="px-3 py-2.5 font-medium">Due</th>
-                  <th className="px-3 py-2.5 font-medium">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((task) => {
-                  const overdue = isOverdue(task)
-                  return (
-                    <tr
-                      key={task.id}
-                      id={`task-${task.id}`}
-                      onClick={() => router.push(hrefWith({ task: task.id }), { scroll: false })}
-                      className={cn(
-                        'cursor-pointer border-b border-line/70 transition-colors last:border-0 hover:bg-bone',
-                        task.id === openTaskId && 'bg-orange/5',
-                      )}
-                    >
-                      <td className="px-3 py-2.5">
-                        <button
-                          type="button"
-                          onClick={() => router.push(hrefWith({ task: task.id }), { scroll: false })}
-                          className="text-left font-medium text-ink hover:underline"
-                        >
-                          {task.title}
-                        </button>
-                        {(task.unreadCount ?? 0) > 0 && (
-                          <span className="ml-1.5 inline-block rounded-full bg-orange/15 px-1.5 py-0.5 align-middle text-[10px] font-medium text-ink">
-                            {task.unreadCount} new
-                          </span>
-                        )}
-                        <p className="text-[11px] text-graphite">{task.reason}</p>
-                        {task.source === 'ASSIGNED' && <LatestComment task={task} now={now} />}
-                      </td>
-                      <td className="px-3 py-2.5 text-graphite">{task.companyName ?? '—'}</td>
-                      {showAssignee && (
-                        <td className="px-3 py-2.5 text-graphite">
-                          {nameByRep.get(task.assigneeRepId) ?? (task.assigneeRepId === currentRepId ? 'You' : '—')}
-                        </td>
-                      )}
-                      <td className="px-3 py-2.5">
-                        <span className="text-[11px] text-stone">{sourceLine(task)}</span>
-                        <span suppressHydrationWarning className="block text-[11px] text-stone">
-                          Updated {relativeTime(task.updatedAt ?? task.createdAt, now)}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <span
-                          className={cn(
-                            'rounded px-1.5 py-0.5 text-[10px] font-medium',
-                            task.priority === 'CRITICAL' && 'bg-status-danger/10 text-status-danger',
-                            task.priority === 'HIGH' && 'bg-status-warning/10 text-status-warning',
-                            task.priority === 'NORMAL' && 'bg-bone text-graphite',
-                            task.priority === 'LOW' && 'bg-bone text-stone',
-                          )}
-                          aria-label={`Priority ${PRIORITY_LABEL[task.priority]}`}
-                        >
-                          {PRIORITY_LABEL[task.priority]}
-                        </span>
-                      </td>
-                      <td suppressHydrationWarning className={cn('px-3 py-2.5', overdue ? 'font-medium text-status-danger' : 'text-graphite')}>
-                        {overdue && <span className="sr-only">Overdue: </span>}
-                        {dueLabel(task, timeZone, now)}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Link
-                            href={task.action.href}
-                            onClick={(e) => e.stopPropagation()}
-                            className="text-[12px] font-medium text-cobalt-ink hover:underline"
-                          >
-                            {task.action.label}
-                          </Link>
-                          {task.source === 'ASSIGNED'
-                            && (task.status === 'OPEN' || task.status === 'IN_PROGRESS')
-                            && task.assigneeRepId === currentRepId && (
-                            <QuickComplete taskId={task.id} onChanged={() => router.refresh()} />
-                          )}
-                          {isDerivedTaskId(task.id) && (
-                            <span className="sr-only">Completes when sales state resolves — not manually.</span>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+          {/* Unified assignment table: inline edit, bulk, duplicate. Derived
+              rows stay read-only projections. */}
+          <div className="hidden md:block">
+            <TaskAssignmentTable
+              tasks={filtered}
+              reps={reps}
+              canManage={canAssign}
+              currentRepId={currentRepId}
+              timeZone={timeZone}
+              onChanged={() => router.refresh()}
+            />
           </div>
 
           {/* Mobile cards */}
@@ -614,58 +540,21 @@ export function TaskWorkspaceView({
           onClose={() => setAssignOpen(false)}
           reps={reps}
           defaultAssigneeId={assignDefaultRep}
+          multiple
           leads={leads}
           profiles={profiles}
         />
       )}
-    </div>
-  )
-}
 
-function QuickComplete({ taskId, onChanged }: { taskId: string; onChanged: () => void }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  async function complete() {
-    const id = assignedTaskIdFromUnified(taskId)
-    if (!id) return
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await fetch(`/api/tasks/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'complete' }),
-      })
-      if (!res.ok) {
-        const json = await res.json().catch(() => ({}))
-        throw new Error(json.error || 'Failed')
-      }
-      onChanged()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not complete the task.')
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <span className="inline-flex items-center gap-2">
-      <button
-        type="button"
-        disabled={busy}
-        onClick={(e) => {
-          e.stopPropagation()
-          void complete()
-        }}
-        className="text-[12px] font-medium text-ink hover:underline"
-      >
-        Complete
-      </button>
-      {error && (
-        <span role="alert" className="text-[11px] text-status-danger">
-          {error}
-        </span>
+      {canAssign && (
+        <TaskTemplateDialog
+          open={templatesOpen}
+          onClose={() => setTemplatesOpen(false)}
+          templates={templates}
+          onChanged={() => router.refresh()}
+        />
       )}
-    </span>
+    </div>
   )
 }
 

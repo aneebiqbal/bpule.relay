@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Dialog, DialogActions } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import type { AssignedTaskKind, UnifiedTaskPriority } from '@/lib/tasks/types'
+import type { AssignedTaskKind, TaskRecurrence, UnifiedTaskPriority } from '@/lib/tasks/types'
 
 const KINDS: Array<{ value: AssignedTaskKind; label: string }> = [
   { value: 'REVIEW', label: 'Review' },
@@ -55,6 +55,8 @@ export function AssignTaskDialog({
   onClose,
   reps,
   defaultAssigneeId,
+  defaultAssigneeIds,
+  multiple = false,
   defaultLeadId,
   defaultProfileId,
   defaultRevenueIdentityId,
@@ -67,6 +69,10 @@ export function AssignTaskDialog({
   onClose: () => void
   reps: Array<{ id: string; name: string }>
   defaultAssigneeId?: string
+  /** Preselected assignees for the multi-assignee composer. */
+  defaultAssigneeIds?: string[]
+  /** When true the assignee field becomes a multi-select. */
+  multiple?: boolean
   defaultLeadId?: string
   defaultProfileId?: string
   /** Channel identity the task is about (revenue_identities.id), when known. */
@@ -80,6 +86,9 @@ export function AssignTaskDialog({
 }) {
   const router = useRouter()
   const [assigneeRepId, setAssigneeRepId] = useState(defaultAssigneeId ?? reps[0]?.id ?? '')
+  const [assigneeIds, setAssigneeIds] = useState<string[]>(
+    defaultAssigneeIds ?? (defaultAssigneeId ? [defaultAssigneeId] : (reps[0] ? [reps[0].id] : [])),
+  )
   const [kind, setKind] = useState<AssignedTaskKind>(defaultKind)
   const [title, setTitle] = useState(defaultTitle ?? '')
   const [note, setNote] = useState('')
@@ -89,12 +98,19 @@ export function AssignTaskDialog({
   const [leadId, setLeadId] = useState(defaultLeadId ?? '')
   const [profileId, setProfileId] = useState(defaultProfileId ?? '')
   const [revenueIdentityId, setRevenueIdentityId] = useState(defaultRevenueIdentityId ?? '')
+  const [quantityTarget, setQuantityTarget] = useState('')
+  const [reminderLocal, setReminderLocal] = useState('')
+  const [recurrence, setRecurrence] = useState<TaskRecurrence>('NONE')
+  const [saveAsTemplate, setSaveAsTemplate] = useState(false)
+  const [templateName, setTemplateName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) return
+    const initial = defaultAssigneeIds ?? (defaultAssigneeId ? [defaultAssigneeId] : (reps[0] ? [reps[0].id] : []))
     setAssigneeRepId(defaultAssigneeId ?? reps[0]?.id ?? '')
+    setAssigneeIds(initial)
     setKind(defaultKind)
     setTitle(
       defaultTitle
@@ -107,8 +123,13 @@ export function AssignTaskDialog({
     setLeadId(defaultLeadId ?? '')
     setProfileId(defaultProfileId ?? '')
     setRevenueIdentityId(defaultRevenueIdentityId ?? '')
+    setQuantityTarget('')
+    setReminderLocal('')
+    setRecurrence('NONE')
+    setSaveAsTemplate(false)
+    setTemplateName('')
     setError(null)
-  }, [open, defaultAssigneeId, defaultKind, defaultLeadId, defaultProfileId, defaultRevenueIdentityId, defaultTitle, reps])
+  }, [open, defaultAssigneeId, defaultAssigneeIds, defaultKind, defaultLeadId, defaultProfileId, defaultRevenueIdentityId, defaultTitle, reps])
 
   function pickDuePreset(preset: 'today' | 'tomorrow' | 'custom') {
     setDuePreset(preset)
@@ -116,8 +137,15 @@ export function AssignTaskDialog({
     if (preset === 'tomorrow') setDueLocal(tomorrowIsoLocal())
   }
 
+  function toggleAssignee(id: string) {
+    setAssigneeIds((current) =>
+      current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+    )
+  }
+
   async function submit() {
-    if (!assigneeRepId || !title.trim()) {
+    const targets = multiple ? assigneeIds : [assigneeRepId]
+    if (targets.length === 0 || targets.some((id) => !id) || !title.trim()) {
       setError('Assignee and title are required')
       return
     }
@@ -129,7 +157,7 @@ export function AssignTaskDialog({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          assigneeRepId,
+          assigneeRepIds: targets,
           kind,
           title: title.trim(),
           description: note.trim() || null,
@@ -138,6 +166,11 @@ export function AssignTaskDialog({
           leadId: leadId.trim() || null,
           profileId: profileId || null,
           revenueIdentityId: revenueIdentityId || null,
+          quantityTarget: quantityTarget ? Number(quantityTarget) : null,
+          reminderAt: reminderLocal ? new Date(reminderLocal).toISOString() : null,
+          recurrence,
+          saveAsTemplate,
+          templateName: templateName.trim() || undefined,
         }),
       })
       const json = await res.json().catch(() => ({}))
@@ -161,16 +194,34 @@ export function AssignTaskDialog({
     >
       <div className="space-y-3">
         <label className="block space-y-1">
-          <span className="text-[12px] font-medium text-graphite">Assignee</span>
-          <select
-            className="w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
-            value={assigneeRepId}
-            onChange={(e) => setAssigneeRepId(e.target.value)}
-          >
-            {reps.map((r) => (
-              <option key={r.id} value={r.id}>{r.name}</option>
-            ))}
-          </select>
+          <span className="text-[12px] font-medium text-graphite">
+            Assignee{multiple ? 's' : ''}
+          </span>
+          {multiple ? (
+            <div className="max-h-36 space-y-1 overflow-y-auto rounded-lg border border-line bg-bone px-2 py-1.5">
+              {reps.map((rep) => (
+                <label key={rep.id} className="flex items-center gap-2 text-[13px] text-ink">
+                  <input
+                    type="checkbox"
+                    checked={assigneeIds.includes(rep.id)}
+                    onChange={() => toggleAssignee(rep.id)}
+                  />
+                  {rep.name}
+                </label>
+              ))}
+              {reps.length === 0 && <span className="text-[12px] text-stone">No assignable reps.</span>}
+            </div>
+          ) : (
+            <select
+              className="w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+              value={assigneeRepId}
+              onChange={(e) => setAssigneeRepId(e.target.value)}
+            >
+              {reps.map((r) => (
+                <option key={r.id} value={r.id}>{r.name}</option>
+              ))}
+            </select>
+          )}
         </label>
 
         <label className="block space-y-1">
@@ -282,6 +333,63 @@ export function AssignTaskDialog({
               className="w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
               value={dueLocal}
               onChange={(e) => setDueLocal(e.target.value)}
+            />
+          </label>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block space-y-1">
+            <span className="text-[12px] font-medium text-graphite">Quantity target</span>
+            <input
+              type="number"
+              min={0}
+              inputMode="numeric"
+              placeholder="Optional"
+              className="w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+              value={quantityTarget}
+              onChange={(e) => setQuantityTarget(e.target.value)}
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-[12px] font-medium text-graphite">Follow-up reminder</span>
+            <input
+              type="datetime-local"
+              className="w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+              value={reminderLocal}
+              onChange={(e) => setReminderLocal(e.target.value)}
+            />
+          </label>
+        </div>
+
+        <label className="block space-y-1">
+          <span className="text-[12px] font-medium text-graphite">Repeat</span>
+          <select
+            className="w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+            value={recurrence}
+            onChange={(e) => setRecurrence(e.target.value as TaskRecurrence)}
+          >
+            <option value="NONE">Does not repeat</option>
+            <option value="DAILY">Daily</option>
+            <option value="WEEKDAYS">Weekdays</option>
+          </select>
+        </label>
+
+        <label className="flex items-center gap-2 text-[12px] text-graphite">
+          <input
+            type="checkbox"
+            checked={saveAsTemplate}
+            onChange={(e) => setSaveAsTemplate(e.target.checked)}
+          />
+          Also save as reusable template
+        </label>
+        {saveAsTemplate && (
+          <label className="block space-y-1">
+            <span className="text-[12px] font-medium text-graphite">Template name</span>
+            <input
+              className="w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+              value={templateName}
+              onChange={(e) => setTemplateName(e.target.value)}
+              placeholder={title.trim() || 'Template name'}
             />
           </label>
         )}
