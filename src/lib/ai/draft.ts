@@ -24,7 +24,7 @@ import { hasProvider } from '@/lib/ai/config'
 import { structuredJsonChain } from '@/lib/ai/provider'
 import { injectStyleCard } from '@/lib/style/inject'
 import { resolveRecipientIdentity } from '@/lib/identity/contract'
-import { normalizeGreetingWord, recipientFirstName, splitGreeting, stripNameFromGreeting } from '@/lib/identity/greeting'
+import { normalizeGreetingWord, recipientFirstName, sentenceCaseAfterSalutation, splitGreeting, stripNameFromGreeting } from '@/lib/identity/greeting'
 import { signalById } from '@/lib/score/signals'
 import { pickPlayForSignal } from '@/lib/score/plays'
 import { sanitizeDraft, siteIsLive } from '@/lib/facts/sanitize'
@@ -1038,15 +1038,8 @@ export function normalizeClientGreeting(draft: string, input: DraftInput): strin
     return rest ? rest.charAt(0).toLowerCase() + rest.slice(1) : ''
   }
   const salutation = `${greeting} ${recipient.preferredFirst}`
-  // Sentence case after the salutation, but never lowercase the pronoun "I":
-  // "Hi Pieter, I can help" must not become "Hi Pieter, i can help".
-  const body = rest ? lowerFirstSentence(rest) : ''
+  const body = rest ? sentenceCaseAfterSalutation(rest) : ''
   return body ? `${salutation}, ${body}` : salutation
-}
-
-function lowerFirstSentence(text: string): string {
-  if (/^I(?:['’]|\s|$)/.test(text)) return text
-  return text.charAt(0).toLowerCase() + text.slice(1)
 }
 
 function clipWords(text: string, max: number): string {

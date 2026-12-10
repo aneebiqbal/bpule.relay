@@ -57,9 +57,6 @@ export function recipientFirstName(fullName: string | null | undefined): string 
   if (comma >= 0) raw = raw.slice(comma + 1).trim()
   if (!raw) return null
   if (CONTACT_NOISE_RE.test(raw)) return null
-  // A scraped headline in all caps ("TO KILL THESE NEO LIBERAL MODELS") is not a
-  // person's name, however it was stored.
-  if (raw.length > 3 && /[A-Za-z]/.test(raw) && raw === raw.toUpperCase()) return null
 
   const tokens = raw.split(/\s+/).filter(Boolean)
   if (tokens.some((token) => COMPANY_MARKER_RE.test(token.replace(/[^A-Za-z.\-]/g, '')))) return null
@@ -192,6 +189,15 @@ export function validateRecipientGreeting(
     return { ok: true, reason: 'ok', salutation }
   }
   return { ok: false, reason: 'wrong_recipient_name', salutation }
+}
+
+/**
+ * Sentence-case a body that follows a salutation, without lowercasing the
+ * pronoun "I": "Hi Pieter, I can help" must not become "Hi Pieter, i can help".
+ */
+export function sentenceCaseAfterSalutation(text: string): string {
+  if (/^I(['’]|\s|$)/.test(text)) return text
+  return text.charAt(0).toLowerCase() + text.slice(1)
 }
 
 export type RecipientGreetingAction = 'ok' | 'corrected'
