@@ -655,6 +655,27 @@ export function shouldSuppressDraft(strategy: RevenueStrategy, forceGenerate = f
   return !forceGenerate && !shouldWriteMessage(strategy)
 }
 
+/**
+ * Narrow first-contact gate for the generation path. The canonical
+ * ContactDecision is the only authority for "is there a credible reason to
+ * write": a SKIP / NO_ACTION / CLOSE action, a NO_CREDIBLE_REASON reason, or a
+ * `messageRecommended: false` decision must suppress outreach even when a
+ * caller reaches the writer directly (analyze, preview, tests). Returns the
+ * reason to show the rep, or null when contact is credible.
+ */
+export function noContactReason(
+  strategy: Pick<OutreachStrategy, 'contact'> | null | undefined,
+): string | null {
+  const contact = strategy?.contact
+  if (!contact) return null
+  const silentAction =
+    contact.action === 'SKIP' || contact.action === 'NO_ACTION' || contact.action === 'CLOSE'
+  if (contact.messageRecommended === false || silentAction || contact.reason === 'NO_CREDIBLE_REASON') {
+    return contact.noMessageReason ?? contact.why ?? 'No credible reason to contact. Silence is the correct result.'
+  }
+  return null
+}
+
 export function wordBudgetFor(channel: StrategyChannel, job: MessageJob | null): WordBudget {
   if (channel === 'connection' || job === 'EARN_CONNECTION') {
     return { min: 15, max: 35, label: 'connection' }

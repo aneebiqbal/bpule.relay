@@ -21,6 +21,7 @@ import {
   approvedClaimsFromSender,
   type CommunicationQualityState,
 } from '@/lib/relay/message-forge'
+import { noContactReason } from '@/lib/relay/revenue-strategy'
 import type { MessageStageContext } from '@/lib/writing/engine'
 
 /** The draft plus the quality state the composer must render. */
@@ -92,6 +93,28 @@ export async function streamDraft(
   const hasTimeForAttempt = (minMs: number) => msRemaining() > minMs
 
   emit({ type: 'profile', profile })
+
+  // First-contact gate: the canonical ContactDecision is the only authority
+  // for "is there a credible reason to write". It runs before the demo branch
+  // and before any prerequisite check, so no caller can spend a model call on
+  // outreach the strategy already refused. A rep force-generate overrides it.
+  if (!input.forceGenerate) {
+    const contactReason = noContactReason(input.strategy)
+    if (contactReason) {
+      const block: GenerationBlock = {
+        kind: 'no_action',
+        prerequisite: 'permission',
+        actionable: false,
+        reason: contactReason,
+      }
+      const empty = emptyDraftResult(input, block)
+      emit({ type: 'generation_block', block, leadId: input.leadId })
+      // Always end with a terminal event so the client never sees a silent,
+      // blank note (QA RQA-012).
+      emit({ type: 'done', draft: empty, matchedProof })
+      return empty
+    }
+  }
 
   if (!hasProvider()) {
     // DEMO MODE: No API keys configured. Uses demo-only generateDraft().
