@@ -52,6 +52,10 @@ export interface CommercialOutcome {
   status: CommercialOutcomeStatus
   contractValue: number | null
   contractCurrency: string | null
+  invoicedAmount: number | null
+  invoicedCurrency: string | null
+  invoicedAt: string | null
+  invoicedBy: string | null
   collectedAmount: number | null
   collectedCurrency: string | null
   collectedAt: string | null
@@ -70,11 +74,13 @@ export interface CommercialOutcome {
 
 export interface CommercialSummary {
   contractValue: number
+  invoicedValue: number
   collectedValue: number
   currencies: string[]
-  bySource: Array<{ source: string; contractValue: number; collectedValue: number; wonCount: number }>
-  byRep: Array<{ repId: string; contractValue: number; collectedValue: number; wonCount: number }>
+  bySource: Array<{ source: string; contractValue: number; invoicedValue: number; collectedValue: number; wonCount: number }>
+  byRep: Array<{ repId: string; contractValue: number; invoicedValue: number; collectedValue: number; wonCount: number }>
   wonCount: number
+  invoicedCount: number
   conversionCount: number
   overContractCount: number
   windowDays: number | null
@@ -168,6 +174,10 @@ function mapOutcome(row: Row): CommercialOutcome {
     status,
     contractValue,
     contractCurrency: text(row.budget_currency) ?? 'USD',
+    invoicedAmount: num(row.invoiced_amount),
+    invoicedCurrency: text(row.invoiced_currency),
+    invoicedAt: (row.invoiced_at as string | null) ?? null,
+    invoicedBy: (row.invoiced_by as string | null) ?? null,
     collectedAmount,
     collectedCurrency: text(row.collected_currency),
     collectedAt: (row.collected_at as string | null) ?? null,
@@ -360,6 +370,47 @@ export async function updateCollected(
   return mapOutcome(data as Row)
 }
 
+/**
+ * Record the invoiced value of an agreed deal. Invoicing is separate from both
+ * the agreed value and a collection: it never derives either, and a written-off
+ * deal cannot be invoiced.
+ */
+export async function updateInvoiced(
+  client: DbClient,
+  auth: RevenueAuth,
+  input: { id: string; amount: number; currency?: string | null; at?: string | null; note?: string | null },
+): Promise<CommercialOutcome> {
+  const outcome = mapOutcome(await getRow(client, auth.orgId, input.id))
+  if (outcome.status === 'written_off') throw new Error('OUTCOME_WRITTEN_OFF')
+  const amount = parseAmount(input.amount)
+  if (amount === null) throw new Error('INVALID_AMOUNT')
+  const currency = input.currency !== undefined && input.currency !== null
+    ? normalizeCurrency(input.currency)
+    : outcome.contractCurrency ?? 'USD'
+  const at = input.at !== undefined && input.at !== null ? parseInstant(input.at) : null
+  if (input.at !== undefined && input.at !== null && at === null) throw new Error('INVALID_AT')
+  const now = new Date().toISOString()
+
+  const { data, error } = await client
+    .from(TABLE)
+    .update({
+      invoiced_amount: amount,
+      invoiced_currency: currency,
+      invoiced_at: at ?? now,
+      invoiced_by: auth.repId,
+      evidence_note: text(input.note) ?? outcome.evidenceNote,
+      recorded_by: auth.repId,
+      recorded_at: now,
+      updated_at: now,
+    })
+    .eq('id', input.id)
+    .eq('organization_id', auth.orgId)
+    .select('*')
+    .single()
+  if (error) throw error
+  return mapOutcome(data as Row)
+}
+
 /** Mark an agreed deal as written off. A collected deal cannot be written off. */
 export async function writeOff(
   client: DbClient,
@@ -402,17 +453,19 @@ export async function revenueSummary(
 
   const { data, error } = await client
     .from(TABLE)
-    .select('lead_id, owner_rep_id, acquisition_source, status, budget_earned, budget_currency, collected_amount, collected_currency, recorded_at, created_at')
+    .select('lead_id, owner_rep_id, acquisition_source, status, budget_earned, budget_currency, invoiced_amount, invoiced_currency, collected_amount, collected_currency, recorded_at, created_at')
     .eq('organization_id', orgId)
     .limit(5000)
   if (error) throw error
 
-  const bySource = new Map<string, { source: string; contractValue: number; collectedValue: number; wonCount: number }>()
-  const byRep = new Map<string, { repId: string; contractValue: number; collectedValue: number; wonCount: number }>()
+  const bySource = new Map<string, { source: string; contractValue: number; invoicedValue: number; collectedValue: number; wonCount: number }>()
+  const byRep = new Map<string, { repId: string; contractValue: number; invoicedValue: number; collectedValue: number; wonCount: number }>()
   const currencies = new Set<string>()
   let contractValue = 0
+  let invoicedValue = 0
   let collectedValue = 0
   let wonCount = 0
+  let invoicedCount = 0
   let conversionCount = 0
   let overContractCount = 0
 
@@ -422,25 +475,31 @@ export async function revenueSummary(
     if (since && (!recorded || Date.parse(recorded) < Date.parse(since))) continue
 
     const rowContract = num(row.budget_earned) ?? 0
+    const rowInvoiced = num(row.invoiced_amount) ?? 0
     const rowCollected = num(row.collected_amount) ?? 0
     contractValue += rowContract
+    invoicedValue += rowInvoiced
     collectedValue += rowCollected
     wonCount += 1
+    if (row.invoiced_amount != null) invoicedCount += 1
     if (row.collected_amount != null) conversionCount += 1
     if (rowContract > 0 && rowCollected > rowContract) overContractCount += 1
     if (row.budget_currency) currencies.add(String(row.budget_currency))
+    if (row.invoiced_currency) currencies.add(String(row.invoiced_currency))
     if (row.collected_currency) currencies.add(String(row.collected_currency))
 
     const source = text(row.acquisition_source) ?? 'unknown'
-    const sourceRow = bySource.get(source) ?? { source, contractValue: 0, collectedValue: 0, wonCount: 0 }
+    const sourceRow = bySource.get(source) ?? { source, contractValue: 0, invoicedValue: 0, collectedValue: 0, wonCount: 0 }
     sourceRow.contractValue += rowContract
+    sourceRow.invoicedValue += rowInvoiced
     sourceRow.collectedValue += rowCollected
     sourceRow.wonCount += 1
     bySource.set(source, sourceRow)
 
     const repId = (row.owner_rep_id as string | null) ?? 'unassigned'
-    const repRow = byRep.get(repId) ?? { repId, contractValue: 0, collectedValue: 0, wonCount: 0 }
+    const repRow = byRep.get(repId) ?? { repId, contractValue: 0, invoicedValue: 0, collectedValue: 0, wonCount: 0 }
     repRow.contractValue += rowContract
+    repRow.invoicedValue += rowInvoiced
     repRow.collectedValue += rowCollected
     repRow.wonCount += 1
     byRep.set(repId, repRow)
@@ -448,15 +507,17 @@ export async function revenueSummary(
 
   return {
     contractValue: round2(contractValue),
+    invoicedValue: round2(invoicedValue),
     collectedValue: round2(collectedValue),
     currencies: [...currencies].sort(),
     bySource: [...bySource.values()]
-      .map((row) => ({ ...row, contractValue: round2(row.contractValue), collectedValue: round2(row.collectedValue) }))
+      .map((row) => ({ ...row, contractValue: round2(row.contractValue), invoicedValue: round2(row.invoicedValue), collectedValue: round2(row.collectedValue) }))
       .sort((a, b) => b.contractValue - a.contractValue || a.source.localeCompare(b.source)),
     byRep: [...byRep.values()]
-      .map((row) => ({ ...row, contractValue: round2(row.contractValue), collectedValue: round2(row.collectedValue) }))
+      .map((row) => ({ ...row, contractValue: round2(row.contractValue), invoicedValue: round2(row.invoicedValue), collectedValue: round2(row.collectedValue) }))
       .sort((a, b) => b.contractValue - a.contractValue || a.repId.localeCompare(b.repId)),
     wonCount,
+    invoicedCount,
     conversionCount,
     overContractCount,
     windowDays: span > 0 ? span : null,

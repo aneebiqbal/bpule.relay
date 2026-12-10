@@ -7,7 +7,7 @@ import type { DbClient } from '@/lib/db/types'
  */
 
 import { createServerSupabase } from '@/lib/supabase/server'
-type ActionEventType =
+export type ActionEventType =
   | 'LEAD_EXTRACTED'
   | 'CONNECTION_PREPARED'
   | 'CONNECTION_SENT'
@@ -31,8 +31,19 @@ type ActionEventType =
   | 'UPWORK_ARCHIVED'
   | 'UPWORK_DELETED'
   | 'OPPORTUNITY_CREATED'
+  | 'MEETING_PROPOSED'
   | 'MEETING_BOOKED'
+  | 'MEETING_RESCHEDULED'
+  | 'MEETING_COMPLETED'
+  | 'MEETING_CANCELLED'
+  | 'MEETING_NO_SHOW'
+  | 'PROPOSAL_PREPARED'
+  | 'PROPOSAL_SENT'
+  | 'NEGOTIATION_STARTED'
+  | 'OPPORTUNITY_DEFERRED'
   | 'CLIENT_WON'
+  | 'CONTRACT_INVOICED'
+  | 'REVENUE_COLLECTED'
   | 'LEAD_LOST'
   | 'LEAD_REOPENED'
   | 'LEAD_ARCHIVED'
@@ -64,6 +75,8 @@ interface EmitActionParams {
   referralReason?: string | null
   messageId?: string | null
   metadata?: Record<string, unknown>
+  /** Event time. Defaults to the database clock when omitted. */
+  occurredAt?: string | null
   /** Deterministic idempotency key. Same key = same event, no duplicates. */
   idempotencyKey?: string | null
   /**
@@ -139,6 +152,7 @@ export async function emitAction(params: EmitActionParams): Promise<string | nul
     message_id: params.messageId || null,
     metadata: params.metadata || {},
   }
+  if (params.occurredAt) payload.occurred_at = params.occurredAt
   if (params.idempotencyKey) {
     payload.idempotency_key = params.idempotencyKey
   }

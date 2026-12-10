@@ -6,6 +6,7 @@ import { getAuthContext } from '@/lib/auth/organization'
 import { canOpenLead, resolveOperationalScope } from '@/lib/operations/scope'
 import { LeadWorkspaceAsync } from '@/components/lead-workspace-async'
 import { LeadLifecycleActions } from '@/components/leads/lead-lifecycle-actions'
+import { CommercialLifecycleActions } from '@/components/leads/commercial-lifecycle-actions'
 import { LeadDetailSkeleton } from '@/components/sales/lead-detail-skeleton'
 import { backLabelForFrom } from '@/components/leads/pipeline-utils'
 import type { Profile } from '@/lib/domain/types'
@@ -128,6 +129,7 @@ export default async function LeadPage({ params, searchParams }: LeadPageProps) 
           backLabel={backLabelForFrom(backHref)}
         />
         <LeadLifecycleActions leadId={id} reps={reps} />
+        <CommercialLifecycleActions leadId={id} />
       </div>
     </Suspense>
   )

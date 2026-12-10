@@ -150,6 +150,8 @@ export interface ExecutiveCommercialRow {
   status: 'won' | 'collected' | 'written_off'
   contractValue: number | null
   contractCurrency: string | null
+  invoicedValue: number | null
+  invoicedCurrency: string | null
   collectedValue: number | null
   collectedCurrency: string | null
 }
@@ -194,9 +196,10 @@ export interface ExecutiveBrief {
   commercial: {
     basis: 'RECORDED' | 'NOT_TRACKED'
     contractValue: number
+    invoicedValue: number
     collectedValue: number
     currency: string | null
-    bySource: Array<{ source: string; contractValue: number; collectedValue: number; wonCount: number }>
+    bySource: Array<{ source: string; contractValue: number; invoicedValue: number; collectedValue: number; wonCount: number }>
     wonCount: number
   }
   qualifiedOpportunities: {
@@ -310,23 +313,28 @@ function round2(value: number): number {
  * management see which acquisition sources actually produce revenue.
  */
 export function projectCommercial(rows: readonly ExecutiveCommercialRow[]): ExecutiveBrief['commercial'] {
-  const bySource = new Map<string, { source: string; contractValue: number; collectedValue: number; wonCount: number }>()
+  const bySource = new Map<string, { source: string; contractValue: number; invoicedValue: number; collectedValue: number; wonCount: number }>()
   const currencies = new Set<string>()
   let contractValue = 0
+  let invoicedValue = 0
   let collectedValue = 0
   let wonCount = 0
   for (const row of rows) {
     if (!row.leadId) continue
     const rowContract = row.contractValue ?? 0
+    const rowInvoiced = row.invoicedValue ?? 0
     const rowCollected = row.collectedValue ?? 0
     contractValue += rowContract
+    invoicedValue += rowInvoiced
     collectedValue += rowCollected
     wonCount += 1
     if (row.contractCurrency) currencies.add(row.contractCurrency)
+    if (row.invoicedCurrency) currencies.add(row.invoicedCurrency)
     if (row.collectedCurrency) currencies.add(row.collectedCurrency)
     const source = row.source?.trim() || 'unknown'
-    const entry = bySource.get(source) ?? { source, contractValue: 0, collectedValue: 0, wonCount: 0 }
+    const entry = bySource.get(source) ?? { source, contractValue: 0, invoicedValue: 0, collectedValue: 0, wonCount: 0 }
     entry.contractValue += rowContract
+    entry.invoicedValue += rowInvoiced
     entry.collectedValue += rowCollected
     entry.wonCount += 1
     bySource.set(source, entry)
@@ -334,10 +342,11 @@ export function projectCommercial(rows: readonly ExecutiveCommercialRow[]): Exec
   return {
     basis: wonCount > 0 ? 'RECORDED' : 'NOT_TRACKED',
     contractValue: round2(contractValue),
+    invoicedValue: round2(invoicedValue),
     collectedValue: round2(collectedValue),
     currency: currencies.size === 1 ? [...currencies][0] : null,
     bySource: [...bySource.values()]
-      .map((entry) => ({ ...entry, contractValue: round2(entry.contractValue), collectedValue: round2(entry.collectedValue) }))
+      .map((entry) => ({ ...entry, contractValue: round2(entry.contractValue), invoicedValue: round2(entry.invoicedValue), collectedValue: round2(entry.collectedValue) }))
       .sort((a, b) => b.contractValue - a.contractValue || a.source.localeCompare(b.source)),
     wonCount,
   }
