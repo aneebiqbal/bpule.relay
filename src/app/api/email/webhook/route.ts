@@ -3,6 +3,7 @@ import { createServiceSupabase } from '@/lib/supabase/service'
 import { safeErrorResponse } from '@/lib/errors'
 import { notifyForEvent } from '@/lib/notifications/deliver'
 import { emitAction } from '@/lib/action-ledger'
+import { recordOutcomeEvent } from '@/lib/sales/outcome-events'
 
 type Row = Record<string, unknown>
 
@@ -99,14 +100,12 @@ async function updateConversationOnReply(supabase: ReturnType<typeof createServi
     .eq('id', leadId)
     .eq('organization_id', organizationId)
 
-  await supabase
-    .from('outcomes')
-    .insert({
-      organization_id: organizationId,
-      lead_id: leadId,
-      stage: 'replied',
-      occurred_at: nowIso,
-    })
+  await recordOutcomeEvent(supabase, {
+    organizationId,
+    leadId,
+    stage: 'replied',
+    occurredAt: nowIso,
+  })
 
   const { data: existingConv } = await supabase
     .from('conversation_states')

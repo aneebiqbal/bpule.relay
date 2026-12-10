@@ -1,4 +1,5 @@
 import type { DbClient } from '@/lib/db/types'
+import { buildCanonicalFunnel, loadFunnelEvidence } from '@/lib/sales/funnel'
 /**
  * Human evaluation data layer (message, thesis, routing) + model comparison
  * with minimum-sample gating + revenue funnel.
@@ -244,16 +245,14 @@ export async function modelComparison(client: DbClient, orgId: string): Promise<
 
 /** Canonical revenue funnel from stored outcomes. */
 export async function revenueFunnel(client: DbClient, orgId: string) {
-  const { data } = await client
-    .from('outcomes')
-    .select('lead_id, stage')
-    .eq('organization_id', orgId)
-  const rows = (data ?? []) as Array<{ lead_id: string; stage: string }>
+  const evidence = await loadFunnelEvidence(client, orgId)
+  const rows = evidence.outcomes
   const bestByLead = new Map<string, string>()
   const order = ['won', 'proposal', 'meeting', 'qualified_opportunity', 'positive_commercial_reply', 'replied', 'connection_accepted', 'no_response', 'deferred', 'negative', 'lost', 'do_not_contact']
   for (const r of rows) {
-    const prev = bestByLead.get(r.lead_id)
-    if (!prev || order.indexOf(r.stage) < order.indexOf(prev)) bestByLead.set(r.lead_id, r.stage)
+    if (!r.leadId) continue
+    const prev = bestByLead.get(r.leadId)
+    if (!prev || order.indexOf(r.stage ?? '') < order.indexOf(prev)) bestByLead.set(r.leadId, r.stage ?? '')
   }
   const count = (stage: string) => [...bestByLead.values()].filter((s) => s === stage).length
   const qualified = count('qualified_opportunity') + count('meeting') + count('proposal') + count('positive_commercial_reply') + count('won')
@@ -264,5 +263,8 @@ export async function revenueFunnel(client: DbClient, orgId: string) {
     proposal: count('proposal') + count('won'),
     won: count('won'),
     lost: count('lost') + count('do_not_contact') + count('negative'),
+    // Full distinct-count funnel with explicit missing tracking. The legacy
+    // cumulative fields above stay for existing consumers.
+    canonical: buildCanonicalFunnel(evidence),
   }
 }
