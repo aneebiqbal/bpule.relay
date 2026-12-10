@@ -1,0 +1,41 @@
+name: Relay DB Diagnostic
+on:
+  workflow_dispatch:
+    inputs:
+      sqlfile:
+        description: 'Path to SQL file in repo'
+        required: false
+        default: 'scripts/release/diag.sql'
+permissions:
+  contents: read
+concurrency:
+  group: relay-diag
+  cancel-in-progress: true
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+      - name: Run diagnostic SQL against production DB (read-only)
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          SQLFILE: ${{ github.event.inputs.sqlfile }}
+        run: |
+          scp -q "$SQLFILE" deploy@"$VPS_HOST":/tmp/relay-diag.sql
+          ssh deploy@"$VPS_HOST" 'bash -s' <<'REMOTE'
+          set -uo pipefail
+          PW="$(grep -oE 'PGPASSWORD=[^ ]+' /home/deploy/pgbackups/dump.sh | head -1 | cut -d= -f2-)"
+          export PGPASSWORD="$PW"
+          psql -h 127.0.0.1 -p 5432 -U relay_admin -d relay_local -v ON_ERROR_STOP=0 -P pager=off -f /tmp/relay-diag.sql 2>&1
+          echo "diag_rc=$?"
+          rm -f /tmp/relay-diag.sql
+          REMOTE
