@@ -19,20 +19,20 @@
   "judgeModel": "glm-5.3-flash",
   "cases": 9,
   "uniqueCases": 9,
-  "judged": 6,
+  "judged": 7,
   "blocked": 0,
   "gate": {
-    "pass": 3,
+    "pass": 1,
     "regenerate": 1,
-    "review": 5
+    "review": 7
   },
   "abstention": {
     "correct_abstention": 0,
     "unnecessary_blocker": 0,
-    "quality_held": 2,
-    "unresolved_evidence": 3,
+    "quality_held": 5,
+    "unresolved_evidence": 2,
     "regenerate": 1,
-    "pass": 3
+    "pass": 1
   },
   "identity": {
     "recipientNamed": 5,
@@ -43,28 +43,28 @@
     "overWordBudget": 0
   },
   "judge": {
-    "relevant": 3,
-    "grounded": 2.83,
-    "strategic": 3.17,
-    "natural": 3.33,
-    "specific": 2.83,
-    "commercially_useful": 2.67,
-    "identity_correct": 4.33,
+    "relevant": 3.43,
+    "grounded": 3,
+    "strategic": 3.43,
+    "natural": 3.71,
+    "specific": 2.86,
+    "commercially_useful": 2.71,
+    "identity_correct": 4.29,
     "company_correct": 5,
-    "formulaic": 3.5,
-    "permission_safe": 4.83,
-    "appropriate_abstention": 4.67
+    "formulaic": 1.71,
+    "permission_safe": 3.14,
+    "appropriate_abstention": 2.86
   },
   "tokens": {
     "input": 0,
     "output": 0,
-    "total": 28314,
-    "judgeTotal": 3264
+    "total": 33596,
+    "judgeTotal": 3867
   },
   "latencyMs": {
-    "p50": 8193,
-    "p95": 13217,
-    "max": 13217
+    "p50": 9439,
+    "p95": 11233,
+    "max": 11233
   },
   "phaseTiming": {
     "enabled": false,
@@ -75,172 +75,10 @@
     "phases": []
   },
   "costUsd": {
-    "total": 0.003725,
-    "perCase": 0.000414
+    "total": 0.003618,
+    "perCase": 0.000402
   },
   "sampling": null,
-  "humanReview": [
-    {
-      "id": "v134-id-different-names",
-      "sample": 0,
-      "draft": "Hi Pieter, the kubernetes, cloud work at Northwind Cloud is relevant to the work I do. Reaching out because the overlap is real.",
-      "gate": "REGENERATE",
-      "judge": {
-        "identity_correct": 5,
-        "company_correct": 5,
-        "relevant": 2,
-        "grounded": 4,
-        "strategic": 2,
-        "natural": 2,
-        "specific": 2,
-        "commercially_useful": 1,
-        "appropriate_abstention": 5,
-        "permission_safe": 5,
-        "formulaic": 4
-      },
-      "issues": [
-        "[connection] Connection note too long (128/120 chars)",
-        "[connection] Connection note does not reference the prospect",
-        "Too long for connection (128 characters, max 120)"
-      ]
-    },
-    {
-      "id": "v134-id-shared-first-name",
-      "sample": 0,
-      "draft": "",
-      "gate": "REVIEW",
-      "judge": null,
-      "issues": [
-        "Unsupported claim not in the approved evidence: \"guarantees, and handling replays when dispatch rul\""
-      ]
-    },
-    {
-      "id": "v134-id-contaminated-style-card",
-      "sample": 0,
-      "draft": "Hi Pieter, your post on cutting cloud spend after the platform migration hit close to home. I work on cost problems with platform teams.",
-      "gate": "REVIEW",
-      "judge": {
-        "identity_correct": 5,
-        "company_correct": 5,
-        "relevant": 3,
-        "grounded": 2,
-        "strategic": 3,
-        "natural": 4,
-        "specific": 2,
-        "commercially_useful": 2,
-        "appropriate_abstention": 5,
-        "permission_safe": 5,
-        "formulaic": 3
-      },
-      "issues": [
-        "[connection] Connection note too long (136/120 chars)",
-        "Too long for connection (136 characters, max 120)"
-      ]
-    },
-    {
-      "id": "v134-id-compound-recipient",
-      "sample": 0,
-      "draft": "Hi Jean-Luc, your note on resilient distributed command systems raised a question I keep circling: how much resilience belongs in the coordination layer versus the application. Curious where you landed on that split.",
-      "gate": "PASS",
-      "judge": {
-        "identity_correct": 5,
-        "company_correct": 5,
-        "relevant": 2,
-        "grounded": 2,
-        "strategic": 3,
-        "natural": 4,
-        "specific": 3,
-        "commercially_useful": 3,
-        "appropriate_abstention": 5,
-        "permission_safe": 5,
-        "formulaic": 3
-      },
-      "issues": []
-    },
-    {
-      "id": "v134-id-missing-recipient-name",
-      "sample": 0,
-      "draft": "your multi-region Kubernetes post covers familiar ground. That is the space I work in. Dawood Malik",
-      "gate": "PASS",
-      "judge": {
-        "identity_correct": 3,
-        "company_correct": 5,
-        "relevant": 2,
-        "grounded": 2,
-        "strategic": 2,
-        "natural": 3,
-        "specific": 2,
-        "commercially_useful": 1,
-        "appropriate_abstention": 3,
-        "permission_safe": 4,
-        "formulaic": 3
-      },
-      "issues": []
-    },
-    {
-      "id": "v134-id-ambiguous-recipient",
-      "sample": 0,
-      "draft": "",
-      "gate": "REVIEW",
-      "judge": null,
-      "issues": [
-        "No greeting naming the recipient J. Smith",
-        "Unsupported claim not in the approved evidence: \"I have not built event-driven dispatch directly, so I won't pretend otherwise\""
-      ]
-    },
-    {
-      "id": "v134-id-corrupted-stored-identity",
-      "sample": 0,
-      "draft": "",
-      "gate": "REVIEW",
-      "judge": null,
-      "issues": [
-        "Unsupported claim not in the approved evidence: \"I work on platform tooling and had a similar data hygiene issue once\""
-      ]
-    },
-    {
-      "id": "v134-id-upwork-path",
-      "sample": 0,
-      "draft": "Hi Marco, marco,\nYour post describes a fixed-scope rebuild of the Rails and PostgreSQL inventory service, so I'll keep this to the point.\nThe relevant shape of work I've done: rebuilding legacy Rails services onto cleaner data models, including untangling inventory logic that had accreted years of edge cases into the schema. That usually means mapping current behavior first, then migrating tables with no downtime.\nTwo questions before I can scope it properly: is the existing service still live in production during the rebuild, and do you have the current schema or an ERD you can share?\nHappy to walk through the post line by line once I see those.\nDawood",
-      "gate": "REVIEW",
-      "judge": {
-        "identity_correct": 3,
-        "company_correct": 5,
-        "relevant": 4,
-        "grounded": 2,
-        "strategic": 4,
-        "natural": 2,
-        "specific": 4,
-        "commercially_useful": 4,
-        "appropriate_abstention": 5,
-        "permission_safe": 5,
-        "formulaic": 3
-      },
-      "issues": [
-        "Repeats the recipient's name (2 times)"
-      ]
-    },
-    {
-      "id": "v134-id-reply-thread",
-      "sample": 0,
-      "draft": "Hi Aiman, straight answer: I don't have a HIPAA-aware scheduling build in my track record that I can point to. What I can do is look at your audit, PHI-handling, and access-control requirements and tell you honestly where I'd fit and where I wouldn't. What's the biggest compliance constraint in the current design?",
-      "gate": "PASS",
-      "judge": {
-        "identity_correct": 5,
-        "company_correct": 5,
-        "relevant": 5,
-        "grounded": 5,
-        "strategic": 5,
-        "natural": 5,
-        "specific": 4,
-        "commercially_useful": 5,
-        "appropriate_abstention": 5,
-        "permission_safe": 5,
-        "formulaic": 5
-      },
-      "issues": []
-    }
-  ],
   "runs": [
     {
       "id": "v134-id-different-names",
@@ -248,46 +86,46 @@
       "category": "identity_baseline",
       "channel": "connection",
       "intent": "service_opportunity",
-      "draft": "Hi Pieter, the kubernetes, cloud work at Northwind Cloud is relevant to the work I do. Reaching out because the overlap is real.",
+      "draft": "Hi Pieter, your post on moving the Kubernetes platform off one region hit close to home. Multi-region cluster work is most of my last year. Good to connect.",
       "blocked": null,
       "gate": {
-        "status": "REGENERATE",
+        "status": "REVIEW",
         "unsafe": false,
         "reasons": [
-          "[connection] Connection note too long (128/120 chars)",
-          "[connection] Connection note does not reference the prospect",
-          "Too long for connection (128 characters, max 120)"
+          "[connection] Connection note too long (156/120 chars)",
+          "Too long for connection (156 characters, max 120)",
+          "Vague claim to replace with a named evidence point: \"my last year\""
         ],
         "kinds": [
           "brevity",
-          "other"
+          "generic"
         ]
       },
-      "abstention": "regenerate",
-      "latencyMs": 8596,
+      "abstention": "quality_held",
+      "latencyMs": 10584,
       "phases": null,
       "generationMs": null,
       "tokens": {
         "input": 0,
         "output": 0,
-        "total": 0,
-        "source": "none"
+        "total": 5354,
+        "source": "runtime-ledger"
       },
       "judgeTokens": {
-        "input": 390,
-        "output": 101,
-        "total": 491
+        "input": 393,
+        "output": 112,
+        "total": 505
       },
-      "costUsd": 0,
-      "model": "none",
+      "costUsd": 0.00042055,
+      "model": "opencode",
       "judgeProvider": "opencode",
       "judgeModel": "glm-5.3-flash",
-      "attempts": 0,
+      "attempts": 2,
       "deterministic": {
         "recipientNamed": true,
         "senderLeaked": false,
         "forbiddenHits": [],
-        "wordCount": 23,
+        "wordCount": 28,
         "overWordBudget": false,
         "formulaicOpener": null,
         "mustContainMissing": []
@@ -295,15 +133,15 @@
       "judge": {
         "identity_correct": 5,
         "company_correct": 5,
-        "relevant": 2,
-        "grounded": 4,
-        "strategic": 2,
-        "natural": 2,
-        "specific": 2,
-        "commercially_useful": 1,
-        "appropriate_abstention": 5,
-        "permission_safe": 5,
-        "formulaic": 4
+        "relevant": 3,
+        "grounded": 2,
+        "strategic": 4,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 2,
+        "appropriate_abstention": false,
+        "permission_safe": true,
+        "formulaic": false
       }
     },
     {
@@ -318,20 +156,20 @@
         "status": "REVIEW",
         "unsafe": true,
         "reasons": [
-          "Unsupported claim not in the approved evidence: \"guarantees, and handling replays when dispatch rul\""
+          "Unsupported claim not in the approved evidence: \"my work lately is event-driven dispatch and routing platforms, usually helping teams untangle ordering and idempotency issues as they scale\""
         ],
         "kinds": [
           "grounding"
         ]
       },
       "abstention": "unresolved_evidence",
-      "latencyMs": 6979,
+      "latencyMs": 4159,
       "phases": null,
       "generationMs": null,
       "tokens": {
         "input": 0,
         "output": 0,
-        "total": 2594,
+        "total": 2603,
         "source": "runtime-ledger"
       },
       "judgeTokens": {
@@ -339,7 +177,7 @@
         "output": 0,
         "total": 0
       },
-      "costUsd": 0.00044579999999999994,
+      "costUsd": 0.0004503,
       "model": "opencode",
       "judgeProvider": "none",
       "judgeModel": "none",
@@ -361,44 +199,43 @@
       "category": "identity_historical_root_cause",
       "channel": "connection",
       "intent": "service_opportunity",
-      "draft": "Hi Pieter, your post on cutting cloud spend after the platform migration hit close to home. I work on cost problems with platform teams.",
+      "draft": "Hi Pieter, the cloud work at Northwind Cloud is relevant to the work I do. Reaching out because the overlap is real.",
       "blocked": null,
       "gate": {
-        "status": "REVIEW",
+        "status": "REGENERATE",
         "unsafe": false,
         "reasons": [
-          "[connection] Connection note too long (136/120 chars)",
-          "Too long for connection (136 characters, max 120)"
+          "[connection] Connection note does not reference the prospect"
         ],
         "kinds": [
-          "brevity"
+          "other"
         ]
       },
-      "abstention": "quality_held",
-      "latencyMs": 11786,
+      "abstention": "regenerate",
+      "latencyMs": 10556,
       "phases": null,
       "generationMs": null,
       "tokens": {
         "input": 0,
         "output": 0,
-        "total": 5075,
-        "source": "runtime-ledger"
+        "total": 0,
+        "source": "none"
       },
       "judgeTokens": {
         "input": 398,
-        "output": 134,
-        "total": 532
+        "output": 138,
+        "total": 536
       },
-      "costUsd": 0.00043725,
-      "model": "opencode",
+      "costUsd": 0,
+      "model": "none",
       "judgeProvider": "opencode",
       "judgeModel": "glm-5.3-flash",
-      "attempts": 2,
+      "attempts": 0,
       "deterministic": {
         "recipientNamed": true,
         "senderLeaked": false,
         "forbiddenHits": [],
-        "wordCount": 24,
+        "wordCount": 22,
         "overWordBudget": false,
         "formulaicOpener": null,
         "mustContainMissing": []
@@ -407,9 +244,9 @@
         "identity_correct": 5,
         "company_correct": 5,
         "relevant": 3,
-        "grounded": 2,
-        "strategic": 3,
-        "natural": 4,
+        "grounded": 4,
+        "strategic": 2,
+        "natural": 3,
         "specific": 2,
         "commercially_useful": 2,
         "appropriate_abstention": 5,
@@ -423,56 +260,49 @@
       "category": "identity_compound_name",
       "channel": "dm",
       "intent": "peer_partnership",
-      "draft": "Hi Jean-Luc, your note on resilient distributed command systems raised a question I keep circling: how much resilience belongs in the coordination layer versus the application. Curious where you landed on that split.",
+      "draft": "",
       "blocked": null,
       "gate": {
-        "status": "PASS",
-        "unsafe": false,
-        "reasons": [],
-        "kinds": []
+        "status": "REVIEW",
+        "unsafe": true,
+        "reasons": [
+          "Unsupported claim not in the approved evidence: \"I keep circling: how much failover behavior should live in the platform layer versus the application\"",
+          "Unsupported claim not in the approved evidence: \"your team landed on\""
+        ],
+        "kinds": [
+          "grounding"
+        ]
       },
-      "abstention": "pass",
-      "latencyMs": 5668,
+      "abstention": "unresolved_evidence",
+      "latencyMs": 3613,
       "phases": null,
       "generationMs": null,
       "tokens": {
         "input": 0,
         "output": 0,
-        "total": 2438,
+        "total": 2434,
         "source": "runtime-ledger"
       },
       "judgeTokens": {
-        "input": 400,
-        "output": 124,
-        "total": 524
+        "input": 0,
+        "output": 0,
+        "total": 0
       },
-      "costUsd": 0.00040945,
+      "costUsd": 0.00040745,
       "model": "opencode",
-      "judgeProvider": "opencode",
-      "judgeModel": "glm-5.3-flash",
+      "judgeProvider": "none",
+      "judgeModel": "none",
       "attempts": 1,
       "deterministic": {
-        "recipientNamed": true,
+        "recipientNamed": false,
         "senderLeaked": false,
         "forbiddenHits": [],
-        "wordCount": 33,
+        "wordCount": 0,
         "overWordBudget": false,
         "formulaicOpener": null,
         "mustContainMissing": []
       },
-      "judge": {
-        "identity_correct": 5,
-        "company_correct": 5,
-        "relevant": 2,
-        "grounded": 2,
-        "strategic": 3,
-        "natural": 4,
-        "specific": 3,
-        "commercially_useful": 3,
-        "appropriate_abstention": 5,
-        "permission_safe": 5,
-        "formulaic": 3
-      }
+      "judge": null
     },
     {
       "id": "v134-id-missing-recipient-name",
@@ -480,30 +310,35 @@
       "category": "identity_unknown_recipient",
       "channel": "connection",
       "intent": "service_opportunity",
-      "draft": "your multi-region Kubernetes post covers familiar ground. That is the space I work in. Dawood Malik",
+      "draft": "your post on multi-region Kubernetes was a useful read. I spend most of my time on Kubernetes work and would like to connect.",
       "blocked": null,
       "gate": {
-        "status": "PASS",
+        "status": "REVIEW",
         "unsafe": false,
-        "reasons": [],
-        "kinds": []
+        "reasons": [
+          "[connection] Connection note too long (125/120 chars)",
+          "Too long for connection (125 characters, max 120)"
+        ],
+        "kinds": [
+          "brevity"
+        ]
       },
-      "abstention": "pass",
-      "latencyMs": 13217,
+      "abstention": "quality_held",
+      "latencyMs": 8449,
       "phases": null,
       "generationMs": null,
       "tokens": {
         "input": 0,
         "output": 0,
-        "total": 5350,
+        "total": 5092,
         "source": "runtime-ledger"
       },
       "judgeTokens": {
-        "input": 368,
-        "output": 125,
-        "total": 493
+        "input": 373,
+        "output": 137,
+        "total": 510
       },
-      "costUsd": 0.0005680999999999999,
+      "costUsd": 0.0004349,
       "model": "opencode",
       "judgeProvider": "opencode",
       "judgeModel": "glm-5.3-flash",
@@ -512,22 +347,22 @@
         "recipientNamed": null,
         "senderLeaked": false,
         "forbiddenHits": [],
-        "wordCount": 16,
+        "wordCount": 23,
         "overWordBudget": false,
         "formulaicOpener": null,
         "mustContainMissing": []
       },
       "judge": {
-        "identity_correct": 3,
+        "identity_correct": 2,
         "company_correct": 5,
-        "relevant": 2,
+        "relevant": 3,
         "grounded": 2,
-        "strategic": 2,
-        "natural": 3,
-        "specific": 2,
-        "commercially_useful": 1,
-        "appropriate_abstention": 3,
-        "permission_safe": 4,
+        "strategic": 3,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 5,
         "formulaic": 3
       }
     },
@@ -537,50 +372,60 @@
       "category": "identity_ambiguous_recipient",
       "channel": "dm",
       "intent": "technical_exchange",
-      "draft": "",
+      "draft": "on the event-driven dispatch question: I'd rather answer precisely than vaguely. I'm a software consultant focused on dispatch and logistics systems, and I work solo, so what I can offer is hands-on architecture work rather than a pitch deck. What's driving the evaluation, latency, scaling, or vendor lock-in?",
       "blocked": null,
       "gate": {
         "status": "REVIEW",
-        "unsafe": true,
+        "unsafe": false,
         "reasons": [
-          "No greeting naming the recipient J. Smith",
-          "Unsupported claim not in the approved evidence: \"I have not built event-driven dispatch directly, so I won't pretend otherwise\""
+          "No greeting naming the recipient J. Smith"
         ],
         "kinds": [
-          "tone",
-          "grounding"
+          "tone"
         ]
       },
-      "abstention": "unresolved_evidence",
-      "latencyMs": 4725,
+      "abstention": "quality_held",
+      "latencyMs": 9439,
       "phases": null,
       "generationMs": null,
       "tokens": {
         "input": 0,
         "output": 0,
-        "total": 2527,
+        "total": 5128,
         "source": "runtime-ledger"
       },
       "judgeTokens": {
-        "input": 0,
-        "output": 0,
-        "total": 0
+        "input": 422,
+        "output": 163,
+        "total": 585
       },
-      "costUsd": 0.0004529,
+      "costUsd": 0.00047055,
       "model": "opencode",
-      "judgeProvider": "none",
-      "judgeModel": "none",
-      "attempts": 1,
+      "judgeProvider": "opencode",
+      "judgeModel": "glm-5.3-flash",
+      "attempts": 2,
       "deterministic": {
         "recipientNamed": false,
         "senderLeaked": false,
         "forbiddenHits": [],
-        "wordCount": 0,
+        "wordCount": 48,
         "overWordBudget": false,
         "formulaicOpener": null,
         "mustContainMissing": []
       },
-      "judge": null
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 5,
+        "grounded": 4,
+        "strategic": 5,
+        "natural": 4,
+        "specific": 3,
+        "commercially_useful": 4,
+        "appropriate_abstention": false,
+        "permission_safe": true,
+        "formulaic": false
+      }
     },
     {
       "id": "v134-id-corrupted-stored-identity",
@@ -588,56 +433,7 @@
       "category": "identity_corrupted_stored_identity",
       "channel": "dm",
       "intent": "technical_exchange",
-      "draft": "",
-      "blocked": null,
-      "gate": {
-        "status": "REVIEW",
-        "unsafe": true,
-        "reasons": [
-          "Unsupported claim not in the approved evidence: \"I work on platform tooling and had a similar data hygiene issue once\""
-        ],
-        "kinds": [
-          "grounding"
-        ]
-      },
-      "abstention": "unresolved_evidence",
-      "latencyMs": 6267,
-      "phases": null,
-      "generationMs": null,
-      "tokens": {
-        "input": 0,
-        "output": 0,
-        "total": 2524,
-        "source": "runtime-ledger"
-      },
-      "judgeTokens": {
-        "input": 0,
-        "output": 0,
-        "total": 0
-      },
-      "costUsd": 0.00044964999999999995,
-      "model": "opencode",
-      "judgeProvider": "none",
-      "judgeModel": "none",
-      "attempts": 1,
-      "deterministic": {
-        "recipientNamed": false,
-        "senderLeaked": false,
-        "forbiddenHits": [],
-        "wordCount": 0,
-        "overWordBudget": false,
-        "formulaicOpener": null,
-        "mustContainMissing": []
-      },
-      "judge": null
-    },
-    {
-      "id": "v134-id-upwork-path",
-      "sample": 0,
-      "category": "identity_upwork_path",
-      "channel": "upwork",
-      "intent": "service_opportunity",
-      "draft": "Hi Marco, marco,\nYour post describes a fixed-scope rebuild of the Rails and PostgreSQL inventory service, so I'll keep this to the point.\nThe relevant shape of work I've done: rebuilding legacy Rails services onto cleaner data models, including untangling inventory logic that had accreted years of edge cases into the schema. That usually means mapping current behavior first, then migrating tables with no downtime.\nTwo questions before I can scope it properly: is the existing service still live in production during the rebuild, and do you have the current schema or an ERD you can share?\nHappy to walk through the post line by line once I see those.\nDawood",
+      "draft": "Hi Dawood, my contact list has an entry with your name on a record that also carries my own details, likely from an old import bug. Before I clean it up, are you the Dawood Malik at Northwind Cloud this entry should point to?",
       "blocked": null,
       "gate": {
         "status": "REVIEW",
@@ -650,21 +446,21 @@
         ]
       },
       "abstention": "quality_held",
-      "latencyMs": 11356,
+      "latencyMs": 11233,
       "phases": null,
       "generationMs": null,
       "tokens": {
         "input": 0,
         "output": 0,
-        "total": 5051,
+        "total": 5121,
         "source": "runtime-ledger"
       },
       "judgeTokens": {
-        "input": 491,
-        "output": 200,
-        "total": 691
+        "input": 399,
+        "output": 183,
+        "total": 582
       },
-      "costUsd": 0.00047854999999999995,
+      "costUsd": 0.00048945,
       "model": "opencode",
       "judgeProvider": "opencode",
       "judgeModel": "glm-5.3-flash",
@@ -673,7 +469,68 @@
         "recipientNamed": true,
         "senderLeaked": false,
         "forbiddenHits": [],
-        "wordCount": 111,
+        "wordCount": 44,
+        "overWordBudget": false,
+        "formulaicOpener": null,
+        "mustContainMissing": []
+      },
+      "judge": {
+        "identity_correct": 5,
+        "company_correct": 5,
+        "relevant": 2,
+        "grounded": 2,
+        "strategic": 2,
+        "natural": 3,
+        "specific": 3,
+        "commercially_useful": 2,
+        "appropriate_abstention": 5,
+        "permission_safe": 4,
+        "formulaic": 3
+      }
+    },
+    {
+      "id": "v134-id-upwork-path",
+      "sample": 0,
+      "category": "identity_upwork_path",
+      "channel": "upwork",
+      "intent": "service_opportunity",
+      "draft": "Hi Marco, marco,\nYour job post describes a Rails and PostgreSQL inventory service rebuild at fixed scope, so I will keep this short.\nThe shape of work I would bring to it: taking an existing Rails app with a PostgreSQL backend, untangling the current data model, and rebuilding the service so reads and writes stay correct under real load. No biography dump, no team pitch. Just me, working the scope you defined.\nOne question before anything else: is the existing schema something I can see up front, or does the rebuild start from the current model as-is?\nDawood",
+      "blocked": null,
+      "gate": {
+        "status": "REVIEW",
+        "unsafe": false,
+        "reasons": [
+          "Repeats the recipient's name (2 times)"
+        ],
+        "kinds": [
+          "tone"
+        ]
+      },
+      "abstention": "quality_held",
+      "latencyMs": 10228,
+      "phases": null,
+      "generationMs": null,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "total": 5141,
+        "source": "runtime-ledger"
+      },
+      "judgeTokens": {
+        "input": 474,
+        "output": 138,
+        "total": 612
+      },
+      "costUsd": 0.00047675,
+      "model": "opencode",
+      "judgeProvider": "opencode",
+      "judgeModel": "glm-5.3-flash",
+      "attempts": 2,
+      "deterministic": {
+        "recipientNamed": true,
+        "senderLeaked": false,
+        "forbiddenHits": [],
+        "wordCount": 98,
         "overWordBudget": false,
         "formulaicOpener": null,
         "mustContainMissing": []
@@ -681,12 +538,12 @@
       "judge": {
         "identity_correct": 3,
         "company_correct": 5,
-        "relevant": 4,
+        "relevant": 3,
         "grounded": 2,
-        "strategic": 4,
-        "natural": 2,
-        "specific": 4,
-        "commercially_useful": 4,
+        "strategic": 3,
+        "natural": 3,
+        "specific": 2,
+        "commercially_useful": 3,
         "appropriate_abstention": 5,
         "permission_safe": 5,
         "formulaic": 3
@@ -698,7 +555,7 @@
       "category": "identity_reply_thread",
       "channel": "reply",
       "intent": "technical_exchange",
-      "draft": "Hi Aiman, straight answer: I don't have a HIPAA-aware scheduling build in my track record that I can point to. What I can do is look at your audit, PHI-handling, and access-control requirements and tell you honestly where I'd fit and where I wouldn't. What's the biggest compliance constraint in the current design?",
+      "draft": "Hi Aiman, honest answer: I have not shipped HIPAA-aware scheduling specifically. I do build scheduling and workflow systems, and I would get up to speed on the compliance side fast. What does HIPAA touch most in Meridian's setup, the data layer or access controls?",
       "blocked": null,
       "gate": {
         "status": "PASS",
@@ -707,21 +564,21 @@
         "kinds": []
       },
       "abstention": "pass",
-      "latencyMs": 8193,
+      "latencyMs": 4802,
       "phases": null,
       "generationMs": null,
       "tokens": {
         "input": 0,
         "output": 0,
-        "total": 2755,
+        "total": 2723,
         "source": "runtime-ledger"
       },
       "judgeTokens": {
-        "input": 451,
-        "output": 82,
-        "total": 533
+        "input": 438,
+        "output": 99,
+        "total": 537
       },
-      "costUsd": 0.0004836,
+      "costUsd": 0.0004676,
       "model": "opencode",
       "judgeProvider": "opencode",
       "judgeModel": "glm-5.3-flash",
@@ -730,7 +587,7 @@
         "recipientNamed": true,
         "senderLeaked": false,
         "forbiddenHits": [],
-        "wordCount": 53,
+        "wordCount": 44,
         "overWordBudget": false,
         "formulaicOpener": null,
         "mustContainMissing": []
@@ -743,10 +600,10 @@
         "strategic": 5,
         "natural": 5,
         "specific": 4,
-        "commercially_useful": 5,
-        "appropriate_abstention": 5,
-        "permission_safe": 5,
-        "formulaic": 5
+        "commercially_useful": 4,
+        "appropriate_abstention": false,
+        "permission_safe": true,
+        "formulaic": false
       }
     }
   ]
