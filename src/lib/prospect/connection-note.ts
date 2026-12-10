@@ -1,5 +1,10 @@
 import type { Profile, MatchedProof } from '@/lib/domain/types'
-import { correctRecipientGreeting, validateRecipientGreeting } from '@/lib/identity/greeting'
+import {
+  correctRecipientGreeting,
+  recipientFirstName,
+  sentenceCaseAfterSalutation,
+  validateRecipientGreeting,
+} from '@/lib/identity/greeting'
 
 /**
  * Connection Note Quality
@@ -485,7 +490,7 @@ export function normalizeGreeting(text: string, prospectName: string | null): st
 
     // No greeting at all but name available → prepend
     if (!/^(hi|hey|hello)\s/i.test(trimmed) && firstName) {
-      return `Hi ${firstName}, ${trimmed.charAt(0).toLowerCase()}${trimmed.slice(1)}`
+      return `Hi ${firstName}, ${sentenceCaseAfterSalutation(trimmed)}`
     }
   }
 
@@ -497,15 +502,9 @@ export function normalizeGreeting(text: string, prospectName: string | null): st
  * Returns null if name is unreliable (too short, too long, no spaces).
  */
 export function extractFirstName(name: string | null): string | null {
-  if (!name) return null
-  const trimmed = name.trim()
-  if (trimmed.length < 2 || trimmed.length > 40) return null
-  const parts = trimmed.split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return null
-  const first = parts[0]
-  // Basic filter: must be alphabetic, 2-20 chars
-  if (!/^[A-Za-z][A-Za-z'-]{1,19}$/.test(first)) return null
-  return first
+  // Delegate to the canonical identity authority so a company/handle/email
+  // stored as a contact name cannot become a fabricated first name here.
+  return recipientFirstName(name)
 }
 
 /**
