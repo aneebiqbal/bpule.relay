@@ -201,6 +201,13 @@ export async function POST(request: Request) {
           },
           score: { total: score.total, verdict: score.verdict, canonical: score.canonical.score, qualification: score.canonical.qualification, reasons: score.canonical.reasons, watchOut: score.canonical.watchOut, version: score.canonical.version },
           degraded: result.degraded,
+          fallback: result.degraded
+            ? {
+                stage: result.diagnostics.stage,
+                provider: result.diagnostics.provider,
+                attempt: result.diagnostics.attempt,
+              }
+            : null,
           demoMode: false,
         })
       } catch (err) {
