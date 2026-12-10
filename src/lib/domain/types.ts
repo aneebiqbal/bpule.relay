@@ -1161,6 +1161,8 @@ export type RelayTaskKind =
   | 'content_opportunity'
   | 'admin_review'
   | 'inbound_opportunity'
+  | 'meeting_coordination'
+  | 'opportunity_assessment'
 
 export type RelayTaskPriority = 'urgent' | 'high' | 'medium' | 'low'
 
