@@ -8,8 +8,11 @@ import {
 import { TODAY_FOLLOWUP_KINDS } from '@/lib/relay/today-counts'
 import {
   assignedKindToUnified,
+  commercialIntentFromAction,
+  commercialStageForTask,
   derivedTaskKind,
   derivedTaskPriority,
+  presentationForStage,
 } from '@/lib/tasks/task-priority-policy'
 import type { AssignedTaskRow, UnifiedTask } from '@/lib/tasks/types'
 
@@ -24,6 +27,9 @@ export function toUnifiedTaskFromAction(
   // Follow-ups appear because policy already marked them due — use createdAt as dueAt.
   // Replies / research do not invent deadlines.
   const dueAt = FOLLOWUP_SET.has(action.kind) ? action.createdAt : null
+  const commercialIntent = commercialIntentFromAction(action)
+  const stage = commercialStageForTask({ kind, source: 'DERIVED', commercialIntent })
+  const stagePresentation = presentationForStage(stage)
 
   return {
     id: `derived:${action.id}`,
@@ -53,6 +59,13 @@ export function toUnifiedTaskFromAction(
       label: primaryCtaLabel(action),
       href: actionDeepLink(action),
     },
+    stage,
+    commercialIntent,
+    nextAction: stagePresentation.nextAction,
+    evidence: action.proof?.trim() || action.whatHappened || action.whyItMatters || 'Inbound signal',
+    preparation: action.prepared?.trim() || stagePresentation.preparation,
+    nextMilestone: stagePresentation.nextMilestone,
+    preparationMinutes: null,
   }
 }
 
@@ -68,11 +81,15 @@ export function toUnifiedTaskFromAssigned(
     executionRepName?: string | null
     latestComment?: { body: string; authorName: string | null; createdAt: string } | null
     unreadCount?: number
+    preparationMinutes?: number | null
   },
 ): UnifiedTask {
   // An assigned task without a linked lead still has to open its detail —
   // falling back to `/tasks` made "View task" a no-op that just reloaded the list.
   const href = row.lead_id ? `/leads/${row.lead_id}` : `/tasks?task=${row.id}`
+  const kind = assignedKindToUnified(row.kind)
+  const stage = commercialStageForTask({ kind, source: 'ASSIGNED' })
+  const stagePresentation = presentationForStage(stage)
   const reason =
     row.kind === 'REQUEST_UPDATE'
       ? enrich?.createdByName
@@ -85,7 +102,7 @@ export function toUnifiedTaskFromAssigned(
   return {
     id: `assigned:${row.id}`,
     source: 'ASSIGNED',
-    kind: assignedKindToUnified(row.kind),
+    kind,
     title: row.title,
     reason,
     organizationId: row.organization_id,
@@ -123,6 +140,13 @@ export function toUnifiedTaskFromAssigned(
       label: row.lead_id ? 'Open lead' : 'View task',
       href,
     },
+    stage,
+    commercialIntent: 'commitment',
+    nextAction: stagePresentation.nextAction,
+    evidence: row.description?.trim() || 'Manager-assigned commitment',
+    preparation: stagePresentation.preparation,
+    nextMilestone: stagePresentation.nextMilestone,
+    preparationMinutes: enrich?.preparationMinutes ?? null,
   }
 }
 

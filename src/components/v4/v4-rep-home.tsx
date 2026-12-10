@@ -7,7 +7,7 @@
  * tasks → personal commitments → recent work history. All figures come from
  * RepWorkspaceData; nothing is invented here.
  */
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ChevronRight } from 'lucide-react'
@@ -151,6 +151,11 @@ export function V4RepHome({
 
   const targetProgressPct =
     isWorkingDay && targetTotal > 0 ? Math.min(100, Math.round((targetDone / targetTotal) * 100)) : 0
+  // One row expands at a time: the evidence, preparation and milestone are read
+  // in place, so the BD does not leave Today to know what to do.
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const toggleExpanded = (id: string) =>
+    setExpanded((current) => (current === id ? null : id))
 
   return (
     <div className="space-y-6">
@@ -255,35 +260,94 @@ export function V4RepHome({
           />
           {nextActions.length > 0 ? (
             <ol className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
-              {nextActions.map((action: DailyAction, index) => (
-                <li key={action.id} className="flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-bone">
-                  <Link
-                    href={action.destination}
-                    className="flex min-w-0 flex-1 items-start gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-                  >
-                    <span className="w-6 shrink-0 pt-0.5 text-[11px] font-medium tabular-nums text-stone">
-                      {String(index + 1).padStart(2, '0')}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-medium text-graphite">{action.profile}</p>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <V4PriorityMark priority={toPriority(fromUrgency(action.urgency))} />
-                        <p className="text-[14px] font-medium text-ink">{action.subject}</p>
-                      </div>
-                      <p className="mt-0.5 text-[12px] text-graphite">{action.reason}</p>
-                      <p className="mt-1 text-[11px] text-stone">{action.age}</p>
+              {nextActions.map((action: DailyAction, index) => {
+                const isOpen = expanded === action.id
+                const facts: Array<[string, string]> = [
+                  ['Why it matters', action.reason],
+                  ['Do this', action.nextAction?.trim() || 'Act on this now'],
+                  ['Evidence', action.evidence?.trim() || '—'],
+                  ['Prepare', action.preparation?.trim() || '—'],
+                  ['Next milestone', action.nextMilestone?.trim() || '—'],
+                ]
+                return (
+                  <li key={action.id} className="transition-colors hover:bg-bone">
+                    <div className="flex items-start gap-3 px-4 py-3.5">
+                      <Link
+                        href={action.destination}
+                        className="flex min-w-0 flex-1 items-start gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                      >
+                        <span className="w-6 shrink-0 pt-0.5 text-[11px] font-medium tabular-nums text-stone">
+                          {String(index + 1).padStart(2, '0')}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-medium text-graphite">{action.profile}</p>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <V4PriorityMark priority={toPriority(fromUrgency(action.urgency))} />
+                            <p className="text-[14px] font-medium text-ink">{action.subject}</p>
+                          </div>
+                          <p className="mt-0.5 text-[12px] text-graphite">{action.reason}</p>
+                          <p className="mt-1 text-[11px] text-stone">{action.age}</p>
+                        </div>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => router.push(action.destination)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-[12px] font-medium text-bone transition-colors hover:bg-cobalt-ink active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                      >
+                        {primaryActionLabel(action, inboxCtaById)}
+                        <ChevronRight className="size-3.5" aria-hidden />
+                      </button>
                     </div>
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => router.push(action.destination)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-[12px] font-medium text-bone transition-colors hover:bg-cobalt-ink active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-                  >
-                    {primaryActionLabel(action, inboxCtaById)}
-                    <ChevronRight className="size-3.5" aria-hidden />
-                  </button>
-                </li>
-              ))}
+                    <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        aria-controls={`today-prepare-${action.id}`}
+                        onClick={() => toggleExpanded(action.id)}
+                        className="inline-flex items-center gap-1 rounded-full border border-line bg-bone-raised px-2.5 py-1 text-[11px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                      >
+                        {isOpen ? 'Close preparation' : 'Prepare'}
+                        <ChevronRight
+                          className={`size-3 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${isOpen ? 'rotate-90' : ''}`}
+                          aria-hidden
+                        />
+                      </button>
+                      {action.preparationMinutes != null && (
+                        <span className="text-[11px] text-stone">
+                          {action.preparationMinutes}m in preparation
+                        </span>
+                      )}
+                      {action.leadId && (
+                        <Link
+                          href={`/leads/${action.leadId}`}
+                          className="text-[11px] font-medium text-graphite underline-offset-2 hover:text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                        >
+                          Record outcome
+                        </Link>
+                      )}
+                    </div>
+                    <div
+                      id={`today-prepare-${action.id}`}
+                      className={
+                        isOpen
+                          ? 'mx-4 mb-4 rounded-xl bg-bone/70 p-3 ring-1 ring-line/70'
+                          : 'hidden'
+                      }
+                    >
+                      <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-x-4">
+                        {facts.map(([label, value]) => (
+                          <div key={label} className="min-w-0">
+                            <dt className="text-[10px] font-medium uppercase tracking-[0.16em] text-stone">
+                              {label}
+                            </dt>
+                            <dd className="mt-0.5 text-[12px] text-ink">{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  </li>
+                )
+              })}
             </ol>
           ) : (
             <div className="mt-4 rounded-xl px-4 py-5 ring-1 ring-line">

@@ -8,6 +8,7 @@ import { orgToday } from '@/lib/org-clock'
 import {
   listAssignedTaskRows,
   listLatestTaskComments,
+  listTaskPreparationMinutes,
   listUnreadTaskCommentCounts,
   resolveTaskAssigneeScope,
 } from '@/lib/tasks/assigned-tasks'
@@ -139,9 +140,10 @@ export async function loadUnifiedTasks(input: {
   // Bounded preview: the list is already ordered by due/created, so the first
   // 200 assigned tasks carry the projection without an unbounded IN clause.
   const assignedIds = rows.map((row) => row.id).slice(0, 200)
-  const [latestComments, unreadByTask] = await Promise.all([
+  const [latestComments, unreadByTask, preparationByTask] = await Promise.all([
     listLatestTaskComments(client, auth, assignedIds),
     listUnreadTaskCommentCounts(client, auth),
+    listTaskPreparationMinutes(client, auth, assignedIds),
   ])
 
   const assigned: UnifiedTask[] = rows.map((row) =>
@@ -161,6 +163,7 @@ export async function loadUnifiedTasks(input: {
         : null,
       latestComment: latestComments.get(row.id) ?? null,
       unreadCount: unreadByTask.get(row.id) ?? 0,
+      preparationMinutes: preparationByTask.get(row.id) ?? null,
     }),
   )
 
