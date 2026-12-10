@@ -8,6 +8,7 @@ import {
   type CommunicationBenchmarkCase,
   type CommunicationBenchmarkResult,
 } from '@/lib/relay/message-forge'
+import type { DbClient } from '@/lib/db/types'
 
 
 export interface GoldenCase {
@@ -55,14 +56,18 @@ export interface EvalRunResult {
 export async function runEval(
   cases: GoldenCase[],
   promptVersion: string,
-  options?: { demo?: boolean },
+  options?: { demo?: boolean; organizationId?: string; budgetClient?: DbClient | null },
 ): Promise<EvalRunResult> {
   const caseResults: EvalCaseResult[] = []
 
   for (const c of cases) {
     let draft: DraftResult
     try {
-      draft = await generateDraft(c.input, { demo: options?.demo })
+      draft = await generateDraft(c.input, {
+        demo: options?.demo,
+        organizationId: options?.organizationId,
+        budgetClient: options?.budgetClient,
+      })
     } catch {
       caseResults.push({
         caseId: c.id,

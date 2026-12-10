@@ -5,24 +5,56 @@ import { runEvalHarness } from '@/app/api/eval/run/route'
 import type { Organization, Rep } from '@/lib/domain/types'
 import { safeErrorResponse } from '@/lib/errors'
 
-const CRON_SYSTEM_ORG: Organization = {
-  id: '00000000-0000-0000-0000-000000000000',
-  name: 'System',
-  plan: 'active',
-  billingCustomerId: null,
-  timezone: 'UTC',
-  workingDays: [1, 2, 3, 4, 5],
-  holidays: [],
-  createdAt: new Date(0).toISOString(),
+/**
+ * The eval harness is organization-scoped (golden set, rulebook, voice profile)
+ * and its model calls must charge a durable organization budget. The previous
+ * implementation attributed every run to a synthetic `00000000-…` system org
+ * that does not exist, so the golden set was always empty and the run failed
+ * closed. It now runs only for a real, configured organization.
+ *
+ * Disabled by default: with `RELAY_EVAL_ORGANIZATION_ID` unset the route returns
+ * `200 {skipped:true}` instead of failing closed. Set it to the org that owns
+ * the golden set to enable the off-peak run.
+ */
+export function configuredEvalOrganizationId(env: NodeJS.ProcessEnv = process.env): string | null {
+  const raw = env.RELAY_EVAL_ORGANIZATION_ID?.trim()
+  return raw ? raw : null
 }
 
-const CRON_SYSTEM_REP: Rep = {
-  id: '00000000-0000-0000-0000-000000000001',
-  name: 'Scheduled job',
-  role: 'admin',
-  organizationId: CRON_SYSTEM_ORG.id,
-  createdAt: new Date(0).toISOString(),
-  timezone: 'UTC',
+/** Admin-equivalent system rep for the one unattended action. */
+function systemRep(organizationId: string): Rep {
+  return {
+    id: '00000000-0000-0000-0000-000000000001',
+    name: 'Scheduled job',
+    role: 'admin',
+    organizationId,
+    createdAt: new Date(0).toISOString(),
+    timezone: 'UTC',
+  }
+}
+
+function systemOrganization(row: {
+  id: string
+  name: string
+  plan: string
+  billing_customer_id: string | null
+  timezone: string | null
+  working_days: number[] | null
+  holidays: Array<{ date: string; label?: string }> | null
+  created_at: string
+  settings?: Record<string, unknown> | null
+}): Organization {
+  return {
+    id: row.id,
+    name: row.name,
+    plan: row.plan as Organization['plan'],
+    billingCustomerId: row.billing_customer_id,
+    timezone: row.timezone ?? 'UTC',
+    workingDays: Array.isArray(row.working_days) ? row.working_days : [1, 2, 3, 4, 5],
+    holidays: Array.isArray(row.holidays) ? row.holidays : [],
+    createdAt: row.created_at,
+    settings: row.settings ?? {},
+  }
 }
 
 /**
@@ -41,10 +73,37 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unauthorized.' }, { status: auth.status })
   }
 
+  const organizationId = configuredEvalOrganizationId()
+  if (!organizationId) {
+    // Explicit disable: no org attribution, so no run and no spend.
+    return NextResponse.json({
+      skipped: true,
+      reason: 'eval cron disabled: set RELAY_EVAL_ORGANIZATION_ID to the organization that owns the golden set',
+    })
+  }
+
   try {
     const client = createServiceSupabase()
-    const store = new SupabaseStore(CRON_SYSTEM_REP, client, CRON_SYSTEM_ORG)
-    const { run, result } = await runEvalHarness(store, 'scheduled')
+    const { data, error } = await client
+      .from('organizations')
+      .select('id, name, plan, billing_customer_id, timezone, working_days, holidays, created_at, settings')
+      .eq('id', organizationId)
+      .maybeSingle()
+    if (error) throw error
+    if (!data) {
+      return NextResponse.json(
+        { error: `RELAY_EVAL_ORGANIZATION_ID ${organizationId} does not exist` },
+        { status: 503 },
+      )
+    }
+
+    const store = new SupabaseStore(systemRep(organizationId), client, systemOrganization(data))
+    // The org id and service client make the runtime's durable budget ledger
+    // reachable; without them the harness fails closed on every model call.
+    const { run, result } = await runEvalHarness(store, 'scheduled', {
+      organizationId,
+      budgetClient: client,
+    })
     return NextResponse.json({ run, result })
   } catch (err) {
     return safeErrorResponse(err, 500, 'Eval run failed.', 'eval/cron-run')

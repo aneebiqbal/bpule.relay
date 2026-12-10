@@ -4,6 +4,7 @@ import { createScoutStore } from '@/lib/store'
 import { runEval } from '@/lib/ai/eval'
 import type { DraftInput } from '@/lib/ai/draft'
 import { computeScore } from '@/lib/score/rubric'
+import type { DbClient } from '@/lib/db/types'
 
 function errorText(err: unknown, fallback: string): string {
   if (err instanceof Error && err.message) return err.message
@@ -46,7 +47,11 @@ export async function GET() {
 }
 
 /** Shared by this route's POST and the off-peak cron trigger at /api/eval/cron-run. */
-export async function runEvalHarness(store: ScoutStore, promptVersion: string) {
+export async function runEvalHarness(
+  store: ScoutStore,
+  promptVersion: string,
+  options?: { organizationId?: string; budgetClient?: DbClient | null },
+) {
   const goldenCases = await store.listGoldenSet()
   if (goldenCases.length === 0) {
     throw new Error('Golden set is empty. Add at least one case before running eval.')
@@ -111,7 +116,10 @@ export async function runEvalHarness(store: ScoutStore, promptVersion: string) {
   if (validCases.length === 0) {
     throw new Error('Golden set cases reference leads that are missing. Rebuild the golden set from existing leads.')
   }
-  const result = await runEval(validCases, promptVersion)
+  const result = await runEval(validCases, promptVersion, {
+    organizationId: options?.organizationId,
+    budgetClient: options?.budgetClient,
+  })
 
   const saved = await store.saveEvalRun({
     promptVersion: result.promptVersion,
