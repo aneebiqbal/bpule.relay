@@ -14,6 +14,8 @@ import {
   toVerificationStatus,
 } from '@/lib/email/contact-points'
 import { buildRevenueStrategy, shouldWriteMessage, sourceFromLead } from '@/lib/relay/revenue-strategy'
+import { resolveRecipientIdentity } from '@/lib/identity/contract'
+import { validateRecipientGreeting } from '@/lib/identity/greeting'
 import { factsFromCanonical } from '@/lib/relay/routing-context'
 import { buildResearchBrief } from '@/lib/email/research-brief'
 import { buildEmailStrategy } from '@/lib/email/strategy'
@@ -469,6 +471,18 @@ export async function sendPreparedEmail(input: {
   const subject = (input.subject ?? draft.subject ?? '').trim()
   if (!body || !subject) {
     throw new Error('Email subject and body are required.')
+  }
+
+  // A rep may edit the prepared body before sending. The recipient-identity
+  // gate must run on the final text, not only on the generated draft.
+  const greeting = validateRecipientGreeting(
+    body,
+    resolveRecipientIdentity({ contactName: lead.contactName }),
+  )
+  if (!greeting.ok && greeting.reason === 'wrong_recipient_name') {
+    throw new Error(
+      `Recipient identity check failed: the greeting does not name ${lead.contactName ?? 'the recipient'}.`,
+    )
   }
 
   const claim = draft.claimSafety ?? validateEmailClaims({

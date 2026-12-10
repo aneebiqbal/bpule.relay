@@ -358,6 +358,13 @@ export function LeadConversation({
   const identityWarning =
     cachedDraftIsActive && view.draftIdentity && !view.draftIdentity.ok ? view.draftIdentity : null
   const sendBlocked = Boolean(identityWarning)
+  // A stored name that is a company/email/handle/headline, or that matches the
+  // sending profile, is flagged for the rep. It never blocks a send: the
+  // greeting guard already omits an unreadable salutation.
+  const contaminatedIdentity =
+    view.contactIdentity && ['company', 'email', 'handle', 'headline', 'sender-name'].includes(view.contactIdentity.kind)
+      ? view.contactIdentity
+      : null
 
   return (
     // Thread variant sits under the page's ThreadHeader: flex-1 fills only the
@@ -451,6 +458,27 @@ export function LeadConversation({
                   <Sparkles className="size-3" aria-hidden="true" /> Rewrite with AI
                 </Button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {contaminatedIdentity && !identityWarning && (
+          <div role="status" className="border-t border-line bg-bone-raised/40 px-4 py-2.5 text-[12px] text-graphite">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-stone" aria-hidden="true" />
+              <p>
+                {contaminatedIdentity.kind === 'sender-name' ? (
+                  <>
+                    The stored name matches the sending profile’s own name. Confirm this is really the recipient
+                    before sending.
+                  </>
+                ) : (
+                  <>
+                    The stored name looks like a {contaminatedIdentity.kind}, not a person’s name. Relay omits the
+                    salutation until the identity is corrected.
+                  </>
+                )}
+              </p>
             </div>
           </div>
         )}

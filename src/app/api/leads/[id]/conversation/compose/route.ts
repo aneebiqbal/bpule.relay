@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createScoutStore } from '@/lib/store'
 import { safeErrorResponse } from '@/lib/errors'
 import { composeForLead } from '@/lib/conversation/service'
+import { ComposerContactBlockedError } from '@/lib/conversation/composer'
 import type { ComposeIntent, ReplyStrategy } from '@/lib/conversation/types'
 import { REPLY_STRATEGY_META } from '@/lib/conversation/types'
 import { captureMessageGeneration, findLatestSampleForLead } from '@/lib/dataset/service'
@@ -68,6 +69,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       model: composed.result.model,
     })
   } catch (error) {
+    if (error instanceof ComposerContactBlockedError) {
+      return NextResponse.json({ error: error.reason, code: 'contact_blocked' }, { status: 409 })
+    }
     return safeErrorResponse(error, 500, 'Could not write the message.', 'leads/conversation/compose')
   }
 }
