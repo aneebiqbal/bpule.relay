@@ -142,11 +142,14 @@ describe('commercial progression from canonical records', () => {
     expect(e.progression.wonContracts).toBe(1)
     expect(e.progression.agreedValue).toBe(5000)
     expect(e.progression.collectedRevenue).toBe(2000)
-    expect(e.progression.meetingsCompleted).toBe('NOT_TRACKED')
+    // No MEETING_PROPOSED / MEETING_COMPLETED events in this fixture, but the
+    // funnel now owns both metrics, so they are real zeros, not missing tracking.
+    expect(e.progression.meetingsProposed).toBe(0)
+    expect(e.progression.meetingsCompleted).toBe(0)
+    expect(e.missingTracking).not.toContain('meetingsCompleted')
+    expect(e.missingTracking).not.toContain('meetingsProposed')
     // Written-off contracts never inflate won or agreed value.
     expect(e.progression.agreedValue).not.toBe(14000)
-    expect(e.missingTracking).toContain('meetingsCompleted')
-    expect(e.missingTracking).toContain('meetingsProposed')
   })
 
   it('identifies the largest recorded-stage drop-off', () => {
