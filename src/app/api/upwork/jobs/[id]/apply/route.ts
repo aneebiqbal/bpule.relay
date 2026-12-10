@@ -11,6 +11,9 @@ import { FOLLOWUP_POLICY } from '@/lib/upwork/lifecycle'
 import { canActOnUpworkJob } from '@/lib/upwork/scope'
 import { createAssignedTask } from '@/lib/tasks/assigned-tasks'
 import type { UpworkScreeningAnswer } from '@/lib/domain/types'
+import { loadSenderProfiles } from '@/lib/relay/routing-context'
+import { matchUpworkJob, type UpworkJobMatchItem } from '@/lib/upwork/match'
+import { buildApplicationFitEvidence } from '@/lib/upwork/application-fit'
 
 // A job scoring below this is not recommended for a Connect spend — see
 // verdictFor() in upwork-rubric.ts. The client disables the button, but this
@@ -149,6 +152,20 @@ export async function POST(
 
   const revenueIdentityId = sender.assignedIdentityIds[0] ?? null
 
+  // Qualification evidence is deterministic: the job's stored canonical score
+  // and breakdown plus the chosen sender's canonical profile match. A ranking
+  // failure must never block the application, so it degrades to no match.
+  let senderMatch: UpworkJobMatchItem | null = null
+  try {
+    const eligibleProfileIds = new Set(upworkProfiles.map((a) => a.profile.id))
+    const senders = await loadSenderProfiles(store.getSupabaseClient(), authCtx.orgId, actingRepId, eligibleProfileIds)
+    senderMatch = matchUpworkJob(job, senders, eligibleProfileIds, job.revenueIdentityId ?? null)
+      .matches.find((m) => m.profileId === sender.profile.id) ?? null
+  } catch (matchErr) {
+    console.warn('[upwork/apply] profile match unavailable:', matchErr instanceof Error ? matchErr.message : matchErr)
+  }
+  const fitEvidence = buildApplicationFitEvidence(job, senderMatch)
+
   try {
     const { application, created } = await store.submitUpworkApplication({
       jobId,
@@ -162,6 +179,10 @@ export async function POST(
       screeningAnswers,
       connectsSpent,
       boostConnects,
+      fitScore: fitEvidence.fitScore,
+      fitReason: fitEvidence.fitReason,
+      risks: fitEvidence.risks,
+      profileMatch: fitEvidence.profileMatch,
     })
 
     // The first follow-up enters the canonical task engine — no second

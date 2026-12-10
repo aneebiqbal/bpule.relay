@@ -3632,6 +3632,10 @@ export class SupabaseStore implements ScoutStore {
     screeningAnswers?: UpworkScreeningAnswer[]
     connectsSpent?: number | null
     boostConnects?: number
+    fitScore?: number | null
+    fitReason?: string | null
+    risks?: string[]
+    profileMatch?: unknown
   }): Promise<{ application: UpworkApplication; created: boolean }> {
     // Idempotency: a retry or double-click must not create a second application,
     // a second submission event, or a second first-follow-up task.
@@ -3649,6 +3653,10 @@ export class SupabaseStore implements ScoutStore {
       p_screening_answers: JSON.stringify(input.screeningAnswers ?? []),
       p_connects_spent: input.connectsSpent ?? null,
       p_boost_connects: input.boostConnects ?? 0,
+      p_fit_score: input.fitScore ?? null,
+      p_fit_reason: input.fitReason ?? null,
+      p_risks: JSON.stringify(input.risks ?? []),
+      p_profile_match: input.profileMatch ? JSON.stringify(input.profileMatch) : null,
     })
     if (error) throw error
     const application = await this.getUpworkApplication(input.jobId)
@@ -9962,6 +9970,11 @@ export function mapUpworkApplication(r: Row): UpworkApplication {
     connectsSpent: (r.connects_spent as number) ?? null,
     boostConnects: (r.boost_connects as number) ?? 0,
     screeningAnswers: (r.screening_answers as UpworkScreeningAnswer[]) ?? [],
+    fitScore: (r.fit_score as number) ?? null,
+    fitReason: (r.fit_reason as string) || null,
+    risks: (r.risks as string[]) ?? [],
+    profileMatch: r.profile_match ?? null,
+    fitEvidenceRetrospective: (r.fit_evidence_retrospective as boolean) ?? false,
     firstReplyAt: (r.first_reply_at as string) ?? null,
     latestReplyAt: (r.latest_reply_at as string) ?? null,
     interviewAt: (r.interview_at as string) ?? null,

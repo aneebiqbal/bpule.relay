@@ -313,6 +313,14 @@ export interface UpworkApplication {
   connectsSpent: number | null
   boostConnects: number
   screeningAnswers: UpworkScreeningAnswer[]
+  /** Qualification evidence captured at submission (canonical 0–100 fit score). */
+  fitScore: number | null
+  fitReason: string | null
+  risks: string[]
+  /** Chosen sender's profile-match snapshot, or null when ranking was unavailable. */
+  profileMatch: unknown
+  /** True only for rows repaired by the retrospective backfill. */
+  fitEvidenceRetrospective: boolean
   firstReplyAt: string | null
   latestReplyAt: string | null
   interviewAt: string | null
