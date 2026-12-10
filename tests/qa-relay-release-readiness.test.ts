@@ -337,6 +337,17 @@ describe('AI budget failure recovery', () => {
     expect(reservation.cents).toBeUndefined()
   })
 
+  it('reads the SQL-adapter row shape (array-wrapped jsonb)', async () => {
+    // Neon/Postgres adapters return `select * from fn(...)` rows; Supabase
+    // returns the jsonb value directly. Both must work under RELAY_DB_PROVIDER=postgres.
+    const reservation = await reserveRelayAiBudget(
+      clientReturning({ data: [{ relay_ai_reserve: { ok: true, calls: 3, cents: 15 } }], error: null }),
+      ORG,
+      5,
+    )
+    expect(reservation).toMatchObject({ ok: true, calls: 3, cents: 15 })
+  })
+
   it('makes the ledger reservation atomic and reversible in SQL', () => {
     const sql = migrationSql(BUDGET_MIGRATION)
     expect(sql).toMatch(/security\s+definer/i)

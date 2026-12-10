@@ -99,6 +99,17 @@ function jobsClient(initial: JobRow[] = []) {
 
   const client = {
     from(table: string) {
+      if (table === 'organization_roles') {
+        // No recipients configured: the dead-letter alert is a no-op.
+        const rolesQuery: Record<string, unknown> = {
+          select: () => rolesQuery,
+          eq: () => rolesQuery,
+          in: () => rolesQuery,
+          then: (resolve: (value: unknown) => unknown) =>
+            Promise.resolve({ data: [], error: null }).then(resolve),
+        }
+        return rolesQuery
+      }
       if (table !== 'operational_jobs') throw new Error(`unexpected table ${table}`)
       return makeQuery()
     },
@@ -251,6 +262,14 @@ function createResearchStore(options: FakeStoreOptions = {}) {
       }
       return { ok: true, calls: 1, cents }
     },
+    releaseAiBudget: async (_organizationId, cents) => {
+      if (ledger) {
+        ledger.calls = Math.max(0, ledger.calls - 1)
+        ledger.cents = Math.max(0, ledger.cents - cents)
+        return { ok: true, calls: ledger.calls, cents: ledger.cents }
+      }
+      return { ok: true }
+    },
   }
   return { store, runs, appended, reserved, ledger }
 }
@@ -282,7 +301,7 @@ describe('RESEARCH BUDGET', () => {
     expect(infer).not.toHaveBeenCalled()
   })
 
-  it('a failed model call fails the run and still respects the cap', async () => {
+  it('a failed model call fails the run without consuming the reservation', async () => {
     const ledger = { calls: 0, cents: 0, dailyCalls: 1, dailyCents: 100 }
     const { store } = createResearchStore({ ledger })
     const infer = vi.fn(async () => {
@@ -296,11 +315,29 @@ describe('RESEARCH BUDGET', () => {
       infer,
     })
 
-    // The failure is honest: no silent success, and the attempt consumed one
-    // reservation against the cap.
+    // Honest failure, and the unused reservation comes back so the ledger does
+    // not permanently over-count an attempt that never reached the model.
     expect(first.run.status).toBe('failed')
     expect(first.run.error).toContain('provider exploded')
     expect(first.run.aiCalls).toBe(0)
+    expect(ledger.calls).toBe(0)
+    expect(ledger.cents).toBe(0)
+  })
+
+  it('a successful model call consumes the reservation and enforces the cap', async () => {
+    const ledger = { calls: 0, cents: 0, dailyCalls: 1, dailyCents: 100 }
+    const { store } = createResearchStore({ ledger })
+    const infer = vi.fn(async () => 'brief')
+
+    const first = await startDossierResearch(store, ACTOR, {
+      dossierId: DOSSIER.id,
+      query: 'Acme pipeline modernization',
+      dossier: DOSSIER,
+      infer,
+    })
+
+    expect(first.run.status).toBe('succeeded')
+    expect(first.run.aiCalls).toBe(1)
     expect(ledger.calls).toBe(1)
 
     // The next run is refused rather than silently exceeding the cap.
@@ -358,6 +395,17 @@ function diagnosticsClient(options: { error?: { message: string }; jobs?: JobRow
   const jobs = (options.jobs ?? []).map((row) => ({ ...row }))
   const client = {
     from(table: string) {
+      if (table === 'operational_job_last_success') {
+        const empty: Record<string, unknown> = {
+          select: () => empty,
+          eq: () => empty,
+          order: () => empty,
+          limit: async () => ({ data: [], error: null }),
+          then: (resolve: (value: unknown) => unknown) =>
+            Promise.resolve({ data: [], error: null }).then(resolve),
+        }
+        return empty
+      }
       if (table !== 'operational_jobs') throw new Error(`unexpected table ${table}`)
       let stateFilter = ''
       let countOnly = false
@@ -371,6 +419,7 @@ function diagnosticsClient(options: { error?: { message: string }; jobs?: JobRow
           if (column === 'state') stateFilter = String(value)
           return query
         },
+        lte: () => query,
         order: () => query,
         limit: () => {
           limitCalled = true
@@ -434,7 +483,15 @@ describe('SCHEDULER DIAGNOSTICS', () => {
       diagnosticsClient({ error: { message: 'relation does not exist' } }),
       ORG,
     )
-    expect(diagnostics).toEqual({ pendingJobs: 0, runningJobs: 0, deadJobs: 0, lastCycle: null })
+    expect(diagnostics).toEqual({
+      pendingJobs: 0,
+      runningJobs: 0,
+      deadJobs: 0,
+      staleRunningJobs: 0,
+      recentDeadJobs: [],
+      lastSuccess: null,
+      lastCycle: null,
+    })
   })
 })
 

@@ -19,6 +19,8 @@ export interface TeamMembership {
 export interface AuthContext {
   repId: string
   orgId: string
+  /** Auth-provider user id; the DB adapter puts it in `app.current_user_id`. */
+  authUserId?: string
   orgName: string
   organizationRole: OrganizationRole
   teamMemberships: TeamMembership[]
@@ -45,6 +47,7 @@ async function resolveAuthContext(): Promise<AuthContext | null> {
     return {
       repId: user.rep.id,
       orgId: user.organization.id,
+      authUserId: user.authUserId,
       orgName: user.organization.name,
       organizationRole: demoRole,
       teamMemberships: [],
@@ -153,6 +156,7 @@ async function resolveAuthContext(): Promise<AuthContext | null> {
   return {
     repId: user.rep.id,
     orgId: user.organization.id,
+    authUserId: user.authUserId,
     orgName: user.organization.name,
     organizationRole,
     teamMemberships,

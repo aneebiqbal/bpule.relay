@@ -1,6 +1,6 @@
 type Row = Record<string, any>
 
-type FilterOp = 'eq' | 'neq' | 'gte' | 'lt' | 'is' | 'in'
+type FilterOp = 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'is' | 'in'
 
 interface Filter {
   field: string
@@ -165,6 +165,11 @@ class FakeQueryBuilder implements PromiseLike<{ data: any; error: Error | null; 
     return this
   }
 
+  gt(field: string, value: any) {
+    this.filters.push({ field, op: 'gt', value })
+    return this
+  }
+
   gte(field: string, value: any) {
     this.filters.push({ field, op: 'gte', value })
     return this
@@ -177,6 +182,11 @@ class FakeQueryBuilder implements PromiseLike<{ data: any; error: Error | null; 
 
   lt(field: string, value: any) {
     this.filters.push({ field, op: 'lt', value })
+    return this
+  }
+
+  lte(field: string, value: any) {
+    this.filters.push({ field, op: 'lte', value })
     return this
   }
 
@@ -235,8 +245,10 @@ class FakeQueryBuilder implements PromiseLike<{ data: any; error: Error | null; 
       const value = row[f.field]
       if (f.op === 'eq') return value === f.value
       if (f.op === 'neq') return value !== f.value
+      if (f.op === 'gt') return value > f.value
       if (f.op === 'gte') return value >= f.value
       if (f.op === 'lt') return value < f.value
+      if (f.op === 'lte') return value <= f.value
       if (f.op === 'is') return f.value === 'null' ? value == null : value != null
       if (f.op === 'in') return Array.isArray(f.value) && f.value.includes(value)
       return true

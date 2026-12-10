@@ -42,6 +42,10 @@ export const SERVICE_CLIENT_ALLOWLIST: ReadonlyArray<{ prefix: string; reason: s
 
   // Documented fail-closed tables.
   { prefix: 'src/app/api/admin/performance/config/', reason: 'performance_config has no RLS policy (fail-closed); migration needed' },
+  // operational_jobs is fail-closed (RLS enabled, no policy by design), so the
+  // cancel/replay control must use the service client. The route gates on
+  // VIEW_TEAM_ANALYTICS and scopes every write to the caller's organization.
+  { prefix: 'src/app/api/admin/jobs/', reason: 'operational_jobs has no RLS policy (fail-closed by design); route is manager/admin gated and org-scoped' },
 
   // CV object download. The route enforces profile access (admin or owner) before
   // the storage read; object storage is not RLS-scoped, so the service client is

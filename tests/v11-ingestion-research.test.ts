@@ -222,6 +222,7 @@ describe('cached research reuse', () => {
       get: async () => cached,
       findCached: async () => cached,
       reserveAiBudget: async () => ({ ok: true, calls: 1, cents: 1 }),
+      releaseAiBudget: async () => ({ ok: true }),
     }
     const infer = vi.fn(async () => 'must not run')
 
