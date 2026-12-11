@@ -10,12 +10,13 @@
  */
 import { Suspense, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { cn } from 'cn'
 import { V4Chip, V4Empty, V4Panel, V4StatStrip } from '@/components/v4/primitives'
 import { ChannelBadge } from '@/components/ui/channel-badge'
 import { ManagePeopleDialog } from '@/components/coverage/manage-people-dialog'
 import { channelLabel } from '@/lib/profiles/channel'
+import { profileCoverageStatus } from '@/lib/profiles/display'
 import type { TeamProfileDirectoryRow, TeamProfileChannelDetail } from '@/lib/team/profiles'
 import { AddProfileWizard } from './add-profile-wizard'
 
@@ -245,7 +246,7 @@ function TeamProfilesTableInner({
               <tr className="border-b border-line text-[10px] uppercase tracking-[0.12em] text-stone">
                 <th className="px-4 py-2 font-medium">Person</th>
                 <th className="px-4 py-2 font-medium">Channels</th>
-                <th className="px-4 py-2 font-medium">Primary</th>
+                <th className="px-4 py-2 font-medium">Team</th>
                 <th className="px-4 py-2 font-medium">Working</th>
                 <th className="px-4 py-2 font-medium">Today</th>
                 <th className="px-4 py-2 font-medium">Status</th>
@@ -305,6 +306,115 @@ function TeamProfilesTableInner({
   )
 }
 
+/** Inline coverage status: primary owner, backup-only, or unassigned. */
+function CoverageChip({ profile }: { profile: TeamProfileDirectoryRow }) {
+  const status = profileCoverageStatus(profile)
+  return <V4Chip tone={status.tone}>{status.label}</V4Chip>
+}
+
+/**
+ * Inline assign/reassign for one profile row.
+ *
+ * One canonical writer: `/api/team/profiles/[profileId]/coverage`, called per
+ * channel so a person with several channels is staffed consistently. The
+ * control never navigates; `router.refresh()` re-renders the server directory.
+ */
+function ProfileAssignmentControls({
+  profile,
+  reps,
+  canManageIdentities,
+}: {
+  profile: TeamProfileDirectoryRow
+  reps: RepOption[]
+  canManageIdentities: boolean
+}) {
+  const router = useRouter()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const channels = profile.channelDetails
+
+  const primaryOptions = useMemo(() => {
+    const rows = reps.map((rep) => ({ id: rep.id, name: rep.name }))
+    if (profile.primaryRepId && !rows.some((row) => row.id === profile.primaryRepId)) {
+      rows.unshift({ id: profile.primaryRepId, name: profile.primaryRepName ?? 'Unknown' })
+    }
+    return rows
+  }, [reps, profile.primaryRepId, profile.primaryRepName])
+
+  const takenRepIds = useMemo(
+    () => new Set(channels.flatMap((channel) => [...channel.operatorRepIds, ...channel.backupRepIds])),
+    [channels],
+  )
+  const availableBackups = reps.filter((rep) => rep.id !== profile.primaryRepId && !takenRepIds.has(rep.id))
+
+  if (!canManageIdentities || channels.length === 0) return null
+
+  async function apply(draft: { primaryRepId?: string; backupRepId?: string }) {
+    const primary = draft.primaryRepId ?? profile.primaryRepId ?? channels[0]?.primaryRepId ?? ''
+    if (!primary) {
+      setError('Choose a primary operator first.')
+      return
+    }
+    setPending(true)
+    setError(null)
+    const results = await Promise.all(
+      channels.map((channel) => {
+        const operators = channel.operatorRepIds.filter((id) => id && id !== primary)
+        const backups = [...channel.backupRepIds, ...(draft.backupRepId ? [draft.backupRepId] : [])].filter(
+          (id, index, all) => Boolean(id) && id !== primary && !operators.includes(id) && all.indexOf(id) === index,
+        )
+        return fetch(`/api/team/profiles/${profile.profileId}/coverage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            identityId: channel.identityId,
+            primaryRepId: primary,
+            operators: operators.map((repId, index) => ({ repId, priority: index + 1 })),
+            backups: backups.map((repId, index) => ({ repId, priority: index + 1 })),
+          }),
+        }).then((res) => res.json().then((body) => ({ ok: res.ok, body })))
+      }),
+    )
+    const failed = results.filter((result) => !result.ok)
+    if (failed.length > 0) {
+      setError((failed[0].body as { error?: string } | null)?.error ?? 'Could not save the assignment.')
+    }
+    if (failed.length < results.length) router.refresh()
+    setPending(false)
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <select
+        value={profile.primaryRepId ?? ''}
+        onChange={(event) => event.target.value && void apply({ primaryRepId: event.target.value })}
+        disabled={pending}
+        aria-label={`Primary operator for ${profile.profileName}`}
+        className="h-8 rounded-md border border-line bg-bone-raised px-2 text-[12px] text-ink disabled:opacity-50"
+      >
+        <option value="">{profile.primaryRepId ? 'Change primary…' : 'Assign primary…'}</option>
+        {primaryOptions.map((rep) => (
+          <option key={rep.id} value={rep.id}>{rep.name}</option>
+        ))}
+      </select>
+      <select
+        value=""
+        onChange={(event) => event.target.value && void apply({ backupRepId: event.target.value })}
+        disabled={pending || availableBackups.length === 0}
+        aria-label={`Assign a backup to ${profile.profileName}`}
+        className="h-8 rounded-md border border-line bg-bone-raised px-2 text-[12px] text-ink disabled:opacity-50"
+      >
+        <option value="">Add backup…</option>
+        {availableBackups.map((rep) => (
+          <option key={rep.id} value={rep.id}>{rep.name}</option>
+        ))}
+      </select>
+      {pending && <span className="text-[11px] text-stone">Saving…</span>}
+      {error && <span role="alert" className="text-[11px] text-status-danger">{error}</span>}
+    </div>
+  )
+}
+
 /** One person: header row plus their channels as children. */
 function PersonRow({
   profile,
@@ -336,7 +446,10 @@ function PersonRow({
   return (
     <>
       <tr className="border-b border-line/60 align-top last:border-0">
-        <td className="px-4 py-3 text-[13px] font-medium text-ink">{profile.profileName}</td>
+        <td className="px-4 py-3 text-[13px] font-medium text-ink">
+          {profile.profileName}
+          <div className="mt-1"><CoverageChip profile={profile} /></div>
+        </td>
         <td className="px-4 py-3 text-[12px] text-graphite">
           <span className="flex flex-wrap gap-1">
             {profile.channels.length > 0
@@ -346,6 +459,9 @@ function PersonRow({
         </td>
         <td className="px-4 py-3 text-[12px] font-medium text-ink">
           {primaryNames.length > 0 ? primaryNames.join(', ') : <span className="font-normal text-status-warning">No primary</span>}
+          <div className="mt-1.5">
+            <ProfileAssignmentControls profile={profile} reps={reps} canManageIdentities={canManageIdentities} />
+          </div>
         </td>
         <td className="px-4 py-3 text-[12px] text-graphite">
           {operatorNames.length > 0 ? operatorNames.join(', ') : '—'}
@@ -493,6 +609,7 @@ function MobilePersonCard({
               ? profile.channels.map((channel, index) => <ChannelBadge key={`${profile.profileId}-${index}`} channel={channel} />)
               : '—'}
           </p>
+          <div className="mt-1"><CoverageChip profile={profile} /></div>
         </div>
         <V4Chip tone={STATUS_TONE[profile.status ?? ''] ?? 'neutral'}>{statusLabel(profile.status)}</V4Chip>
       </div>
@@ -550,6 +667,9 @@ function MobilePersonCard({
           ))}
         </ul>
       )}
+      <div className="mt-2">
+        <ProfileAssignmentControls profile={profile} reps={reps} canManageIdentities={canManageIdentities} />
+      </div>
       <div className="mt-2.5">
         <ProgressCell completed={profile.completedCount} target={profile.targetCount} />
       </div>

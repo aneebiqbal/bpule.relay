@@ -28,3 +28,18 @@ export function normalizeExternalUrl(value: string | null | undefined): string |
 export function remainingOf(expected: number, completed: number): number {
   return Math.max(0, Math.max(0, expected) - Math.max(0, completed))
 }
+
+export type ProfileCoverageTone = 'success' | 'info' | 'warning'
+
+/**
+ * The one coverage label for a profile row: a primary owner wins, then a
+ * backup-only profile, then unassigned. Pure — safe to import from the client.
+ */
+export function profileCoverageStatus(input: {
+  primaryRepName?: string | null
+  backups?: ReadonlyArray<unknown>
+}): { tone: ProfileCoverageTone; label: string } {
+  if (input.primaryRepName) return { tone: 'success', label: 'Primary' }
+  if ((input.backups ?? []).length > 0) return { tone: 'info', label: 'Backup only' }
+  return { tone: 'warning', label: 'Unassigned' }
+}

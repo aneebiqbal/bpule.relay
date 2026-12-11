@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getAuthContext, can } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
-import { assignPrimaryResponsibility } from '@/lib/profiles/assignment'
+import { assignBackupResponsibility, assignPrimaryResponsibility } from '@/lib/profiles/assignment'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,13 +30,17 @@ interface OnboardingBody {
   profile?: {
     fullName?: string
     title?: string
+    company?: string
     summary?: string
     skills?: string[]
     profileUrl?: string
     headline?: string
   }
   channels?: ChannelInput[]
+  /** Optional: a profile may exist before an operator is assigned. */
   repId?: string
+  /** Optional backup seat, applied to every created channel. */
+  backupRepId?: string
 }
 
 interface OnboardingResult {
@@ -72,7 +76,7 @@ export async function POST(request: Request) {
   }
 
   const repId = typeof body.repId === 'string' ? body.repId : ''
-  if (!repId) return NextResponse.json({ error: 'repId is required.' }, { status: 400 })
+  const backupRepId = typeof body.backupRepId === 'string' ? body.backupRepId : ''
 
   const supabase = await createServerSupabase()
 
@@ -80,18 +84,25 @@ export async function POST(request: Request) {
     (channel): channel is ChannelInput =>
       Boolean(channel && channel.channel && channel.identityName?.trim()),
   )
-  if (channels.length === 0) {
-    return NextResponse.json({ error: 'Select at least one channel.' }, { status: 400 })
+  const fullName = body.profile?.fullName?.trim() ?? ''
+  if (channels.length === 0 && !body.profileId && !fullName) {
+    return NextResponse.json({ error: 'A name is required.' }, { status: 400 })
   }
 
   // Each channel may name its own assignee; every named rep must be in the org.
-  const namedRepIds = [...new Set(channels.map((channel) => channel.repId ?? repId).filter(Boolean))]
-  const { data: repRows, error: repError } = await supabase
-    .from('reps').select('id').eq('organization_id', ctx.orgId).in('id', namedRepIds).limit(200)
-  if (repError) return NextResponse.json({ error: repError.message }, { status: 500 })
-  const knownReps = new Set(((repRows ?? []) as Array<{ id: string }>).map((row) => row.id))
-  const foreign = namedRepIds.find((id) => !knownReps.has(id))
-  if (foreign) return NextResponse.json({ error: 'A named rep is not in your organization.' }, { status: 404 })
+  const namedRepIds = [
+    ...new Set(
+      [repId, backupRepId, ...channels.map((channel) => channel.repId ?? repId)].filter(Boolean),
+    ),
+  ]
+  if (namedRepIds.length > 0) {
+    const { data: repRows, error: repError } = await supabase
+      .from('reps').select('id').eq('organization_id', ctx.orgId).in('id', namedRepIds).limit(200)
+    if (repError) return NextResponse.json({ error: repError.message }, { status: 500 })
+    const knownReps = new Set(((repRows ?? []) as Array<{ id: string }>).map((row) => row.id))
+    const foreign = namedRepIds.find((id) => !knownReps.has(id))
+    if (foreign) return NextResponse.json({ error: 'A named rep is not in your organization.' }, { status: 404 })
+  }
 
   const result: OnboardingResult = {
     status: 'ready',
@@ -123,11 +134,12 @@ export async function POST(request: Request) {
         .from('profiles')
         .insert({
           organization_id: ctx.orgId,
-          rep_id: repId,
+          rep_id: repId || null,
           platform: channels.some((channel) => channel.channel === 'upwork') ? 'upwork' : 'linkedin',
           label: body.profile?.fullName?.trim() || channels[0].identityName.trim(),
           full_name: body.profile?.fullName?.trim() || null,
           current_role: body.profile?.title?.trim() || null,
+          company: body.profile?.company?.trim() || null,
           professional_summary: body.profile?.summary?.trim() || null,
           primary_skills: body.profile?.skills ?? [],
           profile_url: body.profile?.profileUrl?.trim() || null,
@@ -183,7 +195,7 @@ export async function POST(request: Request) {
     }
   }
 
-  if (result.identities.length === 0) {
+  if (channels.length > 0 && result.identities.length === 0) {
     result.status = 'failed'
     result.failed = 'identities'
     return NextResponse.json(result)
@@ -191,29 +203,47 @@ export async function POST(request: Request) {
 
   // 3. Assign every created identity to its channel's rep as PRIMARY. The
   //    canonical assignment also installs the execution row and the default
-  //    target pack, so a fresh profile is workable immediately.
+  //    target pack, so a fresh profile is workable immediately. A profile with
+  //    no operator is left unassigned on purpose — it still exists and is
+  //    assignable inline from Team → Profiles.
   const repIdByChannel = new Map<string, string>(channels.map((channel) => [channel.channel, channel.repId ?? repId]))
+  let assignedCount = 0
   for (const identity of result.identities) {
     const identityRepId = repIdByChannel.get(identity.channel) ?? repId
-    try {
-      await assignPrimaryResponsibility(supabase, {
-        orgId: ctx.orgId,
-        identityId: identity.id,
-        repId: identityRepId,
-        actorRepId: ctx.repId,
-        ensureTargets: true,
-      })
-      result.assignments.push({ repId: identityRepId, identityId: identity.id })
-    } catch (error) {
-      result.errors.push(
-        error instanceof Error && error.message === 'IDENTITY_HAS_NO_PROFILE'
-          ? `Could not assign the ${identity.channel} identity: no linked person.`
-          : `Could not assign the ${identity.channel} identity.`,
-      )
+    if (identityRepId) {
+      try {
+        await assignPrimaryResponsibility(supabase, {
+          orgId: ctx.orgId,
+          identityId: identity.id,
+          repId: identityRepId,
+          actorRepId: ctx.repId,
+          ensureTargets: true,
+        })
+        result.assignments.push({ repId: identityRepId, identityId: identity.id })
+        assignedCount += 1
+      } catch (error) {
+        result.errors.push(
+          error instanceof Error && error.message === 'IDENTITY_HAS_NO_PROFILE'
+            ? `Could not assign the ${identity.channel} identity: no linked person.`
+            : `Could not assign the ${identity.channel} identity.`,
+        )
+      }
+    }
+    if (backupRepId && backupRepId !== identityRepId) {
+      try {
+        await assignBackupResponsibility(supabase, {
+          orgId: ctx.orgId,
+          identityId: identity.id,
+          repId: backupRepId,
+          actorRepId: ctx.repId,
+        })
+      } catch {
+        result.errors.push(`Could not assign the backup to the ${identity.channel} identity.`)
+      }
     }
   }
 
-  if (result.assignments.length < result.identities.length) {
+  if (repId && assignedCount < result.identities.length) {
     result.status = 'partial'
     result.failed = 'assign'
   }
