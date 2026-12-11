@@ -17,8 +17,12 @@ import { activityLabel } from '@/lib/accountability/default-targets'
 import type { ActivityType } from '@/lib/domain/types'
 import type { RepSurfaceCompleted } from './surface'
 
-/** Source ids the canonical store writes for real sends / captures / applies. */
-const SYSTEM_SOURCE_PREFIXES = ['activity:', 'canonical:']
+/**
+ * Source ids the canonical store writes for real sends / captures / applies.
+ * `reply:` and `prospect_capture:` are system credits too; treating them as
+ * manual made the Rep surface over-report rep-logged work.
+ */
+const SYSTEM_SOURCE_PREFIXES = ['activity:', 'canonical:', 'reply:', 'prospect_capture:']
 
 /** A credit is manual when at least one source id is not a system credit. */
 export function isManualCredit(sourceIds: readonly string[] | null | undefined): boolean {
