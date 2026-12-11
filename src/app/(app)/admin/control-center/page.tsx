@@ -27,7 +27,6 @@ export default async function AdminControlCenterPage({
   return (
     <ControlCenter
       profiles={profiles.rows}
-      businessDate={profiles.businessDate}
       report={reconciliation}
       isAdmin={ctx.auth.isAdmin || ctx.auth.isOwner}
     />
