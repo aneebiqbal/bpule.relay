@@ -256,3 +256,86 @@ cache and authorship checks. Screenshots land in `qa-artifacts/v15/`.
 - The V15 agent branches (`feat/v15-ia`, `-profiles`, `-channels`, `-tasks`,
   `-rep`, `-owner`) were not merged by this addendum; the orchestrator should
   integrate them with these fixes.
+
+---
+
+# V15 completion addendum (2026-12-11)
+
+The eight `feat/v15-*` branches were integrated into `feat/relay-v15`, verified
+as one application, simplified, merged to `main` and deployed. This section
+records the additional defects found during integrated verification and their
+fixes. It supersedes the "not merged / not forced live" caveats above.
+
+## Additional fixes
+
+### BUG-64 — Upwork analyzer cache collision
+The shared AI runtime cache keys on the prompt. The Upwork extraction prompt is
+clipped to 10,000 chars, so two job posts sharing a 10k prefix collided and an
+edit past the clip returned the stale extraction for 15 minutes. Fixed by
+adding a `cacheSalt` to `generate()` and salting the Upwork extract, proposal
+and reply calls with a hash of the full content
+(`src/lib/ai/cache.ts`, `src/lib/ai/runtime/index.ts`, `src/lib/upwork-v2.ts`,
+`src/app/api/upwork/jobs/[id]/generate/route.ts`, `…/reply/route.ts`).
+Regression: `tests/v15-bug64-upwork-cache.test.ts` asserts the analyzer salts
+with the full text (tail edit changes the key; identical content reuses).
+
+### BUG-65 — one presenter per failure
+A third presenter was found: the global fetch wrapper in
+`src/components/ui/toast.tsx` toasted every failed API mutation in addition to
+the caller's inline error. It now honours an explicit `X-Relay-Handle-Error`
+header sent by callers that render their own error (lead draft/contact/reply,
+Upwork extract/generate/reply, prospect analyze, conversation compose). Also:
+a failed lead generation now restores the rep's unsaved draft
+(`draftBufferRef`), failed Upwork regeneration keeps the previous proposal,
+reply errors are `role="alert"`, and lead action failures surface in the visible
+alert. Forced-failure probe: `scripts/qa/v15-bug65-probe.mjs` (one visible
+error + Retry; Retry issues a fresh request).
+
+### ENH-04 — freshness in the generation path
+- Fixed an operator-precedence bug in `selectEvidenceForObjective` that turned
+  a supplied `ageDays` into `null` when `publishedAt` was absent.
+- Undated evidence can no longer independently trigger outreach: a pitch needs a
+  dated in-window signal, a direct verbatim quote, a first-party turn, or the
+  canonical external-need flag. Undated derived signals (paraphrases, inferred
+  problems, hiring signals) are not `safeToMention`.
+- Upwork apply now refuses jobs older than the 30-day window
+  (`src/app/api/upwork/jobs/[id]/apply/route.ts`).
+- The conversation composer labels signal evidence as background, never a
+  verified current fact.
+Regression: `tests/v15-enh04-freshness.test.ts`.
+
+### Release gate
+- Added `/api/version.sha` (bare commit string), the documented release-gate
+  endpoint that previously 404'd.
+
+### Simplification
+- Deleted the dead admin command stack (`admin/team-command-center.tsx`,
+  `rep-command-drawer.tsx`, `lib/admin/{load-team-command,team-command}.ts`,
+  `api/admin/team-command/[repId]`), the unused `team-today.tsx` and the now
+  unused `people-workspace.tsx`.
+- Admin Control Center keeps only Issues & Data; routine people/profile/channel/
+  target/task management is in the unified Team workspace.
+- Fixed a mobile overflow on `/dashboard` (the shared `PageHeader` action row
+  could not shrink).
+
+## Integrated verification
+
+- `npx tsc --noEmit` clean; `eslint` on changed files 0 errors; `next build`
+  green.
+- 27-step Team management browser acceptance
+  (`scripts/qa/v15-acceptance.mjs`, real Better Auth sessions, isolated staging
+  DB): **27/27 steps, 4/4 security checks**, desktop + mobile, no horizontal
+  overflow.
+- 22-step journey (`scripts/qa/v15-journey.mjs`): **22/22 steps**, desktop +
+  mobile.
+- 273 security / permission / tenant-isolation tests pass.
+- BUG-65 forced-failure probe: one visible error, Retry works.
+- BUG-64 Upwork cache key: tail edit invalidates; identical content reuses.
+
+## Policy
+
+`AGENTS.md` now carries the permanent execution policy: implement → integrate →
+resolve → verify → merge to `main` → deploy through the authorized workflow →
+verify production → update the backlog → continue. No completed work is left in
+feature branches; `main` is the canonical release authority.
+

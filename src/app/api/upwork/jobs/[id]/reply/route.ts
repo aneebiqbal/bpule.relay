@@ -4,6 +4,7 @@ import { getAuthContext } from '@/lib/auth/organization'
 import { getKnowledgeVersionBlock } from '@/lib/knowledge/service'
 import { createScoutStore } from '@/lib/store'
 import { generate } from '@/lib/ai/runtime'
+import { simpleHash } from '@/lib/ai/cache'
 import { injectStyleCard } from '@/lib/style/inject'
 import { BANNED_PHRASES, AI_TELL_PHRASES } from '@/lib/writing/engine'
 import {
@@ -218,6 +219,13 @@ export async function POST(
       feature: 'reply',
       callSite: 'upwork:reply',
       jobId: id,
+      // The client message and description are clipped in the prompt blocks;
+      // salt with the full text so a new message cannot reuse the prior reply.
+      cacheSalt: simpleHash([
+        body.clientMessage ?? '',
+        job.description ?? '',
+        (job.messages ?? []).map((m) => m.sentText ?? '').join('\n'),
+      ].join('\n')),
     })
 
     let reply = result.data.reply.trim()

@@ -25,23 +25,25 @@ await db.connect()
 
 async function reset() {
   // Child-first, scoped to the fixture orgs only.
-  await db.query(`delete from task_events where organization_id in ($1,$2)`, [ORG_A, ORG_B])
-  await db.query(`delete from assigned_tasks where organization_id in ($1,$2)`, [ORG_A, ORG_B])
-  await db.query(`delete from action_events where organization_id in ($1,$2)`, [ORG_A, ORG_B])
-  await db.query(`delete from messages where organization_id in ($1,$2)`, [ORG_A, ORG_B])
-  await db.query(`delete from conversation_states where organization_id in ($1,$2)`, [ORG_A, ORG_B])
-  await db.query(`delete from leads where organization_id in ($1,$2)`, [ORG_A, ORG_B])
-  await db.query(`delete from identity_assignments where organization_id in ($1,$2)`, [ORG_A, ORG_B])
-  await db.query(`delete from profile_coverage where organization_id in ($1,$2)`, [ORG_A, ORG_B])
-  await db.query(`delete from coverage_assignments where organization_id in ($1,$2)`, [ORG_A, ORG_B])
-  await db.query(`delete from daily_plan_allocations where organization_id in ($1,$2)`, [ORG_A, ORG_B])
-  await db.query(`delete from daily_target_plans where organization_id in ($1,$2)`, [ORG_A, ORG_B])
-  await db.query(`delete from revenue_identities where organization_id in ($1,$2)`, [ORG_A, ORG_B])
-  await db.query(`delete from profiles where organization_id in ($1,$2)`, [ORG_A, ORG_B])
-  await db.query(`delete from voice_profiles where organization_id in ($1,$2)`, [ORG_A, ORG_B])
-  await db.query(`delete from organization_roles where organization_id in ($1,$2)`, [ORG_A, ORG_B])
-  await db.query(`delete from reps where organization_id in ($1,$2)`, [ORG_A, ORG_B])
+  // Every org-scoped table carries organization_id, so one pass removes the
+  // fixture orgs' rows regardless of foreign-key order. This is a disposable
+  // database; other organizations' rows are untouched. Foreign-key triggers are
+  // disabled for the reset so child/parent order cannot block the delete.
+  await db.query("set session_replication_role = 'replica'")
+  const { rows: orgTables } = await db.query(
+    `select c.table_name
+       from information_schema.columns c
+       join information_schema.tables t
+         on t.table_schema = c.table_schema and t.table_name = c.table_name
+      where c.table_schema = 'public'
+        and c.column_name = 'organization_id'
+        and t.table_type = 'BASE TABLE'`,
+  )
+  for (const { table_name } of orgTables) {
+    await db.query(`delete from "${table_name}" where organization_id in ($1,$2)`, [ORG_A, ORG_B])
+  }
   await db.query(`delete from organizations where id in ($1,$2)`, [ORG_A, ORG_B])
+  await db.query("set session_replication_role = 'origin'")
   await db.query(
     `delete from neon_auth.session where "userId"::text like '0a%' or "userId"::text like '0b%'`,
   )
