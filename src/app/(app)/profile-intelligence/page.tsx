@@ -1,23 +1,25 @@
 import { Suspense } from 'react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { Send, Users } from 'lucide-react'
+import { Send, Sparkles } from 'lucide-react'
 import { cn } from 'cn'
 import { getCurrentUser } from '@/lib/auth/current'
 import { getAuthContext } from '@/lib/auth/organization'
 import { isProductAdmin } from '@/lib/auth/admin-page'
 import { ProfileIntelligenceDashboard } from '@/components/profile-intelligence/dashboard'
-import { RevenueIdentityManager } from '@/components/revenue-identity-manager'
+import { IdentityPicker } from '@/components/profile-intelligence/identity-picker'
 import { DashHeader } from '@/components/dashboard/kit'
 import { profileAccess } from '@/lib/profile-intelligence/access'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * One home for people and the identities they send as:
- *  - People: profiles built from CVs and proof (Profile Intelligence)
- *  - Sending identities: the company-owned personas reps send outreach as,
- *    each linked back to a profile and assigned to reps.
+ * Profile Intelligence — enrichment only.
+ *
+ * People and profile management live in Team (`/team`, `/team/profiles`). This
+ * home owns CV batch processing, per-profile source review and duplicate merge.
+ * `?tab=identities` keeps the historical deep link working as a read-only
+ * sending-identity picker, never a management surface.
  */
 export default async function ProfileIntelligencePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const user = await getCurrentUser()
@@ -29,28 +31,26 @@ export default async function ProfileIntelligencePage({ searchParams }: { search
   const access = profileAccess(authCtx)
   const isAdmin = isProductAdmin(user, authCtx)
   const params = await searchParams
-  const tab = isAdmin && params.tab === 'identities' ? 'identities' : 'people'
+  const tab = isAdmin && params.tab === 'identities' ? 'identities' : 'enrichment'
 
   return (
     <div className="space-y-5">
       <DashHeader
         eyebrow={isAdmin ? 'Admin · Profiles' : 'Profiles'}
-        title={isAdmin ? 'People & sending identities' : 'Your profiles'}
-        subtitle={isAdmin
-          ? 'Profiles hold who someone is — experience, skills and proof. Sending identities are how your reps show up in outreach, each built from a profile.'
-          : 'Open a profile to see its skills, proof and projects for your outreach. Your admins keep this data up to date.'}
+        title="Profile Intelligence"
+        subtitle="Enrich the people in Team: batch CV processing, source review and duplicate merges. People, channels and sending identities are managed in Team."
       />
 
       {isAdmin && (
-        <nav aria-label="Profiles sections" className="flex gap-1 border-b border-line">
-          <TabLink href="/profile-intelligence" active={tab === 'people'} icon={<Users className="size-3.5" />}>People</TabLink>
+        <nav aria-label="Profile intelligence sections" className="flex gap-1 border-b border-line">
+          <TabLink href="/profile-intelligence" active={tab === 'enrichment'} icon={<Sparkles className="size-3.5" />}>Enrichment</TabLink>
           <TabLink href="/profile-intelligence?tab=identities" active={tab === 'identities'} icon={<Send className="size-3.5" />}>Sending identities</TabLink>
         </nav>
       )}
 
       {tab === 'identities' ? (
         <Suspense fallback={<div className="h-[280px] animate-pulse rounded-xl border border-line bg-bone-raised" />}>
-          <RevenueIdentityManager />
+          <IdentityPicker />
         </Suspense>
       ) : (
         <ProfileIntelligenceDashboard orgId={authCtx.orgId} isAdmin={access.canMerge} canManage={access.canManage} />

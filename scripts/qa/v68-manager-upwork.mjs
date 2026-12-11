@@ -138,22 +138,20 @@ try {
   // The staging fixtures give the manager no team, so a target write for any
   // rep must not persist — the RLS grant follows the real membership.
   const before = await planCount('0e000000-4000-8000-0000-000000000002')
-  await api(manager.page, '/api/admin/targets', json('POST', {
-    repId: MEMBER,
-    revenueIdentityId: '0e000000-4000-8000-0000-000000000002',
-    activityType: 'dm',
-    targetCount: 5,
+  await api(manager.page, '/api/admin/work-setup', json('POST', {
+    identityId: '0e000000-4000-8000-0000-000000000002',
+    primaryRepId: MEMBER,
+    targets: [{ activityType: 'dm', targetCount: 5 }],
   }))
   const after = await planCount('0e000000-4000-8000-0000-000000000002')
   check('manager without a managed team cannot persist target writes', before === after, `${before} → ${after}`)
 
   // Cross-organization: the same request must not touch org B's identity.
   const foreignBefore = await planCount('0e000000-4000-8000-0000-000000000020')
-  await api(manager.page, '/api/admin/targets', json('POST', {
-    repId: MANAGER,
-    revenueIdentityId: '0e000000-4000-8000-0000-000000000020',
-    activityType: 'dm',
-    targetCount: 5,
+  await api(manager.page, '/api/admin/work-setup', json('POST', {
+    identityId: '0e000000-4000-8000-0000-000000000020',
+    primaryRepId: MANAGER,
+    targets: [{ activityType: 'dm', targetCount: 5 }],
   }))
   const foreignAfter = await planCount('0e000000-4000-8000-0000-000000000020')
   check('manager cross-org target write does not persist', foreignBefore === foreignAfter, `${foreignBefore} → ${foreignAfter}`)

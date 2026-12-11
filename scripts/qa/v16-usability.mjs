@@ -269,7 +269,19 @@ async function assignBackup(wf) {
   const detach = attachNavigationWatcher(page, wf)
   try {
     await clk(wf, page, page.getByRole('tab').filter({ hasText: 'Profiles' }).first())
-    await clk(wf, page, page.getByRole('button', { name: 'Backups' }).first())
+    // The drawer's Apply stays disabled until the profile has a primary, so
+    // pick a staffed profile rather than the first card.
+    const backups = page.getByRole('button', { name: 'Backups' })
+    const backupCount = await backups.count()
+    let backupToggle = null
+    for (let index = 0; index < backupCount; index += 1) {
+      if (await primaryValue(cardOf(backups.nth(index)))) {
+        backupToggle = backups.nth(index)
+        break
+      }
+    }
+    if (!backupToggle) throw new Error('no profile with a primary operator')
+    await clk(wf, page, backupToggle)
     const drawer = page.locator('[role="dialog"]').filter({ hasText: 'Assign people' })
     await drawer.waitFor({ timeout: 10000 })
     // The Backups column is the third seat column in the per-profile draft.
@@ -341,11 +353,33 @@ async function addChannel(wf) {
   }
 }
 
-async function openFirstProfile(wf, page) {
+/** The profile card that owns a button (the closest rounded-xl container). */
+function cardOf(button) {
+  return button.locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]')
+}
+
+/** Primary-operator value on a profile card; '' when the profile is unstaffed. */
+async function primaryValue(card) {
+  const select = card.locator('label').filter({ hasText: 'Primary operator' }).locator('select').first()
+  return (await select.count()) > 0 ? await select.inputValue() : ''
+}
+
+/**
+ * Expand the first profile that already has a primary. The canonical fixture
+ * set's first profile ("Solo profile") is deliberately unassigned, and the
+ * work-setup writer rejects a save without a primaryRepId.
+ */
+async function openFirstStaffedProfile(wf, page) {
   await clk(wf, page, page.getByRole('tab').filter({ hasText: 'Profiles' }).first())
-  const expand = page.locator('button[aria-label^="Show channels for"]').first()
-  await expand.waitFor({ timeout: 10_000 })
-  await clk(wf, page, expand)
+  const expand = page.locator('button[aria-label^="Show channels for"]')
+  await expand.first().waitFor({ timeout: 10_000 })
+  const count = await expand.count()
+  for (let index = 0; index < count; index += 1) {
+    if (!(await primaryValue(cardOf(expand.nth(index))))) continue
+    await clk(wf, page, expand.nth(index))
+    return
+  }
+  throw new Error('no profile with a primary operator')
 }
 
 async function changeTarget(wf) {
@@ -353,7 +387,7 @@ async function changeTarget(wf) {
   wf.startedAt = Date.now()
   const detach = attachNavigationWatcher(page, wf)
   try {
-    await openFirstProfile(wf, page)
+    await openFirstStaffedProfile(wf, page)
     const input = page.locator('input[type="number"]').first()
     await input.waitFor({ timeout: 10000 })
     const current = Number(await input.inputValue())
@@ -436,7 +470,7 @@ async function pauseRecurring(wf, templateName) {
   const detach = attachNavigationWatcher(page, wf)
   try {
     // In-Team pause: expand a profile, open its 7-day schedule, pause the lane.
-    await openFirstProfile(wf, page)
+    await openFirstStaffedProfile(wf, page)
     const day = page.locator('button[aria-label^="Schedule for "]').first()
     await day.waitFor({ timeout: 10_000 })
     await clk(wf, page, day)
@@ -481,7 +515,7 @@ async function followUp(wf) {
   const detach = attachNavigationWatcher(page, wf)
   try {
     await clk(wf, page, page.getByRole('button', { name: 'Follow-up', exact: true }).first())
-    const dialog = page.locator('[role="dialog"]').filter({ hasText: 'Add follow-up' })
+    const dialog = page.locator('[role="dialog"]').filter({ hasText: 'Assign task' })
     await dialog.waitFor({ timeout: 10000 })
     await fill(wf, page, dialog.getByPlaceholder('What should they do?'), `V16 QA follow-up ${stamp()}`)
     await Promise.all([

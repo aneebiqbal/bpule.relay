@@ -7,7 +7,7 @@
  * gap. Admins edit the shift set in one review step; saving replaces the rep's
  * active rows, so a resubmit can never create a second seat.
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { cn } from 'cn'
@@ -163,7 +163,150 @@ export function ScheduleTab({ model, canManage, reps, schedules, operatorStatus 
           router.refresh()
         }}
       />
+
+      {canManage && <HolidayManager />}
     </div>
+  )
+}
+
+/**
+ * Organization-wide holidays and one-time closures.
+ *
+ * Stored on the canonical `organizations.holidays`; the operating-policy route
+ * is the writer, and the clock reads them back through `OperatingPolicy`. A
+ * holiday is a non-working day for every rep, so no work is planned on it.
+ */
+function HolidayManager() {
+  const router = useRouter()
+  const [holidays, setHolidays] = useState<Array<{ date: string; label?: string }>>([])
+  const [date, setDate] = useState('')
+  const [label, setLabel] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [loaded, setLoaded] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/admin/operating-policy')
+      .then((res) => res.json().catch(() => ({})))
+      .then((body) => {
+        if (cancelled) return
+        const list = body?.policy?.holidays
+        setHolidays(Array.isArray(list) ? list : [])
+        setLoaded(true)
+      })
+      .catch(() => {
+        if (!cancelled) setLoaded(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  async function save(next: Array<{ date: string; label?: string }>) {
+    setBusy(true)
+    setError(null)
+    const res = await fetch('/api/admin/operating-policy', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ holidays: next }),
+    }).catch(() => null)
+    const body = await res?.json().catch(() => ({}))
+    setBusy(false)
+    if (!res?.ok) {
+      setError(body?.error ?? 'Could not save holidays')
+      return
+    }
+    setHolidays(next)
+    router.refresh()
+  }
+
+  function addHoliday() {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      setError('Choose a date first (YYYY-MM-DD).')
+      return
+    }
+    if (holidays.some((row) => row.date === date)) {
+      setError('That date is already a holiday.')
+      return
+    }
+    setError(null)
+    setHolidays((current) =>
+      [...current, { date, label: label.trim() || undefined }].sort((a, b) => a.date.localeCompare(b.date)),
+    )
+    setDate('')
+    setLabel('')
+  }
+
+  return (
+    <V4Panel>
+      <V4PanelHeader
+        eyebrow="Organization"
+        title="Holidays & closures"
+        hint="Org-wide non-working days. No work is scheduled on them."
+      />
+      <div className="mt-3 space-y-3">
+        {loaded && holidays.length === 0 && (
+          <p className="text-[12px] text-stone">No holidays declared. Every configured working day is a working day.</p>
+        )}
+        {holidays.length > 0 && (
+          <ul className="space-y-1.5">
+            {holidays.map((row) => (
+              <li key={row.date} className="flex items-center gap-2 text-[13px]">
+                <span className="tabular-nums text-ink">{row.date}</span>
+                {row.label && <span className="text-stone">{row.label}</span>}
+                <button
+                  type="button"
+                  onClick={() => save(holidays.filter((holiday) => holiday.date !== row.date))}
+                  disabled={busy}
+                  className="ml-auto rounded-md p-1 text-stone transition-colors hover:bg-bone hover:text-ink disabled:opacity-50"
+                  aria-label={`Remove ${row.date}`}
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="date"
+            aria-label="Holiday date"
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+            className="rounded-lg border border-line bg-bone-raised px-2 py-1.5 text-[13px] tabular-nums text-ink"
+          />
+          <input
+            type="text"
+            aria-label="Holiday label"
+            placeholder="Label (optional)"
+            value={label}
+            onChange={(event) => setLabel(event.target.value)}
+            className="min-w-0 flex-1 rounded-lg border border-line bg-bone-raised px-2 py-1.5 text-[13px] text-ink"
+          />
+          <button
+            type="button"
+            onClick={addHoliday}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-line px-3 py-1.5 text-[12px] font-medium text-graphite transition-colors hover:bg-bone hover:text-ink"
+          >
+            <Plus className="size-3.5" aria-hidden />
+            Add holiday
+          </button>
+        </div>
+
+        {error && <p className="text-[12px] text-danger">{error}</p>}
+
+        <div className="flex items-center gap-3">
+          <Button onClick={() => save(holidays)} disabled={busy}>
+            {busy ? 'Saving…' : 'Save holidays'}
+          </Button>
+          <span className="text-[12px] text-graphite">
+            {holidays.length === 0 ? 'No closures' : `${holidays.length} closure${holidays.length === 1 ? '' : 's'}`}
+          </span>
+        </div>
+      </div>
+    </V4Panel>
   )
 }
 

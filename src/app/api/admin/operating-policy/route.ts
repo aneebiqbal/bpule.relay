@@ -50,6 +50,7 @@ export async function PATCH(req: NextRequest) {
     workdayStart: typeof body.workdayStart === 'string' ? body.workdayStart : current.workdayStart,
     workdayEnd: typeof body.workdayEnd === 'string' ? body.workdayEnd : current.workdayEnd,
     workingDays: Array.isArray(body.workingDays) ? body.workingDays : current.workingDays,
+    holidays: Array.isArray(body.holidays) ? body.holidays : current.holidays,
   }
   const validationError = validatePolicyInput(candidate)
   if (validationError) {
@@ -62,6 +63,7 @@ export async function PATCH(req: NextRequest) {
     workdayStart: candidate.workdayStart,
     workdayEnd: candidate.workdayEnd,
     workingDays: candidate.workingDays,
+    holidays: candidate.holidays,
     dailyResetTime: typeof body.dailyResetTime === 'string' ? body.dailyResetTime : current.dailyResetTime,
     warningThresholds:
       body.warningThresholds && typeof body.warningThresholds === 'object'
@@ -101,6 +103,20 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
+  // Holidays are durable on `organizations.holidays` — the canonical org-wide
+  // closure calendar — never duplicated onto the operating-policy row. Only an
+  // explicit holiday edit writes them, so a unrelated operating-hours save can
+  // never wipe the closure list.
+  if (Array.isArray(body.holidays)) {
+    const { error: holidayError } = await supabase
+      .from('organizations')
+      .update({ holidays: next.holidays })
+      .eq('id', ctx.orgId)
+    if (holidayError) {
+      return NextResponse.json({ error: holidayError.message }, { status: 500 })
+    }
+  }
+
   invalidateOperatingPolicy(ctx.orgId)
 
   return NextResponse.json({
@@ -111,6 +127,7 @@ export async function PATCH(req: NextRequest) {
       workdayStart: String(data.workday_start).slice(0, 5),
       workdayEnd: String(data.workday_end).slice(0, 5),
       workingDays: data.working_days as number[],
+      holidays: next.holidays,
       dailyResetTime: String(data.daily_reset_time).slice(0, 5),
       warningThresholds: data.warning_thresholds as OperatingPolicy['warningThresholds'],
       targetPack: data.target_pack as OperatingPolicy['targetPack'],

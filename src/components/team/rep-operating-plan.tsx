@@ -358,24 +358,42 @@ function AssignDialog({
       })
       const body = await res.json().catch(() => null)
       if (!res.ok) throw new Error(body?.error ?? `Request failed (${res.status}). Please retry.`)
-      // Apply the edited target pack on top of the seeded defaults.
+      // Apply the edited target pack through the ONE canonical writer. Work
+      // Setup replaces the seat set, so read the chain back after the
+      // assignment and carry its operators/backups forward.
       if (role === 'primary') {
-        const failures: string[] = []
-        for (const row of pack) {
-          const targetCount = counts[row.activityType] ?? row.targetCount
-          if (targetCount <= 0) continue
-          const res = await fetch('/api/admin/targets', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ repId, revenueIdentityId: identityId, activityType: row.activityType, targetCount }),
-          })
-          const body = await res.json().catch(() => null)
-          if (!res.ok) failures.push(`${row.activityType}: ${body?.error ?? `HTTP ${res.status}`}`)
+        const setup = (await fetch('/api/admin/work-setup', { cache: 'no-store' })
+          .then((res) => res.json().catch(() => ({})))
+          .catch(() => ({}))) as {
+          rows?: Array<{
+            identityId: string
+            primaryRepId?: string | null
+            operators?: Array<{ repId: string }>
+            backups?: Array<{ repId: string }>
+          }>
         }
-        // The assignment is already committed; report target failures instead of
-        // closing as an unqualified success.
-        if (failures.length > 0) {
-          setError(`Responsibility saved, but targets were not: ${failures.join('; ')}`)
+        const current = (setup.rows ?? []).find((row) => row.identityId === identityId)
+        if (!current) {
+          setError('Responsibility saved, but targets were not: could not read the current work setup.')
+          return
+        }
+        const lanes = pack
+          .map((row) => ({ activityType: row.activityType, targetCount: counts[row.activityType] ?? row.targetCount }))
+          .filter((row) => row.targetCount > 0)
+        const res = await fetch('/api/admin/work-setup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            identityId,
+            primaryRepId: current.primaryRepId ?? repId,
+            operators: (current.operators ?? []).map((seat, index) => ({ repId: seat.repId, priority: index + 1 })),
+            backups: (current.backups ?? []).map((seat, index) => ({ repId: seat.repId, priority: index + 1 })),
+            targets: lanes,
+          }),
+        })
+        const body = await res.json().catch(() => null)
+        if (!res.ok) {
+          setError(`Responsibility saved, but targets were not: ${body?.error ?? `HTTP ${res.status}`}`)
           return
         }
       }
@@ -784,10 +802,31 @@ function RemovePlanDialog({
     setSaving(true)
     setError(null)
     try {
-      const res = await fetch('/api/admin/targets', {
+      // Remove the active lanes through the ONE canonical writer, carrying the
+      // current chain so seats, eligibility and history stay exactly as they are.
+      const setup = (await fetch('/api/admin/work-setup', { cache: 'no-store' })
+        .then((res) => res.json().catch(() => ({})))
+        .catch(() => ({}))) as {
+        rows?: Array<{
+          identityId: string
+          primaryRepId?: string | null
+          operators?: Array<{ repId: string }>
+          backups?: Array<{ repId: string }>
+          lanes?: Array<{ activityType: string }>
+        }>
+      }
+      const current = (setup.rows ?? []).find((entry) => entry.identityId === row.identityId)
+      if (!current) throw new Error('Could not read the current work setup.')
+      const res = await fetch('/api/admin/work-setup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ removePlan: true, repId, revenueIdentityId: row.identityId }),
+        body: JSON.stringify({
+          identityId: row.identityId,
+          primaryRepId: current.primaryRepId ?? repId,
+          operators: (current.operators ?? []).map((seat, index) => ({ repId: seat.repId, priority: index + 1 })),
+          backups: (current.backups ?? []).map((seat, index) => ({ repId: seat.repId, priority: index + 1 })),
+          targets: (current.lanes ?? []).map((lane) => ({ activityType: lane.activityType, targetCount: 0 })),
+        }),
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(body.error ?? 'Could not remove the daily plan.')

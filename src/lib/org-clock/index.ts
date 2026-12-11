@@ -242,9 +242,13 @@ export function workdayWindow(policy: OperatingPolicy, businessDate: string): Wo
   }
 }
 
-/** True when the date is a configured working day for the organization. */
+/**
+ * True when the date is a configured working day for the organization. A
+ * declared holiday is never a working day, even when it falls on a weekday.
+ */
 export function isOrgWorkingDay(policy: OperatingPolicy, businessDate: string): boolean {
-  return policy.workingDays.includes(weekdayOfDate(businessDate))
+  if (!policy.workingDays.includes(weekdayOfDate(businessDate))) return false
+  return !policy.holidays.some((holiday) => holiday.date === businessDate)
 }
 
 /**
@@ -296,8 +300,8 @@ export function isBeforeWorkday(now: Date, policy: OperatingPolicy, businessDate
 }
 
 /**
- * The next operating day strictly after `fromDate`. Skips weekends, holidays
- * declared on the policy's organization are handled by the caller.
+ * The next operating day strictly after `fromDate`. Skips weekends and the
+ * organization's declared holidays.
  */
 export function nextOperatingDay(policy: OperatingPolicy, fromDate: string, maxLookahead = 14): string {
   let cursor = fromDate

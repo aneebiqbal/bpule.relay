@@ -3,7 +3,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { ChevronDown, Upload } from 'lucide-react'
 import { UploadBatchUploader } from './upload-batch'
-import { ProfileList } from './profile-list'
+import { ProfileEnrichment } from './profile-enrichment'
 import type { ProfileImportBatch } from '@/lib/domain/types'
 import { pollBatch, toImportBatch } from '@/lib/profile-intelligence/batch-poller'
 
@@ -160,7 +160,7 @@ export function ProfileIntelligenceDashboard({ orgId, isAdmin, canManage = isAdm
         </section>
       )}
 
-      <ProfileList key={refreshKey} orgId={orgId} isAdmin={isAdmin} />
+      <ProfileEnrichment key={refreshKey} canManage={canManage} canMerge={isAdmin} />
     </div>
   )
 }

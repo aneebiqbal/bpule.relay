@@ -221,9 +221,7 @@ describe('TARGETS_CHANNEL_AWARE', () => {
 
   it('the profile channel edits its own targets — the primary editing surface', () => {
     const source = read('src/components/team/team-profile-detail.tsx')
-    expect(source).toMatch(/ChannelTargetsEditor/)
-    expect(source).toMatch(/defaultTargetsForChannel/)
-    expect(source).toMatch(/api\/admin\/targets/)
+    expect(source).toMatch(/ChannelTargetEditor/)
   })
 })
 
