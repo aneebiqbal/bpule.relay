@@ -79,6 +79,9 @@ function makeLead(overrides: Record<string, unknown> = {}) {
 const EXPLICIT_NEED_LEAD_OVERRIDES = {
   rawInput: 'We need help hiring backend engineers for core platform reliability.',
   signalEvidence: 'We need help hiring backend engineers for core platform reliability.',
+  // First-party words (ENH-04): an undated derived signal alone must not trigger
+  // outreach, so the fixture quotes the prospect directly.
+  verbatimQuote: 'We need help hiring backend engineers for core platform reliability.',
 }
 
 function baseIdentity(id: string, organizationId = ORG_ID) {
