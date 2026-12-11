@@ -136,6 +136,32 @@ export function splitPostBlocks(lines: string[]): string[] {
 }
 
 /**
+ * True when a line starts a new activity block: an author marker ("View
+ * Anna's profile") or a share marker ("Anna reposted this"). Used to give a
+ * quoted line the block context it needs for authorship (BUG-63).
+ */
+export function isPostBlockStart(line: string): boolean {
+  const text = line.trim()
+  return VIEW_PROFILE_RE.test(text) || VIEW_COMPANY_RE.test(text) || REPOST_RE.test(text)
+}
+
+/**
+ * The activity block that contains line `index`. An author/share marker starts
+ * a new block and a blank line separates blocks, so a quoted line preceded by
+ * a repost marker is classified with that marker instead of on its own
+ * (BUG-63).
+ */
+export function postBlockAt(lines: string[], index: number): string {
+  let start = 0
+  for (let i = 0; i <= index && i < lines.length; i += 1) {
+    const line = lines[i].trim()
+    if (isPostBlockStart(line)) start = i
+    else if (line === '') start = i + 1
+  }
+  return lines.slice(start, index + 1).join('\n')
+}
+
+/**
  * The blocks the prospect actually authored. Unknown authorship is omitted:
  * a post we cannot prove is the prospect's must never be personalized or
  * scored as their commercial intent.

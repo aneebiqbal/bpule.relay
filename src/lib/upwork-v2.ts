@@ -1,5 +1,6 @@
 
 import { generate, withAiRetry } from '@/lib/ai/runtime'
+import { simpleHash } from '@/lib/ai/cache'
 import { normalizeExternalInput } from '@/lib/intelligence-v3/normalize-external-input'
 
 export interface UpworkJobInput {
@@ -694,6 +695,9 @@ ${rawText.slice(0, 10000)}`
           timeoutMs: 15_000,
           callSite: 'upwork-v2:extract',
           feature: 'upwork_extraction',
+          // The prompt is clipped to 10k chars; salt the cache key with the full
+          // cleaned text so an edit past the clip cannot serve a stale result.
+          cacheSalt: simpleHash(rawText),
         })
       },
       { attempts: AI_ATTEMPTS - 1, baseDelayMs: 500, maxDelayMs: 1_500 },

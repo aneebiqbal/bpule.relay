@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shouldSubmitOnPasteEnter } from '@/lib/upwork/keyboard'
+import { insertPasteNewline, shouldSubmitOnPasteEnter } from '@/lib/upwork/keyboard'
 
 /**
  * BUG-62 — Enter commits the paste; Ctrl/Cmd+Enter and Shift+Enter keep the
@@ -21,5 +21,15 @@ describe('shouldSubmitOnPasteEnter (BUG-62)', () => {
 
   it('ignores other keys', () => {
     expect(shouldSubmitOnPasteEnter({ key: 'a', metaKey: false, ctrlKey: false, shiftKey: false })).toBe(false)
+  })
+})
+
+describe('insertPasteNewline (BUG-62)', () => {
+  it('inserts a newline at the caret', () => {
+    expect(insertPasteNewline('line oneline two', 8)).toBe('line one\nline two')
+  })
+
+  it('replaces the selected range', () => {
+    expect(insertPasteNewline('abcdef', 2, 4)).toBe('ab\nef')
   })
 })

@@ -134,7 +134,8 @@ export function UpworkJobActions({
     setReadiness(null)
     setEvidenceUsed([])
     setUnsupportedClaims([])
-    setProposal('')
+    // Keep the previous proposal until a new one arrives: a failed regenerate
+    // must not destroy the rep's last unsaved draft (BUG-65).
     try {
       const res = await fetch(`/api/upwork/jobs/${jobId}/generate`, {
         method: 'POST',

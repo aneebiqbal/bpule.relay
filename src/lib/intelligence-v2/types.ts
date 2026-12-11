@@ -223,6 +223,7 @@ export interface ExtractedContent {
     verbatimQuote: string | null
     topics: string[]
     signals: OpportunitySignal[]
+    authorship?: import('@/lib/prospect/authorship').PostAuthorship
   }>
   topics: string[]
   explicitProblems: string[]
