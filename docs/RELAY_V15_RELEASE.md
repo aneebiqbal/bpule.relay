@@ -4,8 +4,7 @@ Baseline production `b44a932c`, `main` `426522cb`. Integration branch
 `feat/relay-v15`. No new version number. **Simplicity is the acceptance
 criterion.**
 
-Release candidate: `feat/relay-v15` branch HEAD at deploy time (see
-`docs/RELAY_V15_BACKLOG.md`).
+Release candidate: `deeb2a2a7ab655ba956db46c57a3aa0d18069d7e` (`feat/relay-v15`).
 
 ## Why
 
@@ -116,8 +115,19 @@ security checks, 285 clicks, 84 s**, desktop 1440 + mobile 375. An earlier run
 that reported 26/27 was discarded — it executed against a stale server still
 serving the pre-V15 build.
 
-## Owner actions
+## Deployed
 
+Production `deeb2a2a7ab655ba956db46c57a3aa0d18069d7e` (`/api/deploy-status=live`).
+Deploy run `48763863663`: `v13-preflight: OK`, `applied=3 skipped=261 failed=0`,
+`missingMigrations: []`.
+
+Live smoke: login 200; `/dashboard`, `/team`, `/api/admin/health`, `/api/knowledge`,
+`/api/me/status`, `/api/eval/communication`, `/api/opportunities/recovery`,
+`/api/tasks` 200; `identityOrPermissionFalsePositives: 0`. Production nav is
+Today / Team / Sales / Projects / Studio, and `/team` renders the Team workspace
+(People / Profiles / Work).
+
+## Owner actions
 1. Deploy through the authorized workflow (applies 3 migrations:
    `20261222000000_v15_unified_task_assignment`,
    `20261222010000_v15_team_rep_active`,
