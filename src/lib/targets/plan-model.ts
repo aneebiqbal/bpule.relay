@@ -12,11 +12,15 @@
  * Shared operators therefore share ONE requirement. REPLACE does not reset it.
  */
 
+import type { TargetOverride } from '@/lib/targets/schedule'
+
 export interface PlanLane {
   identityId: string
   activityType: string
   targetCount: number
   targetable: boolean
+  /** Dated pause/exception resolved for the queried day; null = base plan. */
+  override?: TargetOverride | null
 }
 
 export interface RepContribution {
@@ -36,6 +40,8 @@ export interface LaneProgress {
   completedCount: number
   remaining: number
   targetable: boolean
+  /** Dated pause/exception that produced this count; null = base plan. */
+  override: TargetOverride | null
   /** Empty when the lane is SHARED. */
   allocations: RepAllocation[]
 }
@@ -85,6 +91,7 @@ export function computeProfileProgress(input: {
       completedCount: completed,
       remaining: Math.max(0, lane.targetCount - completed),
       targetable: lane.targetable,
+      override: lane.override ?? null,
       allocations: allocationsByLane[lane.activityType] ?? [],
     }
   })

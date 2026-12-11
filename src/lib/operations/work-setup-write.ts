@@ -3,6 +3,14 @@ import { ACTIVITY_LABELS } from '@/lib/accountability/default-targets'
 import { saveResponsibilityChain } from '@/lib/profiles/assignment'
 import { CanonicalActivityResolver, loadActivityCatalog } from '@/lib/execution/activity-catalog'
 import { businessDateForOrg } from '@/lib/org-clock/load'
+import type { TargetOverride } from '@/lib/targets/schedule'
+
+/** A pre-migration database has no `schedule_overrides`; the write still works. */
+function isMissingRelation(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false
+  if (error.code === '42P01') return true
+  return /does not exist|schema cache/i.test(String(error.message ?? ''))
+}
 
 /**
  * The ONE assignment + target write path for Admin → Work Setup.
@@ -58,6 +66,13 @@ export interface WorkSetupInput {
    * every share on the affected lanes.
    */
   allocations?: WorkSetupAllocation[]
+  /**
+   * Dated pauses / one-day exceptions for this channel's lanes. When omitted,
+   * stored overrides are left untouched; when supplied — including an empty
+   * array — they replace every override on this identity. An override is a
+   * dated intent: it never rewrites the plan or `daily_accountability`.
+   */
+  overrides?: TargetOverride[]
   /**
    * Revision returned by GET /api/admin/work-setup for this account. When
    * supplied, the save aborts with `code: 'CONFLICT'` if another admin changed
@@ -143,6 +158,8 @@ export async function computeAccountRevision(
          COALESCE((SELECT MAX(updated_at) FROM profile_coverage WHERE organization_id = $1 AND profile_id = $2), to_timestamp(0)),
          COALESCE((SELECT MAX(updated_at) FROM daily_target_plans WHERE organization_id = $1 AND revenue_identity_id = $3), to_timestamp(0)),
          COALESCE((SELECT MAX(a.updated_at) FROM daily_plan_allocations a JOIN daily_target_plans p ON p.id = a.plan_id WHERE p.organization_id = $1 AND p.revenue_identity_id = $3), to_timestamp(0)),
+         CASE WHEN to_regclass('public.schedule_overrides') IS NULL THEN to_timestamp(0)
+              ELSE COALESCE((SELECT MAX(so.updated_at) FROM schedule_overrides so WHERE so.organization_id = $1 AND so.revenue_identity_id = $3), to_timestamp(0)) END,
          -- Assignments are deleted and re-inserted, never updated, so created_at is the revision clock.
          COALESCE((SELECT MAX(created_at) FROM identity_assignments WHERE organization_id = $1 AND revenue_identity_id = $3), to_timestamp(0))
        )::text AS revision`,
@@ -155,7 +172,7 @@ export async function computeAccountRevision(
 
   // Provider without raw SQL (PostgREST): derive the newest timestamp with the
   // query builder. ISO timestamps sort lexicographically, so `max` is correct.
-  const [coverage, plans, eligibility] = await Promise.all([
+  const [coverage, plans, eligibility, overrides] = await Promise.all([
     client
       .from('profile_coverage')
       .select('updated_at')
@@ -174,10 +191,17 @@ export async function computeAccountRevision(
       .eq('organization_id', orgId)
       .eq('revenue_identity_id', identityId)
       .limit(500),
+    client
+      .from('schedule_overrides')
+      .select('updated_at')
+      .eq('organization_id', orgId)
+      .eq('revenue_identity_id', identityId)
+      .limit(500),
   ])
   if (coverage.error) throw coverage.error
   if (plans.error) throw plans.error
   if (eligibility.error) throw eligibility.error
+  if (overrides.error && !isMissingRelation(overrides.error)) throw overrides.error
 
   const planIds = ((plans.data ?? []) as Array<{ id: string }>).map((row) => row.id)
   let allocationRows: Array<{ updated_at: string | null }> = []
@@ -197,6 +221,7 @@ export async function computeAccountRevision(
     ...((plans.data ?? []) as Array<{ updated_at: string | null }>),
     ...allocationRows,
     ...((eligibility.data ?? []) as Array<{ updated_at: string | null }>),
+    ...(((overrides.data ?? []) as Array<{ updated_at: string | null }>) ?? []),
   ]
     .map((row) => row.updated_at)
     .filter((value): value is string => Boolean(value))
@@ -622,6 +647,51 @@ export async function saveWorkSetup(client: DbClient, input: WorkSetupInput): Pr
         })
         if (!replaced.ok) throw new Error(replaced.error)
         allocationsWritten += replaced.written
+      }
+    }
+
+    // 4. Dated overrides. One intent per (lane, date); a supplied list — even
+    //    empty — is the account's complete override set. The base plan is never
+    //    rewritten, so completed work and prior dates stay exactly as they were.
+    if (input.overrides) {
+      const seen = new Set<string>()
+      const rows: Array<Record<string, unknown>> = []
+      for (const row of input.overrides) {
+        const definition = definitions.get(row.activityType)
+        if (!definition) {
+          throw new Error(`${row.activityType} is not an enabled activity on this account's channel.`)
+        }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date)) {
+          throw new Error(`${activityLabel(row.activityType)} has an invalid override date.`)
+        }
+        const targetCount = row.targetCount == null ? null : Math.round(Number(row.targetCount))
+        if (targetCount != null && (!Number.isFinite(targetCount) || targetCount <= 0)) {
+          throw new Error(`${activityLabel(row.activityType)} override must be a pause or a positive number.`)
+        }
+        const key = `${row.activityType}:${row.date}`
+        if (seen.has(key)) throw new Error(`Duplicate ${activityLabel(row.activityType)} override for ${row.date}.`)
+        seen.add(key)
+        rows.push({
+          organization_id: input.orgId,
+          revenue_identity_id: input.identityId,
+          activity_type: row.activityType,
+          effective_from: row.date,
+          effective_until: row.date,
+          target_count: targetCount,
+          reason: row.reason ?? null,
+          created_by: input.actorRepId,
+          updated_at: new Date().toISOString(),
+        })
+      }
+      const removed = await c
+        .from('schedule_overrides')
+        .delete()
+        .eq('organization_id', input.orgId)
+        .eq('revenue_identity_id', input.identityId)
+      if (removed.error) throw new Error(removed.error.message)
+      if (rows.length > 0) {
+        const written = await c.from('schedule_overrides').insert(rows)
+        if (written.error) throw new Error(written.error.message)
       }
     }
 

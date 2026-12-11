@@ -1,5 +1,6 @@
 import type { DbClient } from '@/lib/db/types'
 import { isPlanEffectiveOn } from '@/lib/targets/load-plan-progress'
+import type { TargetOverride } from '@/lib/targets/schedule'
 import { countOverdueAssignedByRep } from '@/lib/tasks/assigned-tasks'
 import { loadIdentityChains } from '@/lib/profiles/chain'
 
@@ -55,6 +56,12 @@ export interface AccountabilityLane {
   shared: boolean
   /** True when the lane carries at least one allocation. */
   allocated: boolean
+  /**
+   * The dated override resolved for this business date, if any. `targetCount`
+   * null means PAUSED (no expectation); a number is a one-day exception.
+   * Null means the effective plan decided this lane.
+   */
+  override: TargetOverride | null
 }
 
 export interface RepDailySummary {
@@ -108,6 +115,15 @@ interface AllocationRow {
   target_count: number
 }
 
+interface OverrideRow {
+  revenue_identity_id: string
+  activity_type: string
+  effective_from: string
+  effective_until: string | null
+  target_count: number | null
+  reason: string | null
+}
+
 interface AccountabilityRow {
   revenue_identity_id: string
   activity_type: string
@@ -138,7 +154,7 @@ export async function loadAccountabilityLanes(
   client: DbClient,
   input: { orgId: string; businessDate: string },
 ): Promise<AccountabilityLane[]> {
-  const [plansRes, allocationsRes, accountabilityRes, identitiesRes] = await Promise.all([
+  const [plansRes, allocationsRes, accountabilityRes, identitiesRes, overridesRes] = await Promise.all([
     client
       .from('daily_target_plans')
       .select('id, revenue_identity_id, activity_type, target_count, targetable, effective_from, effective_until, active')
@@ -162,11 +178,19 @@ export async function loadAccountabilityLanes(
       .select('id, identity_name, channel, channel_id, profile_id, status')
       .eq('organization_id', input.orgId)
       .limit(2000),
+    // Dated pauses / exceptions layer on top of the effective plan. Absent on a
+    // pre-V16 database: the plan then decides every lane, exactly as before.
+    client
+      .from('schedule_overrides')
+      .select('revenue_identity_id, activity_type, effective_from, effective_until, target_count, reason')
+      .eq('organization_id', input.orgId)
+      .limit(5000),
   ])
   if (plansRes.error) throw plansRes.error
   if (allocationsRes.error && !isMissingRelation(allocationsRes.error)) throw allocationsRes.error
   if (accountabilityRes.error) throw accountabilityRes.error
   if (identitiesRes.error) throw identitiesRes.error
+  if (overridesRes.error && !isMissingRelation(overridesRes.error)) throw overridesRes.error
 
   const plans = ((plansRes.data ?? []) as PlanRow[]).filter((row) =>
     isPlanEffectiveOn(
@@ -175,6 +199,17 @@ export async function loadAccountabilityLanes(
     ),
   )
   if (plans.length === 0) return []
+
+  // Latest start wins if two stored intents somehow touch the same lane/day.
+  const overrideByLane = new Map<string, OverrideRow>()
+  for (const row of ((overridesRes.data ?? []) as OverrideRow[])) {
+    // ISO dates compare lexicographically; an open-ended span never expires.
+    if (row.effective_from > input.businessDate) continue
+    if (row.effective_until != null && row.effective_until < input.businessDate) continue
+    const key = `${row.revenue_identity_id}:${row.activity_type}`
+    const existing = overrideByLane.get(key)
+    if (!existing || row.effective_from > existing.effective_from) overrideByLane.set(key, row)
+  }
 
   const identities = (identitiesRes.data ?? []) as IdentityRow[]
   const identityById = new Map(identities.map((row) => [row.id, row]))
@@ -216,7 +251,12 @@ export async function loadAccountabilityLanes(
   return plans.map((plan) => {
     const identity = identityById.get(plan.revenue_identity_id)
     const seats = seatsByIdentity.get(plan.revenue_identity_id) ?? []
-    const allocations = allocationsByPlan.get(plan.id) ?? []
+    const override = overrideByLane.get(`${plan.revenue_identity_id}:${plan.activity_type}`) ?? null
+    const paused = override != null && override.target_count == null
+    // A pause is no expectation: the lane contributes nothing and its
+    // allocations are inert. An exception replaces only that day's count.
+    const targetCount = override ? (override.target_count ?? 0) : plan.target_count
+    const allocations = paused ? [] : (allocationsByPlan.get(plan.id) ?? [])
     const contributions = contributionsByLane.get(`${plan.revenue_identity_id}:${plan.activity_type}`) ?? []
     const completed = completedByLane.get(`${plan.revenue_identity_id}:${plan.activity_type}`) ?? 0
     return {
@@ -227,7 +267,7 @@ export async function loadAccountabilityLanes(
       channelId: identity?.channel_id ?? null,
       profileId: identity?.profile_id ?? null,
       activityType: plan.activity_type,
-      targetCount: plan.target_count,
+      targetCount,
       targetable: plan.targetable,
       effectiveFrom: plan.effective_from,
       effectiveUntil: plan.effective_until,
@@ -235,9 +275,17 @@ export async function loadAccountabilityLanes(
       allocations,
       contributions,
       completed,
-      remaining: Math.max(0, plan.target_count - completed),
+      remaining: Math.max(0, targetCount - completed),
       shared: seats.length > 1,
       allocated: allocations.length > 0,
+      override: override
+        ? {
+            activityType: plan.activity_type,
+            date: input.businessDate,
+            targetCount: override.target_count,
+            reason: override.reason ?? undefined,
+          }
+        : null,
     }
   })
 }

@@ -58,6 +58,15 @@ interface AccountabilityRow {
   completed_count: number
 }
 
+interface OverrideRow {
+  revenue_identity_id: string
+  activity_type: string
+  effective_from: string
+  effective_until: string | null
+  target_count: number | null
+  reason: string | null
+}
+
 interface AllocationRow {
   plan_id: string
   rep_id: string
@@ -81,11 +90,17 @@ export function isPlanEffectiveOn(
   return row.effectiveUntil == null || row.effectiveUntil >= day
 }
 
+function isMissingRelation(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false
+  if (error.code === '42P01') return true
+  return /does not exist|schema cache/i.test(String(error.message ?? ''))
+}
+
 export async function loadDailyPlanProgress(
   client: DbClient,
   query: PlanProgressQuery,
 ): Promise<IdentityPlanProgress[]> {
-  const [planRes, accountabilityRes, allocationRes] = await Promise.all([
+  const [planRes, accountabilityRes, allocationRes, overrideRes] = await Promise.all([
     client
       .from('daily_target_plans')
       .select('id, revenue_identity_id, activity_type, target_count, targetable, effective_from, effective_until, active')
@@ -104,6 +119,13 @@ export async function loadDailyPlanProgress(
       .eq('organization_id', query.orgId)
       .eq('active', true)
       .limit(4000),
+    // Dated pauses / exceptions layer on top of the effective plan. Absent on a
+    // pre-V16 database: the plan then decides every lane, exactly as before.
+    client
+      .from('schedule_overrides')
+      .select('revenue_identity_id, activity_type, effective_from, effective_until, target_count, reason')
+      .eq('organization_id', query.orgId)
+      .limit(5000),
   ])
 
   const plans = ((planRes.data ?? []) as Array<PlanRow & { active: boolean }>).filter((row) =>
@@ -116,6 +138,18 @@ export async function loadDailyPlanProgress(
       query.businessDate,
     ),
   )
+
+  if (overrideRes.error && !isMissingRelation(overrideRes.error)) throw overrideRes.error
+  // Latest start wins if two stored intents somehow touch the same lane/day.
+  const overrideByLane = new Map<string, OverrideRow>()
+  for (const row of ((overrideRes.data ?? []) as OverrideRow[])) {
+    // ISO dates compare lexicographically; an open-ended span never expires.
+    if (row.effective_from > query.businessDate) continue
+    if (row.effective_until != null && row.effective_until < query.businessDate) continue
+    const key = `${row.revenue_identity_id}:${row.activity_type}`
+    const existing = overrideByLane.get(key)
+    if (!existing || row.effective_from > existing.effective_from) overrideByLane.set(key, row)
+  }
 
   const accountability = (accountabilityRes.data ?? []) as AccountabilityRow[]
   const identityIds = [...new Set(plans.map((row) => row.revenue_identity_id))]
@@ -203,12 +237,24 @@ export async function loadDailyPlanProgress(
     if (query.identityId && identity.id !== query.identityId) continue
     const lanes: PlanLane[] = plans
       .filter((row) => row.revenue_identity_id === identity.id)
-      .map((row) => ({
-        identityId: identity.id,
-        activityType: row.activity_type,
-        targetCount: row.target_count,
-        targetable: row.targetable,
-      }))
+      .map((row) => {
+        const override = overrideByLane.get(`${identity.id}:${row.activity_type}`) ?? null
+        return {
+          identityId: identity.id,
+          activityType: row.activity_type,
+          // A pause is no expectation; an exception replaces only this day.
+          targetCount: override ? (override.target_count ?? 0) : row.target_count,
+          targetable: row.targetable,
+          override: override
+            ? {
+                activityType: row.activity_type,
+                date: query.businessDate,
+                targetCount: override.target_count,
+                reason: override.reason ?? undefined,
+              }
+            : null,
+        }
+      })
 
     const progress = computeProfileProgress({
       identityId: identity.id,
