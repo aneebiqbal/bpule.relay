@@ -137,6 +137,12 @@ export function LeadWorkspace({
   // BUG-65: a synchronous guard — `generating` flips a render later, so two
   // clicks in the same tick could open two generation streams.
   const generateInFlightRef = useRef(false)
+  // BUG-65: snapshot the editable buffer so a failed generation restores the
+  // rep's unsaved edits instead of leaving a blank box.
+  const draftBufferRef = useRef<{ draft: string; sent: string }>({ draft: '', sent: '' })
+  useEffect(() => {
+    draftBufferRef.current = { draft: draftText, sent: sentText }
+  }, [draftText, sentText])
   const [markingAccepted, setMarkingAccepted] = useState(false)
   const [archiving, setArchiving] = useState(false)
   const [reopening, setReopening] = useState(false)
@@ -294,7 +300,7 @@ export function LeadWorkspace({
     try {
       const res = await fetch(`/api/leads/${lead.id}/context`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-relay-silent': '1' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           kind: contextKind,
           excerpt: contextText,
@@ -335,9 +341,7 @@ export function LeadWorkspace({
     }
     const streamStartedAt = Date.now()
     generateInFlightRef.current = true
-    // Snapshot the editable buffer so a failed generation restores the rep's
-    // unsaved edits instead of leaving a blank box (BUG-65).
-    const previousBuffer = { draft: draftText, sent: sentText }
+    const previousBuffer = draftBufferRef.current
     // A fresh generation replaces the editable buffer; otherwise the old edit
     // would mask the new draft (`sentText || draftText`). The previous buffer is
     // restored if the stream fails, so an unsaved edit is never lost.
@@ -350,7 +354,7 @@ export function LeadWorkspace({
       const replyText = type === 'reply' ? (lastTrustedInbound?.sentText || '') : undefined
       const replyToMessageId = type === 'reply' ? (lastTrustedInbound?.id || undefined) : undefined
       const res = await fetch(`/api/leads/${lead.id}/draft`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-relay-silent': '1' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Relay-Handle-Error': '1' },
         body: JSON.stringify({
           type,
           replyText,
@@ -425,7 +429,7 @@ export function LeadWorkspace({
       generateInFlightRef.current = false
       setGenerating(false)
     }
-  }, [lead.id, lastInbound, lastTrustedInbound, contact.allowed, contact.reason, objective, commMode, draftText, sentText])
+  }, [lead.id, lastInbound, lastTrustedInbound, contact.allowed, contact.reason, objective, commMode])
 
   // "Send without note" logs a connection with no text. It must surface
   // server refusals (daily ceiling, lock, ownership) instead of failing
@@ -440,7 +444,7 @@ export function LeadWorkspace({
     try {
       const res = await fetch(`/api/leads/${lead.id}/contact`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-relay-silent': '1' },
+        headers: { 'Content-Type': 'application/json', 'X-Relay-Handle-Error': '1' },
         body: JSON.stringify({ type: 'connection', sentText: '', sendWithoutNote: true, idempotencyKey: `${lead.id}:connection:no-note` }),
       })
       const data = await res.json().catch(() => ({}))
@@ -458,7 +462,7 @@ export function LeadWorkspace({
     setSending(true)
     try {
       const res = await fetch(`/api/leads/${lead.id}/contact`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-relay-silent': '1' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Relay-Handle-Error': '1' },
         // originalDraft lets the server learn from the rep's edits; the key
         // makes a double-click log the send once.
         body: JSON.stringify({
@@ -480,14 +484,14 @@ export function LeadWorkspace({
 
   const markAccepted = useCallback(async () => {
     setMarkingAccepted(true)
-    try { await fetch(`/api/leads/${lead.id}/connection-accepted`, { method: 'POST', headers: { 'x-relay-silent': '1' } }); setLeadVersion((v) => v + 1); router.refresh() }
+    try { await fetch(`/api/leads/${lead.id}/connection-accepted`, { method: 'POST', headers: { 'X-Relay-Handle-Error': '1' } }); setLeadVersion((v) => v + 1); router.refresh() }
     catch (err) { setActionError(err instanceof Error ? err.message : 'Could not mark the connection accepted.') }
     finally { setMarkingAccepted(false) }
   }, [lead.id, router])
 
   const logInboundReply = useCallback(async (text: string) => {
     try {
-      const res = await fetch(`/api/leads/${lead.id}/reply`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-relay-silent': '1' }, body: JSON.stringify({ text: text.trim() }) })
+      const res = await fetch(`/api/leads/${lead.id}/reply`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Relay-Handle-Error': '1' }, body: JSON.stringify({ text: text.trim() }) })
       if (!res.ok) { const data = await res.json().catch(() => ({})); throw new Error((data as { error?: string }).error || 'Could not log the reply.') }
       setLeadVersion((v) => v + 1); router.refresh()
     } catch (err) { setActionError(err instanceof Error ? err.message : 'Could not log the reply.') }

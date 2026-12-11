@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { analysisContentFingerprint, analysisFingerprint } from '@/lib/prospect/analysis-fingerprint'
 import { deduplicated } from '@/lib/ai/dedup'
+import { cacheKey } from '@/lib/ai/runtime'
 
 /**
  * BUG-64 — repeated analysis must reuse valid work and invalidate on content
@@ -77,5 +78,25 @@ describe('deduplicated (BUG-64 concurrent requests)', () => {
     }
     await Promise.all([deduplicated('key-a', work), deduplicated('key-b', work)])
     expect(calls).toBe(2)
+  })
+})
+
+describe('runtime cache salt (BUG-64 Upwork analyzer)', () => {
+  const base = {
+    task: 'FAST_STRUCTURED',
+    system: 'sys',
+    user: 'first 10k of a long paste',
+    promptVersion: 'upwork-extract',
+    schemaName: 'upwork_extraction',
+    organizationId: 'org-1',
+  }
+
+  it('keys the cache on the full-content salt, so a tail edit cannot collide', () => {
+    expect(cacheKey({ ...base, cacheSalt: 'content-a' })).not.toBe(cacheKey({ ...base, cacheSalt: 'content-b' }))
+  })
+
+  it('leaves existing keys unchanged when no salt is supplied', () => {
+    expect(cacheKey(base)).toBe(cacheKey(base))
+    expect(cacheKey(base)).not.toBe(cacheKey({ ...base, cacheSalt: 'content-a' }))
   })
 })

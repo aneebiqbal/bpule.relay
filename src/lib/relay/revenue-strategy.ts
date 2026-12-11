@@ -1634,13 +1634,19 @@ function inferRoleLabel(text: string): string | null {
 }
 
 function dedupeScoped(items: ScopedItem[]): ScopedItem[] {
-  const seen = new Set<string>()
+  const seen = new Map<string, ScopedItem>()
   const out: ScopedItem[] = []
   for (const item of items) {
     const key = item.text.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-    out.push(item)
+    const prev = seen.get(key)
+    if (!prev) {
+      seen.set(key, item)
+      out.push(item)
+      continue
+    }
+    // A later first-party quote outranks an earlier undated ledger entry.
+    if (item.verifiedRecent) prev.verifiedRecent = true
+    if (item.safeToMention) prev.safeToMention = true
   }
   return out
 }
