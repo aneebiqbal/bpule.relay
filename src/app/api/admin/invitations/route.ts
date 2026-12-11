@@ -1,13 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getAuthContext } from '@/lib/auth/organization'
-import { createServiceSupabase } from '@/lib/supabase/service'
-import { getAuthProvider } from '@/lib/auth/provider'
-import {
-  INVITABLE_ROLES,
-  isInviteEmail,
-  nameFromEmail,
-  type Invitation,
-} from '@/lib/auth/invitations'
+import { invitePerson } from '@/lib/auth/invite-person'
+import { INVITABLE_ROLES, isInviteEmail } from '@/lib/auth/invitations'
 import type { OrganizationRole } from '@/lib/auth/organization'
 
 /**
@@ -49,47 +43,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ code: 'FORBIDDEN', error: 'Only an owner can invite another owner.' }, { status: 403 })
   }
 
-  const invitation: Invitation = {
-    organizationId: ctx.orgId,
+  const result = await invitePerson({
+    email,
     role,
+    name: typeof body.name === 'string' ? body.name : undefined,
+    organizationId: ctx.orgId,
     invitedBy: ctx.repId,
-  }
-
-  // A random password the invitee never sees; they replace it on first login
-  // through the password-reset flow.
-  const tempPassword = crypto.randomUUID() + crypto.randomUUID()
-
-  const { createPendingInvitation } = await import('@/lib/auth/pending-invitations')
-  const service = createServiceSupabase()
-
-  await createPendingInvitation(service, {
-    email,
-    organizationId: invitation.organizationId,
-    role: invitation.role,
-    invitedBy: invitation.invitedBy,
   })
-
-  const auth = await getAuthProvider()
-  const created = await auth.createUser({
-    email,
-    password: tempPassword,
-    name: typeof body.name === 'string' && body.name.trim() ? body.name.trim() : nameFromEmail(email),
-  })
-
-  if (!created.userId) {
-    // Never leave an invitation for an account that was not created.
-    await service.from('pending_invitations').delete().eq('email', email)
-    const already = /already|exists|registered|duplicate/i.test(created.error?.message ?? '')
-    return NextResponse.json(
-      {
-        code: already ? 'EMAIL_ALREADY_REGISTERED' : 'INVITE_FAILED',
-        error: already
-          ? 'That email already has an account. Ask them to sign in instead.'
-          : 'The invitation could not be sent. Please try again.',
-      },
-      { status: already ? 409 : 500 },
-    )
-  }
-
-  return NextResponse.json({ ok: true, email, role })
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
+  return NextResponse.json({ ok: true, email: result.email, role: result.role })
 }
