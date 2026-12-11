@@ -44,6 +44,11 @@ const EVENT_LABEL: Record<string, string> = {
   TASK_TRANSFER_APPROVED: 'Transfer approved',
   TASK_TRANSFER_DECLINED: 'Transfer declined',
   TASK_TRANSFER_CANCELLED: 'Transfer request cancelled',
+  TASK_EDITED: 'Edited',
+  TASK_TARGET_CHANGED: 'Target changed',
+  TASK_PROGRESS_CHANGED: 'Progress logged',
+  TASK_DUPLICATED: 'Duplicated',
+  TASK_RECURRENCE_GENERATED: 'Recurrence generated',
 }
 
 interface TaskEventView {
@@ -95,6 +100,8 @@ export function TaskDetailDrawer({
   const [transferTo, setTransferTo] = useState('')
   const [transferReason, setTransferReason] = useState('')
   const [reassignReason, setReassignReason] = useState('')
+  const [progress, setProgress] = useState(String(task.quantityCompleted ?? 0))
+  const [reminder, setReminder] = useState(toLocalInput(task.reminderAt))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const open = task.status === 'OPEN' || task.status === 'IN_PROGRESS' || task.status === 'WAITING'
@@ -176,6 +183,12 @@ export function TaskDetailDrawer({
     ['Status', task.status === 'WAITING' && task.waitingOn
       ? `Waiting on ${WAITING_ON_LABEL[task.waitingOn] ?? task.waitingOn}`
       : STATUS_LABEL[task.status]],
+    ['Quantity', task.quantityTarget != null
+      ? `${task.quantityCompleted ?? 0} of ${task.quantityTarget}`
+      : '—'],
+    ['Reminder', task.reminderAt
+      ? new Date(task.reminderAt).toLocaleString()
+      : '—'],
     ...(task.status === 'WAITING' && task.waitingNote
       ? [['Waiting note', task.waitingNote] as [string, React.ReactNode]]
       : []),
@@ -278,7 +291,41 @@ export function TaskDetailDrawer({
                 Open lead
               </Link>
             )}
+            {canManageTask && (
+              <button
+                type="button"
+                disabled={busy}
+                className={button}
+                onClick={() => act({ action: 'duplicate' })}
+              >
+                Duplicate
+              </button>
+            )}
           </div>
+
+          {task.quantityTarget != null && (isAssignee || canManageTask) && (
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="text-[12px] text-graphite">
+                Completed quantity
+                <input
+                  type="number"
+                  min={0}
+                  max={task.quantityTarget}
+                  value={progress}
+                  onChange={(e) => setProgress(e.target.value)}
+                  className="mt-1 h-8 w-24 rounded-md border border-line bg-bone px-2 text-[13px] text-ink"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={busy || Number(progress) === (task.quantityCompleted ?? 0)}
+                className={cn(button, 'bg-solid text-on-solid hover:bg-solid/90')}
+                onClick={() => act({ action: 'edit', quantityCompleted: Number(progress) })}
+              >
+                Save progress
+              </button>
+            </div>
+          )}
 
           {(isAssignee || canManageTask) && !pendingTransfer && (
             <div className="flex flex-wrap items-end gap-2">
@@ -406,6 +453,28 @@ export function TaskDetailDrawer({
                   onClick={() => act({ action: 'reschedule', dueAt: due ? new Date(due).toISOString() : null })}
                 >
                   Change
+                </button>
+              </div>
+              <div className="flex items-end gap-2">
+                <label className="min-w-0 flex-1 text-[12px] text-graphite">
+                  Follow-up reminder
+                  <input
+                    type="datetime-local"
+                    value={reminder}
+                    onChange={(e) => setReminder(e.target.value)}
+                    className="mt-1 h-8 w-full rounded-md border border-line bg-bone px-2 text-[13px] text-ink"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={busy || reminder === toLocalInput(task.reminderAt)}
+                  className={button}
+                  onClick={() => act({
+                    action: 'edit',
+                    reminderAt: reminder ? new Date(reminder).toISOString() : null,
+                  })}
+                >
+                  Set reminder
                 </button>
               </div>
             </>

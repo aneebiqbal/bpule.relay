@@ -18,6 +18,7 @@ import {
   setAssignedTaskWaiting,
   type TaskWaitingOn,
 } from '@/lib/tasks/assigned-tasks'
+import { duplicateAssignedTask, editAssignedTask, type TaskEditPatch } from '@/lib/tasks/assignment'
 import { toUnifiedTaskFromAssigned } from '@/lib/tasks/map-unified-task'
 
 export const dynamic = 'force-dynamic'
@@ -55,6 +56,7 @@ export async function PATCH(
     action?: 'complete' | 'cancel' | 'reassign' | 'start' | 'reschedule'
       | 'waiting' | 'resume' | 'reopen'
       | 'requestTransfer' | 'approveTransfer' | 'declineTransfer' | 'cancelTransfer'
+      | 'edit' | 'duplicate'
     assigneeRepId?: string
     reason?: string
     dueAt?: string | null
@@ -73,6 +75,14 @@ export async function PATCH(
   }
 
   try {
+    if (action === 'edit') {
+      const row = await editAssignedTask(client, auth, id, body as TaskEditPatch)
+      return NextResponse.json({ task: toUnifiedTaskFromAssigned(row) })
+    }
+    if (action === 'duplicate') {
+      const row = await duplicateAssignedTask(client, auth, id)
+      return NextResponse.json({ task: toUnifiedTaskFromAssigned(row) }, { status: 201 })
+    }
     if (action === 'complete') {
       const row = await completeAssignedTask(client, auth, id)
       return NextResponse.json({ task: toUnifiedTaskFromAssigned(row) })
@@ -130,7 +140,7 @@ export async function PATCH(
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed'
-    const status = /invalid due date|closed tasks/i.test(message)
+    const status = /invalid due date|invalid reminder|invalid quantity|invalid status|closed tasks/i.test(message)
       ? 400
       : /not allowed|outside|only managers|not found/i.test(message) ? 403 : 500
     return NextResponse.json({ error: message }, { status })
