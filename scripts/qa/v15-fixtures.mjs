@@ -28,7 +28,37 @@ async function reset() {
   await db.query(`delete from task_events where organization_id in ($1,$2)`, [ORG_A, ORG_B])
   await db.query(`delete from assigned_tasks where organization_id in ($1,$2)`, [ORG_A, ORG_B])
   await db.query(`delete from action_events where organization_id in ($1,$2)`, [ORG_A, ORG_B])
+  // Every other lead-dependent table must go before `leads`, or the delete fails
+  // on a foreign key and the reseed silently keeps the previous run's rows.
+  for (const table of [
+    'outcomes',
+    'captured_prospects',
+    'client_contracts',
+    'contact_points',
+    'email_messages',
+    'email_send_attempts',
+    'email_suppressions',
+    'few_shot_wins',
+    'golden_set',
+    'intelligence_samples',
+    'message_feedback',
+    'opportunity_dossiers',
+    'prepared_email_drafts',
+    'profile_opportunity_matches',
+    'sales_memory',
+    'scoring_feedback',
+    'scoring_labels',
+    'scoring_shadow_decisions',
+    'sender_confirmations',
+    'signal_events',
+  ]) {
+    await db.query(`delete from ${table} where organization_id in ($1,$2)`, [ORG_A, ORG_B])
+  }
   await db.query(`delete from messages where organization_id in ($1,$2)`, [ORG_A, ORG_B])
+  await db.query(
+    `delete from help_requests where lead_id in (select id from leads where organization_id in ($1,$2))`,
+    [ORG_A, ORG_B],
+  )
   await db.query(`delete from conversation_states where organization_id in ($1,$2)`, [ORG_A, ORG_B])
   await db.query(`delete from leads where organization_id in ($1,$2)`, [ORG_A, ORG_B])
   await db.query(`delete from identity_assignments where organization_id in ($1,$2)`, [ORG_A, ORG_B])

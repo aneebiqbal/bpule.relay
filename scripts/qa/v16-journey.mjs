@@ -710,8 +710,10 @@ await step(29, 'v16-schedule-persistence', 'A pause is persisted and survives a 
   )
   // And the schedule UI reflects it after a fresh load.
   await a.goto(`/admin/channels/${created.identityId}`)
-  await a.page.locator(`button[aria-label="Schedule for ${businessDate()}"]`).waitFor({ state: 'visible', timeout: 20_000 })
-  assert(await a.page.locator('button:has-text("resume")').count(), 'paused lane is not shown as paused in the schedule UI')
+  const dayButton = a.page.locator(`button[aria-label="Schedule for ${businessDate()}"]`)
+  await dayButton.waitFor({ state: 'visible', timeout: 20_000 })
+  await dayButton.click()
+  await a.page.locator('button:has-text("resume")').first().waitFor({ state: 'visible', timeout: 15_000 })
   await a.shot('29-schedule-pause')
 }, owner)
 
@@ -758,13 +760,13 @@ await step(31, 'v16-backup-transfer', 'A backup transfer previews, confirms and 
   await quickTask(a, TASK_TRANSFER, 'A Member')
   const preview = await a.api('/api/team/assignments/transfer', {
     method: 'POST',
-    body: JSON.stringify({ fromRepId: REP_MEMBER, toRepId: REP_MANAGER, businessDate: businessDate(), preview: true }),
+    body: JSON.stringify({ fromRepId: REP_MEMBER, toRepId: REP_MANAGER, preview: true }),
   })
   assert(preview.status === 200, `transfer preview failed (HTTP ${preview.status}) ${JSON.stringify(preview.body)?.slice(0, 200)}`)
   assert(preview.body?.preview?.count >= 1, `transfer preview did not include the task: ${JSON.stringify(preview.body)?.slice(0, 200)}`)
   const transferred = await a.api('/api/team/assignments/transfer', {
     method: 'POST',
-    body: JSON.stringify({ fromRepId: REP_MEMBER, toRepId: REP_MANAGER, businessDate: businessDate() }),
+    body: JSON.stringify({ fromRepId: REP_MEMBER, toRepId: REP_MANAGER }),
   })
   assert(transferred.status === 200, `transfer failed (HTTP ${transferred.status}) ${JSON.stringify(transferred.body)?.slice(0, 200)}`)
   // Durable effect after a fresh load.
