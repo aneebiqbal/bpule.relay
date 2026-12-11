@@ -68,7 +68,7 @@ export default async function TeamProfileDetailPage({
 
   const { data: repRows } = await supabase
     .from('reps')
-    .select('id, name')
+    .select('id, name, active')
     .eq('organization_id', ctx.orgId)
     .limit(2000)
 
@@ -141,7 +141,7 @@ export default async function TeamProfileDetailPage({
       model={model}
       canManage={canManage}
       canManageTargets={canManageTargets}
-      reps={(repRows ?? []).map((rep) => ({ id: rep.id, name: rep.name }))}
+      reps={(repRows ?? []).filter((rep) => rep.active !== false).map((rep) => ({ id: rep.id, name: rep.name }))}
       coveragePending={coveragePending}
       activeCoverage={activeCoverage}
       schedules={schedules}

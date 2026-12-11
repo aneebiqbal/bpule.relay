@@ -80,6 +80,8 @@ export interface ChannelTargetRow {
   revision?: string
   presets?: DefaultDailyTarget[]
   catalog?: ActivityCatalog
+  /** Stored dated pauses / one-day exceptions (canonical work-setup GET). */
+  overrides?: TargetOverride[]
 }
 
 export interface ChannelTargetSaveInput {
@@ -200,7 +202,7 @@ export function ChannelTargetEditor({
   const [loadedRow, setLoadedRow] = useState<ChannelTargetRow | null>(null)
   // `row` seeds the draft on mount; the fetch path below covers the rest.
   const [draft, setDraft] = useState<Draft | null>(() => (row ? draftFrom(row) : null))
-  const [overrides, setOverrides] = useState<TargetOverride[]>([])
+  const [overrides, setOverrides] = useState<TargetOverride[]>(() => row?.overrides ?? [])
   const [selectedDay, setSelectedDay] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -233,6 +235,7 @@ export function ChannelTargetEditor({
         if (cancelled) return
         setLoadedRow(found)
         setDraft(draftFrom(found))
+        setOverrides(found.overrides ?? [])
       } catch (err) {
         if (!cancelled) setLoadError(err instanceof Error ? err.message : 'Failed to load the channel.')
       }

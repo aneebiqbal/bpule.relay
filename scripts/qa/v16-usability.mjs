@@ -341,18 +341,25 @@ async function addChannel(wf) {
   }
 }
 
+async function openFirstProfile(wf, page) {
+  await clk(wf, page, page.getByRole('tab').filter({ hasText: 'Profiles' }).first())
+  const expand = page.locator('button[aria-label^="Show channels for"]').first()
+  await expand.waitFor({ timeout: 10_000 })
+  await clk(wf, page, expand)
+}
+
 async function changeTarget(wf) {
   await goTeam()
   wf.startedAt = Date.now()
   const detach = attachNavigationWatcher(page, wf)
   try {
-    await clk(wf, page, page.getByRole('tab').filter({ hasText: 'Profiles' }).first())
+    await openFirstProfile(wf, page)
     const input = page.locator('input[type="number"]').first()
     await input.waitFor({ timeout: 10000 })
     const current = Number(await input.inputValue())
     const nextValue = Number.isFinite(current) ? current + 1 : 1
     await Promise.all([
-      waitForOk((url) => /\/api\/admin\/targets\//.test(url)),
+      waitForOk((url) => /\/api\/admin\/work-setup/.test(url)),
       (async () => {
         await clk(wf, page, input)
         await input.fill(String(nextValue))
@@ -428,31 +435,18 @@ async function pauseRecurring(wf, templateName) {
   wf.startedAt = Date.now()
   const detach = attachNavigationWatcher(page, wf)
   try {
-    // Prefer an in-Team pause control if the integrated surface provides one.
+    // In-Team pause: expand a profile, open its 7-day schedule, pause the lane.
+    await openFirstProfile(wf, page)
+    const day = page.locator('button[aria-label^="Schedule for "]').first()
+    await day.waitFor({ timeout: 10_000 })
+    await clk(wf, page, day)
     const inTeamPause = page.getByRole('button').filter({ hasText: /^(pause|resume)$/i }).first()
-    if (await inTeamPause.count()) {
-      await Promise.all([
-        waitForOk((url) => /override|schedule|targets|tasks\/templates/.test(url)),
-        clk(wf, page, inTeamPause),
-      ])
-      wf.surface = '/team'
-      wf.ok = true
-    } else {
-      // Baseline surface: Tasks → Templates → Deactivate the recurring template.
-      wf.surface = '/tasks'
-      await page.goto(`${BASE}/tasks`, { waitUntil: 'networkidle' })
-      await page.waitForTimeout(500)
-      await clk(wf, page, page.getByRole('button', { name: 'Templates' }).first())
-      const dialog = page.locator('[role="dialog"]').filter({ hasText: 'Daily templates' })
-      await dialog.waitFor({ timeout: 10000 })
-      const namePara = dialog.getByText(templateName, { exact: true })
-      const row = namePara.locator('xpath=ancestor::div[contains(@class,"justify-between")][1]')
-      await Promise.all([
-        waitForOk((url) => /\/api\/tasks\/templates\//.test(url)),
-        clk(wf, page, row.getByRole('button', { name: 'Deactivate' }).first()),
-      ])
-      wf.ok = true
-    }
+    await Promise.all([
+      waitForOk((url) => /\/api\/admin\/work-setup/.test(url)),
+      clk(wf, page, inTeamPause),
+    ])
+    wf.surface = '/team'
+    wf.ok = true
   } finally {
     detach()
     wf.finishedAt = Date.now()
