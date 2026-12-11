@@ -221,7 +221,7 @@ async function createProfile(wf) {
     await page.waitForSelector('input[placeholder="Jane Doe"]', { timeout: 10000 })
     await fill(wf, page, page.getByPlaceholder('Jane Doe'), `V16 QA Profile ${stamp()}`)
     await Promise.all([
-      waitForOk((url) => url.includes('/api/team/profiles')),
+      waitForOk((url) => url.includes('/api/team/profile-onboarding')),
       clk(wf, page, page.getByRole('button', { name: 'Create profile' }).first()),
     ])
     await page.waitForSelector('input[placeholder="Jane Doe"]', { state: 'detached', timeout: 10000 })

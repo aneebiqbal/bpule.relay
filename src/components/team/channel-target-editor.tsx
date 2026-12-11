@@ -167,7 +167,23 @@ function draftFrom(row: ChannelTargetRow): Draft {
     primaryRepId: row.primaryRepId ?? '',
     operatorIds: (row.operators ?? []).map((seat) => seat.repId),
     backupIds: (row.backups ?? []).map((seat) => seat.repId),
-    lanes: (row.lanes ?? []).map(laneFromCanonical),
+    // A channel created in Team has no plan yet; seed its lanes from the
+    // channel's default presets so the owner can set the first target here
+    // instead of being sent to Admin.
+    lanes: (() => {
+      const existing = row.lanes ?? []
+      return (existing.length > 0
+        ? existing
+        : (row.presets ?? []).map((preset) => ({
+            activityType: preset.activityType,
+            targetCount: preset.targetCount,
+            targetable: true,
+            planId: null,
+            completed: 0,
+            allocations: [],
+          }))
+      ).map(laneFromCanonical)
+    })(),
     expectedRevision: row.revision ?? null,
   }
 }

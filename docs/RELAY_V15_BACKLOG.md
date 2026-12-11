@@ -71,3 +71,33 @@ production** (`/api/version.sha` = the `main` tip; see
   both write the same canonical rows.
 - Team → Work is team-scoped; `/tasks` is the personal/unified surface. Both
   read `assigned_tasks`.
+
+## Consolidation status (2026-12-12)
+
+Production `main` = `/api/version.sha` = `f8360b10`. Integrated acceptance:
+V16 journey **34/34 steps, 5/5 security**; production smoke **22/22**, zero page
+errors (the relative-time hydration warning is fixed).
+
+Duplicate surfaces removed:
+- **One invite writer** — `src/lib/auth/invite-person.ts`; Team → People and
+  Admin → People authorize locally then call it.
+- **One channel-target editor** — the profile detail uses the canonical
+  `ChannelTargetEditor` (work-setup writer) instead of the legacy
+  `ChannelTargetsEditor` + `/api/admin/targets` path; a fresh channel now seeds
+  default lanes from its presets.
+- **One task editor** — Team → Work uses the canonical `AssignTaskDialog`
+  instead of its stripped `TaskComposer` clone.
+- **One profile-create writer** — the compact Team form and the advanced wizard
+  both write through `/api/team/profile-onboarding`; the parallel
+  `/api/team/profiles` writer is deleted.
+
+Still open (next cycle):
+- `/api/admin/targets`, `/targets/[id]` and `/targets/[id]/allocations` remain
+  as a lower-level writer used by setup-assistant, rep-operating-plan and
+  manage-people-dialog; migrate them to `saveWorkSetup` and delete.
+- `/profile-intelligence` still carries a People tab that overlaps
+  `/team/profiles`; make it the enrichment home only (CV batch, merge, enrich)
+  without deleting the advanced functionality.
+- Holidays have no writer (read-only on `organizations.holidays`).
+- `ensureRepDays` still creates rows for inactive reps (harmless; `loadTeamDay`
+  filters them).

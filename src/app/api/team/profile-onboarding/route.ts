@@ -41,6 +41,8 @@ interface OnboardingBody {
   repId?: string
   /** Optional backup seat, applied to every created channel. */
   backupRepId?: string
+  /** Optional backup seats, applied to every created channel. */
+  backupRepIds?: string[]
 }
 
 interface OnboardingResult {
@@ -77,6 +79,12 @@ export async function POST(request: Request) {
 
   const repId = typeof body.repId === 'string' ? body.repId : ''
   const backupRepId = typeof body.backupRepId === 'string' ? body.backupRepId : ''
+  const backupRepIds = [
+    ...new Set(
+      [backupRepId, ...(Array.isArray(body.backupRepIds) ? body.backupRepIds : [])]
+        .filter((value): value is string => typeof value === 'string' && value.length > 0),
+    ),
+  ]
 
   const supabase = await createServerSupabase()
 
@@ -229,7 +237,8 @@ export async function POST(request: Request) {
         )
       }
     }
-    if (backupRepId && backupRepId !== identityRepId) {
+    for (const backupRepId of backupRepIds) {
+      if (!backupRepId || backupRepId === identityRepId) continue
       try {
         await assignBackupResponsibility(supabase, {
           orgId: ctx.orgId,
