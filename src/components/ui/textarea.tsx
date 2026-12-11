@@ -12,7 +12,7 @@ function Textarea({
       data-slot="textarea"
       aria-invalid={error ? true : ariaInvalid}
       className={cn(
-        "flex field-sizing-content min-h-14 w-full rounded-md border border-line bg-bone-raised px-3 py-2 text-[13px] transition-all duration-150 outline-none",
+        "flex field-sizing-content min-h-14 w-full rounded-md border border-line bg-bone-raised px-3 py-2 text-[13px] transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none",
         "placeholder:text-stone/70",
         "focus-visible:border-orange/40 focus-visible:ring-2 focus-visible:ring-orange/15",
         "disabled:cursor-not-allowed disabled:bg-bone disabled:opacity-50",
