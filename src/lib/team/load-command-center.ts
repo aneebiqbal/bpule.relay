@@ -8,6 +8,7 @@ import { loadTimeline } from '@/lib/operations/activity'
 import { effectiveRepIds } from '@/lib/operations/scope'
 import { businessDateRange, currentInstant } from '@/lib/org-clock'
 import { listAssignedTaskRows } from '@/lib/tasks/assigned-tasks'
+import { listTaskTemplates, type TaskTemplateRow } from '@/lib/tasks/assignment'
 import type { UnifiedTaskPriority, UnifiedTaskStatus } from '@/lib/tasks/types'
 import { listDossiers } from '@/lib/opportunities/service'
 import { activityLabel } from '@/lib/accountability/default-targets'
@@ -173,6 +174,10 @@ export interface TeamWorkspaceData {
     canManageTargets: boolean
     canManageTasks: boolean
   }
+  /** The signed-in rep, so a roster action can skip the self row. */
+  currentRepId: string
+  /** Reusable task templates, for copying a shape onto another profile. */
+  templates: TaskTemplateRow[]
 }
 
 /**
@@ -187,7 +192,7 @@ export async function loadTeamWorkspace(ctx: OpsPageContext): Promise<TeamWorksp
   const canonical = center.canonical ?? null
   const progress = center.progress ?? []
 
-  const [reps, repActiveRows, profileRows, identityRows, planRows, taskRows, dossiers] = await Promise.all([
+  const [reps, repActiveRows, profileRows, identityRows, planRows, taskRows, dossiers, templateRows] = await Promise.all([
     assignableReps(ctx),
     ctx.client.from('reps').select('id, active').eq('organization_id', ctx.auth.orgId).limit(2000),
     ctx.client
@@ -208,6 +213,17 @@ export async function loadTeamWorkspace(ctx: OpsPageContext): Promise<TeamWorksp
       .limit(5000),
     listAssignedTaskRows(ctx.client, ctx.auth, { includeCompleted: false }).catch(() => []),
     listDossiers(ctx.client, ctx.auth.orgId, { status: 'OPEN', limit: 500 }).catch(() => []),
+    canPerformTeamAction(
+      {
+        isOwner: ctx.auth.isOwner,
+        isAdmin: ctx.auth.isAdmin,
+        isManager: ctx.auth.isManager,
+        capabilities: ctx.auth.capabilities,
+      },
+      'task.create',
+    )
+      ? listTaskTemplates(ctx.client, ctx.auth).catch(() => [])
+      : Promise.resolve([]),
   ])
 
   const repNameById = new Map([
@@ -371,5 +387,7 @@ export async function loadTeamWorkspace(ctx: OpsPageContext): Promise<TeamWorksp
       canManageTargets: canPerformTeamAction(actor, 'target.edit'),
       canManageTasks: canPerformTeamAction(actor, 'task.create'),
     },
+    currentRepId: ctx.auth.repId,
+    templates: templateRows,
   }
 }

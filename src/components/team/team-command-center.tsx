@@ -8,7 +8,7 @@
  * figure comes from `loadTeamWorkspace` and every write goes through the
  * canonical services, so this surface cannot invent a number or a second store.
  */
-import { useMemo, useReducer, useState, type ReactNode } from 'react'
+import { useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { CalendarClock, ChevronRight, Plus, UserPlus } from 'lucide-react'
@@ -36,6 +36,7 @@ import {
 } from '@/lib/team/command-center'
 import type { TeamProfileChannel, TeamProfileRow, TeamTaskRow } from '@/lib/team/load-command-center'
 import type { TransferTask } from '@/lib/tasks/transfer'
+import type { TaskTemplateRow } from '@/lib/tasks/assignment'
 
 const CHANNEL_OPTIONS = ['linkedin', 'direct_apply', 'easy_apply', 'upwork', 'email', 'other']
 const PERSON_ROLE_OPTIONS = ['OWNER', 'ADMIN', 'MANAGER', 'MEMBER'] as const
@@ -92,6 +93,10 @@ export interface TeamCommandCenterProps {
   initialRepId?: string | null
   /** Deep-linked profile to expand in Profiles (`/team?tab=profiles&profile=<id>`). */
   initialProfileId?: string | null
+  /** The signed-in rep, so the roster can skip the self row for leave. */
+  currentRepId?: string
+  /** Reusable task templates, for copying a shape onto another profile. */
+  templates?: TaskTemplateRow[]
 }
 
 export function TeamCommandCenter({
@@ -105,6 +110,8 @@ export function TeamCommandCenter({
   initialTab = 'people',
   initialRepId = null,
   initialProfileId = null,
+  currentRepId = '',
+  templates = [],
 }: TeamCommandCenterProps) {
   const router = useRouter()
   const refresh = () => router.refresh()
@@ -248,8 +255,9 @@ export function TeamCommandCenter({
           options={options}
           permissions={permissions}
           initialRepId={initialRepId}
+          currentRepId={currentRepId}
           onAssign={(repIds, seat) => setAssign({ profileIds: [], repIds, seat })}
-          onTask={(assigneeIds, kind) => setComposer({ assigneeIds, kind, title: '' })}
+          onTask={(assigneeIds, kind, title) => setComposer({ assigneeIds, kind, title: title ?? '' })}
           refresh={refresh}
           openTaskRepIds={openTaskRepIds}
         />
@@ -263,6 +271,7 @@ export function TeamCommandCenter({
           permissions={permissions}
           canManageTargets={canManageTargets}
           initialProfileId={initialProfileId}
+          templates={templates}
           onAssign={(profileIds, repIds, seat, primaryByProfile) =>
             setAssign({ profileIds, repIds, seat, primaryByProfile })
           }
@@ -327,6 +336,7 @@ function PeopleTab({
   options,
   permissions,
   initialRepId,
+  currentRepId,
   onAssign,
   onTask,
   refresh,
@@ -336,8 +346,9 @@ function PeopleTab({
   options: TeamCommandCenterProps['options']
   permissions: TeamCommandCenterProps['permissions']
   initialRepId?: string | null
+  currentRepId?: string
   onAssign: (repIds: string[], seat?: 'OPERATOR' | 'BACKUP') => void
-  onTask: (assigneeIds: string[], kind: string) => void
+  onTask: (assigneeIds: string[], kind: string, title?: string) => void
   refresh: () => void
   openTaskRepIds: Set<string>
 }) {
@@ -382,9 +393,29 @@ function PeopleTab({
     }
   }
 
+  /** One-click leave/back from the roster; the availability API is canonical. */
+  async function setLeave(repId: string, state: 'ON_LEAVE' | 'AVAILABLE') {
+    setBusyRep(repId)
+    try {
+      const res = await fetch('/api/team/availability', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repId, state }),
+      })
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        window.alert(typeof body.error === 'string' ? body.error : 'Could not update availability.')
+      }
+      refresh()
+    } finally {
+      setBusyRep(null)
+    }
+  }
+
   const actions = (row: PeopleRow): ReactNode => {
     const inactive = options.activeByRep[row.repId] === false
     const canTransfer = permissions.canManageTasks && openTaskRepIds.has(row.repId)
+    const onLeave = row.availability === 'ON_LEAVE'
     return (
       <>
         {permissions.canAssign ? (
@@ -408,7 +439,7 @@ function PeopleTab({
         {permissions.canManageTasks ? (
           <button
             type="button"
-            onClick={() => onTask([row.repId], 'FOLLOW_UP')}
+            onClick={() => onTask([row.repId], 'FOLLOW_UP', `Follow up: ${row.repName}`)}
             className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
           >
             Follow-up
@@ -422,6 +453,16 @@ function PeopleTab({
             className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink disabled:opacity-50"
           >
             {options.activeByRep[row.repId] === false ? 'Activate' : 'Deactivate'}
+          </button>
+        ) : null}
+        {(permissions.canManagePeople || permissions.canManageTasks) && row.repId !== currentRepId ? (
+          <button
+            type="button"
+            disabled={busyRep === row.repId}
+            onClick={() => void setLeave(row.repId, onLeave ? 'AVAILABLE' : 'ON_LEAVE')}
+            className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink disabled:opacity-50"
+          >
+            {onLeave ? 'Back' : 'Leave'}
           </button>
         ) : null}
         {canTransfer ? (
@@ -697,9 +738,11 @@ export function TransferPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [doneCount, setDoneCount] = useState<number | null>(null)
+  const previewSeq = useRef(0)
 
-  async function callTransfer(withPreview: boolean) {
-    if (!toRepId) return
+  async function callTransfer(withPreview: boolean, targetRepId: string = toRepId) {
+    if (!targetRepId) return
+    const seq = ++previewSeq.current
     setBusy(true)
     setError(null)
     setDoneCount(null)
@@ -707,9 +750,10 @@ export function TransferPanel({
       const res = await fetch('/api/team/assignments/transfer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fromRepId, toRepId, preview: withPreview }),
+        body: JSON.stringify({ fromRepId, toRepId: targetRepId, preview: withPreview }),
       })
       const body = await res.json().catch(() => ({}))
+      if (seq !== previewSeq.current) return
       if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Transfer failed.')
       if (withPreview) {
         setPreview(Array.isArray(body.preview?.tasks) ? body.preview.tasks : [])
@@ -719,9 +763,10 @@ export function TransferPanel({
       setPreview(null)
       onDone()
     } catch (err) {
+      if (seq !== previewSeq.current) return
       setError(err instanceof Error ? err.message : 'Transfer failed.')
     } finally {
-      setBusy(false)
+      if (seq === previewSeq.current) setBusy(false)
     }
   }
 
@@ -748,8 +793,12 @@ export function TransferPanel({
           <select
             value={toRepId}
             onChange={(event) => {
-              setToRepId(event.target.value)
+              const value = event.target.value
+              setToRepId(value)
               setPreview(null)
+              // The count is the safety check: preview as soon as a target is
+              // chosen so the confirm is one click, not a separate step.
+              if (value) void callTransfer(true, value)
             }}
             className="mt-1 h-9 rounded-md border border-line bg-bone px-2 text-[13px] text-ink"
           >
@@ -759,14 +808,6 @@ export function TransferPanel({
             ))}
           </select>
         </label>
-        <button
-          type="button"
-          disabled={busy || !toRepId}
-          onClick={() => void callTransfer(true)}
-          className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-medium text-graphite transition-colors hover:text-ink disabled:opacity-50"
-        >
-          {busy && preview === null ? 'Previewing…' : 'Preview'}
-        </button>
         <button
           type="button"
           disabled={busy || count === 0}
@@ -819,6 +860,7 @@ function ProfilesTab({
   permissions,
   canManageTargets,
   initialProfileId,
+  templates,
   onAssign,
   onCompose,
   refresh,
@@ -829,6 +871,7 @@ function ProfilesTab({
   permissions: TeamCommandCenterProps['permissions']
   canManageTargets: boolean
   initialProfileId?: string | null
+  templates?: TaskTemplateRow[]
   onAssign: (
     profileIds: string[],
     repIds: string[],
@@ -858,6 +901,9 @@ function ProfilesTab({
   const [channelKind, setChannelKind] = useState('linkedin')
   const [channelRepId, setChannelRepId] = useState('')
   const [expandedProfileId, setExpandedProfileId] = useState<string | null>(initialProfileId ?? null)
+  const [templateFor, setTemplateFor] = useState<string | null>(null)
+  const [templateBusy, setTemplateBusy] = useState<string | null>(null)
+  const [templateError, setTemplateError] = useState<string | null>(null)
 
   function resetForm() {
     setName('')
@@ -951,6 +997,26 @@ function ProfilesTab({
       refresh()
     } catch (err) {
       window.alert(err instanceof Error ? err.message : 'Could not add the channel.')
+    }
+  }
+
+  async function copyTemplate(templateId: string, targetProfileId: string) {
+    setTemplateBusy(templateId)
+    setTemplateError(null)
+    try {
+      const res = await fetch(`/api/tasks/templates/${templateId}/copy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetProfileId }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Could not copy the template.')
+      setTemplateFor(null)
+      refresh()
+    } catch (err) {
+      setTemplateError(err instanceof Error ? err.message : 'Could not copy the template.')
+    } finally {
+      setTemplateBusy(null)
     }
   }
 
@@ -1149,6 +1215,18 @@ function ProfilesTab({
                         Add channel
                       </button>
                     ) : null}
+                    {permissions.canManageTasks ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTemplateFor(profile.id)
+                          setTemplateError(null)
+                        }}
+                        className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite hover:bg-bone hover:text-ink"
+                      >
+                        Templates
+                      </button>
+                    ) : null}
                   </div>
                 </div>
 
@@ -1258,6 +1336,49 @@ function ProfilesTab({
       </V4Panel>
 
       <TargetProgress data={data} />
+
+      <V4Drawer
+        open={templateFor !== null}
+        onClose={() => setTemplateFor(null)}
+        title={
+          <div>
+            <p className="text-[15px] font-medium text-ink">Copy a template to this profile</p>
+            <p className="mt-0.5 text-[12px] text-stone">
+              The template shape is copied; already-generated tasks are never duplicated.
+            </p>
+          </div>
+        }
+      >
+        <div className="space-y-2 px-5 py-4">
+          {(templates ?? []).filter((row) => row.active && row.profile_id !== templateFor).length === 0 ? (
+            <p className="text-[13px] text-stone">Every active template already belongs to this profile.</p>
+          ) : null}
+          {(templates ?? [])
+            .filter((row) => row.active && row.profile_id !== templateFor)
+            .map((row) => (
+              <div key={row.id} className="flex items-center justify-between gap-3 rounded-lg border border-line bg-bone px-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-medium text-ink">{row.name}</p>
+                  <p className="truncate text-[12px] text-graphite">{row.title}</p>
+                  <p className="mt-0.5 text-[11px] text-stone">
+                    {row.recurrence === 'NONE' ? 'One-off' : row.recurrence === 'DAILY' ? 'Daily' : 'Weekdays'}
+                    {' · '}
+                    {row.assignee_rep_ids.length} assignee{row.assignee_rep_ids.length === 1 ? '' : 's'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={templateBusy === row.id}
+                  onClick={() => void copyTemplate(row.id, templateFor!)}
+                  className="rounded-lg bg-solid px-3 py-1.5 text-[12px] font-medium text-on-solid transition-transform active:scale-[0.98] disabled:opacity-50"
+                >
+                  {templateBusy === row.id ? 'Copying…' : 'Copy'}
+                </button>
+              </div>
+            ))}
+          {templateError ? <p role="alert" className="text-[12px] text-status-danger">{templateError}</p> : null}
+        </div>
+      </V4Drawer>
     </div>
   )
 }
@@ -1448,10 +1569,17 @@ function WorkTab({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [template, setTemplate] = useState('')
+  const [workRepId, setWorkRepId] = useState('')
 
   const identitiesForProfile = useMemo(
     () => options.identities.filter((identity) => !quickProfileId || identity.profileId === quickProfileId),
     [options.identities, quickProfileId],
+  )
+
+  // One filter for a person's incomplete work — no trip to their 360.
+  const visibleTasks = useMemo(
+    () => (workRepId ? tasks.filter((task) => task.assignee.repId === workRepId) : tasks),
+    [tasks, workRepId],
   )
 
   function applyTemplate(key: string) {
@@ -1495,9 +1623,9 @@ function WorkTab({
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Could not create the task.')
+      // Keep the profile/channel/assignees: the next task is usually the same
+      // context, so a repeat creation should not re-ask for them.
       setQuickTitle('')
-      setQuickAssignees([])
-      setQuickIdentityId('')
       setTemplate('')
       refresh()
     } catch (err) {
@@ -1742,6 +1870,21 @@ function WorkTab({
         </div>
       ) : null}
 
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <select
+          value={workRepId}
+          onChange={(event) => setWorkRepId(event.target.value)}
+          aria-label="Filter by person"
+          className="h-9 rounded-md border border-line bg-bone px-2 text-[13px] text-ink"
+        >
+          <option value="">All people</option>
+          {options.reps.map((rep) => (
+            <option key={rep.id} value={rep.id}>{rep.name}</option>
+          ))}
+        </select>
+        <span className="text-[12px] text-stone">{visibleTasks.length} open task{visibleTasks.length === 1 ? '' : 's'}</span>
+      </div>
+
       <div className="mt-3 overflow-x-auto rounded-xl border border-line bg-bone-raised">
         <table className="w-full min-w-[900px] text-left">
           <thead>
@@ -1750,8 +1893,8 @@ function WorkTab({
                 <input
                   type="checkbox"
                   aria-label="Select all"
-                  checked={tasks.length > 0 && selection.ids.length === tasks.length}
-                  onChange={(event) => dispatch({ type: 'set', ids: event.target.checked ? tasks.map((task) => task.id) : [] })}
+                  checked={visibleTasks.length > 0 && selection.ids.length === visibleTasks.length}
+                  onChange={(event) => dispatch({ type: 'set', ids: event.target.checked ? visibleTasks.map((task) => task.id) : [] })}
                   className="size-4 accent-ink"
                 />
               </th>
@@ -1765,14 +1908,14 @@ function WorkTab({
             </tr>
           </thead>
           <tbody>
-            {tasks.length === 0 ? (
+            {visibleTasks.length === 0 ? (
               <tr>
                 <td colSpan={8} className="px-4 py-10 text-center text-[13px] text-stone">
                   No open assigned work. Use quick create to add a task.
                 </td>
               </tr>
             ) : (
-              tasks.map((task) => (
+              visibleTasks.map((task) => (
                 <tr key={task.id} className="border-b border-line/60 align-top last:border-0">
                   <td className="px-2 py-2.5">
                     <input

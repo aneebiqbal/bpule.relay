@@ -222,6 +222,11 @@ describe('TARGETS_CHANNEL_AWARE', () => {
   it('the profile channel edits its own targets — the primary editing surface', () => {
     const source = read('src/components/team/team-profile-detail.tsx')
     expect(source).toMatch(/ChannelTargetEditor/)
+    // The editor is the ONE canonical target writer; defaults arrive as
+    // presets/catalog on the work-setup payload, not a second lane endpoint.
+    const editor = read('src/components/team/channel-target-editor.tsx')
+    expect(editor).toMatch(/api\/admin\/work-setup/)
+    expect(editor).toMatch(/presets/)
   })
 })
 
