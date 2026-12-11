@@ -18,6 +18,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ChevronRight } from 'lucide-react'
 import { cn } from 'cn'
+import { formatDateInTimezone } from '@/lib/ui/time'
 import type { RepWorkspaceData } from '@/lib/rep-home/rep-workspace-data'
 import type { ManagerHomeTeamData } from '@/lib/team/manager-home-summary'
 import { TeamFollowUp } from '@/components/team/team-follow-up'
@@ -175,28 +176,38 @@ const PRIORITY_RANK: Record<string, number> = {
   LOW: 3,
 }
 
-function toDateInput(iso: string | null | undefined): string {
+function toDateInput(iso: string | null | undefined, timeZone: string): string {
   if (!iso) return ''
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  // Explicit zone: the server and the hydration pass must derive the same
+  // calendar date or React raises #418.
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(d)
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? ''
+  return `${get('year')}-${get('month')}-${get('day')}`
 }
 
 function TaskActionRow({
   task,
   reps,
   now,
+  timeZone,
   onChanged,
 }: {
   task: UnifiedTask
   reps: Array<{ id: string; name: string }>
   now: number
+  timeZone: string
   onChanged: () => void
 }) {
   const rawId = assignedTaskIdFromUnified(task.id)
   const [assignee, setAssignee] = useState(task.assigneeRepId)
-  const [due, setDue] = useState(toDateInput(task.dueAt))
+  const [due, setDue] = useState(toDateInput(task.dueAt, timeZone))
   const [waitingOn, setWaitingOn] = useState('ADMIN')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -233,7 +244,7 @@ function TaskActionRow({
           <p className="truncate text-[13px] font-medium text-ink">{task.title}</p>
           <p className="mt-0.5 text-[11px] text-stone">
             {assigneeName} · {task.status === 'WAITING' ? 'Blocked' : tab}
-            {task.dueAt ? ` · due ${new Date(task.dueAt).toLocaleDateString('en-US', { timeZone: 'UTC' })}` : ''}
+            {task.dueAt ? ` · due ${formatDateInTimezone(task.dueAt, timeZone)}` : ''}
           </p>
         </div>
         <V4Chip
@@ -276,7 +287,7 @@ function TaskActionRow({
         <button
           type="button"
           className={button}
-          disabled={busy || !due || due === toDateInput(task.dueAt)}
+          disabled={busy || !due || due === toDateInput(task.dueAt, timeZone)}
           onClick={() => act({ action: 'reschedule', dueAt: new Date(due).toISOString() })}
         >
           Change due
@@ -330,10 +341,12 @@ function ManagerActionQueue({
   tasks,
   reps,
   now,
+  timeZone,
 }: {
   tasks: UnifiedTask[]
   reps: Array<{ id: string; name: string }>
   now: number
+  timeZone: string
 }) {
   const router = useRouter()
   const visible = useMemo(() => {
@@ -377,6 +390,7 @@ function ManagerActionQueue({
                 task={task}
                 reps={reps}
                 now={now}
+                timeZone={timeZone ?? 'UTC'}
                 onChanged={() => router.refresh()}
               />
             ))}
@@ -468,6 +482,7 @@ export function V4ManagerHome({
   team,
   error,
   greeting,
+  timeZone,
   overview,
   tasks = [],
   reps = [],
@@ -567,7 +582,7 @@ export function V4ManagerHome({
         onCreated={() => router.refresh()}
       />
 
-      <ManagerActionQueue tasks={tasks} reps={reps} now={now} />
+      <ManagerActionQueue tasks={tasks} reps={reps} now={now} timeZone={timeZone ?? 'UTC'} />
 
       <ManagerRoster rows={overviewRows} />
 
@@ -630,7 +645,7 @@ export function V4ManagerHome({
                       <p className="mt-0.5 truncate text-[12px] text-graphite">{humanWhyNow(task)}</p>
                       {task.createdAt && (
                         <p suppressHydrationWarning className="mt-0.5 text-[11px] text-stone">
-                          {relativeWait(task.createdAt)}
+                          {relativeWait(task.createdAt, now)}
                         </p>
                       )}
                     </div>

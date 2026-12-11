@@ -513,7 +513,7 @@ export function V4RepHome({
                             <>
                               <span className="font-medium text-ink">New comment</span>
                               {' · '}
-                              <span suppressHydrationWarning>{relativeWait(task.latestComment.createdAt)}</span>
+                              <span suppressHydrationWarning>{relativeWait(task.latestComment.createdAt, now)}</span>
                             </>
                           ) : task.status === 'WAITING' ? (
                             `Waiting${task.waitingOn ? ` · ${task.waitingOn}` : ''}`
@@ -524,7 +524,7 @@ export function V4RepHome({
                           )}
                         </p>
                         <p suppressHydrationWarning className="mt-0.5 text-[11px] text-stone">
-                          {task.dueAt ? `Due ${relativeWait(task.dueAt)}` : `Assigned ${relativeWait(task.createdAt)}`}
+                          {task.dueAt ? `Due ${relativeWait(task.dueAt, now)}` : `Assigned ${relativeWait(task.createdAt, now)}`}
                         </p>
                       </div>
                     </Link>
