@@ -695,6 +695,10 @@ export async function saveWorkSetup(client: DbClient, input: WorkSetupInput): Pr
       }
     }
 
+    // Return the committed revision so the editor's next save can compare-and-set.
+    // Without it a second save on the same account always 409s, which forces the
+    // admin into a manual reload before every follow-up edit.
+    const revision = await computeAccountRevision(c, input.orgId, input.identityId, profileId)
     return {
       ok: true,
       identityId: input.identityId,
@@ -704,6 +708,7 @@ export async function saveWorkSetup(client: DbClient, input: WorkSetupInput): Pr
       backupIds,
       targetsWritten,
       allocationsWritten,
+      revision: revision ?? undefined,
     }
   }
 
