@@ -4,7 +4,8 @@ Baseline production `b44a932c`, `main` `426522cb`. Integration branch
 `feat/relay-v15`. No new version number. **Simplicity is the acceptance
 criterion.**
 
-Release candidate: `e77027c810b312c0dee70d23849f11a70475e7ac` (`feat/relay-v15`).
+Release candidate: `feat/relay-v15` branch HEAD at deploy time (see
+`docs/RELAY_V15_BACKLOG.md`).
 
 ## Why
 
