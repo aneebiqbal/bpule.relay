@@ -34,7 +34,7 @@
  * lanes. It never creates a second requirement.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CalendarClock, Plus, RotateCcw } from 'lucide-react'
+import { CalendarClock, RotateCcw } from 'lucide-react'
 import { ChannelBadge } from '@/components/ui/channel-badge'
 import { V4Panel } from '@/components/v4/primitives'
 import { activityLabel, type DefaultDailyTarget } from '@/lib/accountability/default-targets'
@@ -139,6 +139,14 @@ interface Draft {
 const inputClass =
   'h-8 w-full rounded-md border border-line bg-bone px-2 text-[12px] tabular-nums text-ink outline-none focus:border-orange/50'
 
+/** Identity channel enum → catalog slug. Mirrors the canonical resolver. */
+const CATALOG_CHANNEL_BY_IDENTITY: Record<string, string> = {
+  linkedin: 'linkedin',
+  upwork: 'upwork',
+  email: 'email',
+  other: 'general',
+}
+
 function today(): string {
   return new Date().toISOString().slice(0, 10)
 }
@@ -224,6 +232,7 @@ export function ChannelTargetEditor({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [selectedActivities, setSelectedActivities] = useState<string[]>([])
 
   const anchor = businessDate ?? today()
 
@@ -336,40 +345,14 @@ export function ChannelTargetEditor({
     setDraft({ ...draft, lanes: draft.lanes.map((lane) => (lane.activityType === activityType ? { ...lane, targetCount: value } : lane)) })
   }
 
-  function commitLane(activityType: string) {
-    if (!draft) return
-    const lane = draft.lanes.find((row) => row.activityType === activityType)
-    if (!lane) return
-    const clamped = clampTarget(lane.activityType, lane.targetCount)
-    if (clamped !== lane.targetCount) {
-      const corrected = { ...draft, lanes: draft.lanes.map((row) => (row.activityType === activityType ? { ...row, targetCount: clamped } : row)) }
-      setDraft(corrected)
-      void commit(corrected, overrides)
-      return
-    }
-    void commit(draft, overrides)
-  }
-
-  function addActivity(activityType: string) {
-    if (!draft || !activityType) return
-    if (draft.lanes.some((lane) => lane.activityType === activityType)) return
-    const preset = activeRow?.presets?.find((row) => row.activityType === activityType)?.targetCount ?? 0
-    const next: Draft = {
-      ...draft,
-      lanes: [...draft.lanes, { activityType, targetCount: preset, targetable: true, planId: null, completed: 0, allocations: [] }],
-    }
-    setDraft(next)
-    void commit(next, overrides)
-  }
-
   function togglePause(activityType: string, date: string) {
     if (!draft) return
     const existing = overrides.find((row) => row.activityType === activityType && row.date === date)
-    const next = existing
-      ? overrides.filter((row) => !(row.activityType === activityType && row.date === date))
-      : [...overrides, setLaneException(activityType, date, null)]
-    setOverrides(next)
-    void commit(draft, next)
+    setOverrides(
+      existing
+        ? overrides.filter((row) => !(row.activityType === activityType && row.date === date))
+        : [...overrides, setLaneException(activityType, date, null)],
+    )
   }
 
   function setDayTarget(activityType: string, date: string, raw: string) {
@@ -377,12 +360,39 @@ export function ChannelTargetEditor({
     const parsed = Number(raw)
     const base = scheduledLanes.find((lane) => lane.activityType === activityType)?.targetCount ?? 0
     const value = Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : base
-    const next = [
+    setOverrides([
       ...overrides.filter((row) => !(row.activityType === activityType && row.date === date)),
       setLaneException(activityType, date, value),
-    ]
-    setOverrides(next)
-    void commit(draft, next)
+    ])
+  }
+
+  /** Multi-select: stage the chosen lanes, then save once with Apply. */
+  function addSelectedActivities() {
+    if (!draft || selectedActivities.length === 0) return
+    const known = new Set(draft.lanes.map((lane) => lane.activityType))
+    const additions = selectedActivities.filter((activityType) => activityType && !known.has(activityType))
+    if (additions.length === 0) {
+      setSelectedActivities([])
+      return
+    }
+    const lanes = [...draft.lanes]
+    for (const activityType of additions) {
+      const preset = activeRow?.presets?.find((row) => row.activityType === activityType)?.targetCount ?? 0
+      lanes.push({ activityType, targetCount: preset, targetable: true, planId: null, completed: 0, allocations: [] })
+    }
+    setDraft({ ...draft, lanes })
+    setSelectedActivities([])
+  }
+
+  async function apply() {
+    if (!draft) return
+    // Clamp once on apply so a ceiling breach is corrected in the same save.
+    const clamped: Draft = {
+      ...draft,
+      lanes: draft.lanes.map((lane) => ({ ...lane, targetCount: clampTarget(lane.activityType, lane.targetCount) })),
+    }
+    setDraft(clamped)
+    await commit(clamped, overrides)
   }
 
   if (loadError) {
@@ -401,13 +411,24 @@ export function ChannelTargetEditor({
     )
   }
 
-  const catalogActivities = activeRow.catalog?.definitions ?? []
+  // Offer only activities the canonical writer will accept for THIS channel.
+  // The catalog is org-wide; without this filter the picker lists other
+  // channels' actions and the save fails with "not an enabled activity".
+  const catalogChannel = activeRow.catalog?.channels.find((channel) =>
+    activeRow.channelId
+      ? channel.id === activeRow.channelId
+      : channel.slug === CATALOG_CHANNEL_BY_IDENTITY[activeRow.channel],
+  )
+  const catalogActivities = (activeRow.catalog?.definitions ?? []).filter(
+    (definition) =>
+      definition.enabled &&
+      definition.effectiveUntil === null &&
+      (catalogChannel ? definition.channelId === catalogChannel.id : false),
+  )
   const known = new Set(draft.lanes.map((lane) => lane.activityType))
   const addable = [
     ...(activeRow.presets ?? []).map((row) => ({ key: row.activityType, label: activityLabel(row.activityType) })),
-    ...catalogActivities
-      .filter((definition) => definition.enabled && definition.effectiveUntil === null)
-      .map((definition) => ({ key: definition.key, label: definition.label })),
+    ...catalogActivities.map((definition) => ({ key: definition.key, label: definition.label })),
   ].filter((row) => !known.has(row.key))
 
   const selected = selectedDay
@@ -449,7 +470,6 @@ export function ChannelTargetEditor({
               className={inputClass}
               value={draft.primaryRepId}
               onChange={(event) => setDraft({ ...draft, primaryRepId: event.target.value })}
-              onBlur={() => void commit(draft, overrides)}
             >
               <option value="">Unassigned</option>
               {(reps ?? []).map((rep) => (
@@ -464,7 +484,6 @@ export function ChannelTargetEditor({
               className={inputClass}
               value={draft.backupIds[0] ?? ''}
               onChange={(event) => setDraft({ ...draft, backupIds: event.target.value ? [event.target.value] : [] })}
-              onBlur={() => void commit(draft, overrides)}
             >
               <option value="">None</option>
               {(reps ?? []).filter((rep) => rep.id !== draft.primaryRepId).map((rep) => (
@@ -511,7 +530,6 @@ export function ChannelTargetEditor({
                   className={`${inputClass} w-20 text-right`}
                   value={lane.targetCount}
                   onChange={(event) => setTarget(lane.activityType, event.target.value)}
-                  onBlur={() => commitLane(lane.activityType)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
                   }}
@@ -524,24 +542,33 @@ export function ChannelTargetEditor({
       </div>
 
       {addable.length > 0 && (
-        <div className="mt-3 flex items-center gap-2">
-          <select
-            aria-label="Add activity type"
-            className={`${inputClass} flex-1`}
-            value=""
-            onChange={(event) => {
-              addActivity(event.target.value)
-              event.target.value = ''
-            }}
-          >
-            <option value="">Add activity type…</option>
+        <div className="mt-3 rounded-lg border border-line bg-bone-raised p-2.5">
+          <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-stone">Add activity type</p>
+          <div className="mt-2 space-y-1" data-testid="add-activities">
             {addable.map((row) => (
-              <option key={row.key} value={row.key}>{row.label}</option>
+              <label key={row.key} className="flex min-h-7 items-center gap-2 rounded px-1.5 text-[12px] text-graphite hover:bg-bone">
+                <input
+                  type="checkbox"
+                  className="size-3.5 accent-ink"
+                  checked={selectedActivities.includes(row.key)}
+                  onChange={(event) =>
+                    setSelectedActivities((current) =>
+                      event.target.checked ? [...current, row.key] : current.filter((key) => key !== row.key),
+                    )
+                  }
+                />
+                <span className="truncate">{row.label}</span>
+              </label>
             ))}
-          </select>
-          <span className="inline-flex items-center gap-1 text-[11px] text-stone">
-            <Plus className="size-3" aria-hidden /> custom types live in the channel catalog
-          </span>
+          </div>
+          <button
+            type="button"
+            disabled={selectedActivities.length === 0}
+            onClick={addSelectedActivities}
+            className="mt-2 rounded-lg border border-line px-3 py-1.5 text-[12px] font-medium text-graphite transition-colors hover:text-ink disabled:opacity-50"
+          >
+            Add {selectedActivities.length > 0 ? selectedActivities.length : ''} activit{selectedActivities.length === 1 ? 'y' : 'ies'}
+          </button>
         </div>
       )}
 
@@ -623,6 +650,18 @@ export function ChannelTargetEditor({
           )}
         </div>
       )}
+
+      <div className="mt-4 flex items-center justify-between gap-3 border-t border-line/70 pt-3">
+        <p className="text-[11px] text-stone">Seats, targets and schedule save together.</p>
+        <button
+          type="button"
+          onClick={() => void apply()}
+          disabled={saving}
+          className="rounded-lg bg-solid px-4 py-1.5 text-[12px] font-medium text-on-solid transition-transform active:scale-[0.98] disabled:opacity-50"
+        >
+          {saving ? 'Saving…' : 'Apply'}
+        </button>
+      </div>
     </div>
   )
 }
