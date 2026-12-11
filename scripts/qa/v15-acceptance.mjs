@@ -331,7 +331,7 @@ await step(4, 'create-profile', 'Create a profile from the compact Team form', a
   await a.fill('input[placeholder="Jane Doe"]', 'V15 Acceptance Profile')
   await a.fill('input[placeholder="Recruiter"]', 'Head of Talent')
   const saved = a.page.waitForResponse(
-    (response) => response.url().includes('/api/team/profiles') && response.request().method() === 'POST',
+    (response) => response.url().includes('/api/team/profile-onboarding') && response.request().method() === 'POST',
     { timeout: 60_000 },
   )
   await a.tapText('Create profile')
