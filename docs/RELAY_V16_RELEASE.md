@@ -137,12 +137,11 @@ a first-party quote so each historical invariant is still exercised
 
 ## Known limits / carry-over
 
-- `src/lib/relay/routing-context.ts` has a latent operator-precedence bug:
-  `finding.ageDays ?? parsedAge !== null && Number.isFinite(parsedAge) ? parsedAge : null`
-  parses as `(ageDays ?? (…)) ? parsedAge : null`, so an explicit `ageDays` is
-  discarded when `publishedAt` is absent. The correct parenthesization drops
-  four email-send-eligibility fixtures, so it was left at baseline here.
-  `shortcut: fix the parentheses together with dating those four fixtures, upgrade when the email send-eligibility suite is revisited.`
+- `src/lib/relay/routing-context.ts` had an operator-precedence bug
+  (`a ?? b && c ? d : e` parsed as `(a ?? (b && c)) ? d : e`), which discarded an
+  explicit `finding.ageDays` when `publishedAt` was absent. It is fixed in this
+  release; the four email-send-eligibility fixtures now carry a first-party
+  quote so they still exercise send gating rather than freshness.
 - `src/components/ui/toast.tsx` is outside the workstream 5 matrix but was
   required for BUG-65's single-presenter guarantee.
 - The V16 journey's transfer step omits `businessDate` (matching the Team
