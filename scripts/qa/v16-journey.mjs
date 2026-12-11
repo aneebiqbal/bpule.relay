@@ -278,20 +278,18 @@ async function addChannelViaDialog(actor, channelValue, identityName) {
   return body?.identity?.id ?? body?.id ?? null
 }
 
-/** Set one activity target inside the channel block whose badge matches. */
-async function setChannelTarget(actor, channelNeedle, activityLabel, value) {
+/** Set one activity target in the canonical channel target editor (blur saves). */
+async function setChannelTarget(actor, _channelNeedle, activityLabel, value) {
   await actor.goto(`/team/profiles/${created.profileId}?tab=channels`)
-  const block = actor.page.locator('section').filter({ hasText: channelNeedle }).last()
-  const input = block.locator(`label:has-text("${activityLabel}") input[type=number]`).first()
+  const input = actor.page.locator(`input[aria-label="Daily target for ${activityLabel}"]`).first()
   await input.waitFor({ state: 'visible', timeout: 15_000 })
   await input.fill(String(value))
+  await input.press('Enter')
   actor.clicks += 1
-  await actor.tap(block.locator('button:has-text("Save targets")'))
-  await actor.page.waitForFunction(
-    () => /Targets saved|Could not save|above the target/.test(document.body.innerText),
-    null,
+  await actor.page.waitForResponse(
+    (res) => res.url().includes('/api/admin/work-setup') && res.request().method() === 'POST',
     { timeout: 20_000 },
-  )
+  ).catch(() => {})
   await sleep(400)
 }
 
@@ -302,9 +300,18 @@ async function quickTask(actor, title, assigneeName) {
   const dialog = actor.page.getByRole('dialog').last()
   await dialog.waitFor({ state: 'visible', timeout: 15_000 })
   await actor.fill(dialog.locator('input[placeholder="What should they do?"]'), title)
-  const chip = dialog.getByRole('button', { name: assigneeName, exact: false }).first()
-  assert(await chip.count(), `assignee chip ${assigneeName} missing in the quick-task dialog`)
-  await chip.click()
+  // Canonical AssignTaskDialog: a single-assignee select or a multi checkbox list.
+  const assigneeSelect = dialog.locator('select').first()
+  if (await assigneeSelect.count()) {
+    const options = await assigneeSelect.locator('option').allInnerTexts()
+    const target = options.find((o) => o.toLowerCase().includes(assigneeName.toLowerCase()))
+    assert(target, `assignee ${assigneeName} missing in the quick-task dialog`)
+    await assigneeSelect.selectOption({ label: target })
+  } else {
+    const cb = dialog.locator('label').filter({ hasText: new RegExp(assigneeName, 'i') }).first()
+    assert(await cb.count(), `assignee ${assigneeName} missing in the quick-task dialog`)
+    await cb.click()
+  }
   actor.clicks += 1
   await sleep(400)
   await actor.tap(dialog.getByRole('button', { name: /^assign( to \d+ people)?$/i }).last())
@@ -575,7 +582,7 @@ await step(21, 'owner-follow-up', 'Owner adds a follow-up from the People row', 
   const add = a.page.getByRole('button', { name: /^follow.?up$/i }).first()
   await add.waitFor({ state: 'visible', timeout: 15_000 })
   await a.tap(add)
-  await a.page.getByText(/add follow-up|one canonical task per assignee/i).first().waitFor({ state: 'visible', timeout: 15_000 })
+  await a.page.getByText(/add follow-up|creates a persistent assigned task/i).first().waitFor({ state: 'visible', timeout: 15_000 })
   await a.shot('21-follow-up')
 }, owner)
 

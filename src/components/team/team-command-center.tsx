@@ -11,7 +11,7 @@
 import { useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { CalendarClock, ChevronRight, Play, Plus, UserPlus } from 'lucide-react'
+import { CalendarClock, ChevronRight, Plus, UserPlus } from 'lucide-react'
 import { cn } from 'cn'
 import { PageHeader } from '@/components/ui/page-header'
 import { V4Panel, V4PanelHeader, V4StatStrip, V4Chip, V4Empty, V4Drawer } from '@/components/v4/primitives'
@@ -23,6 +23,8 @@ import type { PeopleRow } from '@/lib/operations/people'
 import { AssignmentDrawer } from './assignment-drawer'
 import { ChannelTargetEditor } from './channel-target-editor'
 import { TeamWorkloadTable } from './team-workload-table'
+import { AssignTaskDialog } from '@/components/tasks/assign-task-dialog'
+import type { AssignedTaskKind } from '@/lib/tasks/types'
 import type { CommandCenterData, CommandTargetRow, TeamOverview } from '@/lib/team/command-center'
 import {
   COMMAND_ACTION_LIMIT,
@@ -308,15 +310,18 @@ export function TeamCommandCenter({
         refresh={refresh}
       />
 
-      <TaskComposer
-        key={composer ? `composer-${composer.assigneeIds.join(',')}|${composer.kind}|${composer.title}|${composer.profileId ?? ''}|${composer.identityId ?? ''}` : 'composer-closed'}
-        composer={composer}
+      <AssignTaskDialog
+        open={composer !== null}
         onClose={() => setComposer(null)}
         reps={options.reps}
         profiles={options.profiles}
-        identities={options.identities}
-        canManageTasks={permissions.canManageTasks}
-        refresh={refresh}
+        defaultAssigneeIds={composer?.assigneeIds ?? []}
+        defaultAssigneeId={composer && composer.assigneeIds.length === 1 ? composer.assigneeIds[0] : undefined}
+        multiple={composer ? composer.assigneeIds.length > 1 : false}
+        defaultKind={(composer?.kind as AssignedTaskKind | undefined) ?? 'REVIEW'}
+        defaultTitle={composer?.title}
+        defaultProfileId={composer?.profileId}
+        defaultRevenueIdentityId={composer?.identityId}
       />
     </div>
   )
@@ -918,15 +923,18 @@ function ProfilesTab({
     setBusy(true)
     setError(null)
     try {
-      const res = await fetch('/api/team/profiles', {
+      const res = await fetch('/api/team/profile-onboarding', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: name.trim(),
-          role: role.trim() || undefined,
-          company: company.trim() || undefined,
-          url: url.trim() || undefined,
-          primaryRepId: primaryRepId || undefined,
+          profile: {
+            fullName: name.trim(),
+            title: role.trim() || undefined,
+            company: company.trim() || undefined,
+            profileUrl: url.trim() || undefined,
+          },
+          channels: [],
+          repId: primaryRepId || undefined,
           backupRepIds: backupIds,
         }),
       })
@@ -2146,208 +2154,3 @@ function PersonDrawer({
   )
 }
 
-function TaskComposer({
-  composer,
-  onClose,
-  reps,
-  profiles,
-  identities,
-  canManageTasks,
-  refresh,
-}: {
-  composer: { assigneeIds: string[]; kind: string; title: string; profileId?: string; identityId?: string } | null
-  onClose: () => void
-  reps: Array<{ id: string; name: string }>
-  profiles: Array<{ id: string; name: string }>
-  identities: Array<{ id: string; profileId: string; channel: string; name: string }>
-  canManageTasks: boolean
-  refresh: () => void
-}) {
-  const [assigneeIds, setAssigneeIds] = useState<string[]>(composer?.assigneeIds ?? [])
-  const [kind, setKind] = useState(composer?.kind ?? 'REVIEW')
-  const [title, setTitle] = useState(composer?.title ?? '')
-  const [priority, setPriority] = useState('NORMAL')
-  const [due, setDue] = useState('')
-  const [profileId, setProfileId] = useState(composer?.profileId ?? '')
-  const [identityId, setIdentityId] = useState(composer?.identityId ?? '')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const identityOptions = useMemo(
-    () => identities.filter((identity) => !profileId || identity.profileId === profileId),
-    [identities, profileId],
-  )
-
-  async function submit() {
-    const draft = parseTaskDraft({
-      title,
-      kind,
-      priority,
-      dueAt: due ? new Date(`${due}T17:00:00`).toISOString() : null,
-      assigneeRepIds: assigneeIds,
-      profileId: profileId || null,
-      revenueIdentityId: identityId || null,
-    })
-    if (!draft.ok) {
-      setError(draft.errors.join(' '))
-      return
-    }
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await fetch('/api/team/tasks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(draft.value),
-      })
-      const body = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Could not create the task.')
-      onClose()
-      refresh()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create the task.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <V4Drawer
-      open={composer !== null}
-      onClose={onClose}
-      width="max-w-xl"
-      title={
-        <div>
-          <p className="text-[15px] font-medium text-ink">{kind === 'FOLLOW_UP' ? 'Add follow-up' : 'Assign task'}</p>
-          <p className="mt-0.5 text-[12px] text-stone">One canonical task per assignee — the same writer as everywhere else.</p>
-        </div>
-      }
-    >
-      <div className="space-y-3 px-5 py-4">
-        <label className="block">
-          <span className="text-[12px] font-medium text-graphite">Title</span>
-          <input
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            className="mt-1 h-9 w-full rounded-lg border border-line bg-bone px-3 text-[13px] text-ink"
-            placeholder="What should they do?"
-          />
-        </label>
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block">
-            <span className="text-[12px] font-medium text-graphite">Type</span>
-            <select
-              value={kind}
-              onChange={(event) => setKind(event.target.value)}
-              className="mt-1 h-9 w-full rounded-lg border border-line bg-bone px-2 text-[13px] text-ink"
-            >
-              {KIND_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-[12px] font-medium text-graphite">Priority</span>
-            <select
-              value={priority}
-              onChange={(event) => setPriority(event.target.value)}
-              className="mt-1 h-9 w-full rounded-lg border border-line bg-bone px-2 text-[13px] text-ink"
-            >
-              {TEAM_TASK_PRIORITIES.map((option) => (
-                <option key={option} value={option}>{PRIORITY_LABELS[option]}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block">
-            <span className="text-[12px] font-medium text-graphite">Profile</span>
-            <select
-              value={profileId}
-              onChange={(event) => {
-                setProfileId(event.target.value)
-                setIdentityId('')
-              }}
-              className="mt-1 h-9 w-full rounded-lg border border-line bg-bone px-2 text-[13px] text-ink"
-            >
-              <option value="">No profile</option>
-              {profiles.map((profile) => (
-                <option key={profile.id} value={profile.id}>{profile.name}</option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-[12px] font-medium text-graphite">Channel</span>
-            <select
-              value={identityId}
-              onChange={(event) => setIdentityId(event.target.value)}
-              disabled={!profileId}
-              className="mt-1 h-9 w-full rounded-lg border border-line bg-bone px-2 text-[13px] text-ink disabled:opacity-50"
-            >
-              <option value="">Any channel</option>
-              {identityOptions.map((identity) => (
-                <option key={identity.id} value={identity.id}>{identity.name}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <label className="block">
-          <span className="text-[12px] font-medium text-graphite">Due / reminder</span>
-          <input
-            type="date"
-            value={due}
-            onChange={(event) => setDue(event.target.value)}
-            className="mt-1 h-9 w-full rounded-lg border border-line bg-bone px-3 text-[13px] text-ink"
-          />
-        </label>
-        <div>
-          <span className="text-[12px] font-medium text-graphite">Assignees</span>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {reps.map((rep) => {
-              const active = assigneeIds.includes(rep.id)
-              return (
-                <button
-                  key={rep.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() =>
-                    setAssigneeIds((current) =>
-                      active ? current.filter((id) => id !== rep.id) : [...current, rep.id],
-                    )
-                  }
-                  className={cn(
-                    'rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 transition-colors',
-                    active ? 'bg-ink text-on-solid ring-ink' : 'bg-bone text-graphite ring-line hover:text-ink',
-                  )}
-                >
-                  {rep.name}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-        {error ? <p role="alert" className="text-[12px] text-status-danger">{error}</p> : null}
-        <div className="flex justify-end gap-2 border-t border-line pt-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-medium text-graphite hover:text-ink"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={busy || !canManageTasks}
-            onClick={() => void submit()}
-            className="rounded-lg bg-solid px-3 py-1.5 text-[12px] font-medium text-on-solid transition-transform active:scale-[0.98] disabled:opacity-50"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              {kind === 'FOLLOW_UP' ? <CalendarClock className="size-3.5" aria-hidden /> : <Play className="size-3.5" aria-hidden />}
-              {busy ? 'Saving…' : assigneeIds.length > 1 ? `Assign to ${assigneeIds.length} people` : 'Assign'}
-            </span>
-          </button>
-        </div>
-      </div>
-    </V4Drawer>
-  )
-}

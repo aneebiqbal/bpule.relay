@@ -182,7 +182,7 @@ describe('NO_DUPLICATE_PROFILE_MANAGEMENT', () => {
 
   it('the profile operating center owns channels, targets, coverage and tasks', () => {
     const source = read('src/components/team/team-profile-detail.tsx')
-    for (const action of ['ManagePeopleDialog', 'ChannelTargetsEditor', 'AssignTaskButton', 'CoverageActions']) {
+    for (const action of ['ManagePeopleDialog', 'ChannelTargetEditor', 'AssignTaskButton', 'CoverageActions']) {
       expect(source).toMatch(action)
     }
   })
@@ -191,7 +191,7 @@ describe('NO_DUPLICATE_PROFILE_MANAGEMENT', () => {
 describe('NO_DUPLICATE_TARGET_CONFIGURATION', () => {
   it('only Admin → Daily Targets and the profile channel edit targets', () => {
     expect(read('next.config.ts')).toMatch(/source: "\/team\/targets", destination: "\/team\/performance\?view=targets"/)
-    expect(read('src/components/team/team-profile-detail.tsx')).toMatch(/ChannelTargetsEditor/)
+    expect(read('src/components/team/team-profile-detail.tsx')).toMatch(/ChannelTargetEditor/)
   })
 })
 
