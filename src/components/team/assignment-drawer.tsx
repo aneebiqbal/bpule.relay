@@ -38,14 +38,19 @@ export function AssignmentDrawer({
   reps,
   initialProfileIds = [],
   initialRepIds = [],
+  initialSeat,
+  initialPrimaryByProfile,
 }: {
   open: boolean
   onClose: () => void
   profiles: AssignmentProfileOption[]
   reps: Array<{ id: string; name: string }>
   initialProfileIds?: string[]
-  /** Reps a bulk selection already chose; pre-checked as operators. */
+  /** Reps a bulk selection already chose; pre-checked in this seat. */
   initialRepIds?: string[]
+  initialSeat?: 'OPERATOR' | 'BACKUP'
+  /** Current primary per profile, so a single-profile sheet is applicable as-is. */
+  initialPrimaryByProfile?: Record<string, string>
 }) {
   const router = useRouter()
   const [selected, setSelected] = useState<Set<string>>(new Set(initialProfileIds))
@@ -69,8 +74,15 @@ export function AssignmentDrawer({
     setResults(null)
   }
 
+  const seededOperatorIds = initialSeat === 'BACKUP' ? [] : [...initialRepIds]
+  const seededBackupIds = initialSeat === 'BACKUP' ? [...initialRepIds] : []
+
   function draftFor(id: string): ProfileDraft {
-    return drafts[id] ?? { primaryRepId: '', operatorIds: [...initialRepIds], backupIds: [] }
+    return drafts[id] ?? {
+      primaryRepId: initialPrimaryByProfile?.[id] ?? '',
+      operatorIds: seededOperatorIds,
+      backupIds: seededBackupIds,
+    }
   }
 
   function update(id: string, patch: Partial<ProfileDraft>) {

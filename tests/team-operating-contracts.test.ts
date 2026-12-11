@@ -59,14 +59,17 @@ describe('TEAM_NAV_MAX_FIVE_PRIMARY_SURFACES', () => {
   })
 })
 
-describe('TEAM_TODAY_IS_OPERATIONAL_HOME', () => {
-  it('Team → Today renders the command center', () => {
+describe('TEAM_WORKSPACE', () => {
+  it('Team renders one workspace with three tabs and an overview strip', () => {
     expect(read('src/app/(app)/team/page.tsx')).toMatch(/TeamCommandCenter/)
     const source = read('src/components/team/team-command-center.tsx')
+    expect(source).toMatch(/Team overview/)
+    for (const tab of ['People', 'Profiles', 'Work']) {
+      expect(source).toMatch(tab)
+    }
     expect(source).toMatch(/Action queue/)
     expect(source).toMatch(/Responsibilities/)
     expect(source).toMatch(/Target progress/)
-    expect(source).toMatch(/Coverage exceptions/)
     expect(source).toMatch(/Recent changes/)
   })
 
@@ -225,14 +228,21 @@ describe('TEAM_ROUTE_COMPATIBILITY', () => {
 describe('COMMAND_CENTER_DRILLDOWN', () => {
   const source = read('src/components/team/team-command-center.tsx')
 
-  it('every stat traces to an existing canonical route', () => {
-    expect(source).toMatch(/key: 'working'[\s\S]*?href: '\/team'/)
-    // Work Setup is product-admin only; managers get the Team targets report.
-    expect(source).toMatch(/key: 'target'[\s\S]*?canManageTargets \? '\/admin\/targets' : '\/team\/performance\?view=targets'/)
-    expect(source).toMatch(/key: 'coverage'[\s\S]*?href: '\/team'/)
-    // No acknowledgement filter exists; the Profiles workspace is where the
-    // unconfirmed chips live.
-    expect(source).toMatch(/key: 'acknowledgement'[\s\S]*?href: '\/team\/profiles'/)
+  it('every overview figure derives from the canonical command center', () => {
+    expect(read('src/lib/team/load-command-center.ts')).toMatch(/buildTeamOverview/)
+    for (const metric of [
+      'overview.coverageCovered',
+      'overview.coverageAtRisk',
+      'overview.completed',
+      'overview.target',
+      'overview.unassignedProfiles',
+      'overview.overdueTasks',
+      'overview.commitments',
+      'overview.blocked',
+      'overview.opportunities',
+    ]) {
+      expect(source).toContain(metric)
+    }
     for (const route of [
       'src/app/(app)/team/page.tsx',
       'src/app/(app)/admin/targets/page.tsx',
@@ -244,9 +254,9 @@ describe('COMMAND_CENTER_DRILLDOWN', () => {
     }
   })
 
-  it('renders pending coverage approvals instead of an empty list', () => {
-    expect(source).toContain('data.coverage.requiresApproval.map')
-    expect(source).toMatch(/requiresApproval\.length === 0 && uncoveredProfiles\.length === 0/)
+  it('shows missing coverage in the overview strip, not a separate directory', () => {
+    expect(source).toMatch(/overview\.coverageAtRisk/)
+    expect(source).toMatch(/Missing coverage/)
   })
 
   it('surfaces availability from the people directory in the operator matrix', () => {
