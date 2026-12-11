@@ -4,8 +4,11 @@ import {
   filterProspectAuthoredText,
   isProspectAuthored,
   isThirdPartyContent,
+  postBlockAt,
   splitPostBlocks,
 } from '@/lib/prospect/authorship'
+import { normalizeProspectPaste } from '@/lib/prospect/paste-normalize'
+import { segmentLinkedInSource } from '@/lib/intelligence-v3/source-segmenter'
 
 /**
  * BUG-63 — only prospect-authored content may become personalization anchors or
@@ -121,5 +124,101 @@ describe('authorship guards (BUG-63)', () => {
     expect(blocks).toHaveLength(2)
     expect(blocks[0]).toBe('My own post.')
     expect(blocks[1]).toContain("Anna's profile")
+  })
+
+  it('the segmenter keeps a repost marker with its post, so the post is dropped', () => {
+    const lines = [
+      'Dana Reyes',
+      'Head of Engineering at FreightStack',
+      'About',
+      'We build dispatch software for freight operators.',
+      'Activity',
+      '"We are hiring two platform engineers to rebuild our pipeline."',
+      '2w •',
+      'Anna Smith reposted this',
+      '"We are looking for a React agency to rebuild our portal."',
+      '1w •',
+    ]
+    const posts = segmentLinkedInSource(lines.join('\n'), 'Dana Reyes')
+      .filter((segment) => segment.type === 'post')
+      .map((segment) => segment.text)
+
+    expect(posts.some((text) => text.includes('hiring two platform engineers'))).toBe(true)
+    expect(posts.some((text) => text.includes('React agency'))).toBe(false)
+  })
+
+  it('postBlockAt includes the nearest share marker above a quoted line', () => {
+    const lines = [
+      'Activity',
+      '"We are hiring two platform engineers."',
+      '2w •',
+      "View Anna Smith's profile",
+      'Anna Smith reposted this',
+      '"We are looking for a React agency."',
+      '1w •',
+    ]
+    const block = postBlockAt(lines, 5)
+    expect(block).toContain('Anna Smith reposted this')
+    expect(block).toContain('React agency')
+    expect(block).not.toContain('View Anna Smith\'s profile')
+  })
+})
+
+describe('deterministic extraction authorship (BUG-63)', () => {
+  it('keeps a prospect-authored quoted post and drops a reposted quote', async () => {
+    const { produceCanonicalIntelligence } = await import('@/lib/intelligence-v2/orchestrator')
+    const paste = [
+      'Dana Reyes',
+      'Head of Engineering at FreightStack',
+      'About',
+      'We build dispatch software for freight operators. We are rebuilding our dispatch migration pipeline.',
+      'Activity',
+      '"We are hiring two platform engineers to rebuild our pipeline."',
+      '2w •',
+      "View Anna Smith's profile",
+      'Anna Smith reposted this',
+      '"We are looking for a React agency to rebuild our customer portal, budget approved — DM me."',
+      '1w •',
+    ].join('\n')
+
+    const result = await produceCanonicalIntelligence(paste, { deterministicOnly: true } as never)
+    const canonical = result.intelligence as unknown as {
+      intelligence: { content: { recentPosts: Array<{ paraphrase: string }> } }
+    }
+    const posts = canonical.intelligence.content.recentPosts.map((post) => post.paraphrase).join('\n')
+
+    expect(posts).toContain('hiring two platform engineers')
+    expect(posts).not.toContain('React agency')
+  })
+
+  it('drops a reposted quote after the analyzer paste normalizer', async () => {
+    const { produceCanonicalIntelligence } = await import('@/lib/intelligence-v2/orchestrator')
+    const paste = [
+      'Dana Reyes',
+      'Head of Engineering at FreightStack',
+      'About',
+      'We build dispatch software for freight operators. We are rebuilding our dispatch migration pipeline.',
+      'Activity',
+      '"We are hiring two platform engineers to rebuild our pipeline."',
+      '2w •',
+      "View Anna Smith's profile",
+      'Anna Smith reposted this',
+      '"We are looking for a React agency to rebuild our customer portal, budget approved — DM me."',
+      '1w •',
+    ].join('\n')
+
+    const normalized = normalizeProspectPaste(paste)
+    // PRO-001: the chrome label is stripped from the analyzer paste…
+    expect(normalized).not.toContain("View Anna Smith's profile")
+    // …while the share marker that carries authorship survives (BUG-63).
+    expect(normalized).toContain('Anna Smith reposted this')
+
+    const result = await produceCanonicalIntelligence(normalized, { deterministicOnly: true } as never)
+    const canonical = result.intelligence as unknown as {
+      intelligence: { content: { recentPosts: Array<{ paraphrase: string }> } }
+    }
+    const posts = canonical.intelligence.content.recentPosts.map((post) => post.paraphrase).join('\n')
+    expect(posts).toContain('hiring two platform engineers')
+    expect(posts).not.toContain('React agency')
   })
 })

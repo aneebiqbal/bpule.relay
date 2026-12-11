@@ -793,6 +793,12 @@ interface ScopedItem {
   scope: EvidenceScope
   kind: 'FACT' | 'INFERENCE'
   safeToMention: boolean
+  /**
+   * True only when the item carries a real, in-window date (or is first-party).
+   * Undated scraped text is never verified recent and must not by itself
+   * trigger outreach (ENH-04).
+   */
+  verifiedRecent: boolean
 }
 
 function scopeEvidence(source: StrategySource): ScopedItem[] {
@@ -808,6 +814,7 @@ function scopeEvidence(source: StrategySource): ScopedItem[] {
       scope,
       kind: entry.evidenceType === 'FACT' ? 'FACT' : 'INFERENCE',
       safeToMention,
+      verifiedRecent: entry.temporalScope === 'CURRENT' || entry.temporalScope === 'RECENT',
     })
   }
 
@@ -817,6 +824,9 @@ function scopeEvidence(source: StrategySource): ScopedItem[] {
       scope: scopeEvidenceText(source.verbatimQuote),
       kind: 'FACT',
       safeToMention: scopeEvidenceText(source.verbatimQuote).startsWith('CURRENT'),
+      // A direct quote is the prospect's own words, not a freshness claim about
+      // a scraped post; it can trigger outreach even when the scrape has no date.
+      verifiedRecent: true,
     })
   }
 
@@ -826,7 +836,9 @@ function scopeEvidence(source: StrategySource): ScopedItem[] {
       text: clip(source.signalEvidence, 180),
       scope,
       kind: source.verbatimQuote ? 'INFERENCE' : 'FACT',
-      safeToMention: scope.startsWith('CURRENT') || scope === 'UNKNOWN_TIME',
+      // Undated signal evidence is never safe to present as a current fact.
+      safeToMention: scope.startsWith('CURRENT'),
+      verifiedRecent: false,
     })
   }
 
@@ -835,7 +847,8 @@ function scopeEvidence(source: StrategySource): ScopedItem[] {
       text: clip(problem, 180),
       scope: 'CURRENT_OPPORTUNITY',
       kind: 'FACT',
-      safeToMention: true,
+      safeToMention: scopeEvidenceText(problem).startsWith('CURRENT'),
+      verifiedRecent: false,
     })
   }
 
@@ -845,6 +858,7 @@ function scopeEvidence(source: StrategySource): ScopedItem[] {
       scope: scopeEvidenceText(hire),
       kind: 'FACT',
       safeToMention: scopeEvidenceText(hire) !== 'HISTORICAL_OPPORTUNITY',
+      verifiedRecent: false,
     })
   }
 
@@ -1025,6 +1039,13 @@ function decideContact(
   }
 
   const currentOpportunity = scoped.filter((s) => s.scope === 'CURRENT_OPPORTUNITY' && s.kind === 'FACT')
+  // ENH-04: undated scraped evidence can support a message but must not by
+  // itself trigger one. A pitch requires a dated in-window signal or a
+  // first-party turn.
+  const hasVerifiedRecentTrigger = scoped.some((s) => s.verifiedRecent)
+    || source.relationshipStage === 'reply'
+    || source.connectionAccepted === true
+    || source.externalNeed === true
   const historicalOnlyNeed = source.opportunitySignals.length > 0
     && currentOpportunity.length === 0
     && scoped.some((s) => s.scope.startsWith('HISTORICAL'))
@@ -1085,7 +1106,7 @@ function decideContact(
     || source.opportunitySignals.includes('explicit_ask')
     || source.opportunitySignals.includes('freelance_project_need')
 
-  if (hasBuyerRequest && !irrelevant) {
+  if (hasBuyerRequest && !irrelevant && hasVerifiedRecentTrigger) {
     return {
       reason: 'EXPLICIT_NEED',
       action: 'CONTACT_NOW',
@@ -1161,6 +1182,7 @@ function decideContact(
   if (
     source.opportunitySignals.includes('hiring') &&
     currentOpportunity.length > 0 &&
+    hasVerifiedRecentTrigger &&
     (source.buyerEvidenceKinds ?? []).includes('BUYER_REQUEST')
   ) {
     return {
@@ -1173,9 +1195,10 @@ function decideContact(
   }
 
   if (
-    source.opportunitySignals.includes('explicit_ask')
-    || source.opportunitySignals.includes('freelance_project_need')
-    || (source.buyerEvidenceKinds ?? []).includes('BUYER_REQUEST')
+    hasVerifiedRecentTrigger
+    && (source.opportunitySignals.includes('explicit_ask')
+      || source.opportunitySignals.includes('freelance_project_need')
+      || (source.buyerEvidenceKinds ?? []).includes('BUYER_REQUEST'))
   ) {
     return {
       reason: 'EXPLICIT_NEED',
@@ -1208,7 +1231,7 @@ function decideContact(
     }
   }
 
-  if (disclosed || source.opportunitySignals.includes('technical_problem') || source.explicitProblems.length > 0) {
+  if (disclosed || (hasVerifiedRecentTrigger && (source.opportunitySignals.includes('technical_problem') || source.explicitProblems.length > 0))) {
     return {
       reason: 'DEMONSTRATED_PROBLEM',
       action: 'CONTACT_NOW',

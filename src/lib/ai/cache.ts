@@ -11,7 +11,7 @@ interface CacheEntry<T> {
   inputHash: string
 }
 
-function simpleHash(str: string): string {
+export function simpleHash(str: string): string {
   let h = 0
   for (let i = 0; i < str.length; i++) {
     h = ((h << 5) - h + str.charCodeAt(i)) | 0
