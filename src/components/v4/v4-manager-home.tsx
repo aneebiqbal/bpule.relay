@@ -586,6 +586,34 @@ export function V4ManagerHome({
               </Link>
             }
           />
+          <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {[
+              {
+                label: 'Replies waiting',
+                value: personal.day?.repliesWaiting ?? 0,
+                href: '/chats?view=waiting_me&scope=me',
+              },
+              {
+                label: 'Waiting on clients',
+                value: personal.day?.waitingOnClient ?? 0,
+                href: '/chats?view=waiting_them&scope=me',
+              },
+              {
+                label: 'Follow-ups due',
+                value: personal.day?.followUpsDue ?? 0,
+                href: '/chats?view=followups&scope=me',
+              },
+            ].map((metric) => (
+              <Link
+                key={metric.label}
+                href={metric.href}
+                className="flex items-baseline justify-between gap-2 rounded-lg bg-bone-raised px-3 py-2 ring-1 ring-line transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+              >
+                <span className="text-[11px] text-graphite">{metric.label}</span>
+                <span className="text-[18px] font-light tabular-nums text-ink">{metric.value}</span>
+              </Link>
+            ))}
+          </div>
           {doNext.length > 0 ? (
             <ol className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
               {doNext.map((task, i) => (
