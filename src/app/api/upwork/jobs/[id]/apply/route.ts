@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { isActionableJob } from '@/lib/research/freshness'
 import { createScoutStore } from '@/lib/store'
 import { getAuthContext } from '@/lib/auth/organization'
 import {
@@ -124,6 +125,20 @@ export async function POST(
   // A closed job cannot take a new application.
   if (job.status === 'ARCHIVED' || job.status === 'WON' || job.status === 'LOST') {
     return NextResponse.json({ error: 'This job is closed and cannot be applied to.' }, { status: 400 })
+  }
+  // ENH-04: a job older than the actionable window is historical, not a live
+  // opportunity. Undated jobs stay eligible rather than being guessed stale.
+  const postedHours = (job.jobFacts as { posted?: { hoursAgo?: number | null } } | null)?.posted?.hoursAgo ?? null
+  const jobAgeDays = postedHours !== null
+    ? Math.floor(postedHours / 24)
+    : job.postedAt
+      ? Math.floor((Date.now() - Date.parse(job.postedAt)) / 86_400_000)
+      : null
+  if (!isActionableJob({ ageDays: jobAgeDays, status: job.status })) {
+    return NextResponse.json(
+      { error: `This job was posted ${jobAgeDays}d ago, beyond the actionable window — Relay does not recommend spending a Connect here.` },
+      { status: 400 },
+    )
   }
 
   // The applied proposal must carry the sender the rep selected. A client-

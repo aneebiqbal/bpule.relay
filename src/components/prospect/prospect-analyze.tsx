@@ -470,7 +470,7 @@ export function ProspectAnalyze() {
     try {
       const res = await fetch('/api/prospect/analyze', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Relay-Handle-Error': '1' },
         body: JSON.stringify({
           rawText: rawInput,
           profileId: effectiveProfileId,

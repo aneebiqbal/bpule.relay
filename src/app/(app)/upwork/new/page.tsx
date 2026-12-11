@@ -128,7 +128,7 @@ export default function NewUpworkJobPage() {
     try {
       const res = await fetch('/api/upwork/extract', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Relay-Handle-Error': '1' },
         body: JSON.stringify({ rawText: raw }),
       })
 

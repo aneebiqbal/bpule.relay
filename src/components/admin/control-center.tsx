@@ -1,41 +1,32 @@
 'use client'
 
 /**
- * Admin Control Center — Profiles, Team and Issues & Data in one workspace.
+ * Admin Control Center — assignment issues and data management.
  *
- * Profiles and Team embed the existing canonical workspaces (person cards with
- * nested channels; member cards with workload and tasks) so their numbers are
- * the same ones every other surface uses. Issues & Data embeds the assignment
- * reconciliation queue.
+ * Routine people, profile, channel, target and task management lives in the
+ * unified Team workspace (`/team`); this surface keeps only the admin-only
+ * reconciliation queue and data tools, so there is one place to do routine work.
  */
 import { useState } from 'react'
+import Link from 'next/link'
 import { cn } from 'cn'
-import { PersonProfilesWorkspace } from '@/components/team/person-profiles-workspace'
-import { PeopleWorkspace } from '@/components/team/people-workspace'
 import { IssuesData } from './issues-data'
 import { DataManagement } from './data-management'
 import type { ReconcileReport } from '@/lib/profiles/reconcile'
-import type { PeopleDirectory } from '@/lib/operations/people'
 import type { TeamProfileDirectoryRow } from '@/lib/team/profiles'
 
-type Tab = 'profiles' | 'team' | 'issues' | 'data'
+type Tab = 'issues' | 'data'
 
 export function ControlCenter({
   profiles,
-  businessDate,
-  reps,
-  people,
   report,
   isAdmin,
 }: {
   profiles: TeamProfileDirectoryRow[]
-  businessDate: string
-  reps: Array<{ id: string; name: string; profiles: string[] }>
-  people: PeopleDirectory
   report: ReconcileReport
   isAdmin: boolean
 }) {
-  const [tab, setTab] = useState<Tab>('profiles')
+  const [tab, setTab] = useState<Tab>('issues')
   const openIssues = report.findings.length
 
   return (
@@ -43,21 +34,19 @@ export function ControlCenter({
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-mono-medium text-[10px] uppercase tracking-[0.18em] text-stone">Admin / Control Center</p>
-          <h1 className="mt-1 text-[24px] font-light tracking-[-0.02em] text-ink">Team &amp; Profiles</h1>
+          <h1 className="mt-1 text-[24px] font-light tracking-[-0.02em] text-ink">Issues &amp; Data</h1>
           <p className="mt-1 text-[13px] text-graphite">
-            One workspace for people, channels, operators, targets and data issues.
+            Assignment reconciliation and data tools. Routine team work happens in the Team workspace.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <a
-            href="/admin/targets"
+          <Link
+            href="/team"
             className="rounded-full border border-line bg-bone px-3 py-1.5 text-[12px] font-medium text-ink transition-colors hover:bg-bone-raised"
           >
-            Open Work Setup
-          </a>
+            Open Team workspace
+          </Link>
           {([
-            { key: 'profiles', label: 'Profiles' },
-            { key: 'team', label: 'Team' },
             { key: 'issues', label: `Issues & Data${openIssues ? ` (${openIssues})` : ''}` },
             { key: 'data', label: 'Data' },
           ] as Array<{ key: Tab; label: string }>).map((item) => (
@@ -76,19 +65,6 @@ export function ControlCenter({
           ))}
         </div>
       </header>
-
-      {tab === 'profiles' && (
-        <PersonProfilesWorkspace
-          profiles={profiles}
-          businessDate={businessDate}
-          reps={reps}
-          canManageIdentities={isAdmin}
-        />
-      )}
-
-      {tab === 'team' && (
-        <PeopleWorkspace directory={people} businessDate={businessDate} canAssign={isAdmin} reps={reps} />
-      )}
 
       {tab === 'issues' && <IssuesData report={report} isAdmin={isAdmin} />}
       {tab === 'data' && <DataManagement profiles={profiles} />}
