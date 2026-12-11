@@ -6,7 +6,7 @@ import { currentInstant, isOrgWorkingDay, orgDate } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { normalizeChannel } from '@/lib/profiles/assigned-profiles'
 import { collapseProfileChain, resolveIdentityChain, type IdentityChain } from '@/lib/profiles/chain'
-import { isCoverageActiveOn } from '@/lib/coverage/access'
+import { isActiveRep, isCoverageActiveOn } from '@/lib/coverage/access'
 import { listAcknowledgementsForRep, type ResponsibilityAcknowledgementView } from '@/lib/responsibility/load'
 import { emitDueAcknowledgementNotifications, listAdminRepIds } from '@/lib/responsibility/notify'
 import { personNameFromProfile } from '@/lib/profiles/person-name'
@@ -91,7 +91,7 @@ export async function loadCoverageFacts(
 
   const [repsRes, profilesRes, identitiesRes, assignmentsRes, seatsRes, coverageRes, availabilityRes, dayRes, activeCoverageRes, readinessRes, leadsRes, tasksRes, policyRes, schedulesRes] =
     await Promise.all([
-      supabase.from('reps').select('id, name').eq('organization_id', orgId).limit(2000),
+      supabase.from('reps').select('id, name, active').eq('organization_id', orgId).limit(2000),
       supabase.from('profiles').select('id, display_name, full_name, label, person_id').eq('organization_id', orgId).limit(2000),
       supabase.from('revenue_identities').select('id, profile_id, channel, status').eq('organization_id', orgId).eq('status', 'active').limit(4000),
       supabase.from('identity_assignments').select('rep_id, revenue_identity_id').eq('organization_id', orgId).limit(4000),
@@ -112,10 +112,16 @@ export async function loadCoverageFacts(
   if (identitiesRes.error && !isMissing(identitiesRes.error)) throw identitiesRes.error
   if (assignmentsRes.error && !isMissing(assignmentsRes.error)) throw assignmentsRes.error
 
-  const reps = ((repsRes.data ?? []) as Array<{ id: string; name: string }>).map((row) => ({
+  const repRows = (repsRes.data ?? []) as Array<{ id: string; name: string; active?: boolean | null }>
+  const reps = repRows.map((row) => ({
     repId: row.id,
     name: row.name ?? 'Unknown',
   }))
+  // A deactivated rep is never working and never available for coverage. The
+  // roster is kept whole for name/attribution lookups, but the availability
+  // authority below pins an inactive rep to UNAVAILABLE and the seat/coverage
+  // inputs drop them, so they cannot be recommended or shown as executing.
+  const activeRepIds = new Set(repRows.filter(isActiveRep).map((row) => row.id))
   const profiles = (profilesRes.data ?? []) as Array<{
     id: string
     display_name: string | null
@@ -149,6 +155,7 @@ export async function loadCoverageFacts(
   )
   // Availability authority: the one rule Admin coverage and Rep Home share.
   const availability: RepAvailabilityInput[] = reps.map((rep) => {
+    if (!activeRepIds.has(rep.repId)) return { repId: rep.repId, state: 'UNAVAILABLE' }
     const row = dayByRep.get(rep.repId)
     return {
       repId: rep.repId,
@@ -216,11 +223,19 @@ export async function loadCoverageFacts(
   const coverage: CoverageConfigInput[] = []
   for (const [profileId, chains] of identitiesByProfileForChain) {
     const collapsed = collapseProfileChain(profileId, chains)
-    if (collapsed.primaryRepId) {
+    if (collapsed.primaryRepId && activeRepIds.has(collapsed.primaryRepId)) {
       coverage.push({ profileId, repId: collapsed.primaryRepId, role: 'PRIMARY', priority: 1 })
     }
-    for (const seat of collapsed.operators) coverage.push({ profileId, repId: seat.repId, role: 'OPERATOR', priority: seat.priority })
-    for (const seat of collapsed.backups) coverage.push({ profileId, repId: seat.repId, role: 'BACKUP', priority: seat.priority })
+    for (const seat of collapsed.operators) {
+      if (activeRepIds.has(seat.repId)) {
+        coverage.push({ profileId, repId: seat.repId, role: 'OPERATOR', priority: seat.priority })
+      }
+    }
+    for (const seat of collapsed.backups) {
+      if (activeRepIds.has(seat.repId)) {
+        coverage.push({ profileId, repId: seat.repId, role: 'BACKUP', priority: seat.priority })
+      }
+    }
   }
 
   const activeCoverage: ActiveCoverageInput[] = ((activeCoverageRes.data ?? []) as Array<{
@@ -231,7 +246,7 @@ export async function loadCoverageFacts(
     effective_from: string
     effective_until: string | null
     coverage_mode: string | null
-  }>).map((row) => ({
+  }>).filter((row) => activeRepIds.has(row.covering_rep_id)).map((row) => ({
     id: row.id,
     profileId: row.profile_id,
     primaryRepId: row.primary_rep_id,
@@ -245,10 +260,12 @@ export async function loadCoverageFacts(
     ),
   }))
 
-  const readiness = ((readinessRes.data ?? []) as Array<{ profile_id: string; rep_id: string }>).map((row) => ({
-    profileId: row.profile_id,
-    repId: row.rep_id,
-  }))
+  const readiness = ((readinessRes.data ?? []) as Array<{ profile_id: string; rep_id: string }>)
+    .filter((row) => activeRepIds.has(row.rep_id))
+    .map((row) => ({
+      profileId: row.profile_id,
+      repId: row.rep_id,
+    }))
 
   // Per-profile open work: canonical Inbox waiting state + profile-bound tasks.
   const profileByIdentity = new Map<string, string>()
@@ -403,7 +420,7 @@ export async function loadCoverageFacts(
         effective_from: string
         effective_until: string | null
         active: boolean
-      }>).map((row) => ({
+      }>).filter((row) => activeRepIds.has(row.rep_id)).map((row) => ({
         id: row.id,
         profileId: row.profile_id,
         repId: row.rep_id,

@@ -16,6 +16,7 @@ import {
   zonedWallClockToUtc,
 } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
+import { isActiveRep } from '@/lib/coverage/access'
 import { notifyForEvent } from '@/lib/notifications/deliver'
 import {
   canOperateOnTask,
@@ -430,9 +431,30 @@ export async function materializeRecurringTasks(
   )
   if (templates.length === 0) return { businessDate: date, created: 0, skipped: 0 }
 
+  // A deactivated assignee is skipped, never deleted. The stable recurrence key
+  // means reactivating them materializes the day's occurrence exactly once.
+  const allAssigneeIds = [
+    ...new Set(templates.flatMap((template) => template.assignee_rep_ids)),
+  ]
+  const activeRepIds = new Set<string>()
+  if (allAssigneeIds.length > 0) {
+    const { data: repRows, error: repError } = await client
+      .from('reps')
+      .select('id, active')
+      .eq('organization_id', auth.orgId)
+      .in('id', allAssigneeIds)
+      .limit(500)
+    if (repError) throw repError
+    for (const row of (repRows ?? []) as Array<{ id: string; active?: boolean | null }>) {
+      if (isActiveRep(row)) activeRepIds.add(row.id)
+    }
+  }
   const pairs = templates.flatMap((template) =>
-    template.assignee_rep_ids.map((repId) => ({ template, repId })),
+    template.assignee_rep_ids
+      .filter((repId) => activeRepIds.has(repId))
+      .map((repId) => ({ template, repId })),
   )
+  if (pairs.length === 0) return { businessDate: date, created: 0, skipped: 0 }
   const keys = pairs.map(({ template, repId }) => recurrenceTaskKey(template.id, date, repId))
 
   const { data: existingRows, error: existingError } = await client
@@ -617,6 +639,14 @@ export async function duplicateAssignedTask(
   if (!(await canOperateOnTask(client, auth, task))) {
     throw new Error('Not allowed to duplicate this task')
   }
+  const { data: assignee } = await client
+    .from('reps')
+    .select('id, active')
+    .eq('id', task.assignee_rep_id)
+    .maybeSingle()
+  if (!assignee || !isActiveRep(assignee)) {
+    throw new Error('Assignee not found in organization or inactive')
+  }
   const { data, error: insertError } = await client
     .from('assigned_tasks')
     .insert({
@@ -699,6 +729,15 @@ export async function editAssignedTask(
       if (!scope.assigneeIds.includes(task.assignee_rep_id) || !scope.assigneeIds.includes(patch.assigneeRepId)) {
         throw new Error('Reassignment outside your team scope')
       }
+    }
+    const { data: target } = await client
+      .from('reps')
+      .select('id, active')
+      .eq('id', patch.assigneeRepId)
+      .eq('organization_id', auth.orgId)
+      .maybeSingle()
+    if (!target || !isActiveRep(target)) {
+      throw new Error('New assignee not found in organization or inactive')
     }
   }
   // A manager's authority is their team; admins/owners are org-wide.

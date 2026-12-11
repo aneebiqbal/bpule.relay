@@ -185,7 +185,14 @@ export async function loadTeamDay(options: { date?: string } = {}): Promise<Team
   const asOf = requestedDate ? new Date(range.end) : now
 
   // Five bounded reads, in parallel. No query is per rep.
-  const repQuery = supabase.from('reps').select('id, name, role').eq('organization_id', ctx.orgId)
+  // A deactivated rep is not working and must not appear on the team board;
+  // their outstanding work stays visible through the task surfaces and the
+  // authorized transfer preview.
+  const repQuery = supabase
+    .from('reps')
+    .select('id, name, role')
+    .eq('organization_id', ctx.orgId)
+    .eq('active', true)
   const dayQuery = supabase
     .from('rep_day')
     .select('rep_id, state, check_in_at, closed_at, commitment_progress, required_remaining, minutes_remaining, exception_state')

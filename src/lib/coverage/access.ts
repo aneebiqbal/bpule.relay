@@ -456,6 +456,41 @@ export async function listWorkableProfiles(
   return profileIds.map((id) => byId.get(id)).filter((profile): profile is Profile => Boolean(profile))
 }
 
+// ── Active-rep authority ─────────────────────────────────────────────────────
+
+/**
+ * The one active-rep predicate. `reps.active` is NOT NULL default true, but a
+ * row from a legacy query that omitted the column is treated as active rather
+ * than silently dropping every rep. The authoritative filter is the SQL
+ * `active = true` in `listActiveAssignableReps`.
+ */
+export function isActiveRep(row: { active?: boolean | null } | null | undefined): boolean {
+  return row != null && row.active !== false
+}
+
+/**
+ * Reps who may be given work today: same organization, `active = true`.
+ * Every assignment picker and roster must read this — never a bare `reps`
+ * query — so a deactivated rep can never be selected as an assignee.
+ */
+export async function listActiveAssignableReps(
+  client: DbClient,
+  orgId: string,
+): Promise<Array<{ id: string; name: string }>> {
+  const { data, error } = await client
+    .from('reps')
+    .select('id, name')
+    .eq('organization_id', orgId)
+    .eq('active', true)
+    .order('name')
+    .limit(500)
+  if (error) throw error
+  return ((data ?? []) as Array<{ id: string; name: string }>).map((row) => ({
+    id: row.id,
+    name: row.name,
+  }))
+}
+
 /** Minimal profile mapper for rows the store did not already provide. */
 function mapProfileRow(row: Record<string, unknown>): Profile {
   return {

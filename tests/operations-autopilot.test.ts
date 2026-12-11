@@ -598,6 +598,10 @@ describe('availability authority', () => {
 describe('COVERAGE_PARTIAL_FAILURE_IS_REPORTED', () => {
   it('returns per-item results and ok=false when one activation fails', async () => {
     const { client, tables } = createFakeSupabase({
+      reps: [
+        { id: MADIHA, organization_id: ORG, name: 'Madiha', active: true },
+        { id: AHMAD, organization_id: ORG, name: 'Ahmad', active: true },
+      ],
       revenue_identities: [
         { id: 'ri-l', organization_id: ORG, profile_id: P_LINKEDIN, channel: 'linkedin', status: 'active' },
         { id: 'ri-u', organization_id: ORG, profile_id: P_UPWORK, channel: 'upwork', status: 'active' },
