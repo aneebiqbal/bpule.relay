@@ -248,6 +248,7 @@ export function TeamCommandCenter({
           profiles={profiles}
           options={options}
           permissions={permissions}
+          canManageTargets={canManageTargets}
           onAssign={(profileIds, repIds, seat, primaryByProfile) =>
             setAssign({ profileIds, repIds, seat, primaryByProfile })
           }
@@ -555,6 +556,7 @@ function ProfilesTab({
   profiles,
   options,
   permissions,
+  canManageTargets,
   onAssign,
   refresh,
 }: {
@@ -562,6 +564,7 @@ function ProfilesTab({
   profiles: TeamProfileRow[]
   options: TeamCommandCenterProps['options']
   permissions: TeamCommandCenterProps['permissions']
+  canManageTargets: boolean
   onAssign: (
     profileIds: string[],
     repIds: string[],
