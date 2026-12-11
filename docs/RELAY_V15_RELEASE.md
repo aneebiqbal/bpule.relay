@@ -104,9 +104,14 @@ writes during testing.
 
 ## Tests
 
-Full suite green (7899 passed). 160 targeted V15 tests. Typecheck clean.
-`next build` green. Authenticated browser acceptance: 26/27 steps before the
-owner merge; step 21 (owner follow-up) unblocked by this integration.
+Full suite green (7901 passed, 0 failed). 160 targeted V15 tests. Typecheck
+clean. `next build` green.
+
+Authenticated browser acceptance (`scripts/qa/v15-journey.mjs`, production
+build, isolated staging DB, real Better Auth sessions): **22/22 steps, 2/2
+security checks, 285 clicks, 84 s**, desktop 1440 + mobile 375. An earlier run
+that reported 26/27 was discarded — it executed against a stale server still
+serving the pre-V15 build.
 
 ## Owner actions
 
