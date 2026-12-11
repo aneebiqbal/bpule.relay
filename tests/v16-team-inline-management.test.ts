@@ -382,7 +382,7 @@ describe('TEAM_INLINE_TRANSFER', () => {
     expect(html).toContain('Transfer work')
   })
 
-  it('renders the inline panel with the confirm disabled until a preview', () => {
+  it('renders the inline panel with the confirm disabled until a target is chosen', () => {
     const html = renderToStaticMarkup(
       createElement(TransferPanel, {
         fromRepId: 'rep-1',
@@ -399,7 +399,8 @@ describe('TEAM_INLINE_TRANSFER', () => {
     )
     expect(html).toContain('Sana')
     expect(html).not.toContain('Old')
-    expect(html).toContain('Preview')
+    // The preview runs as soon as a target is chosen; no separate Preview step.
+    expect(html).not.toContain('Preview')
     expect(html).toContain('Transfer 0 tasks')
     expect(html).toContain('disabled')
   })
