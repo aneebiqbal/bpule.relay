@@ -8,7 +8,7 @@
  * Grouping changes the row granularity only — the totals footer always sums the
  * rep-level rows, so every grouping reconciles to the same numbers.
  */
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react'
@@ -91,12 +91,15 @@ export function TeamWorkloadTable({
   canManage,
   businessDate,
   org,
+  renderActions,
 }: {
   rows: PeopleRow[]
   canManage: boolean
   businessDate: string
   /** Organization-wide requirement, kept distinct from personal allocations. */
   org: { required: number; completed: number }
+  /** Contextual per-person actions (assign, task, follow-up, active toggle). */
+  renderActions?: (row: PeopleRow) => ReactNode
 }) {
   const router = useRouter()
   const [groupBy, setGroupBy] = useState<GroupBy>('rep')
@@ -287,12 +290,17 @@ export function TeamWorkloadTable({
               <th scope="col" className="px-2 py-2 font-medium">
                 <span className="sr-only">Select</span>
               </th>
+              {renderActions ? (
+                <th scope="col" className="px-2 py-2 font-medium">
+                  <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-stone">Actions</span>
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
             {grouped.length === 0 ? (
               <tr>
-                <td colSpan={13} className="px-4 py-10 text-center text-[13px] text-stone">
+                <td colSpan={renderActions ? 14 : 13} className="px-4 py-10 text-center text-[13px] text-stone">
                   {rows.length === 0 ? 'No people in this team yet.' : 'Nobody matches that search.'}
                 </td>
               </tr>
@@ -384,6 +392,11 @@ export function TeamWorkloadTable({
                           {rep.status}
                         </V4Chip>
                       </td>
+                      {renderActions ? (
+                        <td className="px-2 py-2.5">
+                          <div className="flex items-center justify-end gap-1">{renderActions(rep)}</div>
+                        </td>
+                      ) : null}
                       <td className="px-2 py-2.5">
                         <Link href={`/team/${rep.repId}`} aria-label={`Open ${rep.repName}`} className="text-stone hover:text-ink">
                           <ChevronRight className="size-4" aria-hidden />
