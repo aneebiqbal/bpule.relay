@@ -7,6 +7,7 @@
  * `skip` names the cap or the missing score that caused it.
  */
 import type { UpworkJobVerdict } from '@/lib/domain/types'
+import { ACTIONABLE_RESEARCH_WINDOW_DAYS, isActionableJob } from '@/lib/research/freshness'
 
 /** Mirrors MIN_SCORE_TO_APPLY in the apply route. One source of truth for advice. */
 export const UPWORK_APPLY_MIN_SCORE = 6
@@ -20,6 +21,12 @@ export interface UpworkDecisionInput {
   suspicious?: string[]
   profileMatchScore?: number | null
   minScore?: number
+  /** ENH-04: days since the job was posted; null when the date is unknown. */
+  jobAgeDays?: number | null
+  /** ENH-04: canonical lifecycle status, when one is known. */
+  jobStatus?: string | null
+  expired?: boolean | null
+  closed?: boolean | null
 }
 
 export interface UpworkApplySkipDecision {
@@ -35,6 +42,20 @@ export function decideUpworkApplication(input: UpworkDecisionInput): UpworkApply
   const score = input.score
   const watchOut = [...(input.watchOut ?? [])]
   const suspicious = [...new Set(input.suspicious ?? [])]
+
+  // ENH-04: an expired/closed job is never worth a Connect, and a job older
+  // than the actionable window is historical, not a current opportunity.
+  if (!isActionableJob({ ageDays: input.jobAgeDays ?? null, status: input.jobStatus ?? null, expired: input.expired ?? null, closed: input.closed ?? null })) {
+    const status = (input.jobStatus ?? '').toUpperCase()
+    const reason = input.expired === true || status === 'EXPIRED'
+      ? 'This job has expired.'
+      : status === 'CLOSED'
+        ? 'This job is closed.'
+        : status === 'ARCHIVED'
+          ? 'This job is archived.'
+          : `This job was posted ${input.jobAgeDays}d ago, beyond the ${ACTIONABLE_RESEARCH_WINDOW_DAYS}-day actionable window.`
+    return { action: 'skip', reason, reasons: [], risks: dedupe(watchOut) }
+  }
 
   if (input.verdict === 'skip') {
     return {

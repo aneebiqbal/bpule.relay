@@ -793,7 +793,7 @@ export function buildCommercialProfile(facts: SourceFacts, rawText: string): Com
   // Posts: dedupe repeated paste text, keep the age the segmenter read.
   const recentPosts: ProfileEvidence[] = []
   const seenPosts = new Set<string>()
-  for (const segment of segmentLinkedInSource(rawText)) {
+  for (const segment of segmentLinkedInSource(rawText, facts.person.name)) {
     if (segment.type !== 'post') continue
     const text = segment.text.trim()
     if (text.length < 10) continue

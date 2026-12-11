@@ -23,7 +23,7 @@ import { mergeProofMatches } from '@/lib/ai/proof-match'
 import { classifyLeadFact } from '@/lib/relay/profile-intelligence'
 import { buildConnectionNoteStrategy } from '@/lib/prospect/strategy'
 import { resolveAnalysisSender, SENDER_SELECTION_MESSAGES } from '@/lib/prospect/sender-selection'
-import { analysisFingerprint } from '@/lib/prospect/analysis-fingerprint'
+import { analysisFingerprint, analysisContentFingerprint } from '@/lib/prospect/analysis-fingerprint'
 import { validateAndRepair, normalizeGreeting, CONNECTION_NOTE_MAX_CHARS } from '@/lib/prospect/connection-note'
 import { evaluateProspectQualification } from '@/lib/prospect/qualification-gate'
 import { normalizeProspectPaste } from '@/lib/prospect/paste-normalize'
@@ -192,13 +192,39 @@ export const maxDuration = 120
 // In-memory cache: analysis fingerprint → result. Avoids re-running the full AI
 // pipeline when the same prospect is analyzed twice (BUG-39).
 const analyzeCache = new Map<string, { data: Record<string, unknown>; ts: number }>()
+// BUG-64: the extracted intelligence alone, keyed without the selected sender.
+// Changing the profile reuses this extraction and only recomputes the
+// sender-specific qualification/routing — no second model call.
+const extractionCache = new Map<string, { intelligence: CanonicalProspectIntelligence; ts: number }>()
 const CACHE_TTL_MS = 5 * 60 * 1000
+
+/**
+ * A cached extraction is shared across requests, so hand every consumer its
+ * own copy. Without this, the first request's mutations (commercial profile,
+ * org context) would leak into the next sender's result.
+ */
+type ExtractedWork = {
+  intelligence: CanonicalProspectIntelligence
+  v2Fallback?: boolean
+  reused?: boolean
+}
+
+function cloneCanonicalIntelligence(value: CanonicalProspectIntelligence): CanonicalProspectIntelligence {
+  try {
+    return structuredClone(value)
+  } catch {
+    return JSON.parse(JSON.stringify(value)) as CanonicalProspectIntelligence
+  }
+}
 
 // Periodic cache cleanup to prevent memory leaks
 function cleanupCache() {
   const now = Date.now()
   for (const [k, v] of analyzeCache) {
     if (now - v.ts > CACHE_TTL_MS) analyzeCache.delete(k)
+  }
+  for (const [k, v] of extractionCache) {
+    if (now - v.ts > CACHE_TTL_MS) extractionCache.delete(k)
   }
 }
 
@@ -386,62 +412,82 @@ async function handlePost(request: Request) {
         }
       }
 
-      try {
-        // The dedup cache is per sender as well as per paste: the canonical
-        // decision is sender-independent, but a sender-scoped result must never
-        // be served from a cache entry built for a different sender.
-        const dedupKey = `analyze:${rawText.slice(0, 200)}:${typeof body.profileId === 'string' ? body.profileId : 'none'}`
+      // BUG-64: one extraction per exact content + organization + analysis
+      // version. The key deliberately excludes the selected profile, so
+      // switching senders reuses the extraction and only recomputes the
+      // sender-specific qualification and routing.
+      const contentKey = analysisContentFingerprint({ rawText, orgId })
+      const cachedExtraction = body.forceReanalyze === true
+        ? null
+        : extractionCache.get(contentKey)
 
-        if (V3_CANONICAL) {
-          // V3 is canonical: V3 bridge runs its own extraction + decision pipeline
-          const senderCaps: string[] = []
-          const profileId = typeof body.profileId === 'string' ? body.profileId : null
-          const orgCapabilities = store && orgId
-            ? await loadOrgCapabilities(store.getSupabaseClient(), orgId).catch(() => [])
-            : []
-          const v3Result = await produceWithRetry(() => produceV3Intelligence(rawText, {
-            senderCapabilities: senderCaps,
-            orgCapabilities,
-            onStatus: (msg) => emit({ type: 'status', message: msg }),
-            profileId,
-            reuseIfUnchanged: store
-              ? async (reuseKey) => {
-                  const existing = await store!.findLeadByV3ReuseKey(reuseKey)
-                  const packet = existing?.canonicalIntelligence as Record<string, unknown> | null | undefined
-                  const v3Packet = packet?.v3DecisionPacket as V3LeadDecisionPacket | null | undefined
-                  return v3Packet ?? null
-                }
-              : undefined,
-          }))
-          canonicalResult = {
-            intelligence: v3Result.intelligence,
-            gatePassed: true,
-            gateNotes: v3Result.v2Fallback ? ['V3 failed, V2 fallback'] : [],
-            repairAttempted: false,
-            repairImproved: false,
-            reused: false,
-          }
-        } else {
-          // Legacy V2 path
-          canonicalResult = await produceWithRetry(() =>
-            deduplicated(dedupKey, () =>
-              produceCanonicalIntelligence(rawText, {
+      if (cachedExtraction && Date.now() - cachedExtraction.ts < CACHE_TTL_MS) {
+        emit({ type: 'status', message: 'Reusing the extracted intelligence for this exact input' })
+        canonicalResult = {
+          intelligence: cloneCanonicalIntelligence(cachedExtraction.intelligence),
+          gatePassed: true,
+          gateNotes: ['Reused a cached extraction — same content, organization and analysis version.'],
+          repairAttempted: false,
+          repairImproved: false,
+          reused: false,
+        }
+      } else {
+        try {
+          // Concurrent identical requests share one extraction instead of each
+          // spending a model call (BUG-64). Transient failures still retry once.
+          const produce = (): Promise<ExtractedWork> => produceWithRetry(async (): Promise<ExtractedWork> => {
+            if (V3_CANONICAL) {
+              // V3 is canonical: V3 bridge runs its own extraction + decision pipeline
+              const senderCaps: string[] = []
+              const profileId = typeof body.profileId === 'string' ? body.profileId : null
+              const orgCapabilities = store && orgId
+                ? await loadOrgCapabilities(store.getSupabaseClient(), orgId).catch(() => [])
+                : []
+              const v3 = await produceV3Intelligence(rawText, {
+                senderCapabilities: senderCaps,
+                orgCapabilities,
                 onStatus: (msg) => emit({ type: 'status', message: msg }),
-                forceReanalyze: body.forceReanalyze === true,
+                profileId,
                 reuseIfUnchanged: store
-                  ? async (hash) => {
-                      const existing = await store!.findLeadByIntelligenceInputHash(hash)
-                      const canonical = existing?.canonicalIntelligence as CanonicalProspectIntelligence | null | undefined
-                      return canonical ?? null
+                  ? async (reuseKey) => {
+                      const existing = await store!.findLeadByV3ReuseKey(reuseKey)
+                      const packet = existing?.canonicalIntelligence as Record<string, unknown> | null | undefined
+                      const v3Packet = packet?.v3DecisionPacket as V3LeadDecisionPacket | null | undefined
+                      return v3Packet ?? null
                     }
                   : undefined,
-              }),
-            ),
-          )
+              })
+              return { intelligence: v3.intelligence as CanonicalProspectIntelligence, v2Fallback: v3.v2Fallback }
+            }
+            // Legacy V2 path
+            const v2 = await produceCanonicalIntelligence(rawText, {
+              onStatus: (msg) => emit({ type: 'status', message: msg }),
+              forceReanalyze: body.forceReanalyze === true,
+              reuseIfUnchanged: store
+                ? async (hash) => {
+                    const existing = await store!.findLeadByIntelligenceInputHash(hash)
+                    const canonical = existing?.canonicalIntelligence as CanonicalProspectIntelligence | null | undefined
+                    return canonical ?? null
+                  }
+                : undefined,
+            })
+            return { intelligence: v2.intelligence, reused: v2.reused }
+          })
+
+          const produced = await deduplicated(contentKey, produce)
+          extractionCache.set(contentKey, { intelligence: produced.intelligence, ts: Date.now() })
+          canonicalResult = {
+            intelligence: produced.intelligence,
+            gatePassed: true,
+            gateNotes: produced.v2Fallback ? ['V3 failed, V2 fallback'] : [],
+            repairAttempted: false,
+            repairImproved: false,
+            reused: produced.reused === true,
+          }
+        } catch {
+          emit({ type: 'error', message: 'Intelligence extraction failed.' })
+          return
         }
-      } catch {
-        emit({ type: 'error', message: 'Intelligence extraction failed.' })
-        return
       }
     }
 

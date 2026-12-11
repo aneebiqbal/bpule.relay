@@ -25,6 +25,7 @@ import {
 } from './role-signals'
 import { generate } from '@/lib/ai/runtime'
 import { classifyBusinessModel, classifySentence, deriveRelationship, isNonBuyerRelationship, stripThirdPartyRepostBlocks } from './subject-attribution'
+import { classifyPostBlock, isThirdPartyContent } from '@/lib/prospect/authorship'
 import { applyBuyerIntentBoundary } from './commercial-reading'
 import { classifyNeedOwnership } from './need-ownership'
 import { cleanPersonName } from '@/lib/leads/normalize'
@@ -402,6 +403,13 @@ function stabilizePassA(rawText: string, sourceUrls: string[], modelPassA: PassA
     ...heuristic.person.otherUrls,
     ...sourceOtherUrls,
   ])
+
+  // BUG-63: reposts, shared articles and quoted third-party content are not
+  // the prospect's own words. Drop them before they can become
+  // personalization anchors or commercial-intent evidence.
+  out.content.recentPosts = out.content.recentPosts.filter(
+    (post) => !isThirdPartyContent(classifyPostBlock(post.paraphrase, out.person.fullName)),
+  )
 
   if (!out.company.name && heuristic.company.name) out.company.name = heuristic.company.name
   if (!out.company.domain && heuristic.company.domain) out.company.domain = heuristic.company.domain

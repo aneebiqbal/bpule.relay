@@ -133,12 +133,13 @@ describe('SelectedEvidence — provenance', () => {
     expect(post.verification).toBe('unverified')
   })
 
-  it('labels freshness by age and drops stale evidence entirely', () => {
+  it('labels freshness by age and drops evidence beyond the 30-day actionable window', () => {
     const canonical = {
       profile: bareProfile({
         problems: [
           item('fresh problem', { ageDays: 10 }),
-          item('recent problem', { ageDays: 60 }),
+          // ENH-04: 60 days is historical, not current outreach evidence.
+          item('historical problem', { ageDays: 60 }),
           item('ageless problem', { ageDays: null }),
           item('stale problem', { ageDays: 400 }),
         ],
@@ -148,7 +149,7 @@ describe('SelectedEvidence — provenance', () => {
     const byValue = new Map(selected.map((i) => [i.text, i]))
 
     expect(byValue.get('fresh problem')?.freshness).toBe('fresh')
-    expect(byValue.get('recent problem')?.freshness).toBe('recent')
+    expect(byValue.has('historical problem')).toBe(false)
     expect(byValue.get('ageless problem')?.freshness).toBe('unknown')
     expect(byValue.has('stale problem')).toBe(false)
   })

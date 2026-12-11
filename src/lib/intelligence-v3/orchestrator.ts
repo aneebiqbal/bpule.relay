@@ -26,6 +26,7 @@ import {
 import { assembleDecisionPacket } from './decision/decision-assembler'
 import type { SourceFacts } from './source-facts-model'
 import { recordScopedTrace } from '@/lib/ai/runtime/telemetry'
+import { classifyPostBlock, isThirdPartyContent } from '@/lib/prospect/authorship'
 
 
 export interface V3OrchestratorOptions {
@@ -665,6 +666,10 @@ export function buildV3GraphFromV2(v2: V2BridgeInput): V3EvidenceGraph {
   }
 
   for (const post of v2.content.recentPosts) {
+    // BUG-63: a repost's or shared article's signals are someone else's
+    // commercial intent. Only prospect-authored posts may become the
+    // prospect's opportunity evidence.
+    if (isThirdPartyContent(classifyPostBlock(post.paraphrase, v2.person.fullName))) continue
     if (post.signals.length > 0) {
       const postOrgName = detectPostOrganization(post.paraphrase, v2.person.affiliations)
       const postOrg = postOrgName !== primaryOrg.name

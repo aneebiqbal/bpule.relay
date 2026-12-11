@@ -63,7 +63,7 @@ export async function extractEventsFromSource(
   v2Canonical: CanonicalProspectIntelligence,
   scope?: { organizationId?: string | null; repId?: string | null; leadId?: string | null },
 ): Promise<ExtractedEvent[]> {
-  const segments = segmentLinkedInSource(rawText)
+  const segments = segmentLinkedInSource(rawText, v2Canonical.intelligence?.person?.fullName ?? null)
   const knownOrgs = extractKnownOrganizations(v2Canonical)
   const posts = segments.filter(s => s.type === 'post')
 
