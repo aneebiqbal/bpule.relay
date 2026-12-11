@@ -15,3 +15,12 @@ export interface PasteKeyEvent {
 export function shouldSubmitOnPasteEnter(event: PasteKeyEvent): boolean {
   return event.key === 'Enter' && !event.metaKey && !event.ctrlKey && !event.shiftKey
 }
+
+/**
+ * Insert a newline at the caret. Chromium does not insert one natively for
+ * Ctrl/Cmd+Enter in a textarea, so the handler does it explicitly to keep the
+ * "Ctrl / Cmd + Enter for a new line" hint true.
+ */
+export function insertPasteNewline(value: string, start: number, end: number = start): string {
+  return `${value.slice(0, start)}\n${value.slice(end)}`
+}

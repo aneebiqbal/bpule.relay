@@ -192,7 +192,7 @@ export function UpworkCommunication({ jobId, job, actingRepId = null }: { jobId:
       )}
 
       {replyError && (
-        <p className="mb-3 text-[11px] text-status-danger">{replyError}</p>
+        <p role="alert" className="mb-3 text-[11px] text-status-danger">{replyError}</p>
       )}
 
       {/* Message history */}

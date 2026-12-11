@@ -3,6 +3,7 @@ import { isDemoMode } from '@/lib/ai/config'
 import { getCurrentUser } from '@/lib/auth/current'
 import { createScoutStore } from '@/lib/store'
 import { generate } from '@/lib/ai/runtime'
+import { simpleHash } from '@/lib/ai/cache'
 import { injectStyleCard } from '@/lib/style/inject'
 import { sanitizeDraft } from '@/lib/facts/sanitize'
 import { evaluateCoverLetter, evaluateScreeningAnswers, hasGenericShape, summarizeApplicationGate } from '@/lib/upwork/application-gate'
@@ -478,6 +479,15 @@ export async function POST(
       feature: 'upwork_proposal',
       callSite: screeningQuestions.length > 0 ? 'upwork:proposal+screening_answers' : 'upwork:proposal',
       jobId: id,
+      // formatTargetBlock clips the description; salt with the full job content
+      // so editing past the clip invalidates the cached proposal.
+      cacheSalt: simpleHash([
+        job.title ?? '',
+        job.description ?? '',
+        (job.requiredSkills ?? []).join('|'),
+        screeningQuestions.join('|'),
+        (job.applicationRequirements ?? []).join('|'),
+      ].join('\n')),
     })
     best = result.data
   } catch {

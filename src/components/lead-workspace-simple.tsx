@@ -294,7 +294,7 @@ export function LeadWorkspace({
     try {
       const res = await fetch(`/api/leads/${lead.id}/context`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-relay-silent': '1' },
         body: JSON.stringify({
           kind: contextKind,
           excerpt: contextText,
@@ -335,8 +335,12 @@ export function LeadWorkspace({
     }
     const streamStartedAt = Date.now()
     generateInFlightRef.current = true
+    // Snapshot the editable buffer so a failed generation restores the rep's
+    // unsaved edits instead of leaving a blank box (BUG-65).
+    const previousBuffer = { draft: draftText, sent: sentText }
     // A fresh generation replaces the editable buffer; otherwise the old edit
-    // would mask the new draft (`sentText || draftText`).
+    // would mask the new draft (`sentText || draftText`). The previous buffer is
+    // restored if the stream fails, so an unsaved edit is never lost.
     setMode(type); setGenerating(true); setDraftText(''); setSentText(''); setGenerationStatus(null)
     setNeedsRescoring(false); setDraftFailed(false); setServerBlock(null); setServerNotice(null)
     setDraftMeta(null); setGenerationMs(null); setProofItems(null)
@@ -346,7 +350,7 @@ export function LeadWorkspace({
       const replyText = type === 'reply' ? (lastTrustedInbound?.sentText || '') : undefined
       const replyToMessageId = type === 'reply' ? (lastTrustedInbound?.id || undefined) : undefined
       const res = await fetch(`/api/leads/${lead.id}/draft`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-relay-silent': '1' },
         body: JSON.stringify({
           type,
           replyText,
@@ -411,15 +415,17 @@ export function LeadWorkspace({
       }
       // A stream that ends without a terminal event must not look like a
       // silent success — the rep sees nothing and cannot tell what happened.
-      if (!sawTerminal) { setDraftFailed(true); setGenerationStatus('Generation ended without a result. Please try again.') }
+      if (!sawTerminal) { setDraftFailed(true); setDraftText(previousBuffer.draft); setSentText(previousBuffer.sent); setGenerationStatus('Generation ended without a result. Please try again.') }
     } catch (err) {
       setDraftFailed(true)
+      setDraftText(previousBuffer.draft)
+      setSentText(previousBuffer.sent)
       setGenerationStatus(err instanceof Error ? err.message : 'Generation failed. Retry.')
     } finally {
       generateInFlightRef.current = false
       setGenerating(false)
     }
-  }, [lead.id, lastInbound, lastTrustedInbound, contact.allowed, contact.reason, objective, commMode])
+  }, [lead.id, lastInbound, lastTrustedInbound, contact.allowed, contact.reason, objective, commMode, draftText, sentText])
 
   // "Send without note" logs a connection with no text. It must surface
   // server refusals (daily ceiling, lock, ownership) instead of failing
@@ -434,7 +440,7 @@ export function LeadWorkspace({
     try {
       const res = await fetch(`/api/leads/${lead.id}/contact`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-relay-silent': '1' },
         body: JSON.stringify({ type: 'connection', sentText: '', sendWithoutNote: true, idempotencyKey: `${lead.id}:connection:no-note` }),
       })
       const data = await res.json().catch(() => ({}))
@@ -452,7 +458,7 @@ export function LeadWorkspace({
     setSending(true)
     try {
       const res = await fetch(`/api/leads/${lead.id}/contact`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-relay-silent': '1' },
         // originalDraft lets the server learn from the rep's edits; the key
         // makes a double-click log the send once.
         body: JSON.stringify({
@@ -466,19 +472,25 @@ export function LeadWorkspace({
       if (!res.ok) throw new Error(data.error || 'Failed to log send.')
       setDraftText(''); setSentText(''); setMode(null); setLeadVersion((v) => v + 1); router.refresh()
     } catch (err) {
-      setGenerationStatus(err instanceof Error ? err.message : 'Failed to log send.')
+      const message = err instanceof Error ? err.message : 'Failed to log send.'
+      setGenerationStatus(message)
+      setActionError(message)
     } finally { setSending(false) }
   }, [lead.id, lead.messages.length, draftText, contact.allowed, router])
 
   const markAccepted = useCallback(async () => {
     setMarkingAccepted(true)
-    try { await fetch(`/api/leads/${lead.id}/connection-accepted`, { method: 'POST' }); setLeadVersion((v) => v + 1); router.refresh() }
+    try { await fetch(`/api/leads/${lead.id}/connection-accepted`, { method: 'POST', headers: { 'x-relay-silent': '1' } }); setLeadVersion((v) => v + 1); router.refresh() }
+    catch (err) { setActionError(err instanceof Error ? err.message : 'Could not mark the connection accepted.') }
     finally { setMarkingAccepted(false) }
   }, [lead.id, router])
 
   const logInboundReply = useCallback(async (text: string) => {
-    await fetch(`/api/leads/${lead.id}/reply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text.trim() }) })
-    setLeadVersion((v) => v + 1); router.refresh()
+    try {
+      const res = await fetch(`/api/leads/${lead.id}/reply`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-relay-silent': '1' }, body: JSON.stringify({ text: text.trim() }) })
+      if (!res.ok) { const data = await res.json().catch(() => ({})); throw new Error((data as { error?: string }).error || 'Could not log the reply.') }
+      setLeadVersion((v) => v + 1); router.refresh()
+    } catch (err) { setActionError(err instanceof Error ? err.message : 'Could not log the reply.') }
   }, [lead.id, router])
 
   // A connection logged without a note has no text but still happened.
