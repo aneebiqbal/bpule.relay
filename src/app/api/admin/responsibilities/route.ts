@@ -112,6 +112,9 @@ export async function POST(request: Request) {
     if (message === 'IDENTITY_ARCHIVED') {
       return NextResponse.json({ error: 'That channel is archived. Restore it before assigning it.' }, { status: 400 })
     }
+    if (/inactive|not active/i.test(message)) {
+      return NextResponse.json({ error: message }, { status: 400 })
+    }
     // Surface the exact failing step: the generic message is all the rep sees,
     // the log carries the request context and the driver error.
     reportError(error, {

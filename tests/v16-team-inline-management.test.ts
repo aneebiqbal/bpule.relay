@@ -19,11 +19,11 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }))
 
-import { ChannelTargetSection, TeamCommandCenter } from '@/components/team/team-command-center'
+import { ChannelTargetSection, TeamCommandCenter, TransferPanel, transferTargetOptions } from '@/components/team/team-command-center'
 import { TeamWorkloadTable } from '@/components/team/team-workload-table'
 import type { PeopleRow } from '@/lib/operations/people'
 import type { CommandCenterData, CommandTargetRow } from '@/lib/team/command-center'
-import type { TeamProfileChannel, TeamProfileRow } from '@/lib/team/load-command-center'
+import type { TeamProfileChannel, TeamProfileRow, TeamTaskRow } from '@/lib/team/load-command-center'
 
 const ROOT = process.cwd()
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
@@ -314,5 +314,93 @@ describe('TEAM_INLINE_PROFILE_CHANNELS', () => {
     )
     expect(html).not.toContain('Loading channel targets')
     expect(html).toContain('Today: Dawood 12')
+  })
+})
+
+describe('TEAM_INLINE_TRANSFER', () => {
+  function taskRow(over: Partial<TeamTaskRow> = {}): TeamTaskRow {
+    return {
+      id: 'task-1',
+      title: 'Follow up with Aneeb',
+      description: null,
+      kind: 'FOLLOW_UP',
+      priority: 'NORMAL',
+      status: 'OPEN',
+      dueAt: '2026-12-12T17:00:00.000Z',
+      overdue: false,
+      assignee: { repId: 'rep-1', name: 'Dawood' },
+      profileId: 'p-1',
+      profileName: 'Aneeb',
+      identityId: 'id-1',
+      channel: 'linkedin',
+      createdAt: '2026-12-11T09:00:00.000Z',
+      ...over,
+    }
+  }
+
+  it('offers active targets only and never the source rep', () => {
+    const targets = transferTargetOptions(
+      [
+        { id: 'rep-1', name: 'Dawood' },
+        { id: 'rep-2', name: 'Sana' },
+        { id: 'rep-3', name: 'Old' },
+      ],
+      { 'rep-1': true, 'rep-2': true, 'rep-3': false },
+      'rep-1',
+    )
+    expect(targets.map((row) => row.id)).toEqual(['rep-2'])
+  })
+
+  it('shows Transfer on a roster row only when that rep has open work', () => {
+    const withWork = renderToStaticMarkup(
+      createElement(TeamCommandCenter, workspaceProps({ initialTab: 'people', tasks: [taskRow()] })),
+    )
+    expect(withWork).toContain('Transfer')
+
+    const withoutWork = renderToStaticMarkup(
+      createElement(TeamCommandCenter, workspaceProps({ initialTab: 'people', tasks: [] })),
+    )
+    expect(withoutWork).not.toContain('Transfer')
+  })
+
+  it('makes Transfer prominent for an inactive rep with open work', () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        TeamCommandCenter,
+        workspaceProps({
+          initialTab: 'people',
+          tasks: [taskRow()],
+          options: {
+            reps: [{ id: 'rep-1', name: 'Dawood' }],
+            profiles: [{ id: 'p-1', name: 'Aneeb' }],
+            identities: [{ id: 'id-1', profileId: 'p-1', channel: 'linkedin', name: 'Aneeb · LinkedIn' }],
+            activeByRep: { 'rep-1': false },
+          },
+        }),
+      ),
+    )
+    expect(html).toContain('Transfer work')
+  })
+
+  it('renders the inline panel with the confirm disabled until a preview', () => {
+    const html = renderToStaticMarkup(
+      createElement(TransferPanel, {
+        fromRepId: 'rep-1',
+        fromRepName: 'Dawood',
+        reps: [
+          { id: 'rep-1', name: 'Dawood' },
+          { id: 'rep-2', name: 'Sana' },
+          { id: 'rep-3', name: 'Old' },
+        ],
+        activeByRep: { 'rep-1': true, 'rep-2': true, 'rep-3': false },
+        onDone: () => {},
+        onClose: () => {},
+      }),
+    )
+    expect(html).toContain('Sana')
+    expect(html).not.toContain('Old')
+    expect(html).toContain('Preview')
+    expect(html).toContain('Transfer 0 tasks')
+    expect(html).toContain('disabled')
   })
 })

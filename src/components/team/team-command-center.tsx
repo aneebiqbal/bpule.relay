@@ -33,6 +33,7 @@ import {
   reduceTaskSelection,
 } from '@/lib/team/command-center'
 import type { TeamProfileChannel, TeamProfileRow, TeamTaskRow } from '@/lib/team/load-command-center'
+import type { TransferTask } from '@/lib/tasks/transfer'
 
 const CHANNEL_OPTIONS = ['linkedin', 'direct_apply', 'easy_apply', 'upwork', 'email', 'other']
 const PERSON_ROLE_OPTIONS = ['OWNER', 'ADMIN', 'MANAGER', 'MEMBER'] as const
@@ -122,6 +123,7 @@ export function TeamCommandCenter({
   } | null>(null)
 
   const summary = data.summary
+  const openTaskRepIds = useMemo(() => new Set(tasks.map((task) => task.assignee.repId)), [tasks])
   const headerDescription = data.isWorkingDay
     ? `${data.businessDate} · ${data.timezone} · ${summary.people} people · ${overview.coverageCovered} of ${overview.coverageTotal} profiles covered`
     : `${data.businessDate} · Not a working day · ${data.timezone}`
@@ -247,6 +249,7 @@ export function TeamCommandCenter({
           onAssign={(repIds, seat) => setAssign({ profileIds: [], repIds, seat })}
           onTask={(assigneeIds, kind) => setComposer({ assigneeIds, kind, title: '' })}
           refresh={refresh}
+          openTaskRepIds={openTaskRepIds}
         />
       ) : null}
 
@@ -322,6 +325,7 @@ function PeopleTab({
   onAssign,
   onTask,
   refresh,
+  openTaskRepIds,
 }: {
   data: CommandCenterData
   options: TeamCommandCenterProps['options']
@@ -330,12 +334,14 @@ function PeopleTab({
   onAssign: (repIds: string[], seat?: 'OPERATOR' | 'BACKUP') => void
   onTask: (assigneeIds: string[], kind: string) => void
   refresh: () => void
+  openTaskRepIds: Set<string>
 }) {
   const [query, setQuery] = useState('')
   const [channel, setChannel] = useState('')
   const [role, setRole] = useState('')
   const [busyRep, setBusyRep] = useState<string | null>(null)
   const [expandedRepId, setExpandedRepId] = useState<string | null>(initialRepId ?? null)
+  const [transferRepId, setTransferRepId] = useState<string | null>(null)
 
   const matrix = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -371,47 +377,67 @@ function PeopleTab({
     }
   }
 
-  const actions = (row: PeopleRow): ReactNode => (
-    <>
-      {permissions.canAssign ? (
-        <button
-          type="button"
-          onClick={() => onAssign([row.repId], 'OPERATOR')}
-          className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-ink transition-colors hover:bg-bone-raised"
-        >
-          Assign
-        </button>
-      ) : null}
-      {permissions.canManageTasks ? (
-        <button
-          type="button"
-          onClick={() => onTask([row.repId], 'REVIEW')}
-          className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
-        >
-          Task
-        </button>
-      ) : null}
-      {permissions.canManageTasks ? (
-        <button
-          type="button"
-          onClick={() => onTask([row.repId], 'FOLLOW_UP')}
-          className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
-        >
-          Follow-up
-        </button>
-      ) : null}
-      {permissions.canManagePeople ? (
-        <button
-          type="button"
-          disabled={busyRep === row.repId}
-          onClick={() => void toggleActive(row.repId, options.activeByRep[row.repId] === false)}
-          className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink disabled:opacity-50"
-        >
-          {options.activeByRep[row.repId] === false ? 'Activate' : 'Deactivate'}
-        </button>
-      ) : null}
-    </>
-  )
+  const actions = (row: PeopleRow): ReactNode => {
+    const inactive = options.activeByRep[row.repId] === false
+    const canTransfer = permissions.canManageTasks && openTaskRepIds.has(row.repId)
+    return (
+      <>
+        {permissions.canAssign ? (
+          <button
+            type="button"
+            onClick={() => onAssign([row.repId], 'OPERATOR')}
+            className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-ink transition-colors hover:bg-bone-raised"
+          >
+            Assign
+          </button>
+        ) : null}
+        {permissions.canManageTasks ? (
+          <button
+            type="button"
+            onClick={() => onTask([row.repId], 'REVIEW')}
+            className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
+          >
+            Task
+          </button>
+        ) : null}
+        {permissions.canManageTasks ? (
+          <button
+            type="button"
+            onClick={() => onTask([row.repId], 'FOLLOW_UP')}
+            className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
+          >
+            Follow-up
+          </button>
+        ) : null}
+        {permissions.canManagePeople ? (
+          <button
+            type="button"
+            disabled={busyRep === row.repId}
+            onClick={() => void toggleActive(row.repId, options.activeByRep[row.repId] === false)}
+            className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink disabled:opacity-50"
+          >
+            {options.activeByRep[row.repId] === false ? 'Activate' : 'Deactivate'}
+          </button>
+        ) : null}
+        {canTransfer ? (
+          <button
+            type="button"
+            onClick={() => {
+              setTransferRepId(row.repId)
+              setExpandedRepId(row.repId)
+            }}
+            className={
+              inactive
+                ? 'rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid transition-transform active:scale-[0.98]'
+                : 'rounded-md border border-line px-2 py-1 text-[11px] font-medium text-ink transition-colors hover:bg-bone-raised'
+            }
+          >
+            {inactive ? 'Transfer work' : 'Transfer'}
+          </button>
+        ) : null}
+      </>
+    )
+  }
 
   return (
     <div className="space-y-5">
@@ -429,8 +455,26 @@ function PeopleTab({
             org={{ required: data.summary.target, completed: data.summary.completed }}
             renderActions={actions}
             expandedRepId={expandedRepId}
-            onToggleExpand={(repId) => setExpandedRepId((current) => (current === repId ? null : repId))}
-            renderExpanded={(rep) => <AssignedProfiles repId={rep.repId} data={data} />}
+            onToggleExpand={(repId) => {
+              const next = expandedRepId === repId ? null : repId
+              setExpandedRepId(next)
+              if (next === null) setTransferRepId(null)
+            }}
+            renderExpanded={(rep) => (
+              <div className="space-y-4">
+                <AssignedProfiles repId={rep.repId} data={data} />
+                {transferRepId === rep.repId ? (
+                  <TransferPanel
+                    fromRepId={rep.repId}
+                    fromRepName={rep.repName}
+                    reps={options.reps}
+                    activeByRep={options.activeByRep}
+                    onDone={refresh}
+                    onClose={() => setTransferRepId(null)}
+                  />
+                ) : null}
+              </div>
+            )}
           />
         </div>
       </V4Panel>
@@ -602,6 +646,159 @@ function AssignedProfiles({ repId, data }: { repId: string; data: CommandCenterD
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+/**
+ * Active, assignable transfer targets. `options.reps` is already the canonical
+ * active list; the `activeByRep` flag keeps the picker honest if a stale row
+ * ever reaches it, and the source rep can never be their own target.
+ */
+export function transferTargetOptions(
+  reps: Array<{ id: string; name: string }>,
+  activeByRep: Record<string, boolean>,
+  fromRepId: string,
+): Array<{ id: string; name: string }> {
+  return reps.filter((rep) => rep.id !== fromRepId && activeByRep[rep.id] !== false)
+}
+
+/**
+ * Inline authorized backup transfer. Previews through the canonical endpoint
+ * before enabling the confirm, then applies the same request without `preview`.
+ * Historical attribution is preserved by the writer's `TASK_REASSIGNED` audit.
+ */
+export function TransferPanel({
+  fromRepId,
+  fromRepName,
+  reps,
+  activeByRep,
+  onDone,
+  onClose,
+}: {
+  fromRepId: string
+  fromRepName: string
+  reps: Array<{ id: string; name: string }>
+  activeByRep: Record<string, boolean>
+  onDone: () => void
+  onClose: () => void
+}) {
+  const targets = useMemo(
+    () => transferTargetOptions(reps, activeByRep, fromRepId),
+    [reps, activeByRep, fromRepId],
+  )
+  const [toRepId, setToRepId] = useState('')
+  const [preview, setPreview] = useState<TransferTask[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [doneCount, setDoneCount] = useState<number | null>(null)
+
+  async function callTransfer(withPreview: boolean) {
+    if (!toRepId) return
+    setBusy(true)
+    setError(null)
+    setDoneCount(null)
+    try {
+      const res = await fetch('/api/team/assignments/transfer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fromRepId, toRepId, preview: withPreview }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Transfer failed.')
+      if (withPreview) {
+        setPreview(Array.isArray(body.preview?.tasks) ? body.preview.tasks : [])
+        return
+      }
+      setDoneCount(typeof body.transferred === 'number' ? body.transferred : 0)
+      setPreview(null)
+      onDone()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Transfer failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const count = preview?.length ?? 0
+
+  return (
+    <div className="rounded-xl border border-line bg-bone p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Transfer open work</p>
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-[11px] font-medium text-stone transition-colors hover:text-ink"
+        >
+          Close
+        </button>
+      </div>
+      <p className="mt-1 text-[12px] text-graphite">
+        Move {fromRepName}&rsquo;s open tasks to an active rep. Done and cancelled work stays untouched.
+      </p>
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <label className="block">
+          <span className="text-[10px] uppercase tracking-[0.12em] text-stone">Transfer to</span>
+          <select
+            value={toRepId}
+            onChange={(event) => {
+              setToRepId(event.target.value)
+              setPreview(null)
+            }}
+            className="mt-1 h-9 rounded-md border border-line bg-bone px-2 text-[13px] text-ink"
+          >
+            <option value="">Choose…</option>
+            {targets.map((rep) => (
+              <option key={rep.id} value={rep.id}>{rep.name}</option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          disabled={busy || !toRepId}
+          onClick={() => void callTransfer(true)}
+          className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-medium text-graphite transition-colors hover:text-ink disabled:opacity-50"
+        >
+          {busy && preview === null ? 'Previewing…' : 'Preview'}
+        </button>
+        <button
+          type="button"
+          disabled={busy || count === 0}
+          onClick={() => void callTransfer(false)}
+          className="rounded-lg bg-solid px-3 py-1.5 text-[12px] font-medium text-on-solid transition-transform active:scale-[0.98] disabled:opacity-50"
+        >
+          {busy ? 'Transferring…' : `Transfer ${count} tasks`}
+        </button>
+      </div>
+      {targets.length === 0 ? (
+        <p className="mt-2 text-[12px] text-stone">No active rep is available to take this work.</p>
+      ) : null}
+      {error ? <p role="alert" className="mt-2 text-[12px] text-status-danger">{error}</p> : null}
+      {doneCount !== null ? (
+        <p className="mt-2 text-[12px] text-status-success">Transferred {doneCount} tasks.</p>
+      ) : null}
+      {preview && preview.length === 0 ? (
+        <p className="mt-2 text-[12px] text-stone">No open tasks to transfer.</p>
+      ) : null}
+      {preview && preview.length > 0 ? (
+        <>
+          <p className="mt-3 text-[12px] text-graphite">
+            {count} task{count === 1 ? '' : 's'} will move.
+          </p>
+          <ul className="mt-2 divide-y divide-line/70 rounded-lg border border-line bg-bone-raised">
+            {preview.map((task) => (
+              <li key={task.id} className="flex items-center justify-between gap-3 px-3 py-2 text-[12px]">
+                <span className="min-w-0 truncate text-ink">{task.title}</span>
+                <span className="shrink-0 text-stone">
+                  {task.status.replace('_', ' ').toLowerCase()}
+                  {task.dueAt ? ` · due ${task.dueAt.slice(0, 10)}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
     </div>
   )
 }

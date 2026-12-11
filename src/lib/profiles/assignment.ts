@@ -1,4 +1,5 @@
 import type { DbClient } from '@/lib/db/types'
+import { isActiveRep } from '@/lib/coverage/access'
 import { activityLabel } from '@/lib/accountability/default-targets'
 import { normalizeChannel } from '@/lib/profiles/channel'
 import { currentInstant, orgDate } from '@/lib/org-clock'
@@ -186,6 +187,25 @@ export async function saveResponsibilityChain(
 
   const membership = await assertSeatsInOrg(client, input.orgId, seats.map((seat) => seat.repId))
   if (!membership.ok) return membership
+
+  // A deactivated rep cannot hold a responsibility seat: the coverage engine
+  // would otherwise keep showing a stale chain. Seats are deactivated, never
+  // deleted, so history and attribution survive.
+  const desiredRepIds = [...new Set(seats.map((seat) => seat.repId))]
+  if (desiredRepIds.length > 0) {
+    const { data: seatRepRows, error: seatRepError } = await client
+      .from('reps')
+      .select('id, active')
+      .eq('organization_id', input.orgId)
+      .in('id', desiredRepIds)
+      .limit(500)
+    if (seatRepError) return { ok: false, error: seatRepError.message }
+    const inactiveSeat = desiredRepIds.find((repId) => {
+      const row = (seatRepRows ?? []).find((candidate) => candidate.id === repId)
+      return !row || !isActiveRep(row)
+    })
+    if (inactiveSeat) return { ok: false, error: 'An assigned rep is not active in this organization.' }
+  }
 
   const now = new Date().toISOString()
   let seeded = 0
