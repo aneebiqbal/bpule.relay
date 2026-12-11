@@ -104,6 +104,9 @@ export interface TeamProfileChannel {
   channel: string
   name: string
   status: string
+  /** Canonical plan progress for this channel identity today. */
+  target: number
+  completed: number
 }
 
 export interface TeamProfileLane {
@@ -211,6 +214,7 @@ export async function loadTeamWorkspace(ctx: OpsPageContext): Promise<TeamWorksp
     ...center.directory.rows.map((row) => [row.repId, row.repName] as const),
     ...((reps ?? []).map((row) => [row.id, row.name] as const)),
   ])
+  const progressByIdentity = new Map(progress.map((row) => [row.identityId, row]))
   const identityByProfile = new Map<string, TeamProfileChannel[]>()
   const identityById = new Map<string, { id: string; profileId: string; channel: string; name: string }>()
   for (const row of (identityRows.data ?? []) as Array<{
@@ -221,7 +225,15 @@ export async function loadTeamWorkspace(ctx: OpsPageContext): Promise<TeamWorksp
     status: string
   }>) {
     if (!row.profile_id) continue
-    const entry = { identityId: row.id, channel: row.channel, name: row.identity_name, status: row.status }
+    const planProgress = progressByIdentity.get(row.id)
+    const entry = {
+      identityId: row.id,
+      channel: row.channel,
+      name: row.identity_name,
+      status: row.status,
+      target: planProgress?.target ?? 0,
+      completed: planProgress?.completed ?? 0,
+    }
     const list = identityByProfile.get(row.profile_id) ?? []
     list.push(entry)
     identityByProfile.set(row.profile_id, list)
@@ -232,7 +244,6 @@ export async function loadTeamWorkspace(ctx: OpsPageContext): Promise<TeamWorksp
   const coverageStatusByProfile = new Map<string, CoverageStatus>(
     center.coverage.profiles.map((profile) => [profile.profileId, profile.status]),
   )
-  const progressByIdentity = new Map(progress.map((row) => [row.identityId, row]))
   const plansByIdentity = new Map<string, Array<{ id: string; activityType: string; targetCount: number }>>()
   for (const row of (planRows.data ?? []) as Array<{
     id: string

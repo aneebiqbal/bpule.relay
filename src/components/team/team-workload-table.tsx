@@ -92,6 +92,9 @@ export function TeamWorkloadTable({
   businessDate,
   org,
   renderActions,
+  expandedRepId,
+  onToggleExpand,
+  renderExpanded,
 }: {
   rows: PeopleRow[]
   canManage: boolean
@@ -100,6 +103,11 @@ export function TeamWorkloadTable({
   org: { required: number; completed: number }
   /** Contextual per-person actions (assign, task, follow-up, active toggle). */
   renderActions?: (row: PeopleRow) => ReactNode
+  /** Rep whose assigned profiles render inline; null collapses every row. */
+  expandedRepId?: string | null
+  onToggleExpand?: (repId: string) => void
+  /** Inline drill-down content, shown only for `expandedRepId`. */
+  renderExpanded?: (row: PeopleRow) => ReactNode
 }) {
   const router = useRouter()
   const [groupBy, setGroupBy] = useState<GroupBy>('rep')
@@ -394,7 +402,23 @@ export function TeamWorkloadTable({
                       </td>
                       {renderActions ? (
                         <td className="px-2 py-2.5">
-                          <div className="flex items-center justify-end gap-1">{renderActions(rep)}</div>
+                          <div className="flex items-center justify-end gap-1">
+                            {onToggleExpand ? (
+                              <button
+                                type="button"
+                                onClick={() => onToggleExpand(rep.repId)}
+                                aria-expanded={expandedRepId === rep.repId}
+                                aria-label={`${expandedRepId === rep.repId ? 'Hide' : 'Show'} assigned profiles for ${rep.repName}`}
+                                className="rounded-md p-1 text-stone transition-colors hover:bg-bone hover:text-ink"
+                              >
+                                <ChevronRight
+                                  className={cn('size-3.5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]', expandedRepId === rep.repId && 'rotate-90')}
+                                  aria-hidden
+                                />
+                              </button>
+                            ) : null}
+                            {renderActions(rep)}
+                          </div>
                         </td>
                       ) : null}
                       <td className="px-2 py-2.5">
@@ -403,6 +427,13 @@ export function TeamWorkloadTable({
                         </Link>
                       </td>
                     </tr>
+                    {renderExpanded && expandedRepId === rep.repId ? (
+                      <tr className="border-b border-line/40 bg-bone/60 align-top">
+                        <td colSpan={renderActions ? 14 : 13} className="px-4 py-3">
+                          {renderExpanded(rep)}
+                        </td>
+                      </tr>
+                    ) : null}
                     {children.map((child, index) => (
                       <tr key={`${rep.repId}-${child.label}-${index}`} className="border-b border-line/40 bg-bone/60 align-top">
                         <td className="px-2 py-2 text-[12px] text-stone" colSpan={2}>

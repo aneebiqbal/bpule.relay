@@ -14,9 +14,9 @@ export const dynamic = 'force-dynamic'
 export default async function TeamPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>
+  searchParams: Promise<{ tab?: string; rep?: string; profile?: string }>
 }) {
-  const { tab } = await searchParams
+  const { tab, rep, profile } = await searchParams
   const ctx = await requireTeamContext()
   const data = await loadTeamWorkspace(ctx)
   const initialTab = tab === 'profiles' || tab === 'work' ? tab : 'people'
@@ -31,6 +31,8 @@ export default async function TeamPage({
       permissions={data.permissions}
       canManageTargets={ctx.auth.isAdmin || ctx.auth.isOwner || ctx.auth.capabilities.has('MANAGE_TEAM_TARGETS')}
       initialTab={initialTab}
+      initialRepId={rep ?? null}
+      initialProfileId={profile ?? null}
     />
   )
 }

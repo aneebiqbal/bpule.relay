@@ -11,7 +11,7 @@
 import { useMemo, useReducer, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { CalendarClock, Play, Plus, UserPlus } from 'lucide-react'
+import { CalendarClock, ChevronRight, Play, Plus, UserPlus } from 'lucide-react'
 import { cn } from 'cn'
 import { PageHeader } from '@/components/ui/page-header'
 import { V4Panel, V4PanelHeader, V4StatStrip, V4Chip, V4Empty, V4Drawer } from '@/components/v4/primitives'
@@ -21,8 +21,9 @@ import { channelLabel } from '@/lib/profiles/channel'
 import { labelForAvailability, type AvailabilityState } from '@/lib/coverage/engine'
 import type { PeopleRow } from '@/lib/operations/people'
 import { AssignmentDrawer } from './assignment-drawer'
+import { ChannelTargetEditor } from './channel-target-editor'
 import { TeamWorkloadTable } from './team-workload-table'
-import type { CommandCenterData, TeamOverview } from '@/lib/team/command-center'
+import type { CommandCenterData, CommandTargetRow, TeamOverview } from '@/lib/team/command-center'
 import {
   COMMAND_ACTION_LIMIT,
   EMPTY_TASK_PATCH,
@@ -31,7 +32,7 @@ import {
   parseTaskDraft,
   reduceTaskSelection,
 } from '@/lib/team/command-center'
-import type { TeamProfileRow, TeamTaskRow } from '@/lib/team/load-command-center'
+import type { TeamProfileChannel, TeamProfileRow, TeamTaskRow } from '@/lib/team/load-command-center'
 
 const CHANNEL_OPTIONS = ['linkedin', 'direct_apply', 'easy_apply', 'upwork', 'email', 'other']
 const PERSON_ROLE_OPTIONS = ['OWNER', 'ADMIN', 'MANAGER', 'MEMBER'] as const
@@ -84,6 +85,10 @@ export interface TeamCommandCenterProps {
   /** Explicit target capability; defaults to `permissions.canManageTargets`. */
   canManageTargets?: boolean
   initialTab?: Tab
+  /** Deep-linked person to expand in People (`/team?tab=people&rep=<id>`). */
+  initialRepId?: string | null
+  /** Deep-linked profile to expand in Profiles (`/team?tab=profiles&profile=<id>`). */
+  initialProfileId?: string | null
 }
 
 export function TeamCommandCenter({
@@ -95,6 +100,8 @@ export function TeamCommandCenter({
   permissions,
   canManageTargets = permissions.canManageTargets,
   initialTab = 'people',
+  initialRepId = null,
+  initialProfileId = null,
 }: TeamCommandCenterProps) {
   const router = useRouter()
   const refresh = () => router.refresh()
@@ -236,6 +243,7 @@ export function TeamCommandCenter({
           data={data}
           options={options}
           permissions={permissions}
+          initialRepId={initialRepId}
           onAssign={(repIds, seat) => setAssign({ profileIds: [], repIds, seat })}
           onTask={(assigneeIds, kind) => setComposer({ assigneeIds, kind, title: '' })}
           refresh={refresh}
@@ -249,9 +257,11 @@ export function TeamCommandCenter({
           options={options}
           permissions={permissions}
           canManageTargets={canManageTargets}
+          initialProfileId={initialProfileId}
           onAssign={(profileIds, repIds, seat, primaryByProfile) =>
             setAssign({ profileIds, repIds, seat, primaryByProfile })
           }
+          onCompose={(next) => setComposer(next)}
           refresh={refresh}
         />
       ) : null}
@@ -308,6 +318,7 @@ function PeopleTab({
   data,
   options,
   permissions,
+  initialRepId,
   onAssign,
   onTask,
   refresh,
@@ -315,6 +326,7 @@ function PeopleTab({
   data: CommandCenterData
   options: TeamCommandCenterProps['options']
   permissions: TeamCommandCenterProps['permissions']
+  initialRepId?: string | null
   onAssign: (repIds: string[], seat?: 'OPERATOR' | 'BACKUP') => void
   onTask: (assigneeIds: string[], kind: string) => void
   refresh: () => void
@@ -323,6 +335,7 @@ function PeopleTab({
   const [channel, setChannel] = useState('')
   const [role, setRole] = useState('')
   const [busyRep, setBusyRep] = useState<string | null>(null)
+  const [expandedRepId, setExpandedRepId] = useState<string | null>(initialRepId ?? null)
 
   const matrix = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -415,6 +428,9 @@ function PeopleTab({
             businessDate={data.businessDate}
             org={{ required: data.summary.target, completed: data.summary.completed }}
             renderActions={actions}
+            expandedRepId={expandedRepId}
+            onToggleExpand={(repId) => setExpandedRepId((current) => (current === repId ? null : repId))}
+            renderExpanded={(rep) => <AssignedProfiles repId={rep.repId} data={data} />}
           />
         </div>
       </V4Panel>
@@ -547,6 +563,49 @@ function PeopleTab({
   )
 }
 
+/** A person's assigned profiles, rendered inline under their roster row. */
+function AssignedProfiles({ repId, data }: { repId: string; data: CommandCenterData }) {
+  const row = data.matrix.find((entry) => entry.repId === repId)
+  if (!row || row.assignments.length === 0) {
+    return <p className="text-[12px] text-stone">No profiles assigned to this person.</p>
+  }
+  return (
+    <div>
+      <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Assigned profiles</p>
+      <ul className="mt-1.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+        {row.assignments.map((assignment) => (
+          <li
+            key={`${assignment.profileId}:${assignment.role}`}
+            className="flex items-center justify-between gap-2 rounded-lg bg-bone px-2.5 py-1.5 ring-1 ring-line/70"
+          >
+            <span className="min-w-0">
+              <Link
+                href={`/team?tab=profiles&profile=${assignment.profileId}`}
+                className="truncate text-[12px] font-medium text-ink hover:underline"
+              >
+                {assignment.profileName}
+              </Link>
+              <span className="mt-0.5 flex flex-wrap gap-1">
+                {assignment.channels.length > 0
+                  ? assignment.channels.map((ch) => <ChannelBadge key={ch} channel={ch} />)
+                  : <span className="text-[10px] text-stone">—</span>}
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              <V4Chip tone={assignment.role === 'PRIMARY' ? 'info' : 'neutral'}>
+                {assignment.role === 'PRIMARY' ? 'Primary' : assignment.role === 'OPERATOR' ? 'Operator' : 'Backup'}
+              </V4Chip>
+              <span className="text-[11px] tabular-nums text-graphite">
+                {assignment.completed} / {assignment.target || '—'}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 /* ------------------------------------------------------------------ *
  * Profiles
  * ------------------------------------------------------------------ */
@@ -557,7 +616,9 @@ function ProfilesTab({
   options,
   permissions,
   canManageTargets,
+  initialProfileId,
   onAssign,
+  onCompose,
   refresh,
 }: {
   data: CommandCenterData
@@ -565,12 +626,20 @@ function ProfilesTab({
   options: TeamCommandCenterProps['options']
   permissions: TeamCommandCenterProps['permissions']
   canManageTargets: boolean
+  initialProfileId?: string | null
   onAssign: (
     profileIds: string[],
     repIds: string[],
     seat?: 'OPERATOR' | 'BACKUP',
     primaryByProfile?: Record<string, string>,
   ) => void
+  onCompose: (next: {
+    assigneeIds: string[]
+    kind: string
+    title: string
+    profileId?: string
+    identityId?: string
+  }) => void
   refresh: () => void
 }) {
   const [adding, setAdding] = useState(false)
@@ -586,7 +655,7 @@ function ProfilesTab({
   const [channelName, setChannelName] = useState('')
   const [channelKind, setChannelKind] = useState('linkedin')
   const [channelRepId, setChannelRepId] = useState('')
-  const [targetBusy, setTargetBusy] = useState<string | null>(null)
+  const [expandedProfileId, setExpandedProfileId] = useState<string | null>(initialProfileId ?? null)
 
   function resetForm() {
     setName('')
@@ -677,26 +746,6 @@ function ProfilesTab({
       refresh()
     } catch (err) {
       window.alert(err instanceof Error ? err.message : 'Could not add the channel.')
-    }
-  }
-
-  async function editTarget(planId: string, targetCount: number) {
-    setTargetBusy(planId)
-    try {
-      const res = await fetch(`/api/admin/targets/${planId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetCount }),
-      })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(typeof body.error === 'string' ? body.error : 'Could not save the target.')
-      }
-      refresh()
-    } catch (err) {
-      window.alert(err instanceof Error ? err.message : 'Could not save the target.')
-    } finally {
-      setTargetBusy(null)
     }
   }
 
@@ -851,6 +900,21 @@ function ProfilesTab({
                     <span className="text-[11px] tabular-nums text-graphite">
                       {profile.completed} / {profile.target || '—'}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedProfileId((current) => (current === profile.id ? null : profile.id))
+                      }
+                      aria-expanded={expandedProfileId === profile.id}
+                      aria-label={`${expandedProfileId === profile.id ? 'Hide' : 'Show'} channels for ${profile.name}`}
+                      className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone hover:text-ink"
+                    >
+                      <ChevronRight
+                        className={cn('size-3.5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]', expandedProfileId === profile.id && 'rotate-90')}
+                        aria-hidden
+                      />
+                      Channels
+                    </button>
                     {permissions.canAssign ? (
                       <button
                         type="button"
@@ -912,27 +976,28 @@ function ProfilesTab({
                   </div>
                 </div>
 
-                {profile.lanes.length > 0 ? (
-                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line/70 pt-3">
-                    <span className="text-[10px] uppercase tracking-[0.12em] text-stone">Daily target</span>
-                    {profile.lanes.map((lane) => (
-                      <label key={lane.planId} className="flex items-center gap-1.5 text-[11px] text-graphite">
-                        {lane.label}
-                        <input
-                          type="number"
-                          min={0}
-                          defaultValue={lane.targetCount}
-                          disabled={!canManageTargets || targetBusy === lane.planId}
-                          onBlur={(event) => {
-                            const next = Math.max(0, Math.round(Number(event.target.value)))
-                            if (next !== lane.targetCount) void editTarget(lane.planId, next)
-                            else event.target.value = String(lane.targetCount)
-                          }}
-                          className="h-8 w-16 rounded-md border border-line bg-bone px-2 text-[12px] tabular-nums text-ink disabled:opacity-60"
+                {expandedProfileId === profile.id ? (
+                  <div className="mt-3 space-y-3 border-t border-line/70 pt-3">
+                    <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Channels</p>
+                    {profile.channels.length === 0 ? (
+                      <p className="text-[12px] text-stone">No channels yet — add one below.</p>
+                    ) : (
+                      profile.channels.map((channel) => (
+                        <ChannelTargetSection
+                          key={channel.identityId}
+                          profileId={profile.id}
+                          primaryRepId={profile.primary?.repId ?? null}
+                          channel={channel}
+                          target={data.targets.find((row) => row.identityId === channel.identityId) ?? null}
+                          businessDate={data.businessDate}
+                          reps={options.reps}
+                          canManageTargets={canManageTargets}
+                          canManageTasks={permissions.canManageTasks}
+                          onCompose={onCompose}
+                          onSaved={refresh}
                         />
-                        <span className="text-stone">/ {lane.completedCount}</span>
-                      </label>
-                    ))}
+                      ))
+                    )}
                   </div>
                 ) : null}
 
@@ -988,6 +1053,93 @@ function ProfilesTab({
       </V4Panel>
 
       <TargetProgress data={data} />
+    </div>
+  )
+}
+
+/**
+ * One channel inside an expanded profile.
+ *
+ * Progress is the canonical per-channel figure from `loadTeamWorkspace`; the
+ * editor is the ONE canonical target writer (`POST /api/admin/work-setup`). A
+ * viewer without `target.edit` sees the same progress read-only.
+ */
+export function ChannelTargetSection({
+  profileId,
+  primaryRepId,
+  channel,
+  target,
+  businessDate,
+  reps,
+  canManageTargets,
+  canManageTasks,
+  onCompose,
+  onSaved,
+}: {
+  profileId: string
+  primaryRepId: string | null
+  channel: TeamProfileChannel
+  target: CommandTargetRow | null
+  businessDate: string
+  reps: Array<{ id: string; name: string }>
+  canManageTargets: boolean
+  canManageTasks: boolean
+  onCompose: (next: {
+    assigneeIds: string[]
+    kind: string
+    title: string
+    profileId?: string
+    identityId?: string
+  }) => void
+  /** Re-read the canonical workspace so the collapsed progress matches the save. */
+  onSaved: () => void
+}) {
+  return (
+    <div className="rounded-xl border border-line bg-bone p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <ChannelBadge channel={channel.channel} />
+          <span className="truncate text-[13px] font-medium text-ink">{channel.name}</span>
+          <span className="text-[11px] tabular-nums text-graphite">
+            {channel.completed} / {channel.target || '—'}
+          </span>
+        </div>
+        {canManageTasks ? (
+          <button
+            type="button"
+            onClick={() =>
+              onCompose({
+                assigneeIds: primaryRepId ? [primaryRepId] : [],
+                kind: 'REVIEW',
+                title: '',
+                profileId,
+                identityId: channel.identityId,
+              })
+            }
+            className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
+          >
+            Channel task
+          </button>
+        ) : null}
+      </div>
+      {canManageTargets ? (
+        <ChannelTargetEditor
+          identityId={channel.identityId}
+          reps={reps}
+          showSeats
+          showSchedule
+          businessDate={businessDate}
+          compact
+          className="mt-3"
+          onSaved={onSaved}
+        />
+      ) : (
+        <p className="mt-2 text-[12px] text-stone">
+          {target && target.contributors.length > 0
+            ? `Today: ${target.contributors.map((row) => `${row.repName} ${row.completedCount}`).join(', ')}`
+            : 'No progress recorded today.'}
+        </p>
+      )}
     </div>
   )
 }
