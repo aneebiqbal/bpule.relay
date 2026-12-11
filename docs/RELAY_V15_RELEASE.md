@@ -5,6 +5,7 @@ Baseline production `b44a932c`, `main` `426522cb`. Integration branch
 criterion.**
 
 Release candidate: `deeb2a2a7ab655ba956db46c57a3aa0d18069d7e` (`feat/relay-v15`).
+Integrated + verified release: `2d34ecda9edc1e2364600b92f9dd6d06ae8a9fd8` (`main`).
 
 ## Why
 
@@ -126,6 +127,24 @@ Live smoke: login 200; `/dashboard`, `/team`, `/api/admin/health`, `/api/knowled
 `/api/tasks` 200; `identityOrPermissionFalsePositives: 0`. Production nav is
 Today / Team / Sales / Projects / Studio, and `/team` renders the Team workspace
 (People / Profiles / Work).
+
+### Integrated release (2026-12-11)
+
+`main` was fast-forwarded to `2d34ecda9edc1e2364600b92f9dd6d06ae8a9fd8` and that
+exact SHA was deployed with run `48782938754` (`I APPROVE`):
+`v13-preflight: OK`, `applied=0 skipped=264 failed=0`, `relay` pm2 online,
+scheduler timers listed. `/api/version.sha` and `/api/deploy-status` both report
+`2d34ecda…` and `state: live`.
+
+Authenticated production smoke (`scripts/qa/v15-production-smoke.mjs`,
+read-only): **22/22 checks** desktop 1440 + mobile 375 — login, `/dashboard`,
+`/team`, `/api/admin/health`, `/api/tasks`, `/api/knowledge`,
+`/api/eval/communication`, `/api/opportunities/recovery`, Team tabs, V15 nav, no
+horizontal overflow. The only console error is the documented, intermittent
+relative-time hydration warning (React #418), not a functional break.
+
+See `docs/v15/bugfix-addendum.md` for the completion addendum (Upwork cache salt,
+one-error policy, freshness enforcement, simplification, 27/27 acceptance).
 
 ## Owner actions
 1. Deploy through the authorized workflow (applies 3 migrations:
