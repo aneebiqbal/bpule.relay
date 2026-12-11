@@ -5,7 +5,8 @@ Baseline production `b44a932c`, `main` `426522cb`. Integration branch
 criterion.**
 
 Release candidate: `deeb2a2a7ab655ba956db46c57a3aa0d18069d7e` (`feat/relay-v15`).
-Integrated + verified release: `2d34ecda9edc1e2364600b92f9dd6d06ae8a9fd8` (`main`).
+Integrated + verified release: `2d34ecda9edc1e2364600b92f9dd6d06ae8a9fd8` (V15
+fixes; `main` carries the release evidence on top).
 
 ## Why
 
@@ -130,11 +131,12 @@ Today / Team / Sales / Projects / Studio, and `/team` renders the Team workspace
 
 ### Integrated release (2026-12-11)
 
-`main` was fast-forwarded to `2d34ecda9edc1e2364600b92f9dd6d06ae8a9fd8` and that
-exact SHA was deployed with run `48782938754` (`I APPROVE`):
+V15 was integrated and verified at code release
+`2d34ecda9edc1e2364600b92f9dd6d06ae8a9fd8`, then deployed. `main` is the
+canonical release authority; the live tip is reported by `/api/version.sha` and
+`/api/deploy-status` (`state: live`). Deploy run `48785284361` (`I APPROVE`):
 `v13-preflight: OK`, `applied=0 skipped=264 failed=0`, `relay` pm2 online,
-scheduler timers listed. `/api/version.sha` and `/api/deploy-status` both report
-`2d34ecda…` and `state: live`.
+scheduler timers listed.
 
 Authenticated production smoke (`scripts/qa/v15-production-smoke.mjs`,
 read-only): **22/22 checks** desktop 1440 + mobile 375 — login, `/dashboard`,
