@@ -15,7 +15,7 @@ function Input({
       data-slot="input"
       aria-invalid={error ? true : ariaInvalid}
       className={cn(
-        "h-8 w-full min-w-0 rounded-md border border-line bg-bone-raised px-2.5 py-1.5 text-[13px] transition-all duration-150 outline-none",
+        "h-8 w-full min-w-0 rounded-md border border-line bg-bone-raised px-2.5 py-1.5 text-[13px] transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none",
         "placeholder:text-stone/50",
         "focus-visible:border-orange/40 focus-visible:ring-2 focus-visible:ring-orange/15",
         "disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-bone disabled:opacity-50",

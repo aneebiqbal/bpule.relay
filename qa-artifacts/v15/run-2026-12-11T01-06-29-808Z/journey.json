@@ -1,0 +1,324 @@
+{
+  "run": "2026-12-11T01-06-29-808Z",
+  "base": "http://127.0.0.1:3200",
+  "finishedAt": "2026-12-11T01:08:52.866Z",
+  "steps": [
+    {
+      "n": 1,
+      "id": "owner-login",
+      "title": "Owner logs in with the authorized test session",
+      "status": "pass",
+      "clicks": 0,
+      "ms": 3799,
+      "note": ""
+    },
+    {
+      "n": 2,
+      "id": "team-workspace",
+      "title": "Team workspace opens with People / Profiles / Work",
+      "status": "pass",
+      "clicks": 0,
+      "ms": 1770,
+      "note": ""
+    },
+    {
+      "n": 3,
+      "id": "add-bd-rep",
+      "title": "Add a BD rep through the invitation flow",
+      "status": "pass",
+      "clicks": 1,
+      "ms": 2695,
+      "note": ""
+    },
+    {
+      "n": 4,
+      "id": "create-profile",
+      "title": "Create a profile from pasted information",
+      "status": "pass",
+      "clicks": 13,
+      "ms": 9416,
+      "note": ""
+    },
+    {
+      "n": 5,
+      "id": "assign-primary",
+      "title": "Assign a primary operator to the profile",
+      "status": "pass",
+      "clicks": 5,
+      "ms": 5431,
+      "note": ""
+    },
+    {
+      "n": 6,
+      "id": "assign-backup",
+      "title": "Assign a backup to the profile",
+      "status": "pass",
+      "clicks": 5,
+      "ms": 5010,
+      "note": ""
+    },
+    {
+      "n": 7,
+      "id": "add-linkedin",
+      "title": "Add the LinkedIn channel to the profile",
+      "status": "pass",
+      "clicks": 1,
+      "ms": 2404,
+      "note": ""
+    },
+    {
+      "n": 8,
+      "id": "add-upwork",
+      "title": "Add the Upwork channel to the profile",
+      "status": "pass",
+      "clicks": 1,
+      "ms": 2409,
+      "note": ""
+    },
+    {
+      "n": 9,
+      "id": "add-email",
+      "title": "Add the Email channel to the profile",
+      "status": "pass",
+      "clicks": 5,
+      "ms": 5208,
+      "note": ""
+    },
+    {
+      "n": 10,
+      "id": "easy-apply-target",
+      "title": "Set the LinkedIn Easy Apply daily target to 20",
+      "status": "pass",
+      "clicks": 3,
+      "ms": 3896,
+      "note": ""
+    },
+    {
+      "n": 11,
+      "id": "direct-apply-target",
+      "title": "Set the Direct Apply daily target",
+      "status": "pass",
+      "clicks": 3,
+      "ms": 4042,
+      "note": ""
+    },
+    {
+      "n": 12,
+      "id": "custom-tasks",
+      "title": "Add custom daily tasks to the Work table",
+      "status": "pass",
+      "clicks": 5,
+      "ms": 7317,
+      "note": ""
+    },
+    {
+      "n": 13,
+      "id": "proposal-targets",
+      "title": "Create Upwork proposal targets",
+      "status": "pass",
+      "clicks": 3,
+      "ms": 3847,
+      "note": ""
+    },
+    {
+      "n": 14,
+      "id": "assign-one-time",
+      "title": "Assign a one-time task to the rep",
+      "status": "pass",
+      "clicks": 5,
+      "ms": 6666,
+      "note": ""
+    },
+    {
+      "n": 15,
+      "id": "change-assignee",
+      "title": "Change the assignee of the one-time task",
+      "status": "pass",
+      "clicks": 3,
+      "ms": 5100,
+      "note": ""
+    },
+    {
+      "n": 16,
+      "id": "change-deadline",
+      "title": "Change the deadline of the one-time task",
+      "status": "pass",
+      "clicks": 2,
+      "ms": 2568,
+      "note": ""
+    },
+    {
+      "n": 17,
+      "id": "change-recurring-target",
+      "title": "Change a recurring channel target",
+      "status": "pass",
+      "clicks": 3,
+      "ms": 3785,
+      "note": ""
+    },
+    {
+      "n": 18,
+      "id": "rep-sees-work",
+      "title": "Rep logs in and sees assigned work",
+      "status": "pass",
+      "clicks": 0,
+      "ms": 6019,
+      "note": ""
+    },
+    {
+      "n": 19,
+      "id": "rep-completes",
+      "title": "Rep records completion of a task",
+      "status": "pass",
+      "clicks": 1,
+      "ms": 4322,
+      "note": ""
+    },
+    {
+      "n": 20,
+      "id": "owner-progress",
+      "title": "Owner sees the recorded progress",
+      "status": "pass",
+      "clicks": 0,
+      "ms": 3694,
+      "note": ""
+    },
+    {
+      "n": 21,
+      "id": "owner-follow-up",
+      "title": "Owner adds a follow-up from the People row",
+      "status": "blocked",
+      "clicks": 0,
+      "ms": 1562,
+      "note": "needs-integration: Team → People inline “Add follow-up” is Agent 7’s new surface; not present at baseline"
+    },
+    {
+      "n": 22,
+      "id": "backup-takes-over",
+      "title": "Backup takes over a profile while the primary is away",
+      "status": "pass",
+      "clicks": 3,
+      "ms": 5433,
+      "note": ""
+    },
+    {
+      "n": 23,
+      "id": "primary-returns",
+      "title": "Primary returns with single ownership and retained history",
+      "status": "pass",
+      "clicks": 5,
+      "ms": 10353,
+      "note": ""
+    },
+    {
+      "n": 24,
+      "id": "member-blocked",
+      "title": "An unassigned employee cannot reach manager surfaces",
+      "status": "pass",
+      "clicks": 0,
+      "ms": 2783,
+      "note": ""
+    },
+    {
+      "n": 25,
+      "id": "cross-tenant",
+      "title": "Cross-tenant access to another organization is rejected",
+      "status": "pass",
+      "clicks": 0,
+      "ms": 7023,
+      "note": ""
+    },
+    {
+      "n": 26,
+      "id": "conversation-regression",
+      "title": "Existing conversation workflow still renders and replies",
+      "status": "pass",
+      "clicks": 0,
+      "ms": 1942,
+      "note": ""
+    },
+    {
+      "n": 27,
+      "id": "upwork-opportunity-regression",
+      "title": "Upwork and opportunity workflows still work",
+      "status": "pass",
+      "clicks": 0,
+      "ms": 3185,
+      "note": ""
+    }
+  ],
+  "security": [
+    {
+      "id": "unauthenticated-access",
+      "title": "Unauthenticated users cannot read the app or status API",
+      "status": "pass",
+      "ms": 1779,
+      "note": ""
+    },
+    {
+      "id": "cross-tenant-access",
+      "title": "Cross-tenant API reads are denied",
+      "status": "pass",
+      "ms": 312,
+      "note": ""
+    },
+    {
+      "id": "role-escalation",
+      "title": "A member cannot escalate into manager APIs",
+      "status": "pass",
+      "ms": 247,
+      "note": ""
+    },
+    {
+      "id": "sender-identity-provenance",
+      "title": "Outbound messages carry server-resolved sender provenance",
+      "status": "pass",
+      "ms": 189,
+      "note": ""
+    }
+  ],
+  "screenshots": [
+    "owner/00-owner-01-owner-dashboard.png",
+    "owner/01-owner-02-team.png",
+    "owner/02-owner-03-add-person.png",
+    "owner/03-owner-04-profile-created.png",
+    "owner/04-owner-05-assign-primary.png",
+    "owner/05-owner-06-assign-backup.png",
+    "owner/06-owner-07-linkedin-present.png",
+    "owner/07-owner-08-upwork-present.png",
+    "owner/09-owner-10-easy-apply-target.png",
+    "owner/10-owner-11-direct-apply-target.png",
+    "owner/11-owner-12-custom-task.png",
+    "owner/12-owner-13-proposal-target.png",
+    "owner/13-owner-14-one-time-task.png",
+    "owner/14-owner-15-change-assignee.png",
+    "owner/15-owner-16-change-deadline.png",
+    "owner/16-owner-17-recurring-target.png",
+    "rep/17-rep-18-rep-work.png",
+    "rep/18-rep-19-completion.png",
+    "owner/19-owner-20-owner-progress.png",
+    "owner/21-owner-22-backup-coverage.png",
+    "owner/22-owner-23-primary-returns.png",
+    "rep/23-rep-24-member-blocked.png",
+    "foreign-owner/24-foreign-owner-25-cross-tenant.png",
+    "owner/25-owner-26-conversation.png",
+    "owner/26-owner-27-upwork-opportunities.png"
+  ],
+  "mobileScreenshots": [
+    "mobile-owner-_dashboard.png",
+    "mobile-owner-_team.png",
+    "mobile-owner-_tasks.png",
+    "mobile-rep-_dashboard.png",
+    "mobile-rep-_tasks.png"
+  ],
+  "totals": {
+    "steps": 27,
+    "passed": 26,
+    "failed": 0,
+    "blocked": 1,
+    "clicks": 67,
+    "elapsedMs": 121679,
+    "securityPassed": 4,
+    "securityTotal": 4
+  }
+}

@@ -10,7 +10,7 @@
  */
 import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, CheckCircle2, RefreshCw, X } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Inbox, RefreshCw, X } from 'lucide-react'
 import { cn } from 'cn'
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -256,7 +256,7 @@ export function V4Skeleton({ variant = 'row' }: { variant?: 'metric' | 'row' | '
 /** Section-level degradation — a failed widget never takes the page down. */
 export function V4Error({ message, onRetry }: { message?: string; onRetry?: () => void }) {
   return (
-    <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-status-warning/30 bg-status-warning/5 px-4 py-3">
+    <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-status-warning/5 px-4 py-3 ring-1 ring-status-warning/20">
       <div className="flex items-center gap-2 text-[13px] text-graphite">
         <AlertTriangle className="size-4 shrink-0 text-status-warning" aria-hidden />
         <span>{message ?? "We couldn't load this section."}</span>
@@ -285,8 +285,8 @@ export function V4Empty({
   children?: ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center rounded-xl border border-dashed border-line bg-bone-raised/50 px-6 py-10 text-center">
-      <CheckCircle2 className="size-6 text-status-success" aria-hidden />
+    <div className="flex flex-col items-center rounded-xl bg-bone-raised/50 px-6 py-10 text-center ring-1 ring-line">
+      <Inbox className="size-6 text-stone" aria-hidden />
       <p className="mt-3 text-[15px] font-medium text-ink">{title}</p>
       {body && <p className="mt-1 max-w-md text-[13px] text-graphite">{body}</p>}
       {children && <div className="mt-4 flex flex-wrap justify-center gap-2">{children}</div>}
@@ -365,7 +365,7 @@ export function V4Drawer({
         ref={panelRef}
         tabIndex={-1}
         className={cn(
-          'absolute inset-y-0 right-0 flex w-full flex-col bg-bone shadow-2xl ring-1 ring-line',
+          'absolute inset-y-0 right-0 flex w-full flex-col bg-bone shadow-[0_24px_64px_-24px_rgba(28,28,26,0.35)] ring-1 ring-line',
           width,
         )}
       >
@@ -382,6 +382,108 @@ export function V4Drawer({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
       </div>
+    </div>
+  )
+}
+
+/**
+ * Button-in-Button CTA: the loud action with its arrow nested in a circular
+ * wrapper. One primary action per context, so this is the only variant.
+ */
+export function V4ArrowCta({
+  children,
+  href,
+  onClick,
+  className,
+}: {
+  children: ReactNode
+  href?: string
+  onClick?: () => void
+  className?: string
+}) {
+  const shell = cn(
+    'group/cta inline-flex items-center gap-2.5 rounded-full bg-solid py-1.5 pl-4 pr-1.5 text-[13px] font-medium text-on-solid transition-transform active:scale-[0.98]',
+    className,
+  )
+  const inner = (
+    <>
+      <span>{children}</span>
+      <span
+        aria-hidden
+        className="flex size-7 items-center justify-center rounded-full bg-on-solid/15 transition-transform duration-200 ease-out group-hover/cta:translate-x-0.5"
+      >
+        <ArrowRight className="size-3.5" />
+      </span>
+    </>
+  )
+  if (href) {
+    return (
+      <Link href={href} className={shell}>
+        {inner}
+      </Link>
+    )
+  }
+  return (
+    <button type="button" onClick={onClick} className={shell}>
+      {inner}
+    </button>
+  )
+}
+
+/**
+ * GPU-safe scroll entry: transform + opacity + blur only, custom cubic-bezier,
+ * honouring reduced motion. `shortcut:` IntersectionObserver threshold 0.12;
+ * upgrade to a shared reveal controller if pages need stagger orchestration.
+ */
+export function V4Reveal({
+  children,
+  className,
+  delay = 0,
+}: {
+  children: ReactNode
+  className?: string
+  delay?: number
+}) {
+  const ref = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      el.style.opacity = '1'
+      el.style.transform = 'none'
+      el.style.filter = 'none'
+      return
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue
+          el.style.opacity = '1'
+          el.style.transform = 'translate3d(0,0,0)'
+          el.style.filter = 'blur(0)'
+          io.disconnect()
+        }
+      },
+      { threshold: 0.12 },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+
+  return (
+    <div
+      ref={ref}
+      className={className}
+      style={{
+        opacity: 0,
+        transform: 'translate3d(0,24px,0)',
+        filter: 'blur(6px)',
+        transition: `opacity 800ms cubic-bezier(0.22,1,0.36,1) ${delay}ms, transform 800ms cubic-bezier(0.22,1,0.36,1) ${delay}ms, filter 800ms cubic-bezier(0.22,1,0.36,1) ${delay}ms`,
+        willChange: 'opacity, transform, filter',
+      }}
+    >
+      {children}
     </div>
   )
 }
