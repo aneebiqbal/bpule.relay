@@ -133,11 +133,12 @@ describe('COVERAGE_EXCEPTION_ONLY', () => {
     expect(read('next.config.ts')).toMatch(/source: "\/team\/coverage", destination: "\/team"/)
   })
 
-  it('Today hides healthy coverage and explains readiness in plain language', () => {
-    const source = read('src/components/team/team-today.tsx')
-    expect(source).toMatch(/Coverage healthy/)
-    expect(source).toMatch(/has not confirmed access/)
-    expect(source).toMatch(/backups can operate this profile/)
+  it('the profile surface hides healthy coverage and explains readiness in plain language', () => {
+    const source = read('src/components/team/team-profile-detail.tsx')
+    expect(source).toMatch(/Nothing outstanding/)
+    expect(source).toMatch(/confirmed/)
+    expect(source).toMatch(/to confirm/)
+    expect(source).toMatch(/readinessExceptions/)
   })
 })
 
