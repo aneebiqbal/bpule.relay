@@ -877,15 +877,18 @@ function ProfilesTab({
     setBusy(true)
     setError(null)
     try {
-      const res = await fetch('/api/team/profiles', {
+      const res = await fetch('/api/team/profile-onboarding', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: name.trim(),
-          role: role.trim() || undefined,
-          company: company.trim() || undefined,
-          url: url.trim() || undefined,
-          primaryRepId: primaryRepId || undefined,
+          profile: {
+            fullName: name.trim(),
+            title: role.trim() || undefined,
+            company: company.trim() || undefined,
+            profileUrl: url.trim() || undefined,
+          },
+          channels: [],
+          repId: primaryRepId || undefined,
           backupRepIds: backupIds,
         }),
       })
