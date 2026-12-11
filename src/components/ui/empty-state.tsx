@@ -15,17 +15,17 @@ export function EmptyState({ icon: Icon, title, description, action, className, 
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-2 text-center",
-        isCompact ? "srf-dossier p-6" : "srf-dossier p-10",
+        "flex flex-col items-center justify-center gap-2 rounded-xl bg-bone-raised/50 text-center ring-1 ring-line",
+        isCompact ? "p-6" : "p-10",
         className
       )}
     >
       {Icon && (
         <div className={cn(
-          "flex items-center justify-center rounded-full",
-          isCompact ? "size-9 bg-orange/[0.08]" : "size-12 bg-orange/10"
+          "flex items-center justify-center rounded-full bg-bone ring-1 ring-line",
+          isCompact ? "size-9" : "size-12"
         )}>
-          <Icon className={cn(isCompact ? "size-4" : "size-5", "text-orange-ink")} />
+          <Icon className={cn(isCompact ? "size-4" : "size-5", "text-stone")} />
         </div>
       )}
       <p className={cn("font-medium text-ink", isCompact ? "text-[13px]" : "text-sm")}>{title}</p>
