@@ -16,6 +16,11 @@
  *   npx tsx scripts/upwork-backfill-application-fit.ts
  *   npx tsx scripts/upwork-backfill-application-fit.ts --apply
  *   npx tsx scripts/upwork-backfill-application-fit.ts --verify
+ *   npx tsx scripts/upwork-backfill-application-fit.ts --rollback
+ *
+ * `--rollback` clears the retrospective evidence this script wrote (only rows
+ * labelled `fit_evidence_retrospective = true`), returning them to the null
+ * state the backfill found. It never touches a fresh application.
  */
 import { createServiceSupabase } from '@/lib/supabase/service'
 import { mapUpworkJob } from '@/lib/store/supabase-store'
@@ -30,6 +35,7 @@ function arg(name: string): string | undefined {
 
 const apply = process.argv.includes('--apply')
 const verify = process.argv.includes('--verify')
+const rollback = process.argv.includes('--rollback')
 const onlyJobId = arg('job')
 
 async function main() {
@@ -50,6 +56,33 @@ async function main() {
       process.exit(1)
     }
     console.log('verify ok: every application carries fit evidence')
+    return
+  }
+
+  if (rollback) {
+    const { data: labelled, error: selectError } = await client
+      .from('upwork_applications')
+      .select('id')
+      .eq('fit_evidence_retrospective', true)
+      .limit(500)
+    if (selectError) throw selectError
+    const ids = ((labelled ?? []) as Array<{ id: string }>).map((row) => row.id)
+    if (ids.length === 0) {
+      console.log('rollback: no retrospective rows to clear')
+      return
+    }
+    const { error: updateError } = await client
+      .from('upwork_applications')
+      .update({
+        fit_score: null,
+        fit_reason: '',
+        risks: null,
+        profile_match: null,
+        fit_evidence_retrospective: null,
+      })
+      .in('id', ids)
+    if (updateError) throw updateError
+    console.log(`rollback: cleared retrospective evidence on ${ids.length} application(s)`)
     return
   }
 

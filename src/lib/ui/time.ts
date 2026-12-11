@@ -1,5 +1,10 @@
+/**
+ * Relative-time helpers take the caller's clock, never `Date.now()`: a
+ * server render and the hydration pass must use the same instant or React
+ * raises #418. Passing a non-finite clock yields `''` rather than `NaNm`.
+ */
 export function timeAgo(iso: string | null, now: number): string {
-  if (!iso) return ''
+  if (!iso || !Number.isFinite(now)) return ''
   const diff = now - new Date(iso).getTime()
   if (diff < 60_000) return 'just now'
   const mins = Math.floor(diff / 60_000)
@@ -39,8 +44,31 @@ export function formatFullTimestamp(iso: string | null | undefined, timezone: st
   }
 }
 
+/**
+ * Date-only wall-clock rendering in an explicit IANA timezone. This is the
+ * hydration-safe replacement for `new Date(iso).toLocaleDateString()`, which
+ * uses the runtime's local zone and therefore renders a different date on the
+ * server (UTC) than in the viewer's browser — the React #418 seen on the
+ * manager Today screen. Same instant + same zone ⇒ same string everywhere.
+ */
+export function formatDateInTimezone(iso: string | null | undefined, timezone: string): string | null {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      month: 'numeric',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(d)
+  } catch {
+    return null
+  }
+}
+
 export function formatRelativeTime(iso: string | null | undefined, now: number): string {
-  if (!iso) return ''
+  if (!iso || !Number.isFinite(now)) return ''
   const diff = now - new Date(iso).getTime()
   if (diff < 0) return 'just now'
   if (diff < 60_000) return 'just now'
