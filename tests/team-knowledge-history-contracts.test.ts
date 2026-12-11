@@ -59,12 +59,12 @@ describe('HISTORY READS EXISTING AUDIT AUTHORITIES', () => {
 })
 
 describe('PEOPLE AND PERFORMANCE WORKSPACES', () => {
-  it('people cards read the canonical directory and offer direct actions', () => {
-    const source = read('src/components/team/people-workspace.tsx')
-    expect(source).toContain('PeopleWorkspace')
-    expect(source).toContain('Manage assignments')
-    expect(source).toContain('AssignTaskButton')
-    expect(source).toContain('Performance')
+  it('the People tab reads the canonical directory and offers direct actions', () => {
+    const source = read('src/components/team/team-command-center.tsx')
+    expect(source).toContain('data.directory.rows')
+    expect(source).toMatch(/Assign/)
+    expect(source).toMatch(/Follow-up/)
+    expect(source).toMatch(/Activate/)
   })
 
   it('performance exposes views with target versus actual', () => {

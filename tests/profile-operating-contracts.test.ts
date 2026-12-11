@@ -323,12 +323,11 @@ describe('ADD_PROFILE_PARTIAL_FAILURE_SAFE', () => {
 })
 
 describe('COVERAGE_EXCEPTION_ONLY', () => {
-  it('Team → Today renders exceptions, not a full directory', () => {
-    const view = read('src/components/team/team-today.tsx')
-    expect(view).toMatch(/Action required/)
-    expect(view).toMatch(/Active temporary cover/)
-    expect(view).toMatch(/Access not confirmed/)
-    expect(view).toMatch(/Coverage healthy/)
+  it('the profile surface renders exceptions, not a full directory', () => {
+    const view = read('src/components/team/team-profile-detail.tsx')
+    expect(view).toMatch(/Needs your attention/)
+    expect(view).toMatch(/activeCoverage/)
+    expect(view).toMatch(/coverageExceptions/)
     expect(view).not.toMatch(/Recent coverage history/)
   })
 })

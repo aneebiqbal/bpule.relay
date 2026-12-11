@@ -13,6 +13,7 @@ import type { CanonicalAssignmentSet } from '@/lib/profiles/canonical'
 import type { TeamDaySummary } from '@/lib/rep-day/team'
 import type { CoveragePlan, CoverageStatus } from '@/lib/coverage/engine'
 import type { CommandProfileFact } from '@/lib/team/command-center'
+import type { OrganizationDailySummary } from '@/lib/execution/accountability'
 
 const repNameById = new Map([
   ['r1', 'Ahmad'],
@@ -301,5 +302,92 @@ describe('shared plan projection', () => {
     const dawood = payload.people.find((person) => person.repId === 'r2')
     expect(ahmad?.totalTarget).toBe(12)
     expect(dawood?.totalTarget).toBe(8)
+  })
+})
+
+describe('canonical merge authorities', () => {
+  it('uses the accountability summary as the one target authority', () => {
+    const summary = deriveCommandSummary({
+      team: teamDay(),
+      plan: plan({}),
+      canonical: canonical({}),
+      // A lane sum that disagrees with the ledger must not win.
+      targets: buildCommandTargets([progressRow({ target: 999, completed: 999 })], repNameById),
+      profiles: [],
+      accountability: { requirement: 10, completed: 4 } as OrganizationDailySummary,
+    })
+    expect(summary.target).toBe(10)
+    expect(summary.completed).toBe(4)
+    expect(summary.remaining).toBe(6)
+  })
+
+  it('keeps organization unallocated requirement out of the per-rep matrix', () => {
+    const summary = deriveCommandSummary({
+      team: teamDay(),
+      plan: plan({}),
+      canonical: canonical({}),
+      targets: buildCommandTargets([progressRow({})], repNameById),
+      profiles: [],
+      accountability: { requirement: 17, completed: 4, unallocated: 7 } as OrganizationDailySummary,
+    })
+    expect(summary.target).toBe(17)
+    const rows = buildCommandMatrix({
+      directory: directory({
+        rows: [{ repId: 'r1', repName: 'Ahmad', roleLabel: 'Rep', availability: 'WORKING' }] as PeopleDirectory['rows'],
+      }),
+      canonical: canonical({
+        profiles: [
+          {
+            profileId: 'p1',
+            profileName: 'Aneeb',
+            channels: ['linkedin'],
+            identityIds: ['id-1'],
+            assignedReps: [],
+            primaryRepId: 'r1',
+            primaryRepName: 'Ahmad',
+            primarySource: 'coverage',
+            primaryReason: 'Explicit primary coverage',
+            backups: [],
+            operators: [],
+            coverageState: 'EXPLICIT',
+            needsReview: false,
+            reviewReasons: [],
+          },
+        ],
+      }),
+      progress: [progressRow({})],
+    })
+    expect(rows.find((row) => row.repId === 'r1')?.assignments[0]?.target).toBe(20)
+  })
+
+  it('attributes coverage blockers and pending approvals to the owning rep', () => {
+    const actions = buildCommandActions({
+      plan: plan({
+        profiles: [
+          { profileId: 'p1', name: 'Aneeb', status: 'UNCOVERED', primaryRepId: 'r1', primaryRepName: 'Ahmad' },
+        ] as CoveragePlan['profiles'],
+        requiresApproval: [
+          {
+            profileId: 'p1',
+            profileName: 'Aneeb',
+            kind: 'COVER',
+            fromRepId: 'r2',
+            fromRepName: 'Dawood',
+            toRepId: 'r1',
+            toRepName: 'Ahmad',
+            reason: 'Primary on leave',
+          },
+        ] as CoveragePlan['requiresApproval'],
+      }),
+      canonical: canonical({}),
+      directory: directory({ rows: [{ repId: 'r1', repName: 'Ahmad' }] as PeopleDirectory['rows'] }),
+      targets: [],
+      profiles: [],
+    })
+    const uncovered = actions.find((action) => action.id === 'uncovered:p1')
+    const approval = actions.find((action) => action.id === 'approval:p1:COVER')
+    expect(uncovered?.repId).toBe('r1')
+    expect(approval?.repId).toBe('r1')
+    expect(approval?.href).toBe('/team/profiles/p1')
   })
 })

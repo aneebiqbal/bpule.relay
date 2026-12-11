@@ -127,10 +127,11 @@ describe('COMMAND_CENTRE_GATE — one query wave, not one per rep', () => {
   })
 
   it('the operating page reads the canonical loader and does not derive status', () => {
-    const page = read('src/components/team/team-today.tsx')
-    expect(page).toContain('loadTeamDay')
-    expect(page).not.toContain('deriveRepDayState')
-    expect(page).not.toContain('computePace')
+    expect(read('src/app/(app)/team/page.tsx')).toContain('loadTeamWorkspace')
+    const loader = read('src/lib/team/load-command-center.ts')
+    expect(loader).toContain('loadTeamDay')
+    expect(loader).not.toContain('deriveRepDayState')
+    expect(loader).not.toContain('computePace')
   })
 })
 
