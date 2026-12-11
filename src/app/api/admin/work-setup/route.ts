@@ -4,6 +4,7 @@ import { createServerSupabase } from '@/lib/supabase/server'
 import { safeErrorResponse } from '@/lib/errors'
 import { loadWorkSetup } from '@/lib/operations/work-setup'
 import { saveWorkSetup, type WorkSetupAllocation, type WorkSetupTargetLane } from '@/lib/operations/work-setup-write'
+import type { TargetOverride } from '@/lib/targets/schedule'
 
 export const dynamic = 'force-dynamic'
 
@@ -91,6 +92,24 @@ export async function POST(request: Request) {
     return rows as WorkSetupAllocation[]
   }
 
+  const parseOverrides = (raw: unknown): TargetOverride[] | undefined => {
+    if (!Array.isArray(raw)) return undefined
+    return raw
+      .map((row) =>
+        row !== null && typeof row === 'object'
+          ? (row as { activityType?: unknown; date?: unknown; targetCount?: unknown; reason?: unknown })
+          : null,
+      )
+      .filter((row): row is { activityType?: unknown; date?: unknown; targetCount?: unknown; reason?: unknown } => row !== null)
+      .map((row) => ({
+        activityType: typeof row.activityType === 'string' ? row.activityType.trim() : '',
+        date: typeof row.date === 'string' ? row.date.trim() : '',
+        targetCount: row.targetCount === null || row.targetCount === undefined ? null : Number(row.targetCount),
+        reason: typeof row.reason === 'string' && row.reason.trim() ? row.reason.trim() : undefined,
+      }))
+      .filter((row) => row.activityType && row.date)
+  }
+
   try {
     const result = await saveWorkSetup(auth.supabase, {
       orgId: auth.ctx.orgId,
@@ -101,6 +120,7 @@ export async function POST(request: Request) {
       actorRepId: auth.ctx.repId,
       targets: parseTargets(body.targets),
       allocations: parseAllocations(body.allocations),
+      overrides: parseOverrides(body.overrides),
       expectedRevision: typeof body.expectedRevision === 'string' ? body.expectedRevision : undefined,
     })
     if (result.code === 'TRANSACTION_UNSUPPORTED') {

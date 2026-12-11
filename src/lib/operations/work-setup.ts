@@ -11,6 +11,7 @@ import { defaultTargetsForChannel, type DefaultDailyTarget } from '@/lib/account
 import { countOverdueAssignedByRep } from '@/lib/tasks/assigned-tasks'
 import { loadTeamDay } from '@/lib/rep-day/team'
 import { CanonicalActivityResolver, loadActivityCatalog, type ActivityCatalog } from '@/lib/execution/activity-catalog'
+import type { TargetOverride } from '@/lib/targets/schedule'
 
 /**
  * Admin → Work Setup read model.
@@ -62,6 +63,11 @@ export interface WorkSetupRow {
   /** Σ(targetable requirement × effective estimated minutes). */
   estimatedEffortMinutes: number
   lanes: WorkSetupLane[]
+  /**
+   * Every stored dated override (pause / one-day exception) for this identity,
+   * including future dates, so the editor round-trips exactly what it saved.
+   */
+  overrides: TargetOverride[]
   issues: string[]
   /** Compare-and-set token: POST this back as `expectedRevision`. */
   revision?: string
@@ -143,6 +149,8 @@ export function assembleWorkSetup(input: {
     /** Explicit canonical channel for effort resolution. */
     channelId?: string | null
   }>
+  /** Stored dated overrides per identity, returned for editor round-tripping. */
+  overridesByIdentity?: Map<string, TargetOverride[]>
   profiles: Array<{
     profileId: string
     profileName: string
@@ -274,6 +282,7 @@ export function assembleWorkSetup(input: {
         .filter((lane) => lane.targetable)
         .reduce((sum, lane) => sum + lane.targetCount * effortFor(lane), 0),
       lanes,
+      overrides: input.overridesByIdentity?.get(identity.id) ?? [],
       issues,
       revision: input.revisions.get(identity.id),
     }
@@ -332,7 +341,7 @@ export async function loadWorkSetup(
   const team = await loadTeamDay()
   const businessDate = input.businessDate ?? team.businessDate
   const catalog = await loadActivityCatalog(client).catch(() => ({ channels: [], definitions: [], aliases: [] }) as ActivityCatalog)
-  const [ledger, canonical, repRows, identityRows, overdueByRep, revisionRows, capacityRows] = await Promise.all([
+  const [ledger, canonical, repRows, identityRows, overdueByRep, revisionRows, capacityRows, overrideRows] = await Promise.all([
     getAccountabilityLedger(client, { orgId: input.orgId, businessDate }),
     loadCanonicalProfileAssignments(input.orgId, { client }),
     client.from('reps').select('id, name').eq('organization_id', input.orgId).order('name').limit(2000),
@@ -348,6 +357,8 @@ export async function loadWorkSetup(
              COALESCE((SELECT MAX(pc.updated_at) FROM profile_coverage pc WHERE pc.organization_id = ri.organization_id AND pc.profile_id = ri.profile_id), to_timestamp(0)),
              COALESCE((SELECT MAX(p.updated_at) FROM daily_target_plans p WHERE p.organization_id = ri.organization_id AND p.revenue_identity_id = ri.id), to_timestamp(0)),
              COALESCE((SELECT MAX(a.updated_at) FROM daily_plan_allocations a JOIN daily_target_plans p ON p.id = a.plan_id WHERE p.organization_id = ri.organization_id AND p.revenue_identity_id = ri.id), to_timestamp(0)),
+             CASE WHEN to_regclass('public.schedule_overrides') IS NULL THEN to_timestamp(0)
+                  ELSE COALESCE((SELECT MAX(so.updated_at) FROM schedule_overrides so WHERE so.organization_id = ri.organization_id AND so.revenue_identity_id = ri.id), to_timestamp(0)) END,
              -- Assignments are deleted and re-inserted, never updated, so created_at is the revision clock.
              COALESCE((SELECT MAX(ia.created_at) FROM identity_assignments ia WHERE ia.organization_id = ri.organization_id AND ia.revenue_identity_id = ri.id), to_timestamp(0))
            )::text AS revision
@@ -357,6 +368,14 @@ export async function loadWorkSetup(
       : Promise.resolve({ data: [], error: null }),
     Promise.resolve(
       client.from('rep_capacity_settings').select('rep_id, available_minutes').eq('organization_id', input.orgId).limit(500),
+    ).catch(() => ({ data: [], error: null })),
+    // Stored overrides, all dates: the editor must see future pauses too.
+    Promise.resolve(
+      client
+        .from('schedule_overrides')
+        .select('revenue_identity_id, activity_type, effective_from, effective_until, target_count, reason')
+        .eq('organization_id', input.orgId)
+        .limit(5000),
     ).catch(() => ({ data: [], error: null })),
   ])
   if (repRows.error) throw repRows.error
@@ -368,6 +387,26 @@ export async function loadWorkSetup(
       row.revision,
     ]),
   )
+
+  // One intent per stored row; the writer stores one row per business date, so
+  // this is an exact round-trip of what the editor posted.
+  const overridesByIdentity = new Map<string, TargetOverride[]>()
+  for (const row of ((overrideRows?.data ?? []) as Array<{
+    revenue_identity_id: string
+    activity_type: string
+    effective_from: string
+    target_count: number | null
+    reason: string | null
+  }>)) {
+    const list = overridesByIdentity.get(row.revenue_identity_id) ?? []
+    list.push({
+      activityType: row.activity_type,
+      date: row.effective_from,
+      targetCount: row.target_count,
+      reason: row.reason ?? undefined,
+    })
+    overridesByIdentity.set(row.revenue_identity_id, list)
+  }
 
   const identities: IdentityFact[] = ((identityRows.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
     id: row.id as string,
@@ -429,5 +468,6 @@ export async function loadWorkSetup(
       ((capacityRows?.data ?? []) as Array<{ rep_id: string; available_minutes: number | null }>).map((row) => [row.rep_id, row.available_minutes]),
     ),
     catalog,
+    overridesByIdentity,
   })
 }

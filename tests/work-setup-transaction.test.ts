@@ -37,6 +37,7 @@ function seed() {
       { id: 'plan-1', organization_id: ORG, revenue_identity_id: IDENTITY, activity_type: 'dm', target_count: 10, targetable: true, active: true, updated_at: '2026-01-01T00:00:00Z' },
     ],
     daily_plan_allocations: [],
+    schedule_overrides: [],
     accountability_audit_log: [],
     responsibility_acknowledgements: [],
   })
