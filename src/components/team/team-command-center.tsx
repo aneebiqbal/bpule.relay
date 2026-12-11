@@ -307,6 +307,7 @@ export function TeamCommandCenter({
         reps={options.reps}
         profiles={options.profiles}
         defaultAssigneeIds={composer?.assigneeIds ?? []}
+        defaultAssigneeId={composer && composer.assigneeIds.length === 1 ? composer.assigneeIds[0] : undefined}
         multiple={composer ? composer.assigneeIds.length > 1 : false}
         defaultKind={(composer?.kind as AssignedTaskKind | undefined) ?? 'REVIEW'}
         defaultTitle={composer?.title}
