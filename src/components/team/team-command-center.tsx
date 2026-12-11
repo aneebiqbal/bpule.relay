@@ -81,6 +81,8 @@ export interface TeamCommandCenterProps {
     canManageTargets: boolean
     canManageTasks: boolean
   }
+  /** Explicit target capability; defaults to `permissions.canManageTargets`. */
+  canManageTargets?: boolean
   initialTab?: Tab
 }
 
@@ -91,6 +93,7 @@ export function TeamCommandCenter({
   options,
   overview,
   permissions,
+  canManageTargets = permissions.canManageTargets,
   initialTab = 'people',
 }: TeamCommandCenterProps) {
   const router = useRouter()
@@ -916,7 +919,7 @@ function ProfilesTab({
                           type="number"
                           min={0}
                           defaultValue={lane.targetCount}
-                          disabled={!permissions.canManageTargets || targetBusy === lane.planId}
+                          disabled={!canManageTargets || targetBusy === lane.planId}
                           onBlur={(event) => {
                             const next = Math.max(0, Math.round(Number(event.target.value)))
                             if (next !== lane.targetCount) void editTarget(lane.planId, next)

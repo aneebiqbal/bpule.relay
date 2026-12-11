@@ -61,7 +61,7 @@ export async function requireAdminOpsContext(): Promise<OpsPageContext> {
 /** Reps the actor may assign work to, for intervention menus. */
 export async function assignableReps(ctx: OpsPageContext): Promise<Array<{ id: string; name: string }>> {
   if (ctx.scope.mode === 'own') return []
-  let q = ctx.client.from('reps').select('id, name').eq('organization_id', ctx.auth.orgId).order('name')
+  let q = ctx.client.from('reps').select('id, name').eq('organization_id', ctx.auth.orgId).eq('active', true).order('name')
   if (ctx.scope.repIds) q = q.in('id', ctx.scope.repIds)
   const { data } = await q.limit(500)
   return (data ?? []) as Array<{ id: string; name: string }>
