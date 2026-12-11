@@ -24,6 +24,16 @@ import { RepProfilesToday } from '@/components/coverage/rep-profiles-today'
 import { AcknowledgementBanner } from '@/components/coverage/acknowledgement-banner'
 import { UpworkRepHomeSummary } from '@/components/upwork/rep-home-summary'
 import { RepHomeTrend } from '@/components/rep/rep-home-trend'
+import { RepTodaySurface } from '@/components/rep/rep-today-surface'
+import { RepCompletionButton } from '@/components/rep/rep-completion-button'
+import {
+  deriveRepDailySurface,
+  repCompletionForTarget,
+  repCompletionForTask,
+  repNextActionLabel,
+  repTaskDeepLink,
+  type RepDeepLink,
+} from '@/lib/rep-day/surface'
 import {
   V4Panel,
   V4PanelHeader,
@@ -85,6 +95,46 @@ function primaryActionLabel(action: DailyAction, inboxCtaById?: Map<string, stri
   }
 }
 
+/** Deep link for one ranked DailyAction, routed by its canonical surface. */
+function deepLinkForAction(action: DailyAction): RepDeepLink {
+  const unifiedId = action.id.startsWith('task:') ? action.id.slice('task:'.length) : null
+  return repTaskDeepLink({
+    id: action.id,
+    source: unifiedId?.startsWith('assigned:') ? 'ASSIGNED' : 'DERIVED',
+    type: action.type,
+    channel: action.channel,
+    leadId: action.leadId,
+    href: action.destination,
+  })
+}
+
+/** Deep link for one unified task. */
+function deepLinkForTask(task: UnifiedTask): RepDeepLink {
+  return repTaskDeepLink({
+    id: task.id,
+    source: task.source,
+    kind: task.kind,
+    channel: task.channel,
+    commercialIntent: task.commercialIntent,
+    leadId: task.leadId,
+    href: task.action?.href,
+  })
+}
+
+/** The one obvious next action, falling back to the existing label for non-task work. */
+function nextLabelForAction(action: DailyAction, inboxCtaById?: Map<string, string>): string {
+  const unifiedId = action.id.startsWith('task:') ? action.id.slice('task:'.length) : null
+  const label = repNextActionLabel({
+    id: action.id,
+    source: unifiedId?.startsWith('assigned:') ? 'ASSIGNED' : 'DERIVED',
+    type: action.type,
+    channel: action.channel,
+    leadId: action.leadId,
+    href: action.destination,
+  })
+  return label === 'Open' ? primaryActionLabel(action, inboxCtaById) : label
+}
+
 /** Smart empty state: name the next thing that is not urgent, not a void. */
 function upNextActionText(data: RepWorkspaceData): string {
   if (data.isWorkingDay === false) {
@@ -143,6 +193,35 @@ export function V4RepHome({
     // A day off carries no target commitment: never present target shortfall as work.
     return isWorkingDay ? actions : actions.filter((action) => action.type !== 'TARGET')
   }, [data, coverage, now, isWorkingDay])
+  // The eight-element daily surface: assigned profiles/channels, targets,
+  // completed work, remaining work, replies, overdue and opportunities.
+  const surface = useMemo(
+    () =>
+      deriveRepDailySurface({
+        data,
+        repDay: data.repDay,
+        coverage: coverage ?? data.coverage,
+        now,
+      }),
+    [data, coverage, now],
+  )
+  // Lanes a rep can legitimately log completion against, most-left first.
+  const loggableTargets = useMemo(() => {
+    const rows: Array<{ identityId: string; activityType: string; label: string; remaining: number }> = []
+    for (const identity of data.targetSummary?.byIdentity ?? []) {
+      for (const target of identity.targets ?? []) {
+        const personal = target.personalTargetCount ?? target.targetCount
+        if (personal <= 0 || target.remaining <= 0) continue
+        rows.push({
+          identityId: identity.revenueIdentityId,
+          activityType: target.activityType,
+          label: `${identity.identityName} · ${target.activityType}`,
+          remaining: target.remaining,
+        })
+      }
+    }
+    return rows.sort((a, b) => b.remaining - a.remaining).slice(0, 4)
+  }, [data.targetSummary])
 
   const targetTotal = data.targetSummary?.totalTarget ?? 0
   const targetDone = data.targetSummary?.totalCompleted ?? 0
@@ -243,6 +322,8 @@ export function V4RepHome({
         }
       />
 
+      <RepTodaySurface surface={surface} isWorkingDay={isWorkingDay} />
+
       <section aria-label="Next actions">
         <V4Panel>
           <V4PanelHeader
@@ -262,6 +343,8 @@ export function V4RepHome({
             <ol className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
               {nextActions.map((action: DailyAction, index) => {
                 const isOpen = expanded === action.id
+                const link = deepLinkForAction(action)
+                const nextLabel = nextLabelForAction(action, inboxCtaById)
                 const facts: Array<[string, string]> = [
                   ['Why it matters', action.reason],
                   ['Do this', action.nextAction?.trim() || 'Act on this now'],
@@ -273,7 +356,7 @@ export function V4RepHome({
                   <li key={action.id} className="transition-colors hover:bg-bone">
                     <div className="flex items-start gap-3 px-4 py-3.5">
                       <Link
-                        href={action.destination}
+                        href={link.href}
                         className="flex min-w-0 flex-1 items-start gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
                       >
                         <span className="w-6 shrink-0 pt-0.5 text-[11px] font-medium tabular-nums text-stone">
@@ -289,29 +372,47 @@ export function V4RepHome({
                           <p className="mt-1 text-[11px] text-stone">{action.age}</p>
                         </div>
                       </Link>
-                      <button
-                        type="button"
-                        onClick={() => router.push(action.destination)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-[12px] font-medium text-bone transition-colors hover:bg-cobalt-ink active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-                      >
-                        {primaryActionLabel(action, inboxCtaById)}
-                        <ChevronRight className="size-3.5" aria-hidden />
-                      </button>
+                      {link.prepare ? (
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          aria-controls={`today-prepare-${action.id}`}
+                          onClick={() => toggleExpanded(action.id)}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-[12px] font-medium text-bone transition-colors hover:bg-cobalt-ink active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                        >
+                          {nextLabel}
+                          <ChevronRight
+                            className={`size-3.5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${isOpen ? 'rotate-90' : ''}`}
+                            aria-hidden
+                          />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => router.push(link.href)}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-[12px] font-medium text-bone transition-colors hover:bg-cobalt-ink active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                        >
+                          {nextLabel}
+                          <ChevronRight className="size-3.5" aria-hidden />
+                        </button>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
-                      <button
-                        type="button"
-                        aria-expanded={isOpen}
-                        aria-controls={`today-prepare-${action.id}`}
-                        onClick={() => toggleExpanded(action.id)}
-                        className="inline-flex items-center gap-1 rounded-full border border-line bg-bone-raised px-2.5 py-1 text-[11px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-                      >
-                        {isOpen ? 'Close preparation' : 'Prepare'}
-                        <ChevronRight
-                          className={`size-3 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${isOpen ? 'rotate-90' : ''}`}
-                          aria-hidden
-                        />
-                      </button>
+                      {!link.prepare && (
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          aria-controls={`today-prepare-${action.id}`}
+                          onClick={() => toggleExpanded(action.id)}
+                          className="inline-flex items-center gap-1 rounded-full border border-line bg-bone-raised px-2.5 py-1 text-[11px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                        >
+                          {isOpen ? 'Close preparation' : 'Prepare'}
+                          <ChevronRight
+                            className={`size-3 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${isOpen ? 'rotate-90' : ''}`}
+                            aria-hidden
+                          />
+                        </button>
+                      )}
                       {action.preparationMinutes != null && (
                         <span className="text-[11px] text-stone">
                           {action.preparationMinutes}m in preparation
@@ -389,53 +490,60 @@ export function V4RepHome({
             </p>
           ) : (
             <ul className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
-              {assignedOpen.slice(0, 5).map((task) => (
-                <li key={task.id}>
-                  <Link
-                    href={task.action.href}
-                    className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <V4PriorityMark priority={toPriority(task.priority)} />
-                        <p className="truncate text-[13px] font-medium text-ink">{task.title}</p>
+              {assignedOpen.slice(0, 5).map((task) => {
+                const completion = repCompletionForTask(task)
+                return (
+                  <li key={task.id} className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-bone">
+                    <Link
+                      href={deepLinkForTask(task).href}
+                      className="min-w-0 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <V4PriorityMark priority={toPriority(task.priority)} />
+                          <p className="truncate text-[13px] font-medium text-ink">{task.title}</p>
+                        </div>
+                        <p className="mt-0.5 truncate text-[12px] text-graphite">
+                          {task.createdByName
+                            ? `Assigned by ${task.createdByName}`
+                            : [task.companyName, task.profileName].filter(Boolean).join(' · ') || 'Assigned to you'}
+                        </p>
+                        <p className="mt-1 truncate text-[11px] text-stone">
+                          {(task.unreadCount ?? 0) > 0 && task.latestComment ? (
+                            <>
+                              <span className="font-medium text-ink">New comment</span>
+                              {' · '}
+                              <span suppressHydrationWarning>{relativeWait(task.latestComment.createdAt)}</span>
+                            </>
+                          ) : task.status === 'WAITING' ? (
+                            `Waiting${task.waitingOn ? ` · ${task.waitingOn}` : ''}`
+                          ) : task.latestComment ? (
+                            `${task.latestComment.authorName ?? 'Update'}: ${task.latestComment.body}`
+                          ) : (
+                            'No discussion yet'
+                          )}
+                        </p>
+                        <p suppressHydrationWarning className="mt-0.5 text-[11px] text-stone">
+                          {task.dueAt ? `Due ${relativeWait(task.dueAt)}` : `Assigned ${relativeWait(task.createdAt)}`}
+                        </p>
                       </div>
-                      <p className="mt-0.5 truncate text-[12px] text-graphite">
-                        {task.createdByName
-                          ? `Assigned by ${task.createdByName}`
-                          : [task.companyName, task.profileName].filter(Boolean).join(' · ') || 'Assigned to you'}
-                      </p>
-                      <p className="mt-1 truncate text-[11px] text-stone">
-                        {(task.unreadCount ?? 0) > 0 && task.latestComment ? (
-                          <>
-                            <span className="font-medium text-ink">New comment</span>
-                            {' · '}
-                            <span suppressHydrationWarning>{relativeWait(task.latestComment.createdAt)}</span>
-                          </>
-                        ) : task.status === 'WAITING' ? (
-                          `Waiting${task.waitingOn ? ` · ${task.waitingOn}` : ''}`
-                        ) : task.latestComment ? (
-                          `${task.latestComment.authorName ?? 'Update'}: ${task.latestComment.body}`
-                        ) : (
-                          'No discussion yet'
-                        )}
-                      </p>
-                      <p suppressHydrationWarning className="mt-0.5 text-[11px] text-stone">
-                        {task.dueAt ? `Due ${relativeWait(task.dueAt)}` : `Assigned ${relativeWait(task.createdAt)}`}
-                      </p>
-                    </div>
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid">
-                      {task.action.label}
-                    </span>
-                  </Link>
-                </li>
-              ))}
+                    </Link>
+                    {completion ? (
+                      <RepCompletionButton action={completion} className="shrink-0" />
+                    ) : (
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid">
+                        {task.action.label}
+                      </span>
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           )}
         </V4Panel>
       </section>
 
-      <section aria-label="My commitments">
+      <section aria-label="My commitments" id="targets">
         <V4Panel>
           <V4PanelHeader
             eyebrow="My commitments"
@@ -475,6 +583,44 @@ export function V4RepHome({
             </div>
           ) : (
             <p className="mt-4 text-[13px] text-graphite">No daily target set for today.</p>
+          )}
+          {isWorkingDay && loggableTargets.length > 0 && (
+            <div className="mt-4 rounded-xl bg-bone/70 p-3 ring-1 ring-line/70">
+              <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-stone">
+                Log a completion
+              </p>
+              <ul className="mt-2 space-y-1.5">
+                {loggableTargets.map((row) => (
+                  <li
+                    key={`${row.identityId}:${row.activityType}`}
+                    className="flex items-center justify-between gap-3"
+                  >
+                    <p className="min-w-0 truncate text-[12px] text-graphite">
+                      {row.label}
+                      <span className="text-stone"> · {row.remaining} left</span>
+                    </p>
+                    <RepCompletionButton
+                      action={repCompletionForTarget({
+                        identityId: row.identityId,
+                        activityType: row.activityType,
+                        businessDate: data.repDay?.businessDate ?? '',
+                        label: 'Log',
+                      })}
+                      makeAction={() =>
+                        repCompletionForTarget({
+                          identityId: row.identityId,
+                          activityType: row.activityType,
+                          businessDate: data.repDay?.businessDate ?? '',
+                          idempotencyKey: `manual:${row.identityId}:${row.activityType}:${data.repDay?.businessDate ?? ''}:${crypto.randomUUID()}`,
+                          label: 'Log',
+                        })
+                      }
+                      className="shrink-0"
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </V4Panel>
       </section>

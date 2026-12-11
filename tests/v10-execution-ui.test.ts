@@ -105,11 +105,11 @@ describe('STUDIO_BRIEF_SURFACE', () => {
 })
 
 describe('TODAY_PRIMARY_ACTIONS', () => {
-  it('adds an inline primary action per row using the action destination', () => {
+  it('adds an inline primary action per row using the deep link', () => {
     const source = read('src/components/v4/v4-rep-home.tsx')
-    expect(source).toMatch(/router\.push\(action\.destination\)/)
+    expect(source).toMatch(/router\.push\(link\.href\)/)
     expect(source).toMatch(/primaryActionLabel/)
-    expect(source).toMatch(/action\.destination/)
+    expect(source).toMatch(/repTaskDeepLink/)
   })
 })
 
