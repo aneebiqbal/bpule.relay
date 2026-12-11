@@ -64,7 +64,7 @@ export function UpworkCommunication({ jobId, job, actingRepId = null }: { jobId:
     try {
       const res = await fetch(`/api/upwork/jobs/${jobId}/reply`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Relay-Handle-Error': '1' },
         body: JSON.stringify({
           clientMessage: lastClientMsg,
           repId: actingRepId ?? undefined,

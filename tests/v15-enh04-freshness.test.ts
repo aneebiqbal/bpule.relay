@@ -8,6 +8,12 @@ import {
   isVerifiedRecent,
 } from '@/lib/research/freshness'
 import { decideUpworkApplication } from '@/lib/upwork/decision'
+import {
+  buildRevenueStrategy,
+  shouldWriteMessage,
+  type StrategySource,
+} from '@/lib/relay/revenue-strategy'
+import type { EvidenceEntry } from '@/lib/intelligence-v2/types'
 
 /**
  * ENH-04 — one canonical freshness window for scoring, evidence selection and
@@ -91,5 +97,96 @@ describe('decideUpworkApplication freshness (ENH-04)', () => {
       jobStatus: 'SAVED',
     })
     expect(decision.action).toBe('apply')
+  })
+})
+
+describe('undated evidence and outreach triggers (ENH-04)', () => {
+  const base: StrategySource = {
+    name: 'Alex Rivera',
+    title: 'Founder',
+    company: 'Acme Robotics',
+    qualification: 'worth_pursuing',
+    relationship: 'POTENTIAL_BUYER',
+    businessModel: 'PRODUCT',
+    canonicalScore: 72,
+    extractionCompleteness: 70,
+    opportunitySignals: [],
+    urgency: 'unknown',
+    explicitProblems: [],
+    hiringSignals: [],
+    technicalSignals: [],
+    recentPosts: [],
+    opportunityDescription: null,
+    opportunityTrigger: null,
+    probableNeed: null,
+    unknowns: [],
+    risks: [],
+    evidenceLedger: [],
+    hardNegatives: [],
+    dimensionPoints: {},
+    rawText: null,
+    signalType: 7,
+    signalEvidence: null,
+    verbatimQuote: null,
+    tags: [],
+    relationshipStage: 'first_touch',
+    channel: 'dm',
+    alreadyShared: [],
+    thingsNotToClaim: [],
+    conversation: null,
+    priorFollowupCount: 0,
+  }
+
+  const quote = 'Looking for a full-stack team to build our platform'
+  const fact = (signal: string): EvidenceEntry => ({
+    signal,
+    source: 'pasted_text',
+    evidenceType: 'FACT',
+    ownership: 'HIRING_INTENT',
+    confidence: 'HIGH',
+    safeForOutreach: true,
+    verbatimQuote: signal,
+  })
+
+  it('does not pitch on undated derived signal evidence alone', () => {
+    const strategy = buildRevenueStrategy({
+      ...base,
+      signalEvidence: quote,
+      hiringSignals: [quote],
+      opportunitySignals: ['freelance_project_need'],
+    })
+    expect(strategy.contact.action).not.toBe('CONTACT_NOW')
+    expect(shouldWriteMessage(strategy)).toBe(false)
+  })
+
+  it('does not pitch on undated paraphrased posts alone', () => {
+    const strategy = buildRevenueStrategy({
+      ...base,
+      recentPosts: [{ paraphrase: quote, verbatimQuote: null }],
+      opportunitySignals: ['freelance_project_need'],
+    })
+    expect(strategy.contact.action).not.toBe('CONTACT_NOW')
+  })
+
+  it('pitches when the same words are a direct verbatim quote', () => {
+    const strategy = buildRevenueStrategy({
+      ...base,
+      signalEvidence: quote,
+      verbatimQuote: quote,
+      evidenceLedger: [fact(quote)],
+      opportunitySignals: ['freelance_project_need'],
+    })
+    expect(strategy.contact.action).toBe('CONTACT_NOW')
+    expect(shouldWriteMessage(strategy)).toBe(true)
+  })
+
+  it('pitches on a dated in-window ledger signal', () => {
+    const strategy = buildRevenueStrategy({
+      ...base,
+      signalEvidence: quote,
+      evidenceLedger: [{ ...fact(quote), temporalScope: 'CURRENT' as const }],
+      opportunitySignals: ['freelance_project_need'],
+    })
+    expect(strategy.contact.action).toBe('CONTACT_NOW')
   })
 })

@@ -98,3 +98,18 @@ export function isApiMutation(url: string, method: string, origin: string): bool
     return url.startsWith('/api/')
   }
 }
+
+/**
+ * Callers that already render their own inline error send this header so the
+ * global fetch wrapper does not also toast the same failure (BUG-65: one failed
+ * operation, one actionable visible error).
+ */
+export function handlesOwnError(init?: RequestInit): boolean {
+  const headers = init?.headers
+  if (!headers) return false
+  if (headers instanceof Headers) return headers.get('x-relay-handle-error') === '1'
+  if (Array.isArray(headers)) return headers.some(([key]) => key.toLowerCase() === 'x-relay-handle-error')
+  return Object.entries(headers as Record<string, string>).some(
+    ([key, value]) => key.toLowerCase() === 'x-relay-handle-error' && value === '1',
+  )
+}

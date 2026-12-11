@@ -4,7 +4,7 @@ import * as React from "react"
 import { createPortal } from "react-dom"
 import { cn } from "cn"
 import { CheckCircle2, AlertTriangle, Info, X } from "lucide-react"
-import { isApiMutation, toastFromApiError } from "@/lib/ui/api-error-toast"
+import { handlesOwnError, isApiMutation, toastFromApiError } from "@/lib/ui/api-error-toast"
 import { bindToast, notify } from "@/lib/ui/notify"
 
 export interface ToastInput {
@@ -46,18 +46,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
       try {
         const response = await original(input, init)
-        // A caller that renders its own inline error sets x-relay-silent; the
-        // global toast is a safety net for unhandled failures, never a second
-        // presenter for one failure (BUG-65).
-        const silent = init?.headers ? new Headers(init.headers).get('x-relay-silent') === '1' : false
-        if (!silent && isApiMutation(url, method, window.location.origin) && !response.ok) {
+        if (isApiMutation(url, method, window.location.origin) && !response.ok && !handlesOwnError(init)) {
           const body = await response.clone().json().catch(() => null)
           notify(toastFromApiError(response.status, body))
         }
         return response
       } catch (error) {
         const aborted = error instanceof DOMException && error.name === "AbortError"
-        if (!aborted && isApiMutation(url, method, window.location.origin)) {
+        if (!aborted && isApiMutation(url, method, window.location.origin) && !handlesOwnError(init)) {
           notify({
             title: "Connection failed",
             description: "The request did not reach Relay. Check your connection and try again.",
