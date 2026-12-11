@@ -17,6 +17,7 @@ import {
   type SourceFactsSummary,
 } from '@/lib/intelligence-v3/source-facts-model'
 import { COMMERCIAL_OBJECTIVE_LABEL, type CommercialObjective } from '@/lib/sales/relationship-intelligence'
+import { freshnessStatus, isActionableEvidence } from '@/lib/research/freshness'
 import type { OutreachStrategy } from '@/lib/domain/types'
 
 export interface RoutingLeadLike {
@@ -215,7 +216,9 @@ const OBJECTIVE_LABEL: Partial<Record<CommercialObjective, string>> = {
   no_action: 'no action',
 }
 
-const STALE_EVIDENCE_DAYS = 180
+// ENH-04: current outreach evidence is bounded by the canonical 30-day
+// actionable window. Older items remain in the stored profile as history but
+// are never selected for a message as if they were current prospect activity.
 
 function evidenceTokens(text: string): Set<string> {
   return new Set(
@@ -228,8 +231,10 @@ function evidenceTokens(text: string): Set<string> {
 }
 
 function freshnessFor(ageDays: number | null): EvidenceFreshness {
-  if (ageDays === null) return 'unknown'
-  return ageDays <= 30 ? 'fresh' : 'recent'
+  const status = freshnessStatus(ageDays)
+  if (status === 'current') return 'fresh'
+  if (status === 'historical') return 'recent'
+  return 'unknown'
 }
 
 function verificationFor(
@@ -443,7 +448,7 @@ export function selectEvidenceForObjective(
 
   const selected: SelectedEvidence[] = []
   for (const candidate of byText.values()) {
-    if (candidate.ageDays !== null && candidate.ageDays > STALE_EVIDENCE_DAYS) continue
+    if (!isActionableEvidence(candidate.ageDays)) continue
     const kindWeight = candidate.kindWeight
     const hay = evidenceTokens(candidate.text)
     const overlap = [...terms].filter((term) => hay.has(term)).length

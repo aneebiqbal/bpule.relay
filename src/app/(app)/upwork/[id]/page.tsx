@@ -141,6 +141,12 @@ export default async function UpworkJobPage({
   const verdict = job.verdict ? VERDICT_CHIP[job.verdict] : VERDICT_CHIP.skip
   // Apply/skip reasoning uses the same canonical score and match; it never
   // changes either number, it only states what they mean for a Connect spend.
+  const postedHours = (job.jobFacts as { posted?: { hoursAgo?: number | null } } | null)?.posted?.hoursAgo ?? null
+  const postedAgeDays = postedHours !== null
+    ? Math.floor(postedHours / 24)
+    : job.postedAt
+      ? Math.floor((Date.now() - Date.parse(job.postedAt)) / 86_400_000)
+      : null
   const decision = decideUpworkApplication({
     verdict: job.verdict,
     score: job.score ?? (score.canonical.score != null ? Math.round(score.canonical.score / 10) : null),
@@ -148,6 +154,8 @@ export default async function UpworkJobPage({
     watchOut: score.canonical.watchOut,
     suspicious: score.canonical.suspicious,
     profileMatchScore: profileMatch?.matches[0]?.matchScore ?? null,
+    jobAgeDays: postedAgeDays,
+    jobStatus: job.status,
   })
   // Read the canonical job facts for honest display: a source proposal range
   // is shown verbatim, and missing Connects stays unknown (QA BUG-11-02/03).

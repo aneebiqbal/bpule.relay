@@ -134,6 +134,9 @@ export function LeadWorkspace({
   const [serverBlock, setServerBlock] = useState<{ kind?: string; reason?: string | null; actionable?: boolean; rescore?: boolean } | null>(null)
   const [serverNotice, setServerNotice] = useState<{ kind?: string; reason?: string | null; rescore?: boolean } | null>(null)
   const [draftFailed, setDraftFailed] = useState(false)
+  // BUG-65: a synchronous guard — `generating` flips a render later, so two
+  // clicks in the same tick could open two generation streams.
+  const generateInFlightRef = useRef(false)
   const [markingAccepted, setMarkingAccepted] = useState(false)
   const [archiving, setArchiving] = useState(false)
   const [reopening, setReopening] = useState(false)
@@ -312,6 +315,7 @@ export function LeadWorkspace({
 
   const generateDraft = useCallback(async (type: Mode) => {
     if (!type) return
+    if (generateInFlightRef.current) return
     // Suppression/opt-out is one authority with no surface bypass: never open
     // a generator stream for a lead that must not be contacted.
     if (!contact.allowed) {
@@ -330,6 +334,7 @@ export function LeadWorkspace({
       )
     }
     const streamStartedAt = Date.now()
+    generateInFlightRef.current = true
     // A fresh generation replaces the editable buffer; otherwise the old edit
     // would mask the new draft (`sentText || draftText`).
     setMode(type); setGenerating(true); setDraftText(''); setSentText(''); setGenerationStatus(null)
@@ -410,7 +415,10 @@ export function LeadWorkspace({
     } catch (err) {
       setDraftFailed(true)
       setGenerationStatus(err instanceof Error ? err.message : 'Generation failed. Retry.')
-    } finally { setGenerating(false) }
+    } finally {
+      generateInFlightRef.current = false
+      setGenerating(false)
+    }
   }, [lead.id, lastInbound, lastTrustedInbound, contact.allowed, contact.reason, objective, commMode])
 
   // "Send without note" logs a connection with no text. It must surface
@@ -1059,6 +1067,18 @@ export function LeadWorkspace({
             </div>
           )}
 
+          {/* BUG-65: one visible, actionable error for one failed generation.
+              It must render even when the failed attempt produced no draft. */}
+          {!generating && draftFailed && generationStatus && (
+            <div className="px-5 py-4">
+              <div role="alert" className="flex items-center gap-2 rounded-lg bg-status-danger/5 px-3 py-2 text-[12px] text-status-danger">
+                <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
+                <span>{generationStatus}</span>
+                <button onClick={() => generateDraft(mode)} className="ml-auto font-medium underline">Retry</button>
+              </div>
+            </div>
+          )}
+
           {!generating && mode && draftText && (
             <div className="px-5 py-4 space-y-3">
               <div className="flex items-center justify-between">
@@ -1103,12 +1123,6 @@ export function LeadWorkspace({
                   <RefreshCw className="size-3" /> Regenerate
                 </Button>
               </div>
-              {draftFailed && generationStatus && (
-                <div className="flex items-center gap-2 rounded-lg bg-status-danger/5 px-3 py-2 text-[11px] text-status-danger">
-                  <AlertTriangle className="size-3" /> {generationStatus}
-                  <button onClick={() => generateDraft(mode)} className="ml-auto font-medium underline">Retry</button>
-                </div>
-              )}
               {dailyLimit > 0 && <p className="text-[10px] text-graphite">{todaySends}/{dailyLimit} sends used today</p>}
             </div>
           )}

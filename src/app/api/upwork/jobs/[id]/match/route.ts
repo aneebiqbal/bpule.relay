@@ -76,6 +76,12 @@ export async function GET(
   const match = matchUpworkJob(job, senders, eligibleProfileIds, job.revenueIdentityId ?? null)
   // The apply/skip recommendation is derived from the same canonical score and
   // match, so the workspace can show why before the rep spends a Connect.
+  const postedHours = (job.jobFacts as { posted?: { hoursAgo?: number | null } } | null)?.posted?.hoursAgo ?? null
+  const postedAgeDays = postedHours !== null
+    ? Math.floor(postedHours / 24)
+    : job.postedAt
+      ? Math.floor((Date.now() - Date.parse(job.postedAt)) / 86_400_000)
+      : null
   const decision = decideUpworkApplication({
     verdict: match.score.verdict,
     score: job.score ?? (match.score.score != null ? Math.round(match.score.score / 10) : null),
@@ -83,6 +89,8 @@ export async function GET(
     watchOut: match.score.watchOut,
     suspicious: match.score.suspicious,
     profileMatchScore: match.matches[0]?.matchScore ?? null,
+    jobAgeDays: postedAgeDays,
+    jobStatus: job.status,
   })
   return NextResponse.json({ ...match, decision })
 }

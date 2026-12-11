@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import type { UpworkJob } from '@/lib/domain/types'
 import { computeUpworkScore } from '@/lib/score/upwork-rubric'
 import { logClientViolation } from '@/lib/relay/violation-kinds'
+import { shouldSubmitOnPasteEnter } from '@/lib/upwork/keyboard'
 
 interface FormState {
   title: string
@@ -71,6 +72,12 @@ export default function NewUpworkJobPage() {
   // RAW input is not ANALYZED input: the score and the apply action are shown
   // only once canonical extraction has completed (QA BUG-007).
   const [analysisState, setAnalysisState] = useState<AnalysisState>('RAW')
+  // BUG-62: a state flag flips a render later, so two Enters/clicks in the same
+  // tick could both start an extraction. This ref is synchronous.
+  const extractInFlightRef = useRef(false)
+  // Repeated Enter on unchanged text is one analysis, not one per keypress.
+  const lastEnterRawRef = useRef<string | null>(null)
+  const lastEnterAtRef = useRef(0)
   const score = useMemo(() => {
     return computeUpworkScore({
       budgetMin: form.budgetMin ? Number(form.budgetMin) : null,
@@ -102,6 +109,9 @@ export default function NewUpworkJobPage() {
   }
 
   async function extract() {
+    // Canonical submission handler (BUG-62): one extraction per commit, no
+    // matter how many Enters, submits or clicks arrive together.
+    if (extractInFlightRef.current) return
     const raw = form.rawInput.trim()
     if (!raw || raw.length < 24) {
       const message = 'Paste a real job post (at least a few sentences).'
@@ -110,6 +120,7 @@ export default function NewUpworkJobPage() {
       rawRef.current?.focus()
       return
     }
+    extractInFlightRef.current = true
     setExtracting(true)
     setError(null)
     setAnalysisState('EXTRACTING')
@@ -126,12 +137,14 @@ export default function NewUpworkJobPage() {
         | { type: 'done'; jobId?: string; extracted: Partial<Omit<FormState, 'requiredSkills' | 'proposalRange'>> & { tags: string[]; requiredSkills?: string[] | string; proposalRange?: [number, number] | null }; demoMode: boolean }
         | { type: 'error'; message: string }
 
+      // One presenter for server errors: the inline banner. readSse stays
+      // silent so a failure never produces both a toast and a banner (BUG-65).
       await readSse<ExtractEvent>(res, {
+        silent: true,
         onEvent(event) {
           if (event.type === 'error') {
             setError(event.message)
             setAnalysisState('FAILED')
-            notifyError(event.message)
             return
           }
           if (event.type === 'done') {
@@ -161,8 +174,25 @@ export default function NewUpworkJobPage() {
       setError(err instanceof Error ? err.message : 'Extraction failed.')
       setAnalysisState('FAILED')
     } finally {
+      extractInFlightRef.current = false
       setExtracting(false)
     }
+  }
+
+  /**
+   * Enter commits the paste exactly like the Extract button. Ctrl/Cmd+Enter (and
+   * Shift+Enter) insert a newline so a multi-line job description stays editable
+   * (BUG-62).
+   */
+  function handlePasteKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (!shouldSubmitOnPasteEnter(e)) return
+    e.preventDefault()
+    const raw = form.rawInput.trim()
+    const now = Date.now()
+    if (raw && raw === lastEnterRawRef.current && now - lastEnterAtRef.current < 5000) return
+    lastEnterRawRef.current = raw
+    lastEnterAtRef.current = now
+    void extract()
   }
 
   /**
@@ -262,27 +292,39 @@ export default function NewUpworkJobPage() {
 
       <div className="space-y-5">
       <Step n={1} title="Paste the job post" hint="Title, description, budget, and any skills listed.">
+        {/* BUG-62: one canonical submit path. Enter in the paste commits it;
+            Ctrl/Cmd+Enter and Shift+Enter keep the newline for multi-line posts. */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void extract()
+          }}
+          aria-label="Extract an Upwork job"
+        >
           <Textarea
             ref={rawRef}
             value={form.rawInput}
             onChange={(e) => set('rawInput', e.target.value)}
+            onKeyDown={handlePasteKeyDown}
             placeholder="Paste the full Upwork job post..."
             rows={8}
+            aria-busy={extracting}
             className="max-h-[28rem] overflow-y-auto font-mono text-[13px]"
           />
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs text-stone">Cmd / Ctrl + Enter to extract</span>
+          <span className="text-xs text-stone">Enter to extract · Ctrl / Cmd + Enter for a new line</span>
           <div className="flex items-center gap-2">
             {analysisState === 'ANALYZED' ? (
               <Button variant="ghost" size="sm" onClick={clearSource}>
                 Clear source
               </Button>
             ) : null}
-            <Button variant="orange" size="lg" onClick={() => void extract()} loading={extracting}>
+            <Button type="submit" variant="orange" size="lg" loading={extracting} aria-busy={extracting}>
               {extracting ? 'Extracting' : 'Extract'}
             </Button>
           </div>
         </div>
+        </form>
       </Step>
 
       <Step n={2} title="Check the fields" hint="Fix anything the extractor got wrong.">

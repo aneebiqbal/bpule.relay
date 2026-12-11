@@ -5,6 +5,8 @@
  * interpretation. Each segment retains its nearby relative timestamp.
  */
 
+import { classifyPostBlock, isProspectAuthored } from '@/lib/prospect/authorship'
+
 export interface SourceSegment {
   type: 'header' | 'about' | 'post' | 'experience' | 'education' | 'other'
   text: string
@@ -13,7 +15,14 @@ export interface SourceSegment {
   index: number
 }
 
-export function segmentLinkedInSource(rawText: string): SourceSegment[] {
+/**
+ * Split a LinkedIn paste into segments. When `prospectName` is supplied, post
+ * segments are authorship-scoped (BUG-63): reposts, shared articles, quoted
+ * third-party content and blocks of unknown authorship never become the
+ * prospect's own activity. Without a name the segmenter is purely structural
+ * and keeps every block.
+ */
+export function segmentLinkedInSource(rawText: string, prospectName: string | null = null): SourceSegment[] {
   const segments: SourceSegment[] = []
   const lines = rawText.split('\n')
 
@@ -26,13 +35,19 @@ export function segmentLinkedInSource(rawText: string): SourceSegment[] {
     if (currentPostLines.length > 0) {
       const text = currentPostLines.join('\n').trim()
       if (text.length > 10) {
-        segments.push({
-          type: 'post',
-          text,
-          relativeAge: currentPostAge,
-          ageDays: parseRelativeAge(currentPostAge),
-          index: postIndex++,
-        })
+        // BUG-63: only prospect-authored blocks become their activity.
+        const keep = prospectName
+          ? isProspectAuthored(classifyPostBlock(text, prospectName))
+          : true
+        if (keep) {
+          segments.push({
+            type: 'post',
+            text,
+            relativeAge: currentPostAge,
+            ageDays: parseRelativeAge(currentPostAge),
+            index: postIndex++,
+          })
+        }
       }
       currentPostLines = []
       currentPostAge = null

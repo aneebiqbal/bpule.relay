@@ -124,6 +124,8 @@ export function LeadConversation({
   const [draft, setDraft] = useState<ComposerDraft | null>(null)
   const [issues, setIssues] = useState<string[]>([])
   const [composing, setComposing] = useState(false)
+  // BUG-65: synchronous guard against a double-click opening two compose calls.
+  const composingRef = useRef(false)
   const [sending, setSending] = useState(false)
   const [applyingCorrection, setApplyingCorrection] = useState(false)
   const [instruction, setInstruction] = useState('')
@@ -201,6 +203,8 @@ export function LeadConversation({
   }, [text, intent, leadId, draft?.text])
 
   const compose = useCallback(async (opts: { instruction?: string; refine?: boolean } = {}) => {
+    if (composingRef.current) return
+    composingRef.current = true
     setComposing(true)
     try {
       const res = await api<{ draft: ComposerDraft; issues: string[]; fallback: boolean }>(`/api/leads/${leadId}/conversation/compose`, {
@@ -223,6 +227,7 @@ export function LeadConversation({
     } catch (err) {
       notifyError(err instanceof Error ? err.message : 'Could not write the message.', 'Could not write the message')
     } finally {
+      composingRef.current = false
       setComposing(false)
     }
   }, [leadId, intent, text, strategy])

@@ -10,11 +10,17 @@ export function bindToast(push: Push | null) {
   pushToast = push
 }
 
-/** Show a toast. Identical messages inside 2.5s collapse to one. */
+/**
+ * Show a toast. Identical messages inside the dedupe window collapse to one, so
+ * a repeated failure (retry, reconnect, duplicate handler, polling) produces a
+ * single visible error instead of a stack of toasts (BUG-65).
+ */
+const NOTIFY_DEDUPE_MS = 30_000
+
 export function notify(toast: ToastInput) {
-  const key = `${toast.variant ?? 'default'}|${toast.description ?? toast.title}`
+  const key = `${toast.variant ?? 'default'}|${toast.title ?? ''}|${toast.description ?? ''}`
   const now = Date.now()
-  if (key === lastKey && now - lastAt < 2500) return
+  if (key === lastKey && now - lastAt < NOTIFY_DEDUPE_MS) return
   lastKey = key
   lastAt = now
   pushToast?.(toast)
