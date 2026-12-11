@@ -5,7 +5,7 @@
  * interpretation. Each segment retains its nearby relative timestamp.
  */
 
-import { classifyPostBlock, isProspectAuthored } from '@/lib/prospect/authorship'
+import { classifyPostBlock, isProspectAuthored, isThirdPartyContent } from '@/lib/prospect/authorship'
 
 export interface SourceSegment {
   type: 'header' | 'about' | 'post' | 'experience' | 'education' | 'other'
@@ -92,7 +92,12 @@ export function segmentLinkedInSource(rawText: string, prospectName: string | nu
 
     if (hasCommercialSignal && currentSection !== 'about' && currentSection !== 'experience' && currentSection !== 'education') {
       if (currentPostLines.length > 0 && currentPostAge !== null) {
-        flushPost()
+        // A share/repost marker belongs to the post that follows it. Flushing
+        // the marker alone would orphan the post and classify it as the
+        // prospect's own (BUG-63), so keep them in one block.
+        const pending = currentPostLines.join('\n').trim()
+        const keepWithNext = prospectName ? isThirdPartyContent(classifyPostBlock(pending, prospectName)) : false
+        if (!keepWithNext) flushPost()
       }
       currentSection = 'post'
     }

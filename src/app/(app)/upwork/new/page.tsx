@@ -15,7 +15,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import type { UpworkJob } from '@/lib/domain/types'
 import { computeUpworkScore } from '@/lib/score/upwork-rubric'
 import { logClientViolation } from '@/lib/relay/violation-kinds'
-import { shouldSubmitOnPasteEnter } from '@/lib/upwork/keyboard'
+import { shouldSubmitOnPasteEnter, insertPasteNewline } from '@/lib/upwork/keyboard'
 
 interface FormState {
   title: string
@@ -185,14 +185,26 @@ export default function NewUpworkJobPage() {
    * (BUG-62).
    */
   function handlePasteKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (!shouldSubmitOnPasteEnter(e)) return
-    e.preventDefault()
-    const raw = form.rawInput.trim()
-    const now = Date.now()
-    if (raw && raw === lastEnterRawRef.current && now - lastEnterAtRef.current < 5000) return
-    lastEnterRawRef.current = raw
-    lastEnterAtRef.current = now
-    void extract()
+    if (shouldSubmitOnPasteEnter(e)) {
+      e.preventDefault()
+      const raw = form.rawInput.trim()
+      const now = Date.now()
+      if (raw && raw === lastEnterRawRef.current && now - lastEnterAtRef.current < 5000) return
+      lastEnterRawRef.current = raw
+      lastEnterAtRef.current = now
+      void extract()
+      return
+    }
+    // The hint promises Ctrl/Cmd+Enter for a new line, but Chromium does not
+    // insert one natively; do it explicitly so the hint stays true (BUG-62).
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault()
+      const el = e.currentTarget
+      const start = el.selectionStart ?? form.rawInput.length
+      const end = el.selectionEnd ?? form.rawInput.length
+      set('rawInput', insertPasteNewline(form.rawInput, start, end))
+      requestAnimationFrame(() => el.setSelectionRange(start + 1, start + 1))
+    }
   }
 
   /**

@@ -227,6 +227,12 @@ export interface GenerateOptions {
   tier?: IntelligenceTier
   /** Prompt version for cache key + trace (e.g. 'conversation-understand-v1') */
   promptVersion?: string
+  /**
+   * Optional content fingerprint for the cache key. Callers that truncate their
+   * prompt for cost must pass a salt over the FULL input, or two different long
+   * inputs sharing a prefix would collide and serve a stale result (BUG-64).
+   */
+  cacheSalt?: string
   /** Schema definition for output validation (ShapeSchema format) */
   outputSchema?: ShapeSchema
   /** Skip cache (force fresh generation) */
@@ -332,8 +338,10 @@ export interface GenerateResult<T> {
 const resultCache = new ContentCache<unknown>({ maxSize: 500, ttlMs: 15 * 60 * 1000, version: 'ai-runtime-v3' })
 
 /** Cache key for a generation. Exported so the org scope is testable. */
-export function cacheKey(opts: Pick<GenerateOptions, 'task' | 'system' | 'user' | 'promptVersion' | 'schemaName' | 'organizationId'>): string {
+export function cacheKey(opts: Pick<GenerateOptions, 'task' | 'system' | 'user' | 'promptVersion' | 'schemaName' | 'organizationId' | 'cacheSalt'>): string {
   const parts = [opts.task, opts.promptVersion || 'unversioned', opts.schemaName || 'none', opts.organizationId || 'no-org', opts.system, opts.user]
+  // Only present when the caller supplies one, so existing keys are unchanged.
+  if (opts.cacheSalt) parts.push(`salt:${opts.cacheSalt}`)
   return parts.join('::')
 }
 

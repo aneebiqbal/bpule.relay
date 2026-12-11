@@ -46,7 +46,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
       try {
         const response = await original(input, init)
-        if (isApiMutation(url, method, window.location.origin) && !response.ok) {
+        // A caller that renders its own inline error sets x-relay-silent; the
+        // global toast is a safety net for unhandled failures, never a second
+        // presenter for one failure (BUG-65).
+        const silent = init?.headers ? new Headers(init.headers).get('x-relay-silent') === '1' : false
+        if (!silent && isApiMutation(url, method, window.location.origin) && !response.ok) {
           const body = await response.clone().json().catch(() => null)
           notify(toastFromApiError(response.status, body))
         }

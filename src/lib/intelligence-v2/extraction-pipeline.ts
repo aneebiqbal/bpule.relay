@@ -25,7 +25,7 @@ import {
 } from './role-signals'
 import { generate } from '@/lib/ai/runtime'
 import { classifyBusinessModel, classifySentence, deriveRelationship, isNonBuyerRelationship, stripThirdPartyRepostBlocks } from './subject-attribution'
-import { classifyPostBlock, isThirdPartyContent } from '@/lib/prospect/authorship'
+import { classifyPostBlock, isThirdPartyContent, postBlockAt, type PostAuthorship } from '@/lib/prospect/authorship'
 import { applyBuyerIntentBoundary } from './commercial-reading'
 import { classifyNeedOwnership } from './need-ownership'
 import { cleanPersonName } from '@/lib/leads/normalize'
@@ -156,6 +156,7 @@ interface PassAOutput {
       verbatimQuote: string | null
       topics: string[]
       signals: string[]
+      authorship?: PostAuthorship
     }>
     topics: string[]
     explicitProblems: string[]
@@ -407,9 +408,12 @@ function stabilizePassA(rawText: string, sourceUrls: string[], modelPassA: PassA
   // BUG-63: reposts, shared articles and quoted third-party content are not
   // the prospect's own words. Drop them before they can become
   // personalization anchors or commercial-intent evidence.
-  out.content.recentPosts = out.content.recentPosts.filter(
-    (post) => !isThirdPartyContent(classifyPostBlock(post.paraphrase, out.person.fullName)),
-  )
+  out.content.recentPosts = out.content.recentPosts.filter((post) => {
+    // Prefer the block-level authorship computed during extraction; fall back
+    // to the quoted line for model-supplied posts (BUG-63).
+    const authorship = post.authorship ?? classifyPostBlock(post.paraphrase, out.person.fullName)
+    return !isThirdPartyContent(authorship)
+  })
 
   if (!out.company.name && heuristic.company.name) out.company.name = heuristic.company.name
   if (!out.company.domain && heuristic.company.domain) out.company.domain = heuristic.company.domain
@@ -2472,7 +2476,7 @@ function extractJobFromText(lines: string[], rawText: string, skills: string[], 
   }
 }
 
-function extractContentSignals(lines: string[], rawText: string): PassAOutput['content'] {
+function extractContentSignals(lines: string[], rawText: string, prospectName: string | null = null): PassAOutput['content'] {
   // Tech keywords are extracted from the full text (they describe the space,
   // not a buying intent) — but de-duplicated and capped.
   const technicalSignals = TECH_KEYWORDS.filter((k) => techKeywordMatches(rawText, k)).slice(0, 10)
@@ -2525,14 +2529,21 @@ function extractContentSignals(lines: string[], rawText: string): PassAOutput['c
     .slice(0, 5)
 
   const recentPosts = lines
-    .filter((line) => !isLinkedInChromeText(line) && (line.startsWith('"') || line.startsWith("'") || /^“.+"$/.test(line)))
-    .slice(0, 3)
-    .map((line) => ({
+    .map((line, index) => ({ line, index }))
+    .filter(({ line }) => !isLinkedInChromeText(line) && (line.startsWith('"') || line.startsWith("'") || /^“.+"$/.test(line)))
+    .map(({ line, index }) => ({
       paraphrase: line.slice(0, 180),
       verbatimQuote: line.slice(0, 180),
       topics: technicalSignals.slice(0, 3),
       signals: extractOpportunitySignals(line).signals,
+      // Classify the whole activity block, not just the quoted line, so a
+      // repost marker above the quote is seen (BUG-63).
+      authorship: classifyPostBlock(postBlockAt(lines, index), prospectName),
     }))
+    // The deterministic path never reaches stabilizePassA, so apply the
+    // authorship boundary here as well (BUG-63).
+    .filter((post) => !isThirdPartyContent(post.authorship ?? classifyPostBlock(post.paraphrase, prospectName)))
+    .slice(0, 3)
 
   const topics = [...new Set(technicalSignals.map((s) => s.replace(/[^a-z0-9+.#-]/gi, '')))].filter(Boolean)
 
@@ -2596,7 +2607,7 @@ function demoPassA(rawText: string): PassAOutput {
   const { signals, urgency } = extractOpportunitySignals(attributableText)
   const primarySignal = selectPrimarySignal(signals)
   const signalLine = extractSignalLine(lines)
-  const content = extractContentSignals(lines, attributableText)
+  const content = extractContentSignals(lines, attributableText, name ?? clientName)
   const job = extractJobFromText(lines, rawText, skills, signals)
   const opportunityOrg = extractOpportunityOrganization(rawText, identity.company)
 
