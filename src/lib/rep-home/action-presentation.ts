@@ -135,9 +135,9 @@ export function overdueSeverity(iso: string | null | undefined, now = Date.now()
   return 'critical'
 }
 
-export function relativeWait(iso: string | null | undefined): string {
-  if (!iso) return ''
-  const mins = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60_000))
+export function relativeWait(iso: string | null | undefined, now: number = Date.now()): string {
+  if (!iso || !Number.isFinite(now)) return ''
+  const mins = Math.max(1, Math.round((now - new Date(iso).getTime()) / 60_000))
   if (mins < 60) return `${mins} min ago`
   const hrs = Math.round(mins / 60)
   if (hrs < 48) return `${hrs}h ago`

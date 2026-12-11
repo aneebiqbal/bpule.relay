@@ -11,9 +11,11 @@ import type { AuthContext } from '@/lib/auth/organization'
 import type { DbClient } from '@/lib/db/types'
 import {
   addDays,
+  isOrgWorkingDay,
   orgToday,
   weekdayOfDate,
   zonedWallClockToUtc,
+  type OperatingPolicy,
 } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { isActiveRep } from '@/lib/coverage/access'
@@ -113,12 +115,18 @@ export function recurrenceTaskKey(templateId: string, businessDate: string, repI
   return `${templateId}:${businessDate}:${repId}`
 }
 
-/** WEEKDAYS skips Saturday/Sunday; DAILY never skips. */
+/**
+ * WEEKDAYS skips Saturday/Sunday; DAILY never skips. When the organization's
+ * operating policy is supplied, a day outside its `working_days` is never a
+ * generation day either — the schedule is the authority, not the pattern alone.
+ */
 export function shouldGenerateTemplateForDate(
   recurrence: TaskRecurrence,
   businessDate: string,
+  policy?: OperatingPolicy | null,
 ): boolean {
   if (recurrence === 'NONE') return false
+  if (policy && !isOrgWorkingDay(policy, businessDate)) return false
   if (recurrence === 'DAILY') return true
   const weekday = weekdayOfDate(businessDate)
   return weekday !== 0 && weekday !== 6
@@ -427,7 +435,7 @@ export async function materializeRecurringTasks(
   const policy = await loadOperatingPolicy(auth.orgId, client)
   const date = businessDate ?? orgToday(policy)
   const templates = (await listTaskTemplates(client, auth)).filter(
-    (row) => row.active && shouldGenerateTemplateForDate(row.recurrence, date),
+    (row) => row.active && shouldGenerateTemplateForDate(row.recurrence, date, policy),
   )
   if (templates.length === 0) return { businessDate: date, created: 0, skipped: 0 }
 

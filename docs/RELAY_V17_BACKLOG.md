@@ -1,0 +1,360 @@
+# Relay V17 — production reliability backlog (workstream 4)
+
+Branch `feat/v17-backlog`. Baseline `f72b8ced95e6886059d419705204d6d70158f532`
+(production) / `04f246aa` (`main`). Contract: `docs/RELAY_V17_CONTRACT.md`.
+
+Scope: **prepare, do not execute.** Nothing in this file was run against
+production. Every production mutation below is an owner-authorized action with
+a prepared, idempotent, reversible command. Production checks were read-only.
+
+Ownership: this workstream owns `scripts/release/**`,
+`scripts/upwork-backfill-application-fit.ts`, `docs/RELAY_V17_BACKLOG.md`,
+`src/lib/ai/**`, `src/lib/ui/**`, `src/lib/supabase/**`, `next.config.ts`. Changes
+in other owners' files are listed as **integration notes** with the exact edit.
+
+## Priority
+
+| # | Item | Priority | Owner auth | Unattended |
+|---|---|---|---|---|
+| 1 | Five contaminated style cards | P1 — customer-facing wrong-name greetings | Yes | Dry-run only |
+| 2 | Upwork application fit backfill | P2 — missing evidence on 16 real applications | Yes | Dry-run only |
+| 3 | PostgreSQL PITR | P1 — only 24 h RPO today, no PITR | Yes + one restart | No |
+| 4 | Eval cron (`RELAY_EVAL_ORGANIZATION_ID`) | P3 — disabled, no spend | Yes | No (first run observed) |
+| 5 | Obsolete Vercel GitHub App integrations | P3 — CI noise only | Yes (GitHub) | No |
+| 6 | Hydration warnings | P2 — production React #418 on `/dashboard` | No (code) | Yes |
+| 7 | Shared cache requirement | P3 — latent multi-instance limit | No (code) | Yes |
+
+## Item 1 — five contaminated style cards
+
+**Current state.** Carried over from V14.2. `scripts/release/v134-identity-remediation.mjs`
+already implements the repair: dry-run by default, `--apply` (idempotent, audit
+table), `--audit`, `--rollback`, `--self-check`. It rewrites only
+`voice_profiles.style_card.greeting` and nulls unsent
+`conversation_states.composer_draft`; sent messages are counted as evidence and
+never rewritten.
+
+**Dry-run (read-only, this environment).** Production DB access was not
+available, so the dry-run ran against the local schema clone `relay_local_mac`
+(`DATABASE_URL` at `127.0.0.1:5432`/`5433`, no production rows). The detection
+logic itself was proved with `--self-check`.
+
+```
+$ node scripts/release/v134-identity-remediation.mjs --self-check
+self-check passed
+
+$ node --env-file=.env.local scripts/release/v134-identity-remediation.mjs
+{
+  "mode": "dry-run",
+  "contaminatedStyleCards": 0,
+  "wrongCachedDrafts": 0,
+  "sentMessagesWrongGreeting": 0,
+  "preferencesWithNames": 0,
+  "styleCards": [],
+  "drafts": []
+}
+```
+
+Zero rows is expected on the empty clone; it is **not** production evidence. The
+production dry-run must be run with the owner DDL URL.
+
+**Remediation runbook (owner-authorized).**
+
+```bash
+# 1. Read-only dry-run against production. Exit 1 if a repair is required.
+RELAY_DDL_DATABASE_URL=<owner-ddl-dsn> \
+  node scripts/release/v134-identity-remediation.mjs
+
+# 2. Review the printed styleCards/drafts, then apply (idempotent, audited).
+RELAY_DDL_DATABASE_URL=<owner-ddl-dsn> \
+  node scripts/release/v134-identity-remediation.mjs --apply
+
+# 3. Evidence: what apply recorded.
+RELAY_DDL_DATABASE_URL=<owner-ddl-dsn> \
+  node scripts/release/v134-identity-remediation.mjs --audit
+```
+
+**Risk.** Rewrites stored greetings and clears unsent cached drafts. A wrong
+`--apply` is recoverable with `--rollback`; sent messages are never touched, so
+no historical attribution changes. The audit table
+(`relay_identity_remediation_audit`) is created by `--apply`/`--audit` and needs
+DDL privilege — the dry-run does not create it.
+
+**Rollback.**
+
+```bash
+RELAY_DDL_DATABASE_URL=<owner-ddl-dsn> \
+  node scripts/release/v134-identity-remediation.mjs --rollback
+```
+
+Restores `before_text` and stamps `rolled_back_at`; idempotent.
+
+**Owner authorization:** yes — production write. **Unattended:** dry-run only.
+
+## Item 2 — Upwork application fit backfill
+
+**Current state.** The 16 production applications predate the apply route
+persisting `fit_score`/`fit_reason`/`risks`/`profile_match`; those columns are
+null/empty. `scripts/upwork-backfill-application-fit.ts` recomputes the same
+deterministic `buildApplicationFitEvidence` the apply route writes and labels
+every touched row `fit_evidence_retrospective = true`. Dry-run by default,
+`--apply` writes, `--verify` is read-only and exits non-zero while any
+application lacks fit evidence. This workstream added an explicit `--rollback`.
+
+**Dry-run (read-only, this environment).** Local clone, no production rows:
+
+```
+$ npx tsx scripts/upwork-backfill-application-fit.ts
+would write: 0, skipped: 0
+Dry run. Re-run with --apply to write.
+
+$ npx tsx scripts/upwork-backfill-application-fit.ts --verify
+applications=0 missing_fit_score=0 retrospective=0
+verify ok: every application carries fit evidence
+
+$ npx tsx scripts/upwork-backfill-application-fit.ts --rollback
+rollback: no retrospective rows to clear
+```
+
+Again, zero on the empty clone is not production evidence.
+
+**Remediation runbook (owner-authorized).**
+
+```bash
+# 1. Dry-run; expect 16 rows with deterministic fit scores.
+npx tsx scripts/upwork-backfill-application-fit.ts
+
+# 2. Write (idempotent: only rows with null fit_score are selected, and a
+#    written row is labelled so a rerun skips it).
+npx tsx scripts/upwork-backfill-application-fit.ts --apply
+
+# 3. Verify (read-only, exit 0).
+npx tsx scripts/upwork-backfill-application-fit.ts --verify
+```
+
+The script uses `createServiceSupabase()`, so run it with the service role
+(`SERVICE_DATABASE_URL` / `RELAY_DB_PROVIDER=postgres`, or Supabase service key).
+
+**Risk.** Fills null columns on historical rows and labels them retrospective;
+it never submits an application and sends nothing. No built-in before-image, so
+take the dry-run output (or a read-only export of the affected ids) before
+`--apply`.
+
+**Rollback.**
+
+```bash
+npx tsx scripts/upwork-backfill-application-fit.ts --rollback
+```
+
+Clears `fit_score`/`fit_reason`/`risks`/`profile_match` and
+`fit_evidence_retrospective` on rows labelled retrospective by this script; a
+fresh application is never labelled, so it is untouched.
+
+**Owner authorization:** yes — production write. **Unattended:** dry-run only.
+
+## Item 3 — PostgreSQL PITR
+
+**Current state.** Production PostgreSQL **16.16**, `archive_mode=off`,
+`wal_level=replica`, `archive_command` disabled, daily 03:17 logical dump with
+14-day retention → **RPO up to 24 h**. Last authorized read-only measurement
+(V14.2, run `48648616026`): WAL **1033 B/s = 85.2 MiB/day**, 14-day projection
+**1.16 GiB**, data volume **49 GiB free**. Disk is not a constraint. The restore
+path was rehearsed on a real PG16.16 scratch cluster
+(`scripts/release/v141-pitr-rehearse.sh`, batch A recovered / batch B excluded).
+
+**Remediation runbook (owner-authorized; one restart).**
+
+```bash
+# 0. Read-only sizing (or dispatch the "Relay DB Diagnostic" workflow).
+RELAY_PITR_DSN=<owner-ddl-dsn> scripts/release/pitr-measure.sh --seconds 60
+
+# 1. Phase 0 — no restart: archive_command + archive_timeout, pg_reload_conf().
+RELAY_PITR_DSN=<owner-ddl-dsn> scripts/release/pitr-enable-archiving.sh phase0 --apply
+
+# 2. Phase 1 — the ONE restart, hard-gated on the approval variable. Refuses
+#    if archive_command is still empty. Verifies archive_mode=on and
+#    pg_stat_archiver.failed_count=0, then takes the first base backup.
+RELAY_PITR_RESTART_APPROVED=1 RELAY_PITR_DSN=<owner-ddl-dsn> \
+  scripts/release/pitr-enable-archiving.sh phase1 --apply
+
+# 3. Daily base backup after the 03:17 logical dump (needs PGPASSWORD).
+PGPASSWORD=... scripts/release/pitr-base-backup.sh
+# 4. Bound the local WAL archive (never deletes below the oldest retained base).
+scripts/release/pitr-wal-prune.sh --apply
+# 5. Encrypted offsite copy (owner-chosen destination + passphrase).
+RELAY_OFFSITE_DEST='s3://bucket/relay/' RELAY_OFFSITE_PASSPHRASE=... \
+  scripts/release/pitr-offsite-backup.sh --apply
+
+# 6. First restore drill (reversible; writes only inside RELAY_PITR_RESTORE).
+RELAY_PITR_BASE=/var/lib/relay/base/<date> \
+RELAY_PITR_RESTORE=/var/lib/relay/restore \
+RELAY_PITR_WAL_ROOT=/var/lib/relay/wal \
+RELAY_PITR_TARGET='2026-12-10 13:58:06.499068+00' \
+  scripts/release/pitr-restore.sh
+```
+
+**Risk.** A restart with `archive_mode=on` and an empty `archive_command`
+archives nothing and climbs `failed_count` — phase 1 refuses this. The offsite
+passphrase is unrecoverable if lost. A PITR restore rolls the durable AI budget
+ledger back with the cluster, so restore to the latest archived WAL unless an
+incident demands an earlier target, and never restore over the live cluster.
+
+**Rollback.** Phase 0 is reload-only: `ALTER SYSTEM RESET archive_command` /
+`archive_timeout`, `pg_reload_conf()`. Phase 1 needs a second owner-approved
+restart (`ALTER SYSTEM SET archive_mode='off'`). The restore drill is reversible
+(separate data directory; `RELAY_PITR_FORCE=1` to reuse it).
+
+**Owner authorization:** yes — restart window + offsite destination/credentials.
+**Unattended:** no — the restart and first drill must be observed.
+
+## Item 4 — eval cron configuration
+
+**Current state.** `RELAY_EVAL_ORGANIZATION_ID` is unset, so
+`GET /api/eval/cron-run` returns `200 {skipped:true}` before constructing a
+service client or running the harness — no org, no run, no spend. An unknown
+configured org returns 503. The route requires `Authorization: Bearer $CRON_SECRET`.
+
+**Remediation runbook (owner-authorized).**
+
+```bash
+# 1. Read-only: which organization owns the golden set?
+psql "$RELAY_DDL_DATABASE_URL" -Atc \
+  "select organization_id, count(*) from golden_set where active group by 1"
+psql "$RELAY_DDL_DATABASE_URL" -Atc \
+  "select id, name from organizations where id = '<org>'"
+
+# 2. Owner sets the env var in /home/deploy/apps/relay/.env.production and
+#    confirms CRON_SECRET is set, then pm2 restart relay (or deploy).
+
+# 3. Add an off-peak trigger. The repo's deploy/job-*.timer units are the
+#    pattern; an eval timer is a new deploy/ file (not this workstream's).
+
+# 4. Verify (charges the org's durable budget).
+curl -fsS -H "Authorization: Bearer $CRON_SECRET" \
+  https://relay.bpulse.dev/api/eval/cron-run
+```
+
+**Risk.** Real model spend charged to the org's durable budget; the golden set
+must be non-empty and reference existing leads. If the org has no budget, the
+harness fails closed (no spend).
+
+**Rollback.** Unset `RELAY_EVAL_ORGANIZATION_ID` and restart → `{skipped:true}`.
+
+**Owner authorization:** yes — spend + production env. **Unattended:** no.
+
+## Item 5 — obsolete Vercel GitHub App integrations
+
+**Current state.** Two external GitHub App status contexts post FAILURE on every
+PR — `Vercel – bpule-relay` and `Vercel – scout-inbox` — linking a "Account is
+blocked" page. The repository has no Vercel hosting dependency; `ci.yml` fails
+if `.github/workflows/deploy.yml` reintroduces a Vercel reference. Production
+deploys through the VPS/pm2 workflow.
+
+**Remediation (owner-only, no repo change).**
+
+1. GitHub → Settings → Applications → **Vercel** → **Remove** (or **Suspend** if
+   the account is shared) for both installs.
+2. Or resolve the blocked Vercel account. No workflow-file change fixes this.
+
+**Risk.** None to code. Suspending instead of removing is the lower-risk first
+step. **Rollback:** reinstall the GitHub App. **Owner authorization:** yes
+(GitHub account). **Unattended:** no.
+
+## Item 6 — hydration warnings
+
+**Current state (reproduced, read-only).** Production `/dashboard` logs React
+error **#418** (hydration text mismatch). A read-only browser probe over
+`/dashboard`, `/team`, `/leads`, `/chats`, `/tasks`, `/upwork`, `/prospect`
+found the error **only on `/dashboard`** (a second pass over `/team/people`,
+`/team/profiles`, `/team/tasks` also found none). Comparing the server HTML with
+the hydrated DOM pinpointed it:
+
+```
+SSR       due 12/7/2026   (×3)
+HYDRATED  due 12/8/2026   (×4)
+```
+
+Root cause: `src/components/v4/v4-manager-home.tsx:236` renders
+`new Date(task.dueAt).toLocaleDateString()` — no timezone. The server formats in
+UTC; the viewer's browser formats in its local zone, so an instant near midnight
+UTC is a different date. The same class of bug exists in
+`src/lib/rep-home/action-presentation.ts:138` (`relativeWait` reads `Date.now()`
+internally; its two call sites are wrapped in `suppressHydrationWarning`, which
+is why the rep-home instance is quiet).
+
+**Owned-file fix (this workstream).** `src/lib/ui/time.ts` gains
+`formatDateInTimezone(iso, timezone)` — an explicit-zone date formatter that is
+identical on server and client for the same instant — and the relative helpers
+now refuse a non-finite clock instead of emitting `NaNm`. Tests:
+`tests/v17-backlog.test.ts` (9 cases).
+
+**Integration notes (apply by the orchestrator in the owning workstreams).**
+
+| File | Exact edit |
+|---|---|
+| `src/components/v4/v4-manager-home.tsx:236` | replace `new Date(task.dueAt).toLocaleDateString()` with `formatDateInTimezone(task.dueAt, timeZone)` (import from `@/lib/ui/time`; `timeZone` is already a prop). Also make `toDateInput` (lines 178–183) use the same zone instead of `getFullYear/getMonth/getDate`. |
+| `src/lib/rep-home/action-presentation.ts:138` | `relativeWait(iso, now)` — take the caller's clock; pass the server `now` from `v4-rep-home.tsx` (lines 516, 527) and `v4-manager-home.tsx` (line 633). Removes the internal `Date.now()`. |
+| `src/components/team/team-workload-table.tsx:396` | `formatRelativeTime(rep.lastActivityAt, Date.now())` → pass the page's server `now` prop. |
+| Other implicit-zone `toLocaleDateString`/`toLocaleString` call sites (same class; audit and convert to `formatDateInTimezone`/`formatFullTimestamp`) | `src/app/(app)/admin/health/page.tsx:305`, `src/app/(app)/admin/ai-usage/page.tsx:123`, `src/app/(app)/content/drafts/page.tsx:172,195`, `src/components/tasks/task-detail-drawer.tsx:182,190`, `src/components/opportunities/dossier-card.tsx:58`, `src/components/opportunities/dossier-detail.tsx:40`, `src/components/upwork-communication.tsx:212`, `src/components/leads/archived-leads-list.tsx:45`, `src/components/lead-workspace-simple.tsx:570`, `src/components/content-v3/studio-home.tsx:228`, `src/components/prospect/prospect-analyze.tsx:899`, `src/components/profile-intelligence/profile-detail.tsx:295`, `src/components/admin/scoring-qa-center.tsx:159`, `src/components/admin/knowledge-manager.tsx:56`, `src/components/training/curriculum-manager.tsx:39`. |
+
+**Risk.** Rendering-only. The formatter must receive the **org operating
+timezone** (`loadOperatingPolicy`), never the legacy `organizations.timezone` or
+`rep.timezone` (see `tests/timezone-authority.test.ts`). **Rollback:** revert the
+call sites; the helper is additive. **Owner authorization:** no (code only).
+**Unattended:** yes.
+
+## Item 7 — shared cache requirement
+
+**Current state.** `src/app/api/prospect/analyze/route.ts` keeps two module Maps
+(`analyzeCache`, `extractionCache`) with `CACHE_TTL_MS = 5 * 60 * 1000`;
+`src/lib/ai/dedup.ts` keeps a 30 s in-flight Map. All are **process-local**.
+Production runs a single pm2 instance (`deploy/activate.sh:106`, no cluster
+mode), so today this is correct: a cache miss only costs a duplicate model call,
+and persisted reuse for saved leads already goes through the database
+(`findLeadByV3ReuseKey`). Scaling past one instance loses cross-node reuse
+(duplicate spend), not correctness.
+
+**Owned-file mitigation (this workstream).** `src/lib/ai/cache.ts` and
+`src/lib/ai/dedup.ts` now resolve a cache scope from `RELAY_CACHE_NAMESPACE` /
+`RELAY_CACHE_SHARED=1`; `ContentCache.shared` declares whether a shared store is
+configured. The default stays process-local. This makes the limit explicit in
+code and gives a multi-instance deployment one namespace to pin. Tests:
+`tests/v17-backlog.test.ts`.
+
+**Integration note (apply by the orchestrator).**
+`src/app/api/prospect/analyze/route.ts` — replace the two module Maps with
+`ContentCache` instances built with a **shared** store when
+`RELAY_CACHE_SHARED=1` (e.g. a DB-backed store), and set the **same**
+`RELAY_CACHE_NAMESPACE` on every instance. A shared store must be failure-safe:
+a miss is fine, a write failure must not fail the request. Until a shared store
+exists, keep the Maps process-local and leave `RELAY_CACHE_SHARED` unset.
+
+**Risk.** Namespacing changes keys; in-process entries invalidate once per
+deploy (harmless). **Rollback:** unset both env vars; keys revert to the
+un-namespaced form. **Owner authorization:** no for the code; yes to provision a
+shared store. **Unattended:** yes.
+
+## Verification
+
+- `pnpm exec vitest run tests/v17-backlog.test.ts` — 9 passed.
+- Targeted regressions: `tests/ai-routing-optimization.test.ts`,
+  `tests/v15-bug64-analysis-cache.test.ts`, `tests/ai-cost-metering.test.ts`,
+  `tests/v11-identity.test.ts`, `tests/v141-upwork-extraction-fallback.test.ts`,
+  `tests/v142-upwork-acquisition.test.ts` — 164 passed.
+- `tests/ai-intelligence-layer.test.ts` had one env-dependent failure during this
+  session (`sol model is gpt-4.1`): the shared `.env.local` symlink was changed
+  by another workstream mid-run (`SCOUT_AI_SOL_MODEL=gpt-oss-120b`), so the
+  registry resolved a different model. Unrelated to this diff; it passes when the
+  env is restored.
+- `pnpm exec tsc --noEmit` — clean.
+- `pnpm eslint src/lib/ui/time.ts src/lib/ai/cache.ts src/lib/ai/dedup.ts` — 0 errors.
+- `pnpm build` — green (see build log).
+
+## Blockers
+
+- **Production DB access unavailable in this environment.** The item 1 and 2
+  dry-runs ran against the local schema clone (empty); the exact commands need
+  the owner DDL URL. Production dry-run output is still required before `--apply`.
+- **Items 3, 4, 5 need owner authorization** (restart window + offsite target;
+  eval spend + env; GitHub account). Nothing was executed.
+- **Item 6/7 integration notes** touch files owned by other workstreams; the
+  orchestrator must apply them.
