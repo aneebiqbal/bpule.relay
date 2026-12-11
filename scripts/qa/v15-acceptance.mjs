@@ -250,8 +250,16 @@ async function assignTaskViaDialog(actor, title, assigneeName) {
   await actor.page.locator('input[placeholder="What should they do?"]').waitFor({ state: 'visible', timeout: 15_000 })
   await actor.fill('input[placeholder="What should they do?"]', title)
   const dialog = actor.page.getByRole('dialog').last()
-  const chip = dialog.getByRole('button', { name: new RegExp(assigneeName, 'i') }).first()
-  if (await chip.count()) { await chip.click(); actor.clicks += 1; await sleep(500) }
+  // Canonical AssignTaskDialog: a single-assignee select or a multi checkbox list.
+  const assigneeSelect = dialog.locator('select').first()
+  if (await assigneeSelect.count()) {
+    const options = await assigneeSelect.locator('option').allInnerTexts()
+    const target = options.find((o) => o.toLowerCase().includes(assigneeName.toLowerCase()))
+    if (target) { await assigneeSelect.selectOption({ label: target }); actor.clicks += 1 }
+  } else {
+    const cb = dialog.locator('label').filter({ hasText: new RegExp(assigneeName, 'i') }).first()
+    if (await cb.count()) { await cb.click(); actor.clicks += 1 }
+  }
   const assign = dialog.getByRole('button', { name: /assign/i }).last()
   await assign.waitFor({ state: 'visible', timeout: 15_000 })
   await actor.tap(assign)
