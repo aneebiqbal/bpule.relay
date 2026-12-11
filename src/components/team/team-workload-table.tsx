@@ -393,7 +393,7 @@ export function TeamWorkloadTable({
                         {capacityLine(rep)}
                       </td>
                       <td className="px-2 py-2.5 text-[11px] text-stone">
-                        {rep.lastActivityAt ? formatRelativeTime(rep.lastActivityAt, Date.now()) : '—'}
+                        <span suppressHydrationWarning>{rep.lastActivityAt ? formatRelativeTime(rep.lastActivityAt, Date.now()) : '—'}</span>
                       </td>
                       <td className="px-2 py-2.5">
                         <V4Chip tone={rep.status === 'Critical' ? 'danger' : rep.status === 'Attention' ? 'warning' : 'neutral'}>

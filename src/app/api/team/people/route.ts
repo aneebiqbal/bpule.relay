@@ -1,10 +1,8 @@
 import { NextResponse } from 'next/server'
 import { getAuthContext } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
-import { createServiceSupabase } from '@/lib/supabase/service'
-import { getAuthProvider } from '@/lib/auth/provider'
-import { createPendingInvitation } from '@/lib/auth/pending-invitations'
 import { nameFromEmail, repRoleFor } from '@/lib/auth/invitations'
+import { invitePerson } from '@/lib/auth/invite-person'
 import type { OrganizationRole } from '@/lib/auth/organization'
 import { canPerformTeamAction, parsePersonDraft, type TeamActorAction } from '@/lib/team/command-center'
 
@@ -62,29 +60,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Only an owner can invite another owner.' }, { status: 403 })
     }
 
-    const service = createServiceSupabase()
-    await createPendingInvitation(service, {
-      email,
-      organizationId: ctx.orgId,
-      role,
-      invitedBy: ctx.repId,
-    })
-
-    const created = await (await getAuthProvider()).createUser({
-      email,
-      password: crypto.randomUUID() + crypto.randomUUID(),
-      name,
-    })
-    if (!created.userId) {
-      // Never leave an invitation for an account that was not created.
-      await service.from('pending_invitations').delete().eq('email', email)
-      const already = /already|exists|registered|duplicate/i.test(created.error?.message ?? '')
-      return NextResponse.json(
-        { error: already ? 'That email already has an account.' : 'The invitation could not be created.' },
-        { status: already ? 409 : 500 },
-      )
-    }
-    return NextResponse.json({ ok: true, invited: true, email, role, name: name || nameFromEmail(email) })
+    const result = await invitePerson({ email, role, name, organizationId: ctx.orgId, invitedBy: ctx.repId })
+    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
+    return NextResponse.json({ ok: true, invited: true, email: result.email, role: result.role, name: name || nameFromEmail(email) })
   }
 
   const repId = typeof body.repId === 'string' ? body.repId : ''

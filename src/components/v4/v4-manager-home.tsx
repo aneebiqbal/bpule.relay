@@ -233,7 +233,7 @@ function TaskActionRow({
           <p className="truncate text-[13px] font-medium text-ink">{task.title}</p>
           <p className="mt-0.5 text-[11px] text-stone">
             {assigneeName} · {task.status === 'WAITING' ? 'Blocked' : tab}
-            {task.dueAt ? ` · due ${new Date(task.dueAt).toLocaleDateString()}` : ''}
+            {task.dueAt ? ` · due ${new Date(task.dueAt).toLocaleDateString('en-US', { timeZone: 'UTC' })}` : ''}
           </p>
         </div>
         <V4Chip
