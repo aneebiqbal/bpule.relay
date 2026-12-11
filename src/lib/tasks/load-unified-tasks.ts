@@ -202,6 +202,7 @@ export async function listAssignableReps(auth: AuthContext): Promise<Array<{ id:
     .from('reps')
     .select('id, name')
     .eq('organization_id', auth.orgId)
+    .eq('active', true)
     .order('name')
 
   if (scope.assigneeIds) {

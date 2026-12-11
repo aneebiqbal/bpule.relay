@@ -63,15 +63,14 @@ export default async function TodayPage({
   const renderedAt = Date.now()
   const sp = await searchParams
 
-  if (authCtx.isOwner || authCtx.isAdmin) {
-    // Org Command Center — period from URL (?period=&from=&to=).
-    // Coverage is an independent operational read; a failure must not take the
-    // command center down.
+  if (authCtx.isAdmin && !authCtx.isOwner) {
+    // Admin-only engineering/operations console. Owners land on Today, the
+    // consolidated 30-second team brief, and reach Admin from the utility nav.
     const dashboard = await loadAdminDashboard(sp)
     return <AdminDashboard data={dashboard} />
   }
 
-  if (authCtx.isManager && authCtx.managedTeamIds.length > 0) {
+  if (authCtx.isManager || authCtx.isOwner) {
     // Personal work is profile-scoped; team payload is managed-team scope —
     // never filter team metrics by the manager's active sending profile.
     const dateParam = typeof sp.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : undefined
@@ -518,6 +517,20 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
     user.rep.id,
   ).catch(() => EMPTY_V9_QUEUE)
 
+  // Completed activities with their origin (manual vs system) for the Rep
+  // surface. Optional: a read failure must not take Today down.
+  const dayRange = businessDateRange(workspace.businessDate, workspace.policy.timezone, workspace.policy.dailyResetTime)
+  const completedActivities = await perfTrace('rep:completedActivities', () =>
+    import('@/lib/rep-day/completed-activities').then((m) =>
+      m.loadRepCompletedActivities(store.getSupabaseClient(), {
+        orgId: user.organization.id,
+        repId: user.rep.id,
+        businessDate: workspace.businessDate,
+        start: dayRange.start,
+        end: dayRange.end,
+      }).catch(() => []),
+    ))
+
   return {
     rep: workspace.rep,
     activeWorkspace: activeWorkspace
@@ -595,6 +608,7 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
     })),
     signalFeed: buildSignalFeedFromActionEvents(dash, recentLeads),
     activity: activityRows,
+    completedActivities,
     activityDaily,
     tasksCompletedToday,
     targetWindows,
