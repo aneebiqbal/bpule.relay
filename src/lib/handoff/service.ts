@@ -12,6 +12,7 @@
  */
 
 import type { DbClient } from '@/lib/db/types'
+import { isActiveRep } from '@/lib/coverage/access'
 import { CanonicalActivityResolver, loadActivityCatalog } from '@/lib/execution/activity-catalog'
 import { assertSeatsInOrg, syncChannelEligibility } from '@/lib/profiles/assignment'
 
@@ -387,6 +388,21 @@ export async function executeHandoff(
   const membership = await assertSeatsInOrg(db, input.organizationId, [input.fromRepId, input.toRepId])
   if (!membership.ok) {
     return { operationId: operationId ?? '', status: 'failed', transferred: emptyTransferred(), failedItems: [], error: membership.error }
+  }
+
+  // The departing rep may already be inactive; the replacement may not. Checked
+  // before the operation row is created so a refused handoff writes nothing.
+  const { data: targetRep, error: targetError } = await db
+    .from('reps')
+    .select('id, active')
+    .eq('organization_id', input.organizationId)
+    .eq('id', input.toRepId)
+    .maybeSingle()
+  if (targetError) {
+    return { operationId: operationId ?? '', status: 'failed', transferred: emptyTransferred(), failedItems: [], error: targetError.message }
+  }
+  if (!targetRep || !isActiveRep(targetRep)) {
+    return { operationId: operationId ?? '', status: 'failed', transferred: emptyTransferred(), failedItems: [], error: 'The replacement rep is not active in this organization.' }
   }
 
   let opId = operationId ?? ''

@@ -15,6 +15,8 @@ import { isActiveRep, listActiveAssignableReps } from '@/lib/coverage/access'
 import { createAssignedTask, reassignAssignedTask } from '@/lib/tasks/assigned-tasks'
 import { materializeRecurringTasks } from '@/lib/tasks/assignment'
 import { applyTransfer, isTransferableStatus, planTransfer, previewTransfer } from '@/lib/tasks/transfer'
+import { executeHandoff, type HandoffInput } from '@/lib/handoff/service'
+import { saveResponsibilityChain } from '@/lib/profiles/assignment'
 import type { AssignedTaskRow } from '@/lib/tasks/types'
 
 const ROOT = process.cwd()
@@ -365,5 +367,120 @@ describe('loader enforcement (source contracts)', () => {
     expect(route).toMatch(/previewTransfer\(/)
     expect(route).toMatch(/applyTransfer\(/)
     expect(route).toMatch(/body\.preview === true/)
+  })
+})
+
+describe('remaining inactive-target write guards', () => {
+  function handoffInput(toRepId: string): HandoffInput {
+    return {
+      organizationId: 'org-active',
+      fromRepId: 'rep-from',
+      toRepId,
+      actorRepId: 'mgr-1',
+      coverage: [],
+      identities: [],
+      allocations: [],
+      leads: [],
+      tasks: [{ id: 't-1', title: 'Open work', kind: 'CUSTOM', status: 'OPEN', dueAt: null }],
+      applications: [],
+      preparedJobs: [],
+      pendingAcknowledgements: [],
+      accessIssues: [],
+      effortByKey: {},
+      replacementExistingMinutes: 0,
+    }
+  }
+
+  const IDENTITY = {
+    id: 'id-1',
+    organization_id: 'org-active',
+    profile_id: 'p-1',
+    identity_name: 'Aneeb · LinkedIn',
+    channel: 'linkedin',
+    status: 'active',
+  }
+
+  it('executeHandoff refuses an inactive replacement before writing anything', async () => {
+    const fake = createFakeSupabase({
+      reps: [rep('rep-from', true), rep('rep-to', false)],
+    })
+    const result = await executeHandoff(asClient(fake), handoffInput('rep-to'))
+    expect(result.status).toBe('failed')
+    expect(result.error).toMatch(/not active/i)
+    expect(fake.tables.identity_assignments ?? []).toHaveLength(0)
+    expect(fake.tables.assigned_tasks ?? []).toHaveLength(0)
+    expect(fake.tables.responsibility_handoffs ?? []).toHaveLength(0)
+  })
+
+  it('executeHandoff still runs for an active replacement', async () => {
+    const fake = createFakeSupabase({
+      reps: [rep('rep-from', true), rep('rep-to', true)],
+      assigned_tasks: [task({ id: 't-1', assignee_rep_id: 'rep-from', status: 'OPEN' })],
+    })
+    const result = await executeHandoff(asClient(fake), handoffInput('rep-to'))
+    expect(result.status).toBe('completed')
+    expect(result.transferred.tasks).toBe(1)
+    expect((fake.tables.assigned_tasks ?? [])[0].assignee_rep_id).toBe('rep-to')
+  })
+
+  it('saveResponsibilityChain refuses an inactive seat and writes nothing', async () => {
+    const fake = createFakeSupabase({
+      reps: [rep('rep-a', false)],
+      revenue_identities: [IDENTITY],
+    })
+    const result = await saveResponsibilityChain(asClient(fake), {
+      orgId: 'org-active',
+      profileId: 'p-1',
+      identityId: 'id-1',
+      primaryRepId: 'rep-a',
+      operators: [],
+      backups: [],
+      actorRepId: 'mgr-1',
+      auditEventType: 'identity_assigned',
+    })
+    expect(result.ok).toBe(false)
+    expect(result.error).toMatch(/not active/i)
+    expect(fake.tables.identity_assignments ?? []).toHaveLength(0)
+  })
+
+  it('saveResponsibilityChain still writes an active seat', async () => {
+    const fake = createFakeSupabase({
+      reps: [rep('rep-a', true)],
+      revenue_identities: [IDENTITY],
+    })
+    const result = await saveResponsibilityChain(asClient(fake), {
+      orgId: 'org-active',
+      profileId: 'p-1',
+      identityId: 'id-1',
+      primaryRepId: 'rep-a',
+      operators: [],
+      backups: [],
+      actorRepId: 'mgr-1',
+      auditEventType: 'identity_assigned',
+    })
+    expect(result.ok).toBe(true)
+    expect(fake.tables.identity_assignments ?? []).toHaveLength(1)
+  })
+
+  it('saveResponsibilityChain allows emptying a chain (no seats to check)', async () => {
+    const fake = createFakeSupabase({ revenue_identities: [IDENTITY] })
+    const result = await saveResponsibilityChain(asClient(fake), {
+      orgId: 'org-active',
+      profileId: 'p-1',
+      identityId: 'id-1',
+      primaryRepId: null,
+      operators: [],
+      backups: [],
+      actorRepId: 'mgr-1',
+      auditEventType: 'identity_operator_removed',
+    })
+    expect(result.ok).toBe(true)
+    expect(result.unchanged).toBe(true)
+  })
+
+  it('the admin responsibilities route surfaces the inactive refusal as 400, not a 500', () => {
+    const route = read('src/app/api/admin/responsibilities/route.ts')
+    expect(route).toMatch(/inactive|not active/i)
+    expect(route).toMatch(/status: 400/)
   })
 })
