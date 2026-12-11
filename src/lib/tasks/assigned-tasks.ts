@@ -2,7 +2,7 @@ import type { AuthContext } from '@/lib/auth/organization'
 import type { AssignedTaskKind, AssignedTaskRow, UnifiedTaskPriority, UnifiedTaskStatus } from '@/lib/tasks/types'
 import { notifyForEvent, notifyOnce } from '@/lib/notifications/deliver'
 import type { DbClient } from '@/lib/db/types'
-import { listExecutableIdentitiesForRep } from '@/lib/coverage/access'
+import { isActiveRep, listExecutableIdentitiesForRep } from '@/lib/coverage/access'
 import { loadIdentityChains } from '@/lib/profiles/chain'
 import { currentInstant, orgDate } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
@@ -184,14 +184,15 @@ export async function createAssignedTask(
     throw new Error('Assignee outside your team scope')
   }
 
-  // Confirm assignee is same org
+  // Confirm assignee is same org and active. A deactivated rep never receives
+  // new work; their outstanding tasks move through the authorized transfer.
   const { data: assignee } = await client
     .from('reps')
-    .select('id, organization_id')
+    .select('id, organization_id, active')
     .eq('id', input.assigneeRepId)
     .maybeSingle()
-  if (!assignee || assignee.organization_id !== auth.orgId) {
-    throw new Error('Assignee not found in organization')
+  if (!assignee || assignee.organization_id !== auth.orgId || !isActiveRep(assignee)) {
+    throw new Error('Assignee not found in organization or inactive')
   }
 
   // Every referenced resource must belong to the caller's organization; a
@@ -299,11 +300,11 @@ export async function reassignAssignedTask(
 
   const { data: assignee } = await client
     .from('reps')
-    .select('id, organization_id')
+    .select('id, organization_id, active')
     .eq('id', newAssigneeRepId)
     .maybeSingle()
-  if (!assignee || assignee.organization_id !== auth.orgId) {
-    throw new Error('New assignee not found in organization')
+  if (!assignee || assignee.organization_id !== auth.orgId || !isActiveRep(assignee)) {
+    throw new Error('New assignee not found in organization or inactive')
   }
 
   const previous = current.assignee_rep_id as string
@@ -602,11 +603,11 @@ export async function requestAssignedTaskTransfer(
 
   const { data: target } = await client
     .from('reps')
-    .select('id, organization_id')
+    .select('id, organization_id, active')
     .eq('id', toRepId)
     .maybeSingle()
-  if (!target || target.organization_id !== auth.orgId) {
-    throw new Error('Target rep not found in organization')
+  if (!target || target.organization_id !== auth.orgId || !isActiveRep(target)) {
+    throw new Error('Target rep not found in organization or inactive')
   }
 
   const { data, error } = await client
@@ -1259,13 +1260,8 @@ export async function countUnassignedOpenTasks(
   client: DbClient,
   orgId: string,
 ): Promise<number> {
-  // "Unassigned" in product terms: open tasks with no due date and no lead —
-  // rare; more useful signal is open org tasks without an active assignee check.
-  // Spec UNASSIGNED_TASKS: treat as open tasks whose assignee is missing/inactive.
-  // For Sprint 1: count OPEN tasks with null due_at as needs-triage proxy is wrong.
-  // Use: open tasks where assignee left org — skip; return 0 until we have soft-delete.
-  // Instead count open tasks created but still OPEN with priority CRITICAL without activity.
-  // Practical Sprint 1: open tasks with status OPEN and assignee not in active reps.
+  // Open work whose assignee is missing or deactivated: visibly unassigned and
+  // eligible for authorized reassignment, never silently left on a departed rep.
   const { data: tasks, error } = await client
     .from('assigned_tasks')
     .select('assignee_rep_id')
@@ -1280,9 +1276,13 @@ export async function countUnassignedOpenTasks(
   const assigneeIds = [...new Set(tasks.map((t) => t.assignee_rep_id as string))]
   const { data: reps } = await client
     .from('reps')
-    .select('id')
+    .select('id, active')
     .eq('organization_id', orgId)
     .in('id', assigneeIds)
-  const active = new Set((reps ?? []).map((r) => r.id as string))
+  const active = new Set(
+    ((reps ?? []) as Array<{ id: string; active?: boolean | null }>)
+      .filter(isActiveRep)
+      .map((r) => r.id),
+  )
   return tasks.filter((t) => !active.has(t.assignee_rep_id as string)).length
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthContext, can } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { configureCoverage } from '@/lib/coverage/actions'
+import { isActiveRep } from '@/lib/coverage/access'
 
 export const dynamic = 'force-dynamic'
 
@@ -81,7 +82,7 @@ export async function POST(req: NextRequest) {
   ]
   const { data: repRows, error: repError } = await auth.supabase
     .from('reps')
-    .select('id, name')
+    .select('id, name, active')
     .eq('organization_id', auth.ctx.orgId)
     .in('id', namedRepIds)
     .limit(500)
@@ -110,6 +111,9 @@ export async function POST(req: NextRequest) {
     if (!profileId || !profile) errors.push('Profile not found in this organization')
     if (!primaryRepId) errors.push('primaryRepId is required')
     if (primaryRepId && !repById.has(primaryRepId)) errors.push('Primary rep not found in this organization')
+    if (primaryRepId && repById.has(primaryRepId) && !isActiveRep(repById.get(primaryRepId)!)) {
+      errors.push('Primary rep is not active')
+    }
 
     const dedupe = (seats: SeatInput[], role: 'OPERATOR' | 'BACKUP') => {
       const seen = new Set<string>()
@@ -119,6 +123,10 @@ export async function POST(req: NextRequest) {
         if (!repId || seen.has(repId)) continue
         if (!repById.has(repId)) {
           errors.push(`${role.toLowerCase()} rep not found in this organization`)
+          continue
+        }
+        if (!isActiveRep(repById.get(repId)!)) {
+          errors.push(`${role.toLowerCase()} rep is not active`)
           continue
         }
         if (repId === primaryRepId) {
