@@ -86,14 +86,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 <div
                   key={t.id}
                   className={cn(
-                    "pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border px-4 py-3.5 scale-in",
+                    "pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl px-4 py-3.5 ring-1 scale-in shadow-[0_16px_40px_-20px_rgba(28,28,26,0.35)]",
                     t.variant === "destructive"
-                      ? "border-status-danger/20 bg-bone-raised/95 text-ink shadow-lg"
+                      ? "ring-status-danger/20 bg-bone-raised/95 text-ink"
                       : t.variant === "success"
-                        ? "border-status-success/20 bg-bone-raised/95 text-ink shadow-lg"
+                        ? "ring-status-success/20 bg-bone-raised/95 text-ink"
                         : t.variant === "info"
-                          ? "border-orange/20 bg-bone-raised/95 text-ink shadow-lg"
-                          : "border-line/60 bg-bone-raised/95 text-ink shadow-lg",
+                          ? "ring-orange/20 bg-bone-raised/95 text-ink"
+                          : "ring-line/70 bg-bone-raised/95 text-ink",
                   )}
                   style={{ backdropFilter: "blur(16px)" }}
                   role={t.variant === "destructive" ? "alert" : "status"}
