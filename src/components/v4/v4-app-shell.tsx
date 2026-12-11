@@ -55,8 +55,9 @@ export interface V4AppShellProps {
 const COLLAPSE_KEY = 'relay.v4.collapsed'
 
 function domainBadge(id: RelayNavDomain, counts?: SidebarCounts) {
-  if (id === 'inbox') return sidebarBadge(counts?.inboxNeedsReply)
-  if (id === 'work') return sidebarBadge(counts?.actionableTasks)
+  // Inbox and tasks both live in Today; one badge slot shows whichever needs
+  // attention first.
+  if (id === 'home') return sidebarBadge(counts?.inboxNeedsReply ?? counts?.actionableTasks)
   return null
 }
 

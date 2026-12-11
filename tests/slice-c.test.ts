@@ -291,16 +291,14 @@ describe('REPORTS', () => {
     expect(r).toMatchObject({ won: 4, lost: 6, winRatePct: 40, knownRevenue: null })
   })
 
-  it('TEAM_REPORT: Insights rail is role-aware (reports for everyone, AI usage for admins)', () => {
-    const rep = secondaryItems('insights', { isOwner: false, isAdmin: false, isManager: false }).map((i) => i.href)
-    const mgr = secondaryItems('insights', { isOwner: false, isAdmin: false, isManager: true }).map((i) => i.href)
-    const admin = secondaryItems('insights', { isOwner: false, isAdmin: true, isManager: true }).map((i) => i.href)
-    // QA 7.3: the rep consistency page must be reachable from the rail.
-    const reports = ['/reports/sales', '/reports/pipeline', '/reports/revenue', '/reports/activity', '/performance']
-    expect(rep).toEqual(reports)
-    expect(mgr).toEqual(reports)
-    expect(admin).toEqual(reports)
-    expect(visibleDomains({ isOwner: false, isAdmin: false, isManager: false }).find((i) => i.id === 'insights')!.href).toBe('/reports/sales')
+  it('TEAM_REPORT: reports live under Team and the Insights domain is gone', () => {
+    const repIds = visibleDomains({ isOwner: false, isAdmin: false, isManager: false }).map((i) => i.id)
+    expect(repIds).not.toContain('insights')
+    const team = secondaryItems('team', { isOwner: false, isAdmin: false, isManager: true }).map((i) => i.href)
+    // QA 7.3: the report family is reachable from the Team rail.
+    expect(team).toEqual(
+      expect.arrayContaining(['/reports/sales', '/reports/pipeline', '/reports/revenue', '/reports/activity']),
+    )
   })
 })
 

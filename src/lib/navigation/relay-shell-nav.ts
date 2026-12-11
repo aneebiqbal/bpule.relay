@@ -1,22 +1,17 @@
 /**
  * Relay ERP navigation — one canonical, role-aware information architecture.
  *
- * Primary sidebar = domains ("where am I?"). Secondary rail = functions inside
- * the active domain ("what can I do here?"). Header = search, create,
- * notifications, account. Everything else belongs to the page.
- *
- * Exactly one primary and one secondary item is active; the resolvers below are
- * the single authority for that contract.
+ * Five operating domains answer "where am I?": Today, Team, Sales, Projects,
+ * Studio. Everything else is a function inside one of them (secondary rail) or
+ * utility (Settings, Admin). The resolvers below are the single authority for
+ * the exactly-one-active-item contract.
  */
 
 import {
   House,
   Target,
-  Inbox,
-  ListChecks,
   Users,
   PenLine,
-  BarChart3,
   Settings,
   ShieldCheck,
   Briefcase,
@@ -26,13 +21,10 @@ import { INBOX_PRIMARY_VIEWS, inboxViewHref } from '@/lib/navigation/inbox-nav'
 
 export type RelayNavDomain =
   | 'home'
-  | 'sales'
-  | 'inbox'
-  | 'work'
-  | 'jobs'
   | 'team'
+  | 'sales'
+  | 'jobs'
   | 'content'
-  | 'insights'
   | 'settings'
   | 'admin'
 
@@ -70,11 +62,52 @@ const adminUp = (role: RelayNavRoleFlags) => role.isAdmin || role.isOwner
 export const NAV_DOMAINS: RelayPrimaryDomain[] = [
   {
     id: 'home',
-    label: 'Home',
+    label: 'Today',
     href: '/dashboard',
     icon: House,
     visible: everyone,
-    secondary: [],
+    secondary: [
+      // Personal work belongs to Today for reps. Managers reach the same
+      // /tasks surface through Team → Work, where team scope is the default.
+      { id: 'my-tasks', label: 'My Tasks', href: '/tasks', visible: (role) => !managerUp(role), group: 'Daily' },
+      { id: 'today', label: 'Due Today', href: '/tasks?view=today', visible: (role) => !managerUp(role), group: 'Daily' },
+      { id: 'overdue', label: 'Overdue', href: '/tasks?view=overdue', visible: (role) => !managerUp(role), group: 'Daily' },
+      { id: 'upcoming', label: 'Upcoming', href: '/tasks?view=upcoming', visible: (role) => !managerUp(role), group: 'Daily' },
+      { id: 'completed', label: 'Completed', href: '/tasks?view=completed', visible: (role) => !managerUp(role), group: 'Daily' },
+      { id: 'training', label: 'Training', href: '/training', visible: (role) => !managerUp(role), group: 'Daily' },
+      // Rep consistency surface ("Your Consistency") — a personal view, not a
+      // manager report, so it stays under Today.
+      { id: 'consistency', label: 'Consistency', href: '/performance', visible: (role) => !managerUp(role), group: 'Daily' },
+      // One canonical Inbox contract: the four primary views. Secondary
+      // conditions live in the /chats Filters drawer, not in global navigation.
+      ...INBOX_PRIMARY_VIEWS.map((view) => ({
+        id: view.id,
+        label: view.label,
+        href: inboxViewHref(view.value),
+        group: 'Inbox',
+      })),
+    ],
+  },
+  {
+    id: 'team',
+    label: 'Team',
+    href: '/team',
+    icon: Users,
+    visible: managerUp,
+    secondary: [
+      { id: 'people', label: 'People', href: '/team', group: 'People' },
+      { id: 'team-profiles', label: 'Profiles', href: '/team/profiles', group: 'People' },
+      { id: 'team-training', label: 'Training', href: '/team/training', group: 'People' },
+      { id: 'groups', label: 'Structure', href: '/team/groups', group: 'People' },
+      { id: 'work', label: 'Work', href: '/tasks', group: 'Work' },
+      { id: 'performance', label: 'Performance', href: '/team/performance', group: 'Insights' },
+      { id: 'insights-sales', label: 'Insights', href: '/reports/sales', group: 'Insights' },
+      { id: 'pipeline-report', label: 'Pipeline', href: '/reports/pipeline', group: 'Insights' },
+      { id: 'revenue-report', label: 'Revenue', href: '/reports/revenue', group: 'Insights' },
+      { id: 'activity-report', label: 'Activity', href: '/reports/activity', group: 'Insights' },
+      // Manager review of flagged messages and coaching feedback.
+      { id: 'feedback', label: 'Feedback', href: '/manager/feedback', group: 'Insights' },
+    ],
   },
   {
     id: 'sales',
@@ -86,6 +119,8 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       { id: 'prospects', label: 'Prospects', href: '/prospect', group: 'Prospecting' },
       { id: 'leads', label: 'Leads', href: '/leads', group: 'Prospecting' },
       { id: 'pipeline', label: 'Pipeline', href: '/leads?view=pipeline', group: 'Prospecting' },
+      // Qualified opportunity pipeline — dossiers with evidence, fit and next action.
+      { id: 'opportunities', label: 'Opportunities', href: '/opportunities', group: 'Prospecting' },
       { id: 'companies', label: 'Companies', href: '/accounts', visible: adminUp, group: 'Prospecting' },
       { id: 'import', label: 'Import Leads', href: '/leads/import', group: 'Prospecting' },
       { id: 'upwork', label: 'Upwork', href: '/upwork', group: 'Channels' },
@@ -94,7 +129,7 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
   },
   {
     id: 'jobs',
-    label: 'Jobs',
+    label: 'Projects',
     href: '/jobs',
     icon: Briefcase,
     visible: everyone,
@@ -108,88 +143,15 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
     ],
   },
   {
-    id: 'inbox',
-    label: 'Inbox',
-    href: '/chats',
-    icon: Inbox,
-    visible: everyone,
-    // One canonical Inbox contract: the four primary views. Secondary
-    // conditions live in the /chats Filters drawer, not in global navigation.
-    secondary: INBOX_PRIMARY_VIEWS.map((view) => ({
-      id: view.id,
-      label: view.label,
-      href: inboxViewHref(view.value),
-    })),
-  },
-  {
-    id: 'work',
-    label: 'Work',
-    href: '/tasks',
-    icon: ListChecks,
-    visible: everyone,
-    secondary: [
-      { id: 'my-tasks', label: 'My Tasks', href: '/tasks', group: 'Views' },
-      { id: 'today', label: 'Today', href: '/tasks?view=today', group: 'Views' },
-      { id: 'overdue', label: 'Overdue', href: '/tasks?view=overdue', group: 'Views' },
-      { id: 'upcoming', label: 'Upcoming', href: '/tasks?view=upcoming', group: 'Views' },
-      { id: 'completed', label: 'Completed', href: '/tasks?view=completed', group: 'Views' },
-      { id: 'training', label: 'Training', href: '/training', group: 'Views' },
-      // Qualified opportunity pipeline — dossiers with evidence, fit and next action.
-      { id: 'opportunities', label: 'Opportunities', href: '/opportunities', group: 'Views' },
-      // Manager review of flagged messages and coaching feedback.
-      { id: 'feedback', label: 'Feedback', href: '/manager/feedback', visible: managerUp, group: 'Coaching' },
-      // Managers see team-assigned work on the same /tasks surface; a second
-      // "Team Tasks" item pointing at the identical href could never highlight
-      // and read as a separate view that does not exist.
-    ],
-  },
-  {
-    id: 'team',
-    label: 'Team',
-    href: '/team',
-    icon: Users,
-    visible: managerUp,
-    secondary: [
-      { id: 'reps', label: 'Reps', href: '/team' },
-      { id: 'people', label: 'People', href: '/team/people' },
-      // Profiles is the single profile front door: channels, assignment,
-      // readiness, coverage and targets are managed inside the operating center.
-      { id: 'team-profiles', label: 'Profiles', href: '/team/profiles' },
-      { id: 'performance', label: 'Performance', href: '/team/performance' },
-      // Onboarding readiness across the eight-day program.
-      { id: 'team-training', label: 'Training', href: '/team/training' },
-      // Teams are real structure (scoping, memberships, roll-ups) — the one
-      // configuration surface kept beside the four operating surfaces.
-      { id: 'groups', label: 'Structure', href: '/team/groups' },
-    ],
-  },
-  {
     id: 'content',
-    label: 'Content',
+    label: 'Studio',
     href: '/content',
     icon: PenLine,
     visible: everyone,
     secondary: [
-      { id: 'studio', label: 'Studio', href: '/content' },
       { id: 'ideas', label: 'Ideas', href: '/content/ideas' },
       { id: 'drafts', label: 'Drafts', href: '/content/drafts' },
       { id: 'growth', label: 'Growth', href: '/content/growth', visible: adminUp },
-    ],
-  },
-  {
-    id: 'insights',
-    label: 'Insights',
-    href: '/reports/sales',
-    icon: BarChart3,
-    visible: everyone,
-    secondary: [
-      { id: 'sales-insights', label: 'Sales', href: '/reports/sales', group: 'Reports' },
-      { id: 'pipeline-report', label: 'Pipeline', href: '/reports/pipeline', group: 'Reports' },
-      { id: 'revenue-report', label: 'Revenue', href: '/reports/revenue', group: 'Reports' },
-      { id: 'activity-report', label: 'Activity', href: '/reports/activity', group: 'Reports' },
-      // Rep consistency surface; /performance resolves to this domain in
-      // domainForPathname, so without the entry the page was unreachable.
-      { id: 'performance', label: 'Performance', href: '/performance', group: 'Reports' },
     ],
   },
   {
@@ -210,10 +172,6 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
     icon: ShieldCheck,
     visible: adminUp,
     secondary: [
-      // The unified per-rep workload table + command drawer.
-      { id: 'admin-command-center', label: 'Team Command', href: '/dashboard', group: 'Operations' },
-      // Day heatmap + past-days stats over the canonical action ledger (V7 dashboard matrix).
-      { id: 'admin-activity', label: 'Activity History', href: '/dashboard?period=last_7&focus=matrix', group: 'Operations' },
       // One control surface for people, channels, operators, targets and data.
       { id: 'control-center', label: 'Control Center', href: '/admin/control-center', group: 'Operations' },
       { id: 'people-roles', label: 'People & Roles', href: '/admin/people', group: 'Operations' },
@@ -234,24 +192,30 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
 ]
 
 /** Primary domains shown above the divider; Settings and Admin sit below it. */
-export const PRIMARY_MAIN_IDS: RelayNavDomain[] = ['home', 'sales', 'jobs', 'inbox', 'work', 'team', 'content', 'insights']
+export const PRIMARY_MAIN_IDS: RelayNavDomain[] = ['home', 'team', 'sales', 'jobs', 'content']
 export const PRIMARY_UTILITY_IDS: RelayNavDomain[] = ['settings', 'admin']
 
 // ─── Domain resolution ──────────────────────────────────────────────────────
 
 /**
- * Pathname → domain. Overrides run before the prefix table so routes that live
- * under an admin URL but belong to another domain resolve correctly.
+ * Pathname → domain. This is the role-neutral default; `resolvePrimaryActiveId`
+ * applies the role split for shared work surfaces (`/tasks`).
  */
 export function domainForPathname(pathname: string): RelayNavDomain | null {
-  if (pathname === '/dashboard') return 'home'
-  if (pathname === '/chats' || pathname.startsWith('/chats/')) return 'inbox'
+  if (
+    pathname === '/dashboard' ||
+    pathname === '/chats' ||
+    pathname.startsWith('/chats/')
+  ) {
+    return 'home'
+  }
+  // /tasks is Today for reps and Team for managers — see resolvePrimaryActiveId.
+  if (pathname === '/tasks' || pathname.startsWith('/tasks/')) return 'home'
+  if (pathname === '/training') return 'home'
+  if (pathname === '/opportunities' || pathname.startsWith('/opportunities/')) return 'sales'
   if (pathname === '/jobs' || pathname.startsWith('/jobs/')) return 'jobs'
-  if (pathname === '/tasks' || pathname.startsWith('/tasks/')) return 'work'
-  if (pathname === '/training') return 'work'
-  if (pathname === '/opportunities' || pathname.startsWith('/opportunities/')) return 'work'
   // Profiles and identities are Team capabilities; /profile-intelligence is the
-  // implementation route behind Team → Identities, and the legacy /profiles and
+  // implementation route behind Team → Profiles, and the legacy /profiles and
   // /manage-profiles URLs resolve there too.
   if (
     pathname.startsWith('/team') ||
@@ -264,7 +228,11 @@ export function domainForPathname(pathname: string): RelayNavDomain | null {
     return 'team'
   }
   if (pathname.startsWith('/content') || pathname.startsWith('/studio')) return 'content'
-  if (pathname.startsWith('/reports') || pathname.startsWith('/performance')) return 'insights'
+  // Reports are Team insight surfaces, not a fifth operating domain.
+  if (pathname.startsWith('/reports')) return 'team'
+  // /performance is the rep's personal consistency view; managers reach team
+  // performance through /team/performance.
+  if (pathname.startsWith('/performance')) return 'home'
   if (pathname === '/settings' || pathname === '/account' || pathname === '/notifications') return 'settings'
   if (
     pathname === '/accounts' ||
@@ -293,6 +261,7 @@ export function domainForPathname(pathname: string): RelayNavDomain | null {
 const PAGE_OWNED_SUB_NAV: RegExp[] = [
   /^\/chats(\/|$)/,
   /^\/notifications(\/|$)/,
+  /^\/team\/?$/,
   /^\/team\/targets(\/|$)/,
   /^\/content\/ideas(\/|$)/,
   // Company keys are names, not ids, so any /accounts/<key> owns its tabs.
@@ -345,15 +314,21 @@ export function resolvePrimaryActiveId(
   role: RelayNavRoleFlags,
 ): RelayNavDomain | null {
   // One route, two front doors: managers reach the Command Center as
-  // Team → Daily Operations, admins as Admin → Command Center. Resolve it to
-  // the domain the role actually reached it from, so the rail the user clicked
-  // is the rail they see.
+  // Team → People, admins as Admin → Control Center. Resolve it to the domain
+  // the role actually reached it from, so the rail the user clicked is the rail
+  // they see.
   if (pathname === '/admin/command' || pathname.startsWith('/admin/command/')) {
     const domain: RelayNavDomain = role.isAdmin || role.isOwner ? 'admin' : 'team'
     return visibleDomains(role).some((d) => d.id === domain) ? domain : null
   }
-  const domain = domainForPathname(pathname)
-  if (!domain) return null
+  const base = domainForPathname(pathname)
+  if (!base) return null
+  // Work lives in Today for reps and in Team for managers; /tasks serves both
+  // scopes, so the active domain follows the role that opened it.
+  const domain: RelayNavDomain =
+    base === 'home' && (pathname === '/tasks' || pathname.startsWith('/tasks/')) && managerUp(role)
+      ? 'team'
+      : base
   return visibleDomains(role).some((d) => d.id === domain) ? domain : null
 }
 
@@ -408,7 +383,7 @@ export function resolveSecondaryActiveId(
   if (best) return best.id
   // /chats with no view resolves immediately to the role default, so the
   // active state is correct without waiting for a URL normalization pass.
-  if (domain === 'inbox' && !search.has('view')) {
+  if (domain === 'home' && pathname === '/chats' && !search.has('view')) {
     return managerUp(role) ? 'all' : 'needs-reply'
   }
   return null
@@ -442,16 +417,15 @@ export interface MobileNavItem {
   href: string
 }
 
-/** Five slots max. Everything else lives behind "More". */
+/**
+ * Bottom bar: Today, Team, Sales, More. Reps cannot open Team, so their third
+ * slot carries the next visible operating domain (Projects) instead of a dead
+ * link. Everything else lives behind "More".
+ */
 export function mobileNavItems(role: RelayNavRoleFlags): MobileNavItem[] {
-  const items: MobileNavItem[] = [
-    { id: 'home', label: 'Home', href: '/dashboard' },
-    { id: 'sales', label: 'Sales', href: '/leads' },
-    { id: 'jobs', label: 'Jobs', href: '/jobs' },
-    { id: 'inbox', label: 'Inbox', href: '/chats' },
-    { id: 'more', label: 'More', href: '' },
-  ]
-  return items
+  const main = visibleDomains(role).filter((d) => PRIMARY_MAIN_IDS.includes(d.id))
+  const bar = main.slice(0, 3).map((d) => ({ id: d.id, label: d.label, href: d.href }))
+  return [...bar, { id: 'more', label: 'More', href: '' }]
 }
 
 /** Contents of the mobile "More" sheet — every role-valid domain the bottom bar omits. */
