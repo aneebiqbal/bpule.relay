@@ -1,19 +1,22 @@
 # Relay V15 — backlog & acceptance map
 
 Integration branch `feat/relay-v15`. Simplicity is the acceptance criterion.
+Status: **integrated, verified, merged to `main`, deployed and verified in
+production** (`/api/version.sha` = the `main` tip; see
+`docs/RELAY_V15_RELEASE.md`).
 
 ## Workstreams
 
 | # | Workstream | Agent | Branch | Status |
 |---|---|---|---|---|
-| 1 | IA audit + nav consolidation | 1 | `feat/v15-ia` | merged |
-| 2 | Unified Team command center | 2 | `feat/v15-team` | merged |
-| 3 | Simple profile management | 3 | `feat/v15-profiles` | merged |
-| 4 | Channels & daily targets | 4 | `feat/v15-channels` | merged |
-| 5 | Unified task assignment | 5 | `feat/v15-tasks` | merged |
-| 6 | Rep daily workspace | 6 | `feat/v15-rep` | merged |
-| 7 | Owner 30-second brief + follow-up | 7 | `feat/v15-owner` | merged |
-| 8 | Design audit + browser acceptance | 8 | `feat/v15-design` | merged |
+| 1 | IA audit + nav consolidation | 1 | `feat/v15-ia` | merged + deployed |
+| 2 | Unified Team command center | 2 | `feat/v15-team` | merged + deployed |
+| 3 | Simple profile management | 3 | `feat/v15-profiles` | merged + deployed |
+| 4 | Channels & daily targets | 4 | `feat/v15-channels` | merged + deployed |
+| 5 | Unified task assignment | 5 | `feat/v15-tasks` | merged + deployed |
+| 6 | Rep daily workspace | 6 | `feat/v15-rep` | merged + deployed |
+| 7 | Owner 30-second brief + follow-up | 7 | `feat/v15-owner` | merged + deployed |
+| 8 | Design audit + browser acceptance | 8 | `feat/v15-design` | merged + deployed |
 
 ## Mission requirement → where it lands
 
@@ -31,23 +34,40 @@ Integration branch `feat/relay-v15`. Simplicity is the acceptance criterion.
 | Primary/backup coverage, gaps | `/team` overview strip + `manager-overview.ts` |
 | Recovered opportunities as assignable work | `/team` overview; dossiers preserved, honestly labelled |
 
-## Acceptance checklist (27-step journey)
+## Acceptance
 
-Agent 8's `scripts/qa/v15-acceptance.mjs` covers all 27 steps with real Better
-Auth sessions, isolated fixtures, desktop 1440 + mobile 375. Result before the
-owner merge: 26/27 pass, 67 clicks, 121.7 s. Step 21 (owner follow-up) was
-blocked on `feat/v15-owner`; it is merged now.
+- 27-step Team management journey (`scripts/qa/v15-acceptance.mjs`): **27/27
+  steps, 4/4 security checks**, desktop + mobile, no overflow.
+- 22-step journey (`scripts/qa/v15-journey.mjs`): **22/22 steps**, desktop +
+  mobile.
+- Production smoke (`scripts/qa/v15-production-smoke.mjs`): **22/22 checks**,
+  desktop 1440 + mobile 375.
+- Defect fixes and their regressions: `docs/v15/bugfix-addendum.md`.
+
+## Next priorities (simplicity & friction)
+
+1. One task surface: `/team` Work and `/tasks` are two full editors over the
+   same `assigned_tasks`. Make `/tasks` the single writer and `/team` a deep
+   link (`?tab=work`).
+2. One profile-create UI: the compact Team form, `AddProfileWizard` and
+   `RevenueIdentityManager` all write profiles. Keep one.
+3. One invite path: `api/team/people` (invite) vs `api/admin/invitations`.
+4. One target editor: `/admin/targets`, `/team` Profiles lanes and the profile
+   execution tab share `ChannelTargetEditor`; collapse the entry points.
+5. `/profile-intelligence` is an unlisted parallel identity manager — fold it
+   into Team or remove it.
+6. Fix the intermittent relative-time hydration warning (React #418) on the rep
+   dashboard.
 
 ## Known limits / carry-over
 
+- Analysis reuse caches are in-process (5-minute TTL); a multi-instance
+  deployment needs shared cache state (same limitation as BUG-39).
 - Dated pause/exception overrides are computed by `src/lib/targets/schedule.ts`
-  but not yet persisted by the canonical work-setup writer (needs a schedule
-  store). Targets themselves save correctly.
+  but not yet persisted by the canonical work-setup writer.
 - `reps.active` is honoured by the Team roster and assignment pickers; the
-  day-derivation loaders (`loadTeamDay`, coverage) do not yet exclude inactive
-  reps.
-- Two profile-create entry points exist (`api/team/profiles` for the compact
-  Team form, `api/team/profile-onboarding` for the advanced path); both write
-  the same canonical rows.
-- Team → Work is a team-scoped task table; `/tasks` remains the personal/
-  unified task surface. Both read `assigned_tasks`.
+  day-derivation loaders do not yet exclude inactive reps.
+- Two profile-create entry points remain (compact Team form + advanced path);
+  both write the same canonical rows.
+- Team → Work is team-scoped; `/tasks` is the personal/unified surface. Both
+  read `assigned_tasks`.

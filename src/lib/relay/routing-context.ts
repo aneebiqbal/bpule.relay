@@ -421,7 +421,7 @@ export function selectEvidenceForObjective(
     const text = [finding.title, finding.summary].filter(Boolean).join(' — ')
     if (!text) continue
     const parsedAge = finding.publishedAt ? Math.round((Date.now() - Date.parse(finding.publishedAt)) / 86_400_000) : null
-    const ageDays = finding.ageDays ?? (parsedAge !== null && Number.isFinite(parsedAge) ? parsedAge : null)
+    const ageDays = finding.ageDays ?? ((parsedAge !== null && Number.isFinite(parsedAge) ? parsedAge : null))
     candidates.push({
       kind: 'research',
       text,

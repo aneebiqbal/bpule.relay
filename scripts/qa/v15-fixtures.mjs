@@ -72,6 +72,7 @@ async function reset() {
   await db.query(`delete from organization_roles where organization_id in ($1,$2)`, [ORG_A, ORG_B])
   await db.query(`delete from reps where organization_id in ($1,$2)`, [ORG_A, ORG_B])
   await db.query(`delete from organizations where id in ($1,$2)`, [ORG_A, ORG_B])
+  await db.query("set session_replication_role = 'origin'")
   await db.query(
     `delete from neon_auth.session where "userId"::text like '0a%' or "userId"::text like '0b%'`,
   )
