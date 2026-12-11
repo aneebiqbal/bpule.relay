@@ -4,6 +4,8 @@ Baseline production `b44a932c`, `main` `426522cb`. Integration branch
 `feat/relay-v15`. No new version number. **Simplicity is the acceptance
 criterion.**
 
+Release candidate: `e77027c810b312c0dee70d23849f11a70475e7ac` (`feat/relay-v15`).
+
 ## Why
 
 The CEO's feedback: Relay is ~100x more complicated than it needs to be. The
