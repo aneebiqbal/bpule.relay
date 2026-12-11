@@ -218,11 +218,18 @@ export function ChannelTargetEditor({
         const response = await fetch('/api/admin/work-setup', { cache: 'no-store' })
         const body = (await response.json().catch(() => ({}))) as {
           rows?: ChannelTargetRow[]
+          presets?: Record<string, DefaultDailyTarget[]>
+          catalog?: ActivityCatalog
           error?: string
         }
         if (!response.ok) throw new Error(body.error ?? 'Failed to load the channel.')
         const found = (body.rows ?? []).find((entry) => entry.identityId === identityId)
         if (!found) throw new Error('This channel is not in Work Setup yet.')
+        // The canonical payload keeps the activity defaults and catalog at the
+        // top level; attach them so a freshly added channel can take its first
+        // target here instead of sending the admin to /admin/channels.
+        if (!found.presets && body.presets) found.presets = body.presets[found.channel]
+        if (!found.catalog && body.catalog) found.catalog = body.catalog
         if (cancelled) return
         setLoadedRow(found)
         setDraft(draftFrom(found))
