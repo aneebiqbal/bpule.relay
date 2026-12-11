@@ -74,9 +74,10 @@ export default async function TodayPage({
   if (authCtx.isManager && authCtx.managedTeamIds.length > 0) {
     // Personal work is profile-scoped; team payload is managed-team scope —
     // never filter team metrics by the manager's active sending profile.
+    const dateParam = typeof sp.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : undefined
     const [repData, teamResult] = await Promise.all([
       loadRepWorkspaceData(user.rep.id),
-      loadManagerHomeTeam(),
+      loadManagerHomeTeam(dateParam ? { date: dateParam } : {}),
     ])
 
     return (
@@ -89,6 +90,11 @@ export default async function TodayPage({
             error={teamResult.error}
             greeting={greeting}
             timeZone={timeZone}
+            overview={teamResult.overview}
+            tasks={teamResult.tasks}
+            reps={teamResult.reps}
+            businessDate={teamResult.businessDate}
+            now={renderedAt}
           />
         </div>
       </Suspense>
