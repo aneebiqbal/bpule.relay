@@ -1,7 +1,7 @@
 import { createServerSupabase } from '@/lib/supabase/server'
 import type { DbClient } from '@/lib/db/types'
 import type { CoverageMode } from './engine'
-import { isCoverageExecutionMode, type CoverageExecutionMode } from './access'
+import { isActiveRep, isCoverageExecutionMode, type CoverageExecutionMode } from './access'
 import { ensureCoverageAcknowledgement } from '@/lib/responsibility/load'
 import { assertSeatsInOrg, saveResponsibilityChain } from '@/lib/profiles/assignment'
 import { notifyOnce } from '@/lib/notifications/deliver'
@@ -192,6 +192,23 @@ export async function approveCoveragePlan(input: {
     }
 
     const mode: CoverageExecutionMode = item.mode ?? 'REPLACE'
+
+    // A deactivated rep cannot take over a profile: coverage is work.
+    const { data: coveringRep } = await client
+      .from('reps')
+      .select('id, active')
+      .eq('id', item.coveringRepId)
+      .eq('organization_id', input.organizationId)
+      .maybeSingle()
+    if (!coveringRep || !isActiveRep(coveringRep)) {
+      results.push({
+        profileId: item.profileId,
+        coveringRepId: item.coveringRepId,
+        applied: false,
+        error: 'The covering rep is not active in this organization.',
+      })
+      continue
+    }
 
     // Conflict guard: all overlapping active coverage for one profile must
     // share a mode. A mix is never allowed to be ambiguous.
@@ -662,6 +679,22 @@ export async function configureCoverage(input: {
   ]
   const membership = await assertSeatsInOrg(client, input.organizationId, seats)
   if (!membership.ok) return membership
+
+  // A deactivated rep cannot hold a responsibility seat: the coverage engine
+  // would otherwise keep showing a stale chain. Seats are deactivated, never
+  // deleted, so history and attribution survive.
+  const { data: seatRepRows, error: seatRepError } = await client
+    .from('reps')
+    .select('id, active')
+    .eq('organization_id', input.organizationId)
+    .in('id', [...new Set(seats)])
+    .limit(500)
+  if (seatRepError) return { ok: false, error: seatRepError.message }
+  const inactiveSeat = [...new Set(seats)].find((repId) => {
+    const row = (seatRepRows ?? []).find((candidate) => candidate.id === repId)
+    return !row || !isActiveRep(row)
+  })
+  if (inactiveSeat) return { ok: false, error: 'An assigned rep is not active in this organization.' }
 
   let identityIds = input.identityIds ?? []
   if (identityIds.length === 0) {
