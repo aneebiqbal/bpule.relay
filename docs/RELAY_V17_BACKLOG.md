@@ -264,8 +264,9 @@ step. **Rollback:** reinstall the GitHub App. **Owner authorization:** yes
 **Current state (reproduced, read-only).** Production `/dashboard` logs React
 error **#418** (hydration text mismatch). A read-only browser probe over
 `/dashboard`, `/team`, `/leads`, `/chats`, `/tasks`, `/upwork`, `/prospect`
-found the error **only on `/dashboard`**. Comparing the server HTML with the
-hydrated DOM pinpointed it:
+found the error **only on `/dashboard`** (a second pass over `/team/people`,
+`/team/profiles`, `/team/tasks` also found none). Comparing the server HTML with
+the hydrated DOM pinpointed it:
 
 ```
 SSR       due 12/7/2026   (×3)
