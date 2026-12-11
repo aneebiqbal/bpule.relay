@@ -109,7 +109,7 @@ describe('INBOX_VISIBLE_NAV_PARITY', () => {
     expect(nav).toContain('INBOX_PRIMARY_VIEWS')
     expect(INBOX_PRIMARY_VIEWS.map((v) => v.value)).toEqual(['waiting_me', 'waiting_them', 'followups', 'all'])
     expect(INBOX_PRIMARY_VIEWS.map((v) => v.label)).toEqual(['Needs reply', 'Waiting', 'Follow-ups', 'All'])
-    expect(secondaryItems('inbox', repRole).map((i) => i.href)).toEqual(
+    expect(secondaryItems('home', repRole).filter((i) => i.group === 'Inbox').map((i) => i.href)).toEqual(
       INBOX_PRIMARY_VIEWS.map((v) => `/chats?view=${v.value}`),
     )
   })
@@ -154,8 +154,8 @@ describe('INBOX_ROLE_DEFAULT_PARITY', () => {
     expect(inboxDefaultView(true)).toBe('all')
     const page = read('src/app/(app)/chats/page.tsx')
     expect(page).toContain('inboxDefaultView(managerViews)')
-    expect(resolveSecondaryActiveId('inbox', '/chats', new URLSearchParams(''), repRole)).toBe('needs-reply')
-    expect(resolveSecondaryActiveId('inbox', '/chats', new URLSearchParams(''), adminRole)).toBe('all')
+    expect(resolveSecondaryActiveId('home', '/chats', new URLSearchParams(''), repRole)).toBe('needs-reply')
+    expect(resolveSecondaryActiveId('home', '/chats', new URLSearchParams(''), adminRole)).toBe('all')
   })
 })
 
@@ -172,9 +172,9 @@ describe('INBOX_ACTIVE_STATE_SINGLETON', () => {
       ['/chats', 'view=over12h', adminRole],
     ]
     for (const [pathname, query, role] of matrix) {
-      const active = resolveSecondaryActiveId('inbox', pathname, new URLSearchParams(query), role)
+      const active = resolveSecondaryActiveId('home', pathname, new URLSearchParams(query), role)
       if (active === null) continue
-      expect(secondaryItems('inbox', role).filter((i) => i.id === active), pathname).toHaveLength(1)
+      expect(secondaryItems('home', role).filter((i) => i.id === active), pathname).toHaveLength(1)
     }
   })
 })

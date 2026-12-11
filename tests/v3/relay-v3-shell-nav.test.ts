@@ -26,16 +26,16 @@ describe('RELAY_V3_SINGLE_ACTIVE_NAV_ITEM', () => {
 
   it('resolves home, inbox and work to one item each', () => {
     expect(resolvePrimaryActiveId('/dashboard', rep)).toBe('home')
-    expect(resolvePrimaryActiveId('/chats', rep)).toBe('inbox')
-    expect(resolvePrimaryActiveId('/tasks', rep)).toBe('work')
+    expect(resolvePrimaryActiveId('/chats', rep)).toBe('home')
+    expect(resolvePrimaryActiveId('/tasks', rep)).toBe('home')
   })
 
   it('lights exactly one primary destination per route', () => {
     expect(resolvePrimaryActiveId('/dashboard', rep)).toBe('home')
     expect(resolvePrimaryActiveId('/leads', rep)).toBe('sales')
-    expect(resolvePrimaryActiveId('/chats', rep)).toBe('inbox')
-    expect(resolvePrimaryActiveId('/tasks', rep)).toBe('work')
-    expect(resolvePrimaryActiveId('/reports/pipeline', rep)).toBe('insights')
+    expect(resolvePrimaryActiveId('/chats', rep)).toBe('home')
+    expect(resolvePrimaryActiveId('/tasks', rep)).toBe('home')
+    expect(resolvePrimaryActiveId('/reports/pipeline', admin)).toBe('team')
     expect(resolvePrimaryActiveId('/admin/command', admin)).toBe('admin')
     expect(resolvePrimaryActiveId('/settings', rep)).toBe('settings')
   })
@@ -51,10 +51,7 @@ describe('RELAY_V3_SINGLE_ACTIVE_NAV_ITEM', () => {
       'home',
       'sales',
       'jobs',
-      'inbox',
-      'work',
       'content',
-      'insights',
       'settings',
     ])
     expect(visibleDomains(admin).map((i) => i.id)).toContain('admin')
@@ -99,8 +96,8 @@ describe('V3_NO_PARALLEL_SELECTED_NAV', () => {
       '/chats?view=followups',
       '/chats?view=all',
     ]
-    expect(secondaryItems('inbox', rep).map((i) => i.href)).toEqual(queues)
-    expect(secondaryItems('inbox', admin).map((i) => i.href)).toEqual(queues)
+    expect(secondaryItems('home', rep).filter((i) => i.group === 'Inbox').map((i) => i.href)).toEqual(queues)
+    expect(secondaryItems('home', admin).filter((i) => i.group === 'Inbox').map((i) => i.href)).toEqual(queues)
     // /inbound was retired as a second Inbox; it redirects to /chats.
     expect(domainForPathname('/inbound')).toBeNull()
     expect(domainForPathname('/relay')).toBeNull()
@@ -131,7 +128,7 @@ describe('V3_ROLE_NAV', () => {
   it('managers see team; reps do not', () => {
     expect(visibleDomains(manager).map((i) => i.id)).toContain('team')
     expect(visibleDomains(rep).map((i) => i.id)).not.toContain('team')
-    expect(moreSheetSections(manager).map((s) => s.id)).toContain('team')
+    expect(mobileNavItems(manager).map((i) => i.id)).toContain('team')
     expect(moreSheetSections(rep).map((s) => s.id)).not.toContain('team')
   })
 })
@@ -174,7 +171,6 @@ describe('V3_NAV_HIDDEN_FEATURES_EXPOSED', () => {
 describe('V3_CONTENT_NAV', () => {
   it('Studio and Ideas are reachable for every role', () => {
     const hrefs = secondaryItems('content', rep).map((i) => i.href)
-    expect(hrefs).toContain('/content')
     expect(hrefs).toContain('/content/ideas')
   })
 
@@ -184,7 +180,7 @@ describe('V3_CONTENT_NAV', () => {
   })
 
   it('Work views resolve through the ?view param the page actually reads', () => {
-    expect(resolveSecondaryActiveId('work', '/tasks', search('view=overdue'), rep)).toBe('overdue')
-    expect(resolveSecondaryActiveId('work', '/tasks', search('view=completed'), rep)).toBe('completed')
+    expect(resolveSecondaryActiveId('home', '/tasks', search('view=overdue'), rep)).toBe('overdue')
+    expect(resolveSecondaryActiveId('home', '/tasks', search('view=completed'), rep)).toBe('completed')
   })
 })

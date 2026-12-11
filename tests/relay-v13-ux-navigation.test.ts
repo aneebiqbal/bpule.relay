@@ -73,7 +73,7 @@ describe('V13_OWNED_SURFACES_RAIL_VISIBILITY', () => {
 describe('V13_OWNED_SURFACES_MOBILE', () => {
   it('the More sheet never exposes Admin to a rep', () => {
     expect(moreSheetSections(rep).map((s) => s.id)).not.toContain('admin')
-    expect(mobileNavItems(rep).map((i) => i.id)).toEqual(['home', 'sales', 'jobs', 'inbox', 'more'])
+    expect(mobileNavItems(rep).map((i) => i.id)).toEqual(['home', 'sales', 'jobs', 'more'])
   })
 })
 
