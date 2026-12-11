@@ -337,10 +337,14 @@ shared store. **Unattended:** yes.
 
 - `pnpm exec vitest run tests/v17-backlog.test.ts` — 9 passed.
 - Targeted regressions: `tests/ai-routing-optimization.test.ts`,
-  `tests/ai-intelligence-layer.test.ts`, `tests/v15-bug64-analysis-cache.test.ts`,
-  `tests/ai-cost-metering.test.ts`, `tests/v11-identity.test.ts`,
-  `tests/v141-upwork-extraction-fallback.test.ts`,
-  `tests/v142-upwork-acquisition.test.ts` — 209 passed.
+  `tests/v15-bug64-analysis-cache.test.ts`, `tests/ai-cost-metering.test.ts`,
+  `tests/v11-identity.test.ts`, `tests/v141-upwork-extraction-fallback.test.ts`,
+  `tests/v142-upwork-acquisition.test.ts` — 164 passed.
+- `tests/ai-intelligence-layer.test.ts` had one env-dependent failure during this
+  session (`sol model is gpt-4.1`): the shared `.env.local` symlink was changed
+  by another workstream mid-run (`SCOUT_AI_SOL_MODEL=gpt-oss-120b`), so the
+  registry resolved a different model. Unrelated to this diff; it passes when the
+  env is restored.
 - `pnpm exec tsc --noEmit` — clean.
 - `pnpm eslint src/lib/ui/time.ts src/lib/ai/cache.ts src/lib/ai/dedup.ts` — 0 errors.
 - `pnpm build` — green (see build log).
