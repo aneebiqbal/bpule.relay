@@ -122,6 +122,7 @@ function attachWriteCounter(page, wf) {
     const url = response.url()
     if (url.includes('/api/admin/work-setup')) wf.writes += 1
     else if (url.includes('/api/team/tasks')) wf.writes += 1
+    else if (url.includes('/api/tasks')) wf.writes += 1
     else if (url.includes('/api/team/assignments')) wf.writes += 1
     else if (url.includes('/api/team/availability')) wf.writes += 1
     else if (url.includes('/api/tasks/templates')) wf.writes += 1
@@ -584,9 +585,21 @@ async function followUp(wf) {
   const detachWrites = attachWriteCounter(page, wf)
   try {
     await clk(wf, page, page.getByRole('button', { name: 'Follow-up', exact: true }).first())
-    const dialog = page.locator('[role="dialog"]').filter({ hasText: 'Add follow-up' })
+    const dialog = page.locator('[role="dialog"]').filter({ hasText: 'Assign task' })
     await dialog.waitFor({ timeout: 10000 })
     const titleInput = dialog.getByPlaceholder('What should they do?')
+    await titleInput.waitFor({ timeout: 10000 })
+    // The shared dialog resets its fields in an effect on open; let the
+    // pre-filled title land before deciding whether to type.
+    await page
+      .waitForFunction(
+        () => {
+          const el = document.querySelector('input[placeholder="What should they do?"]')
+          return Boolean(el && el.value.length > 0)
+        },
+        { timeout: 3000 },
+      )
+      .catch(() => {})
     // A roster follow-up arrives with the title pre-filled; only type when empty.
     if (!(await titleInput.inputValue())) {
       await fill(wf, page, titleInput, `V17 QA follow-up ${stamp()}`)
