@@ -26,6 +26,7 @@ import {
   type OperatingPolicy,
 } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
+import { isActiveRep } from '@/lib/coverage/access'
 import { deriveRepDayState } from '@/lib/rep-day/state-machine'
 import { syncOrganizationMailboxes } from '@/lib/email/sync'
 import { reconcileAcceptedSend } from '@/lib/email/reconcile'
@@ -359,16 +360,20 @@ export async function ensureRepDays(
   businessDate: string,
   policy: OperatingPolicy,
 ) {
-  const { data: reps, error } = await client
+  const { data: repRows, error } = await client
     .from('reps')
-    .select('id')
+    .select('id, active')
     .eq('organization_id', organizationId)
 
   if (error) {
     if (isMissingRelation(error)) return { reps: 0 }
     throw error
   }
-  if (!reps || reps.length === 0) return { reps: 0 }
+  // A deactivated rep gets no day row and therefore no work. Existing rows are
+  // never touched (the upsert ignores duplicates), so reactivation resumes on
+  // the next run without rewriting history.
+  const reps = ((repRows ?? []) as Array<{ id: string; active?: boolean | null }>).filter(isActiveRep)
+  if (reps.length === 0) return { reps: 0 }
 
   // A row created mid-day must reflect work that already happened. Otherwise a
   // rep who has been active all morning without a row would appear NOT_STARTED
@@ -750,18 +755,34 @@ async function closeMissedDays(
   return { closed }
 }
 
-async function prepareCarryover(
+export async function prepareCarryover(
   client: DbClient,
   policy: OperatingPolicy,
   organizationId: string,
   businessDate: string,
 ) {
   const rows = await loadRepDays(client, organizationId, businessDate)
+  // shortcut: 500-rep cap, matching every other roster read; raise together.
+  const { data: repRows, error: repError } = await client
+    .from('reps')
+    .select('id, active')
+    .eq('organization_id', organizationId)
+    .limit(500)
+  if (repError && !isMissingRelation(repError)) throw repError
+  const activeRepIds = new Set(
+    ((repRows ?? []) as Array<{ id: string; active?: boolean | null }>)
+      .filter(isActiveRep)
+      .map((rep) => rep.id),
+  )
+
   const nextDate = nextOperatingDay(policy, businessDate)
   let prepared = 0
 
   for (const row of rows) {
     if (!row.closed_at) continue
+    // Carryover is a newly generated day row: an inactive rep must not receive
+    // one. Their existing closed day is left exactly as it was.
+    if (!activeRepIds.has(row.rep_id)) continue
     const outstanding = row.shortfall?.commitments
     const carryover = {
       from: businessDate,

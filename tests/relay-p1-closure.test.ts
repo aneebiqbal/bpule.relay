@@ -68,7 +68,7 @@ describe('PROFILE_DETAIL_CAPABILITY_SPLIT', () => {
 
   it('target editing is gated separately from people management', () => {
     const view = read('src/components/team/team-profile-detail.tsx')
-    expect(view).toContain('canManageTargets && (\n          <ChannelTargetsEditor')
+    expect(view).toContain('canManageTargets && (\n          <ChannelTargetEditor')
   })
 })
 

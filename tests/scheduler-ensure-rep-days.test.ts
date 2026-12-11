@@ -117,4 +117,33 @@ describe('ensureRepDays', () => {
     expect(result.reps).toBe(0)
     expect(upserts).toHaveLength(0)
   })
+
+  it('creates no row for an inactive rep', async () => {
+    const { client, upserts } = fakeClient({
+      reps: [{ id: 'rep-1', active: true }, { id: 'rep-2', active: false }],
+    })
+
+    const result = await ensureRepDays(client as never, ORG, DATE, POLICY)
+
+    expect(result.reps).toBe(1)
+    expect(upserts[0].rows).toEqual([
+      { organization_id: ORG, rep_id: 'rep-1', business_date: DATE, state: 'NOT_STARTED' },
+    ])
+  })
+
+  it('resumes on the next run after reactivation, without duplicating', async () => {
+    const reps = [{ id: 'rep-1', active: false }]
+    const { client, upserts } = fakeClient({ reps })
+
+    const first = await ensureRepDays(client as never, ORG, DATE, POLICY)
+    expect(first.reps).toBe(0)
+    expect(upserts).toHaveLength(0)
+
+    reps[0].active = true
+    const second = await ensureRepDays(client as never, ORG, DATE, POLICY)
+    expect(second.reps).toBe(1)
+    expect(upserts[0].rows).toEqual([
+      { organization_id: ORG, rep_id: 'rep-1', business_date: DATE, state: 'NOT_STARTED' },
+    ])
+  })
 })

@@ -13,6 +13,7 @@ import { createServerSupabase } from '@/lib/supabase/server'
 import { currentInstant, orgDate } from './index'
 import {
   DEFAULT_POLICY,
+  normalizeHolidays,
   normalizePolicy,
   timeColumnToClock,
   type OperatingPolicy,
@@ -52,7 +53,7 @@ async function loadFromOrganizations(
 ): Promise<OperatingPolicy> {
   const { data } = await client
     .from('organizations')
-    .select('id, timezone, working_days')
+    .select('id, timezone, working_days, holidays')
     .eq('id', organizationId)
     .maybeSingle()
 
@@ -60,6 +61,7 @@ async function loadFromOrganizations(
     organizationId,
     timezone: (data?.timezone as string) || DEFAULT_POLICY.timezone,
     workingDays: Array.isArray(data?.working_days) ? (data.working_days as number[]) : undefined,
+    holidays: normalizeHolidays((data as { holidays?: unknown } | null)?.holidays),
     workdayStart: DEFAULT_POLICY.workdayStart,
     workdayEnd: DEFAULT_POLICY.workdayEnd,
     dailyResetTime: DEFAULT_POLICY.dailyResetTime,
@@ -67,6 +69,24 @@ async function loadFromOrganizations(
     targetPack: [],
     cutoverDate: DEFAULT_POLICY.cutoverDate,
   })
+}
+
+/**
+ * Holidays live on `organizations`, not on the operating-policy row, so the
+ * policy read merges them in. A missing organizations row (or a pre-migration
+ * database without the column) degrades to no holidays — the clock still works.
+ */
+async function loadHolidays(
+  client: DbClient,
+  organizationId: string,
+): Promise<OperatingPolicy['holidays']> {
+  const { data, error } = await client
+    .from('organizations')
+    .select('holidays')
+    .eq('id', organizationId)
+    .maybeSingle()
+  if (error) return []
+  return normalizeHolidays((data as { holidays?: unknown } | null)?.holidays)
 }
 
 export async function loadOperatingPolicy(
@@ -96,6 +116,7 @@ export async function loadOperatingPolicy(
     policy = await loadFromOrganizations(db, organizationId)
   } else {
     policy = rowToPolicy(data as Record<string, unknown>)
+    policy.holidays = await loadHolidays(db, organizationId)
   }
 
   cache.set(organizationId, { policy, expiresAt: Date.now() + TTL_MS })

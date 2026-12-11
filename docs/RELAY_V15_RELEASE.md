@@ -4,9 +4,15 @@ Baseline production `b44a932c`, `main` `426522cb`. Integration branch
 `feat/relay-v15`. No new version number. **Simplicity is the acceptance
 criterion.**
 
-Release candidate: `deeb2a2a7ab655ba956db46c57a3aa0d18069d7e` (`feat/relay-v15`).
-Integrated + verified release: `2d34ecda9edc1e2364600b92f9dd6d06ae8a9fd8` (V15
-fixes; `main` carries the release evidence on top).
+Release candidate (historical): `deeb2a2a7ab655ba956db46c57a3aa0d18069d7e`
+(`feat/relay-v15`). Integrated + verified release (historical):
+`2d34ecda9edc1e2364600b92f9dd6d06ae8a9fd8` (V15 fixes; `main` carries the release
+evidence on top).
+
+> **Live tip is authoritative.** `/api/version.sha` reports the deployed commit:
+> `f8360b105ac8806b0bdc1e7117d9ef372c01517e` (`/api/deploy-status` `state: live`,
+> verified 2026-12-12). The SHAs above are historical release evidence, preserved
+> verbatim in `docs/archive/RELAY_V15_V16_DEPLOY_EVIDENCE.md`.
 
 ## Why
 
@@ -117,43 +123,31 @@ security checks, 285 clicks, 84 s**, desktop 1440 + mobile 375. An earlier run
 that reported 26/27 was discarded — it executed against a stale server still
 serving the pre-V15 build.
 
-## Deployed
+## Deploy history (historical)
 
-Production `deeb2a2a7ab655ba956db46c57a3aa0d18069d7e` (`/api/deploy-status=live`).
-Deploy run `48763863663`: `v13-preflight: OK`, `applied=3 skipped=261 failed=0`,
-`missingMigrations: []`.
-
-Live smoke: login 200; `/dashboard`, `/team`, `/api/admin/health`, `/api/knowledge`,
-`/api/me/status`, `/api/eval/communication`, `/api/opportunities/recovery`,
-`/api/tasks` 200; `identityOrPermissionFalsePositives: 0`. Production nav is
-Today / Team / Sales / Projects / Studio, and `/team` renders the Team workspace
-(People / Profiles / Work).
-
-### Integrated release (2026-12-11)
-
-V15 was integrated and verified at code release
-`2d34ecda9edc1e2364600b92f9dd6d06ae8a9fd8`, then deployed. `main` is the
-canonical release authority; the live tip is reported by `/api/version.sha` and
-`/api/deploy-status` (`state: live`). Deploy run `48785284361` (`I APPROVE`):
+V15 deployed at `deeb2a2a7ab655ba956db46c57a3aa0d18069d7e` (deploy run
+`48763863663`: `v13-preflight: OK`, `applied=3 skipped=261 failed=0`,
+`missingMigrations: []`), and the integrated release deployed at
+`2d34ecda9edc1e2364600b92f9dd6d06ae8a9fd8` (deploy run `48785284361` (`I APPROVE`):
 `v13-preflight: OK`, `applied=0 skipped=264 failed=0`, `relay` pm2 online,
-scheduler timers listed.
+scheduler timers listed). The live smoke at the time was **22/22 checks**,
+desktop 1440 + mobile 375 (`scripts/qa/v15-production-smoke.mjs`, read-only).
 
-Authenticated production smoke (`scripts/qa/v15-production-smoke.mjs`,
-read-only): **22/22 checks** desktop 1440 + mobile 375 — login, `/dashboard`,
-`/team`, `/api/admin/health`, `/api/tasks`, `/api/knowledge`,
-`/api/eval/communication`, `/api/opportunities/recovery`, Team tabs, V15 nav, no
-horizontal overflow. The only console error is the documented, intermittent
-relative-time hydration warning (React #418), not a functional break.
+These SHAs are historical evidence only. **The current production tip is
+authoritative and reported by `/api/version.sha`** (`f8360b10…`, verified
+2026-12-12). Full historical deploy text:
+`docs/archive/RELAY_V15_V16_DEPLOY_EVIDENCE.md`.
 
 See `docs/v15/bugfix-addendum.md` for the completion addendum (Upwork cache salt,
 one-error policy, freshness enforcement, simplification, 27/27 acceptance).
 
 ## Owner actions
-1. Deploy through the authorized workflow (applies 3 migrations:
-   `20261222000000_v15_unified_task_assignment`,
+1. V15's three migrations
+   (`20261222000000_v15_unified_task_assignment`,
    `20261222010000_v15_team_rep_active`,
-   `20261223000000_v15_profiles_optional_owner`).
-2. Apply the five contaminated style cards and the Upwork fit backfill (carried
-   over from V14.2).
-3. Approve the one PostgreSQL restart for `archive_mode=on` and the offsite
-   target, then drill a restore.
+   `20261223000000_v15_profiles_optional_owner`) were applied in the V15 deploy
+   (`applied=3 ... failed=0`); confirm `missingMigrations: []` on the next run.
+2. The remaining owner-gated actions — five contaminated style cards, Upwork fit
+   backfill, the one PostgreSQL restart for `archive_mode=on` + offsite target,
+   the restore drill, eval-cron org, and the obsolete Vercel integrations — are
+   the prioritized backlog in `docs/RELAY_V15_BACKLOG.md`.

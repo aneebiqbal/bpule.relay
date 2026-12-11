@@ -29,6 +29,12 @@ export interface TargetPackEntry {
   unit: 'count' | 'percent'
 }
 
+/** One organization-wide non-working day, durable on `organizations.holidays`. */
+export interface OrgHoliday {
+  date: string
+  label?: string
+}
+
 export interface OperatingPolicy {
   organizationId: string
   timezone: string
@@ -37,6 +43,8 @@ export interface OperatingPolicy {
   /** 'HH:MM' 24-hour, organization-local. */
   workdayEnd: string
   workingDays: number[]
+  /** Organization-wide closures; a holiday is never a working day. */
+  holidays: OrgHoliday[]
   /** 'HH:MM' 24-hour, organization-local. */
   dailyResetTime: string
   warningThresholds: WarningThresholds
@@ -59,6 +67,7 @@ export const DEFAULT_POLICY: OperatingPolicy = {
   workdayStart: '09:00',
   workdayEnd: '18:00',
   workingDays: [1, 2, 3, 4, 5],
+  holidays: [],
   dailyResetTime: '00:00',
   warningThresholds: DEFAULT_WARNING_THRESHOLDS,
   targetPack: [],
@@ -128,6 +137,27 @@ function normalizePack(raw: unknown): TargetPackEntry[] {
   return out
 }
 
+/**
+ * Keep valid, unique, chronological holidays and drop everything else. The
+ * canonical store is a JSONB array, so a malformed entry must never break the
+ * working-day calculation.
+ */
+export function normalizeHolidays(raw: unknown): OrgHoliday[] {
+  if (!Array.isArray(raw)) return []
+  const byDate = new Map<string, string | undefined>()
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue
+    const row = entry as Record<string, unknown>
+    if (typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) continue
+    if (byDate.has(row.date)) continue
+    const label = typeof row.label === 'string' && row.label.trim() ? row.label.trim() : undefined
+    byDate.set(row.date, label)
+  }
+  return [...byDate.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([date, label]) => (label ? { date, label } : { date }))
+}
+
 /** Coerce a database row (or partial config) into a complete policy. */
 export function normalizePolicy(input: Partial<OperatingPolicy> & { organizationId?: string }): OperatingPolicy {
   const start = parseClock(input.workdayStart) ?? parseClock(DEFAULT_POLICY.workdayStart)!
@@ -143,6 +173,7 @@ export function normalizePolicy(input: Partial<OperatingPolicy> & { organization
     workdayStart: formatClock(Math.min(start, end - 1)),
     workdayEnd: formatClock(Math.max(end, start + 1)),
     workingDays: workingDays.length > 0 ? [...new Set(workingDays)].sort() : DEFAULT_POLICY.workingDays,
+    holidays: normalizeHolidays(input.holidays),
     dailyResetTime: formatClock(parseClock(input.dailyResetTime) ?? 0),
     warningThresholds: normalizeThresholds(input.warningThresholds),
     targetPack: normalizePack(input.targetPack),
@@ -169,6 +200,7 @@ export function validatePolicyInput(input: {
   workdayStart?: unknown
   workdayEnd?: unknown
   workingDays?: unknown
+  holidays?: unknown
 }): string | null {
   if (input.timezone !== undefined) {
     if (typeof input.timezone !== 'string' || !input.timezone.trim()) return 'A timezone is required.'
@@ -188,6 +220,21 @@ export function validatePolicyInput(input: {
     }
     if (input.workingDays.some((day) => !Number.isInteger(day) || day < 0 || day > 6)) {
       return 'Working days must be between Sunday (0) and Saturday (6).'
+    }
+  }
+
+  if (input.holidays !== undefined) {
+    if (!Array.isArray(input.holidays)) return 'Holidays must be a list.'
+    const seen = new Set<string>()
+    for (const entry of input.holidays) {
+      if (!entry || typeof entry !== 'object') return 'Each holiday needs a date.'
+      const row = entry as Record<string, unknown>
+      if (typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) {
+        return 'Holiday dates must be YYYY-MM-DD.'
+      }
+      if (seen.has(row.date)) return `Duplicate holiday date: ${row.date}`
+      seen.add(row.date)
+      if (row.label != null && typeof row.label !== 'string') return 'Holiday labels must be text.'
     }
   }
 

@@ -548,35 +548,33 @@ export function SetupAssistant({
         if (!canManageTargets) {
           log.push(`${selected.identityName}: target not written (MANAGE_TEAM_TARGETS required)`)
         } else {
-          const target = await fetch('/api/admin/targets', {
+          const primary = primaryRepId || operatorIds[0]
+          const shares = Object.entries(allocations)
+            .filter(([, value]) => (Math.round(Number(value)) || 0) > 0)
+            .map(([repId, value]) => ({ activityType: metric, repId, targetCount: Math.round(Number(value)) }))
+          const target = await fetch('/api/admin/work-setup', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              repId: primaryRepId || operatorIds[0],
-              revenueIdentityId: selected.identityId,
-              activityType: metric,
-              targetCount: guideTarget,
+              identityId: selected.identityId,
+              primaryRepId: primary,
+              operators: operatorIds
+                .filter((id) => id !== primary)
+                .map((id, index) => ({ repId: id, priority: index + 1 })),
+              backups: backupIds
+                .filter((id) => id !== primary && !operatorIds.includes(id))
+                .map((id, index) => ({ repId: id, priority: index + 1 })),
+              targets: [{ activityType: metric, targetCount: guideTarget }],
+              // Omitted when there is no split, so an existing share set is
+              // left exactly as it was (the old allocation call was skipped).
+              ...(shares.length > 0 ? { allocations: shares } : {}),
             }),
           })
           const targetBody = await target.json().catch(() => ({}))
           if (!target.ok) {
             log.push(`${selected.identityName}: target failed (${targetBody.error ?? 'error'})`)
           } else {
-            const plan = targetBody.target ?? (Array.isArray(targetBody.targets) ? targetBody.targets[0] : null)
-            const shares = Object.entries(allocations)
-              .filter(([, value]) => (Math.round(Number(value)) || 0) > 0)
-              .map(([repId, value]) => ({ repId, targetCount: Math.round(Number(value)) }))
-            if (plan?.id && shares.length > 0) {
-              const alloc = await fetch(`/api/admin/targets/${plan.id}/allocations`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ mode: 'allocated', allocations: shares }),
-              })
-              const allocBody = await alloc.json().catch(() => ({}))
-              log.push(`${selected.identityName}: ${alloc.ok ? 'targets allocated' : `allocation failed (${allocBody.error ?? 'error'})`}`)
-            } else {
-              log.push(`${selected.identityName}: target set`)
-            }
+            log.push(`${selected.identityName}: ${shares.length > 0 ? 'targets allocated' : 'target set'}`)
           }
         }
       }
@@ -632,14 +630,24 @@ export function SetupAssistant({
         }
       }
       for (const row of preview.targets) {
-        const res = await fetch('/api/admin/targets', {
+        const assignment = preview.assignments.find((a) => a.profileId === row.profileId)
+        const account = accounts.find((a) => a.profileId === row.profileId)
+        const primary = assignment?.primaryRepId || account?.primary?.repId || row.allocations[0]?.repId || ''
+        const operators = (assignment?.operators ?? account?.operators ?? [])
+          .filter((seat) => seat.repId !== primary)
+          .map((seat, index) => ({ repId: seat.repId, priority: index + 1 }))
+        const backups = (assignment?.backups ?? account?.backups ?? [])
+          .filter((seat) => seat.repId !== primary && !operators.some((op) => op.repId === seat.repId))
+          .map((seat, index) => ({ repId: seat.repId, priority: index + 1 }))
+        const res = await fetch('/api/admin/work-setup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            repId: row.allocations[0]?.repId ?? preview.assignments.find((a) => a.profileId === row.profileId)?.primaryRepId,
-            revenueIdentityId: row.identityId,
-            activityType: row.activityType,
-            targetCount: row.targetCount,
+            identityId: row.identityId,
+            primaryRepId: primary,
+            operators,
+            backups,
+            targets: [{ activityType: row.activityType, targetCount: row.targetCount }],
           }),
         })
         const body = await res.json().catch(() => ({}))

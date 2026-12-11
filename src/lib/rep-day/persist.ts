@@ -66,6 +66,17 @@ export async function checkInRepDay(input: {
     return { ok: true, checkInAt: existing.check_in_at as string }
   }
 
+  // A deactivated rep must not open a daily record (or reopen an old one).
+  const { data: rep } = await supabase
+    .from('reps')
+    .select('active')
+    .eq('id', input.repId)
+    .eq('organization_id', input.organizationId)
+    .maybeSingle()
+  if (rep && rep.active === false) {
+    return { ok: false, checkInAt: null, error: 'Rep is not active.' }
+  }
+
   const checkInAt = input.now.toISOString()
   if (existing) {
     const { error } = await supabase

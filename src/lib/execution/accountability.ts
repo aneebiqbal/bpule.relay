@@ -3,6 +3,7 @@ import { isPlanEffectiveOn } from '@/lib/targets/load-plan-progress'
 import type { TargetOverride } from '@/lib/targets/schedule'
 import { countOverdueAssignedByRep } from '@/lib/tasks/assigned-tasks'
 import { loadIdentityChains } from '@/lib/profiles/chain'
+import { isActiveRep } from '@/lib/coverage/access'
 
 /**
  * The ONE daily accountability projection.
@@ -154,7 +155,7 @@ export async function loadAccountabilityLanes(
   client: DbClient,
   input: { orgId: string; businessDate: string },
 ): Promise<AccountabilityLane[]> {
-  const [plansRes, allocationsRes, accountabilityRes, identitiesRes, overridesRes] = await Promise.all([
+  const [plansRes, allocationsRes, accountabilityRes, identitiesRes, overridesRes, repsRes] = await Promise.all([
     client
       .from('daily_target_plans')
       .select('id, revenue_identity_id, activity_type, target_count, targetable, effective_from, effective_until, active')
@@ -185,12 +186,28 @@ export async function loadAccountabilityLanes(
       .select('revenue_identity_id, activity_type, effective_from, effective_until, target_count, reason')
       .eq('organization_id', input.orgId)
       .limit(5000),
+    // Expectations belong to active reps only. A deactivated seat or allocation
+    // is not a requirement; their completed work is still attributed below.
+    // shortcut: 500-rep cap, matching every other roster read; raise together.
+    client
+      .from('reps')
+      .select('id, active')
+      .eq('organization_id', input.orgId)
+      .limit(500),
   ])
   if (plansRes.error) throw plansRes.error
   if (allocationsRes.error && !isMissingRelation(allocationsRes.error)) throw allocationsRes.error
   if (accountabilityRes.error) throw accountabilityRes.error
   if (identitiesRes.error) throw identitiesRes.error
   if (overridesRes.error && !isMissingRelation(overridesRes.error)) throw overridesRes.error
+  // `reps` is required by the rest of this read; a failure must not silently
+  // drop every expectation.
+  if (repsRes.error) throw repsRes.error
+  const activeRepIds = new Set(
+    ((repsRes.data ?? []) as Array<{ id: string; active?: boolean | null }>)
+      .filter(isActiveRep)
+      .map((rep) => rep.id),
+  )
 
   const plans = ((plansRes.data ?? []) as PlanRow[]).filter((row) =>
     isPlanEffectiveOn(
@@ -224,7 +241,7 @@ export async function loadAccountabilityLanes(
     seatsByIdentity.set(identityId, [
       ...(chain.primaryRepId ? [chain.primaryRepId] : []),
       ...chain.operators.map((seat) => seat.repId),
-    ])
+    ].filter((repId) => activeRepIds.has(repId)))
   }
 
   const allocationsByPlan = new Map<string, AccountabilityAllocation[]>()
@@ -256,7 +273,9 @@ export async function loadAccountabilityLanes(
     // A pause is no expectation: the lane contributes nothing and its
     // allocations are inert. An exception replaces only that day's count.
     const targetCount = override ? (override.target_count ?? 0) : plan.target_count
-    const allocations = paused ? [] : (allocationsByPlan.get(plan.id) ?? [])
+    const allocations = paused
+      ? []
+      : (allocationsByPlan.get(plan.id) ?? []).filter((row) => activeRepIds.has(row.repId))
     const contributions = contributionsByLane.get(`${plan.revenue_identity_id}:${plan.activity_type}`) ?? []
     const completed = completedByLane.get(`${plan.revenue_identity_id}:${plan.activity_type}`) ?? 0
     return {

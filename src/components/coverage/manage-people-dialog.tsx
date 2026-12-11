@@ -149,21 +149,30 @@ export function ManagePeopleDialog({
       const body = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(body.error ?? 'Could not save the team.')
       // Channel targets are prompted with the channel's defaults. The plan is
-      // channel-owned; the primary rep is the assignee of record.
-      const targetFailures: string[] = []
-      for (const row of channelPack) {
-        const targetCount = targets[row.activityType] ?? row.targetCount
-        if (targetCount <= 0) continue
-        const targetRes = await fetch('/api/admin/targets', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ repId: primary, revenueIdentityId: identityId, activityType: row.activityType, targetCount }),
-        })
-        const targetBody = await targetRes.json().catch(() => ({}))
-        if (!targetRes.ok) targetFailures.push(`${row.activityType}: ${targetBody.error ?? `HTTP ${targetRes.status}`}`)
-      }
-      if (targetFailures.length > 0) {
-        setError(`People saved, but targets were not: ${targetFailures.join('; ')}`)
+      // channel-owned; the primary rep is the assignee of record. Targets go
+      // through the ONE canonical writer, carrying the full seat chain just
+      // saved so Work Setup upserts the plan instead of replacing the chain.
+      const lanes = channelPack
+        .map((row) => ({ activityType: row.activityType, targetCount: targets[row.activityType] ?? row.targetCount }))
+        .filter((row) => row.targetCount > 0)
+      const targetRes = await fetch('/api/admin/work-setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          identityId,
+          primaryRepId: primary,
+          operators: operatorIds
+            .filter((id) => id !== primary)
+            .map((id, index) => ({ repId: id, priority: index + 1 })),
+          backups: backupIds
+            .filter((id) => id !== primary && !operatorIds.includes(id))
+            .map((id, index) => ({ repId: id, priority: index + 1 })),
+          targets: lanes,
+        }),
+      })
+      const targetBody = await targetRes.json().catch(() => ({}))
+      if (!targetRes.ok) {
+        setError(`People saved, but targets were not: ${targetBody.error ?? `HTTP ${targetRes.status}`}`)
         return
       }
       setSaved(true)

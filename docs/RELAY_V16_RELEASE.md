@@ -1,19 +1,21 @@
 # Relay V16 — Final Simplicity Closure
 
-Baseline: production and `main` = `ce17df794d1d8d64bc4cac0557eb646a42015749` (V15, live).
-Integration branch `feat/relay-v16`. **No new major version, no speculative
-features.** Simplicity is the release criterion.
+Baseline (historical): production and `main` =
+`ce17df794d1d8d64bc4cac0557eb646a42015749` (V15, live). Integration branch
+`feat/relay-v16`. **No new major version, no speculative features.** Simplicity
+is the release criterion.
 
-Production SHA: `f72b8ced95e6886059d419705204d6d70158f532` (`/api/deploy-status=live`)
-Release candidate SHA: `f72b8ced95e6886059d419705204d6d70158f532` (`main`)
+Release candidate (historical): `f72b8ced95e6886059d419705204d6d70158f532`.
+Deploy run `48817109946` (historical): `v13-preflight: OK`, `applied=1
+skipped=264 failed=0`, `missingMigrations: []`; live smoke 200s and
+`identityOrPermissionFalsePositives: 0` at the time.
 
-Deploy run `48817109946`: `v13-preflight: OK`, `applied=1 skipped=264 failed=0`,
-`missingMigrations: []`. Live smoke: login 200; `/dashboard`, `/team`,
-`/api/admin/health`, `/api/knowledge`, `/api/me/status`,
-`/api/eval/communication`, `/api/opportunities/recovery`, `/api/tasks` 200;
-`identityOrPermissionFalsePositives: 0`; production nav is
-Today / Team / Sales / Projects / Studio and `/team` renders People / Profiles /
-Work with zero horizontal overflow.
+> **Live tip is authoritative.** `/api/version.sha` =
+> `f8360b105ac8806b0bdc1e7117d9ef372c01517e` (`/api/deploy-status` `state: live`,
+> verified 2026-12-12). The release-candidate SHA and deploy run above are
+> historical evidence, preserved in
+> `docs/archive/RELAY_V15_V16_DEPLOY_EVIDENCE.md`.
+
 ## Why
 
 V15 consolidated the product around one Team workspace. V16 closes the
@@ -84,7 +86,7 @@ branch adds the workstream code):
 | Targeted regressions | 11 files / 130 tests passed (target plans, default targets, coverage idempotence, coverage contracts, suppression, inbound provenance, sender routing, assignment writers, team command center, product/email/cross-surface contracts) |
 | `v15-journey.mjs` re-run on the V15 baseline | 21/22 steps, 1/2 security — step 22 `/jobs` and the cross-tenant login are dev-server timing flakes; `/jobs` renders correctly on the production build. See integration notes. |
 | `v16-journey.mjs` dry run on the V15 baseline | 30/34 steps, 3/5 security. Steps 1–25, 27–28, 32–34 pass. The 4 step failures are 2 V16-feature gaps (29 persisted overrides, 31 transfer endpoint — both expected without the workstream code) and 2 shared-staging-DB pollution cases (26 fixture lead status/messages, 30 admin already inactive). The 2 security failures are the same polluted lead. Run: `qa-artifacts/v16/journey-2026-12-11T11-47-54-014Z/`. |
-| 27-requirement V16 journey (integrated) | **34/34 steps pass, 5/5 security checks**, 37 clicks, ~96 s, desktop 1440 + mobile 375. Run: `qa-artifacts/v16/journey-2026-12-11T15-26-55-041Z/`. |
+| 27-requirement V16 journey (integrated) | **34/34 steps pass, 5/5 security checks**, 43 clicks, ~125 s, desktop 1440 + mobile 375. Run: `qa-artifacts/v16/journey-2026-12-11T20-11-33-620Z/`. |
 | Security checks (integrated) | **5/5**: unauthenticated access, cross-tenant access, role escalation, sender-identity provenance, communication suppression. |
 
 ## Usability — measured from `/team` (real Better Auth, pointer clicks only)
@@ -133,15 +135,19 @@ a first-party quote so each historical invariant is still exercised
 
 ## Owner actions
 
-1. Deploy through the authorized production workflow. Apply the V16
-   migrations (`20261225000000_v16_*` and later) and confirm
-   `missingMigrations: []` and `failed=0` in the deploy run.
-2. Re-run `node scripts/qa/v16-journey.mjs` against the deployed build and
-   attach `qa-artifacts/v16/journey-*/` to the release record. All 27
-   requirements plus steps 28–34 must pass, with 5/5 security checks.
-3. Confirm no external message was sent and no real application was submitted
-   during acceptance (the journey cancels the invitation and only renders the
-   Upwork / opportunity surfaces).
+1. V16 is live at `f8360b10…` (verified 2026-12-12). The V16 migrations
+   (`20261225000000_v16_*` and later) were applied in the V16 deploy (run
+   `48817109946`: `applied=1 skipped=264 failed=0`, `missingMigrations: []`);
+   `f8360b10` is a descendant and carries them. Confirm `missingMigrations: []`
+   on the next deploy run.
+2. The integrated journey has been re-run (34/34 steps, 5/5 security); attach
+   `qa-artifacts/v16/journey-2026-12-11T20-11-33-620Z/` to the release record.
+   The journey cancels the invitation and only renders the Upwork / opportunity
+   surfaces — no external message, no real application.
+3. Remaining owner-gated actions are carried over to
+   `docs/RELAY_V15_BACKLOG.md`: five contaminated style cards, Upwork fit
+   backfill, the one PostgreSQL restart for `archive_mode=on` + offsite target,
+   the restore drill, eval-cron org, and the obsolete Vercel integrations.
 
 ## Known limits / carry-over
 
@@ -154,15 +160,16 @@ a first-party quote so each historical invariant is still exercised
   required for BUG-65's single-presenter guarantee.
 - The V16 journey's transfer step omits `businessDate` (matching the Team
   transfer action, which moves all open work); the parameter is unit-covered.
-- Carried over from V15: the five contaminated style cards, the Upwork fit
-  backfill, the one PostgreSQL restart for `archive_mode=on` + offsite target,
-  `RELAY_EVAL_ORGANIZATION_ID`, and the two obsolete Vercel integrations.
+- Carried over from V15 (owner-gated; see `docs/RELAY_V15_BACKLOG.md`): the five
+  contaminated style cards, the Upwork fit backfill, the one PostgreSQL restart
+  for `archive_mode=on` + offsite target, `RELAY_EVAL_ORGANIZATION_ID`, and the
+  two obsolete Vercel integrations.
 
 ## Blockers / integration notes
 
-- The V16 journey is written and syntax-checked but has not been run against
-  the integrated build (no V16 code was committed in any worktree when this
-  was written). Steps 28–31 target the agreed contract surfaces.
+- The V16 journey has been run against the integrated build: **34/34 steps, 5/5
+  security checks** (`qa-artifacts/v16/journey-2026-12-11T20-11-33-620Z/`),
+  superseding the earlier baseline dry run (30/34, 3/5).
 - Baseline gates on `feat/v16-release`: `tsc` clean, `lint` 0 errors (804
   pre-existing warnings), `build` green, 11 targeted test files / 130 tests
   passed. The worktree `node_modules` is a symlink; Turbopack rejects it, so
@@ -173,8 +180,9 @@ a first-party quote so each historical invariant is still exercised
   are dev-server timing flakes; `/jobs` renders correctly on the production
   build. `v16-journey.mjs` uses the robust login and asserts
   `/opportunities` + `/upwork`.
-- Baseline bug for V16 to close: the profile-detail Add-channel dialog posts
-  to `/api/admin/revenue-identities`, which maps `direct_apply` /
-  `easy_apply` to `other`. The journey adds apply channels through
+- Still open: the profile-detail Add-channel dialog posts to
+  `/api/admin/revenue-identities`, which maps `direct_apply` / `easy_apply` to
+  `other`. The journey adds apply channels through
   `/api/team/profiles/[id]/channels` instead. See
-  `docs/v16/acceptance-map.md` integration note 4.
+  `docs/v16/acceptance-map.md` integration note 4; tracked in
+  `docs/RELAY_V15_BACKLOG.md`.

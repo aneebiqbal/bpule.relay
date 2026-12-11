@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { personNameFromProfile } from '@/lib/profiles/person-name'
 import { normalizeChannel } from '@/lib/profiles/channel'
@@ -76,11 +76,41 @@ describe('TARGET_EDITOR_SCOPED_BY_REP_IDENTITY_ACTIVITY', () => {
     expect(source).toContain('row.targetable')
   })
 
-  it('admin targets returns only executable lanes', () => {
-    const source = read('src/app/api/admin/targets/route.ts')
-    expect(source).toContain('primaryByProfileRep')
-    expect(source).toContain('coveredByProfileRep')
-    expect(source).toContain('executableTargets')
+  it('work setup reads lanes through the canonical execution scope', () => {
+    const source = read('src/lib/operations/work-setup.ts')
+    expect(source).toContain('getAccountabilityLedger')
+  })
+
+  it('the legacy parallel target route is deleted', () => {
+    expect(existsSync(join(process.cwd(), 'src/app/api/admin/targets/route.ts'))).toBe(false)
+    expect(existsSync(join(process.cwd(), 'src/app/api/admin/targets/[id]/route.ts'))).toBe(false)
+    expect(existsSync(join(process.cwd(), 'src/app/api/admin/targets/[id]/allocations/route.ts'))).toBe(false)
+  })
+})
+
+describe('ONE_TARGET_WRITER', () => {
+  it('the setup surfaces write targets only through work-setup', () => {
+    for (const rel of [
+      'src/components/team/setup-assistant.tsx',
+      'src/components/team/rep-operating-plan.tsx',
+      'src/components/coverage/manage-people-dialog.tsx',
+    ]) {
+      const source = read(rel)
+      expect(source, rel).not.toContain('/api/admin/targets')
+      expect(source, rel).toContain('/api/admin/work-setup')
+    }
+  })
+
+  it('the migrated writes carry the account identity and a primary operator', () => {
+    for (const rel of [
+      'src/components/team/setup-assistant.tsx',
+      'src/components/team/rep-operating-plan.tsx',
+      'src/components/coverage/manage-people-dialog.tsx',
+    ]) {
+      const source = read(rel)
+      expect(source, rel).toContain('identityId')
+      expect(source, rel).toContain('primaryRepId')
+    }
   })
 })
 

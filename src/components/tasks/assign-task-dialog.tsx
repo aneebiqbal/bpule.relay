@@ -12,6 +12,7 @@ const KINDS: Array<{ value: AssignedTaskKind; label: string }> = [
   { value: 'CALL', label: 'Call' },
   { value: 'RESEARCH', label: 'Research' },
   { value: 'PREPARE_PROPOSAL', label: 'Prepare proposal' },
+  { value: 'FOLLOW_UP', label: 'Follow-up' },
   { value: 'ADMIN', label: 'Admin' },
   { value: 'CUSTOM', label: 'Custom' },
 ]

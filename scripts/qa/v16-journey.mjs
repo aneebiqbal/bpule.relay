@@ -837,9 +837,9 @@ await securityCheck('cross-tenant-access', 'Cross-tenant API reads are denied', 
 })
 
 await securityCheck('role-escalation', 'A member cannot escalate into manager APIs', async () => {
-  const targets = await rep.api('/api/admin/targets', {
+  const targets = await rep.api('/api/admin/work-setup', {
     method: 'POST',
-    body: JSON.stringify({ revenueIdentityId: P_LINKED, activityType: 'application', targetCount: 999 }),
+    body: JSON.stringify({ identityId: P_LINKED, primaryRepId: P_LINKED, targets: [{ activityType: 'application', targetCount: 999 }] }),
   })
   assert(targets.status === 403 || targets.status === 401, `member wrote targets (HTTP ${targets.status})`)
   const onboarding = await rep.api('/api/team/profile-onboarding', {
