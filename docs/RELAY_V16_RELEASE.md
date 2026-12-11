@@ -4,8 +4,16 @@ Baseline: production and `main` = `ce17df794d1d8d64bc4cac0557eb646a42015749` (V1
 Integration branch `feat/relay-v16`. **No new major version, no speculative
 features.** Simplicity is the release criterion.
 
-Production SHA: `__PRODUCTION_SHA__` (orchestrator fills)
-Release candidate SHA: `__INTEGRATION_SHA__` (orchestrator fills)
+Production SHA: `f72b8ced95e6886059d419705204d6d70158f532` (`/api/deploy-status=live`)
+Release candidate SHA: `f72b8ced95e6886059d419705204d6d70158f532` (`main`)
+
+Deploy run `48817109946`: `v13-preflight: OK`, `applied=1 skipped=264 failed=0`,
+`missingMigrations: []`. Live smoke: login 200; `/dashboard`, `/team`,
+`/api/admin/health`, `/api/knowledge`, `/api/me/status`,
+`/api/eval/communication`, `/api/opportunities/recovery`, `/api/tasks` 200;
+`identityOrPermissionFalsePositives: 0`; production nav is
+Today / Team / Sales / Projects / Studio and `/team` renders People / Profiles /
+Work with zero horizontal overflow.
 ## Why
 
 V15 consolidated the product around one Team workspace. V16 closes the
