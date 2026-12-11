@@ -11,7 +11,7 @@ import { deriveConversationPresence, deriveRelationshipDisplayState } from '@/li
 import { extractBuyerRequests } from '@/lib/relay/buyer-request-plan'
 import { buildRevenueStrategy, sourceFromCanonical } from '@/lib/relay/revenue-strategy'
 import { imageRegenerationOutcome } from '@/lib/content/image-failure'
-import type { CanonicalProspectIntelligence } from '@/lib/intelligence-v2/types'
+import type { CanonicalProspectIntelligence, EvidenceEntry } from '@/lib/intelligence-v2/types'
 import type { LeadDetail } from '@/lib/store/types'
 
 function makeLead(fixture: RelayRegressionFixture): LeadDetail {
@@ -65,6 +65,24 @@ function minimalCanonical(fixture: RelayRegressionFixture): CanonicalProspectInt
   const explicitAsk = /\b(looking for an external|need an external|engage an external|want to engage an external|external (team|agency|partner|development team|software team|engineering team))\b/i.test(
     fixture.source,
   )
+  // ENH-04: outreach needs a verified-recent trigger. A fixture whose invariant
+  // is that a real in-window ask earns outreach carries its own ask as a dated
+  // ledger entry; undated scraped text alone stays non-triggering.
+  const outreachQuote = fixture.expected.messageRecommended === true
+    ? (fixture.source.split('\n').map((line) => line.trim()).find((line) => /\bexternal\b/i.test(line)) ?? null)
+    : null
+  const outreachEvidence: EvidenceEntry[] = outreachQuote
+    ? [{
+        signal: outreachQuote,
+        source: 'pasted_text',
+        evidenceType: 'FACT',
+        ownership: 'BUYER_INTENT',
+        confidence: 'HIGH',
+        safeForOutreach: true,
+        verbatimQuote: outreachQuote,
+        temporalScope: 'CURRENT',
+      }]
+    : []
   return {
     version: 'relay_qualification_v2',
     intelligenceRunId: fixture.id,
@@ -96,7 +114,7 @@ function minimalCanonical(fixture: RelayRegressionFixture): CanonicalProspectInt
       needOwnershipSummary: { dominant: 'UNKNOWN', counts: { SELF_NEED: 0, CUSTOMER_NEED: 0, MARKET_PROBLEM: 0, SERVICE_OFFERING: 0, PRODUCT_PROBLEM: 0, EMPLOYER_NEED: 0, UNKNOWN: 0 } },
     },
     rawSource: { rawInput: fixture.source, sourceType: 'mixed', sourceUrl: null, profileUrl: null, companyUrl: null, jobUrl: null, postUrls: [], rawPosts: [], rawJobDescription: null, rawProfileText: null, rawCompanyText: null, capturedAt: new Date().toISOString() },
-    evidenceLedger: [],
+    evidenceLedger: outreachEvidence,
     remoteEligibility: { workplaceType: 'REMOTE', remoteScope: 'UNKNOWN', eligibility: 'ELIGIBLE', reason: '', evidence: [] },
     extractionCompleteness: { score: 0, presentFields: [], missingFields: [], weakFields: [], repairAttempted: false, repairImproved: false, sourceUrlsFound: [], urlsPreserved: [] },
     rescoreEvents: [],
