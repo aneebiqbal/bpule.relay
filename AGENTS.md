@@ -33,3 +33,45 @@ Rules:
 - If an owner-controlled action blocks deployment, finish all independent work
   and report the exact blocker.
 
+# Relay operating policy (permanent)
+
+## Product rules
+
+- Team (`/team`) is the canonical management workspace; Today (`/dashboard`) is
+  the daily execution workspace.
+- Preserve exactly one canonical authority per domain. No duplicate editors,
+  writers or management modules.
+- No unnecessary navigation. No speculative dashboards.
+- Preserve existing intelligence, commercial workflows and security.
+
+## Continuous engineering
+
+For every confirmed defect or approved requirement:
+
+1. Reproduce.
+2. Identify the root cause.
+3. Fix the canonical implementation.
+4. Run targeted regressions.
+5. Verify actual browser behavior.
+6. Integrate.
+7. Merge to `main`.
+8. Deploy through the authorized workflow.
+9. Verify production.
+10. Update the backlog.
+
+Never accumulate completed work in unreleased branches. Do not run the entire
+test suite for minor changes. Do not invent engineering work when the backlog is
+empty. No feature expansion without a clear operational requirement.
+
+## Operational owner actions (authorization-gated)
+
+- Five-style-card remediation.
+- Historical Upwork fit backfill.
+- PostgreSQL PITR restart.
+- Encrypted offsite backup destination.
+- Restore drill.
+- Removal of obsolete Vercel GitHub integrations.
+
+Keep eval cron disabled unless an authorized organization is configured.
+
+

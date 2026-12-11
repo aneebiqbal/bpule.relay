@@ -3,7 +3,7 @@
 Integration branch `feat/relay-v15`. Simplicity is the acceptance criterion.
 Status: **integrated, verified, merged to `main`, deployed and verified in
 production.** The live tip is authoritative: `/api/version.sha` =
-`f8360b105ac8806b0bdc1e7117d9ef372c01517e` (`/api/deploy-status` `state: live`,
+`93594b759b0b544ccafb514567ba56116d5af0e2` (`/api/deploy-status` `state: live`,
 verified 2026-12-12). Historical deploy evidence:
 `docs/archive/RELAY_V15_V16_DEPLOY_EVIDENCE.md`.
 
@@ -25,10 +25,10 @@ verified 2026-12-12). Historical deploy evidence:
 | Requirement | Landing surface |
 |---|---|
 | Add rep / invite / role / activate | `/team` People tab → `api/team/people` |
-| Create profile (one compact form) | `/team` Profiles tab → `api/team/profiles` |
+| Create profile (one compact form) | `/team` Profiles tab → `api/team/profile-onboarding` |
 | Assign profile / backup | `/team` Profiles inline selects |
 | Add LinkedIn / Upwork / Email / WhatsApp / Other | `/team` Profiles → Add channel |
-| Daily targets, custom activity types | `/admin/channels/[identityId]` + `channel-target-editor.tsx` |
+| Daily targets, custom activity types | `/team` Profiles → `channel-target-editor.tsx` → `api/admin/work-setup` |
 | Assign / edit / reassign / bulk tasks | `/team` Work tab + `/tasks` |
 | Recurrence, templates, duplicate | `api/tasks/*` (idempotent `<template>:<date>:<rep>`) |
 | Rep sees work, one next action, log completion | `/dashboard` → `rep-today-surface.tsx` |
@@ -73,6 +73,18 @@ verified 2026-12-12). Historical deploy evidence:
    confirms; attribution and completed-work history preserved.
 10. **Admin Control Center** reduced to Issues & Data; the duplicate Profiles/Team
     tabs and dead admin team-command surfaces were removed.
+11. **Legacy target authorities retired** — `/api/admin/targets*` deleted;
+    setup-assistant, rep-operating-plan and manage-people-dialog write through
+    `saveWorkSetup`. One target authority.
+12. **Profile Intelligence is enrichment-only** — CV batch, merge, enrich and a
+    read-only identity picker; the duplicate People management tab is gone.
+13. **Holidays** managed inside `/team` → Schedule; `organizations.holidays` is
+    honoured by the working-day clock; closures and exceptions persist.
+14. **Inactive employees** — `ensureRepDays`, `prepareCarryover` and the rep-day
+    check-in path create no records for inactive reps; accountability counts only
+    active seats while historical `daily_accountability` is unchanged.
+15. **Apply channels** — `direct_apply` / `easy_apply` are no longer coerced to
+    `other`; the task dialog exposes `FOLLOW_UP`.
 
 ## One prioritized backlog
 
@@ -94,16 +106,15 @@ Standing operations once PITR is on: daily
 `scripts/release/pitr-wal-prune.sh --apply`, then the offsite sync. Details:
 `docs/RELAY_V14.2_OPS.md`, `docs/RELAY_V141_PITR_RUNBOOK.md`.
 
-Code backlogs:
+Code backlogs: **none accessible** — the target writer, Profile Intelligence,
+apply-channel, holiday-writer and inactive-`rep_day` items were closed in the
+consolidation.
 
-| P | Item | Why |
-|---|---|---|
-| P2 | `/api/admin/targets`, `/targets/[id]`, `/targets/[id]/allocations` are still a lower-level writer used by setup-assistant, rep-operating-plan and manage-people-dialog | Migrate them to `saveWorkSetup` and delete, leaving one target authority |
-| P2 | `/profile-intelligence` still carries a People tab that overlaps `/team/profiles` | Make it the enrichment home only (CV batch, merge, enrich) |
-| P2 | Profile-detail **Add channel** dialog posts to `/api/admin/revenue-identities`, mapping `direct_apply`/`easy_apply` to `other` | Route it through `/api/team/profiles/[id]/channels` (or teach the admin endpoint the apply channels) |
-| P3 | Holidays have no writer | Read-only on `organizations.holidays` |
-| P3 | `ensureRepDays` creates rows for inactive reps | Harmless; `loadTeamDay` filters them |
-| P3 | Analysis reuse caches are in-process (5-minute TTL) | A multi-instance deployment needs shared cache state (same limitation as BUG-39) |
+Known limits (not actionable now):
+
+- Analysis reuse caches are in-process (5-minute TTL). The deployment is a
+  single PM2 process, so no shared cache state is required; revisit only if
+  multi-instance clustering is introduced.
 
 ## Release gates — read-only verification
 
