@@ -8,6 +8,7 @@
  * reconciliation queue and data tools, so there is one place to do routine work.
  */
 import { useState } from 'react'
+import Link from 'next/link'
 import { cn } from 'cn'
 import { IssuesData } from './issues-data'
 import { DataManagement } from './data-management'
@@ -18,12 +19,10 @@ type Tab = 'issues' | 'data'
 
 export function ControlCenter({
   profiles,
-  businessDate,
   report,
   isAdmin,
 }: {
   profiles: TeamProfileDirectoryRow[]
-  businessDate: string
   report: ReconcileReport
   isAdmin: boolean
 }) {
@@ -41,12 +40,12 @@ export function ControlCenter({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <a
+          <Link
             href="/team"
             className="rounded-full border border-line bg-bone px-3 py-1.5 text-[12px] font-medium text-ink transition-colors hover:bg-bone-raised"
           >
             Open Team workspace
-          </a>
+          </Link>
           {([
             { key: 'issues', label: `Issues & Data${openIssues ? ` (${openIssues})` : ''}` },
             { key: 'data', label: 'Data' },
