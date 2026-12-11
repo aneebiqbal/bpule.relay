@@ -539,10 +539,12 @@ await step(20, 'owner-progress', 'Owner sees the recorded progress', async (a) =
 // 21. Owner adds follow-up
 await step(21, 'owner-follow-up', 'Owner adds a follow-up from the People row', async (a) => {
   await a.goto('/team')
-  const add = a.page.getByRole('button', { name: /add follow-up/i }).first()
-  if (!(await add.count())) throw blocked('Team → People inline “Add follow-up” is Agent 7’s new surface; not present at baseline')
+  // The Team People row labels the action "Follow-up"; the composer it opens
+  // is titled "Add follow-up".
+  const add = a.page.getByRole('button', { name: /follow-up/i }).first()
+  if (!(await add.count())) throw blocked('Team → People inline “Follow-up” action is not present')
   await a.tap(add)
-  await a.waitText(/follow-up/i)
+  await a.page.getByText(/add follow-up/i).first().waitFor({ state: 'visible', timeout: 15_000 })
   await a.shot('21-follow-up')
 }, owner)
 
