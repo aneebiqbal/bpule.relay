@@ -376,11 +376,45 @@ Verification: `tsc --noEmit` clean; `eslint` no new errors; `pnpm build` green;
 `tests/v142-executive-effectiveness`, `tests/v9-executive-brief`, `tests/admin-command-center`,
 `tests/relay-shell-nav` — 163 passed.
 
+## Ultra visual acceptance (2026-12-12) — local staging build
+
+Two independent critics inspected the rendered screenshots (not the source) at
+1440 / 1280 / 390, light and dark, against the production baseline. Commits
+`7af18d2f`, `baf8a7c7`, `c4c43554`, `dc5008b8` on `main` (pushed).
+
+What changed after the critics' first pass:
+- Metric strips are one hairline-divided surface (no card grid); columns match
+  the item count, so no empty tracks.
+- Roster rows are single-line with sticky actions and a portalled overflow menu
+  (follow-up / deactivate / leave / transfer); the menu no longer swallows its
+  own clicks (verified: *Set leave* flips the row to **On leave**).
+- Employee detail: primary action first, notes full width.
+- Profile detail: labelled readiness / coverage / task counts; no `0/0` bars.
+- Targets report: no-target cells show an em dash, not 30 "No target" captions.
+- Control Center: internal UUIDs demoted to a tooltip.
+- People & Roles: unassigned managers/members are listed.
+- System & quality: card grid → compact tool list.
+- Dashboard trend fills zero days and states its unit.
+
+Evidence: `qa-artifacts/ultra/before/` (production `d04a4e6f`),
+`qa-artifacts/ultra/after-local/` (39 light shots),
+`qa-artifacts/ultra/after-local-dark/`, `qa-artifacts/ultra/functional/results.json`.
+Zero horizontal overflow on every surface; zero page errors.
+
+Gate: `tsc --noEmit` clean · `eslint` 0 errors · `pnpm build` green · 240 targeted
+tests pass · authenticated browser flow PASS (assign composer, leave write,
+channel target editor, work filters, admin control center).
+
 **Blocker:** the authenticated GitHub account (`fizza04`) cannot dispatch
 `Deploy Relay` — `HTTP 403: Must have admin rights to Repository`. Production is
 still `d04a4e6f`. Owner action: run the workflow from the GitHub UI on `main` and
 type `I APPROVE`, or grant the account admin and re-run
 `gh workflow run deploy.yml --ref main -f confirm_production_release="I APPROVE"`.
-After deploy, capture authenticated 1440/390 screenshots of `/dashboard`,
-`/team`, `/admin/intelligence` and confirm `/api/deploy-status` reports
-`7af18d2f` or later.
+After deploy, confirm `/api/deploy-status` reports `dc5008b8` or later and
+re-capture `/dashboard`, `/team`, `/team/profiles`, `/admin/control-center`,
+`/admin/system`, `/admin/people`, `/admin/intelligence` at 1440 and 390.
+
+Known remaining critique (not fixed, not a blocker): on a 390px phone the roster
+table keeps its actions pinned but the numeric columns need a horizontal swipe;
+the Next.js dev indicator ("N · n issues") is a dev-only overlay, absent in a
+production build.
