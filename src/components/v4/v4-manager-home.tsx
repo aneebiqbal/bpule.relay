@@ -36,7 +36,10 @@ import {
   V4Empty,
   V4Panel,
   V4PanelHeader,
+  V4StatStrip,
 } from '@/components/v4/primitives'
+import { TeamTrendChart } from '@/components/operations/team-trend-chart'
+import type { TeamTrendPoint } from '@/lib/operations/team-trend'
 import { PageHeader } from '@/components/ui/page-header'
 import {
   MANAGER_OVERVIEW_FILTER_DEFAULT,
@@ -475,6 +478,95 @@ function ManagerRoster({ rows }: { rows: ManagerRepOverviewRow[] }) {
   )
 }
 
+// ── Performance pulse ────────────────────────────────────────────────────────
+
+/**
+ * The executive read: one dense metric strip for the whole business, then the
+ * canonical 14-day trend. Every figure is a derivation already computed by
+ * `deriveManagerOverview` / `loadTeamTrend`; nothing is re-derived or invented
+ * here. Attention stays above this — analytics is context, not the headline.
+ */
+function TeamPulse({
+  overview,
+  trend,
+}: {
+  overview?: ManagerOverview
+  trend?: TeamTrendPoint[] | null
+}) {
+  if (!overview) return null
+  const pct = overview.targetTotal > 0 ? Math.round((overview.targetCompleted / overview.targetTotal) * 100) : 0
+  return (
+    <section aria-label="Team performance">
+      <V4Panel>
+        <V4PanelHeader
+          eyebrow="Performance"
+          title="Team pulse"
+          hint="Last 14 days across the managed team"
+          action={
+            <Link
+              href="/team/performance"
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink"
+            >
+              Open performance <ChevronRight className="size-3.5" aria-hidden />
+            </Link>
+          }
+        />
+        <div className="mt-4">
+          <V4StatStrip
+            items={[
+              {
+                key: 'active',
+                label: 'Active now',
+                value: `${overview.workingNow} / ${overview.headcount}`,
+                hint: 'working today',
+              },
+              {
+                key: 'covered',
+                label: 'Profiles covered',
+                value: `${overview.covered} / ${overview.profileCount}`,
+                hint: `${overview.missingCoverage} missing`,
+                tone: overview.missingCoverage ? 'danger' : 'neutral',
+              },
+              {
+                key: 'target',
+                label: 'Target today',
+                value: `${overview.targetCompleted} / ${overview.targetTotal}`,
+                hint: `${pct}%`,
+                tone: overview.targetRemaining > 0 ? 'warning' : 'success',
+              },
+              {
+                key: 'overdue',
+                label: 'Overdue',
+                value: overview.overdueTasks,
+                tone: overview.overdueTasks ? 'danger' : 'neutral',
+              },
+              { key: 'opportunities', label: 'Opportunities', value: overview.opportunities, hint: 'open dossiers' },
+              { key: 'meetings', label: 'Meetings', value: overview.meetings, hint: 'booked today' },
+              {
+                key: 'commitments',
+                label: 'Commitments',
+                value: overview.commitments,
+                hint: 'follow-ups due',
+                tone: overview.commitments ? 'warning' : 'neutral',
+              },
+              { key: 'wins', label: 'Wins', value: overview.wins, hint: 'contracts won' },
+            ]}
+          />
+        </div>
+        <div className="mt-5 border-t border-line/70 pt-4">
+          {trend && trend.length > 0 ? (
+            <TeamTrendChart data={trend} />
+          ) : (
+            <p className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-[13px] text-graphite">
+              No team activity recorded in the last 14 days.
+            </p>
+          )}
+        </div>
+      </V4Panel>
+    </section>
+  )
+}
+
 // ── Manager home ─────────────────────────────────────────────────────────────
 
 export function V4ManagerHome({
@@ -487,6 +579,7 @@ export function V4ManagerHome({
   tasks = [],
   reps = [],
   businessDate,
+  trend = null,
   now = 0,
 }: {
   personal: RepWorkspaceData
@@ -498,6 +591,8 @@ export function V4ManagerHome({
   timeZone?: string
   /** The 30-second team overview. Omitted on the QA harness. */
   overview?: ManagerOverview
+  /** Fourteen days of canonical team trend; null when the aggregate is unavailable. */
+  trend?: TeamTrendPoint[] | null
   /** Canonical assigned tasks for the direct-action queue. */
   tasks?: UnifiedTask[]
   /** Assignable reps for reassign and follow-ups. */
@@ -520,7 +615,7 @@ export function V4ManagerHome({
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Home / Team"
+        eyebrow="Today"
         title={`Good ${greeting}, ${personal.rep.name.split(' ')[0]}`}
         description={
           <>
@@ -581,6 +676,8 @@ export function V4ManagerHome({
         now={now}
         onCreated={() => router.refresh()}
       />
+
+      <TeamPulse overview={overview} trend={trend} />
 
       <ManagerActionQueue tasks={tasks} reps={reps} now={now} timeZone={timeZone ?? 'UTC'} />
 

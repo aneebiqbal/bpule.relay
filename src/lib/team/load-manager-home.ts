@@ -3,8 +3,9 @@ import { getAuthContext } from '@/lib/auth/organization'
 import { createScoutStore } from '@/lib/store'
 import { loadTeamDay } from '@/lib/rep-day/team'
 import { loadTeamLive } from '@/lib/admin/load-team-live'
-import { businessDateRange, currentInstant } from '@/lib/org-clock'
+import { addDays, businessDateRange, currentInstant } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
+import { loadTeamTrend, type TeamTrendPoint } from '@/lib/operations/team-trend'
 import {
   activityLabelForAction,
   assembleManagerHomeTeamData,
@@ -37,6 +38,9 @@ export interface ManagerHomePayload {
   profiles: ManagerProfileCoverageRow[]
   reps: Array<{ id: string; name: string }>
   businessDate: string
+  /** Fourteen days of team replies, meetings and completed tasks. Null when the
+   * aggregate is unavailable — the panel then says so instead of inventing trend. */
+  trend: TeamTrendPoint[] | null
   error?: boolean
 }
 
@@ -112,6 +116,7 @@ export async function loadManagerHomeTeam(options: { date?: string } = {}): Prom
       profiles: [],
       reps: [],
       businessDate: '',
+      trend: null,
     }
   }
 
@@ -196,6 +201,21 @@ export async function loadManagerHomeTeam(options: { date?: string } = {}): Prom
       }
     }
 
+    // Fourteen days ending on the selected business date. One aggregate read,
+    // reused from Team Performance; a failure degrades to null, never to zeros.
+    const trendStart = businessDateRange(
+      addDays(teamDay.businessDate, -13),
+      teamDay.timezone,
+      teamDay.dailyResetTime,
+    ).start
+    const trend = await loadTeamTrend(client, {
+      orgId: ctx.orgId,
+      repIds: [...allowed],
+      start: trendStart,
+      end: today.end,
+      timezone: teamDay.timezone,
+    }).catch(() => null)
+
     const overview = deriveManagerOverview({
       data,
       teamDay,
@@ -225,6 +245,7 @@ export async function loadManagerHomeTeam(options: { date?: string } = {}): Prom
       profiles: overview.profiles,
       reps: teamDay.reps.map((rep) => ({ id: rep.repId, name: rep.repName })),
       businessDate: teamDay.businessDate,
+      trend,
     }
   } catch (err) {
     console.error('loadManagerHomeTeam failed:', err)
@@ -235,6 +256,7 @@ export async function loadManagerHomeTeam(options: { date?: string } = {}): Prom
       profiles: [],
       reps: [],
       businessDate: '',
+      trend: null,
       error: true,
     }
   }

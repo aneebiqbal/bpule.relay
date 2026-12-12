@@ -295,9 +295,6 @@ export function TeamWorkloadTable({
               <th scope="col" className="px-2 py-2 font-medium">
                 <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-stone">Status</span>
               </th>
-              <th scope="col" className="px-2 py-2 font-medium">
-                <span className="sr-only">Select</span>
-              </th>
               {renderActions ? (
                 <th scope="col" className="px-2 py-2 font-medium">
                   <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-stone">Actions</span>
@@ -308,7 +305,7 @@ export function TeamWorkloadTable({
           <tbody>
             {grouped.length === 0 ? (
               <tr>
-                <td colSpan={renderActions ? 14 : 13} className="px-4 py-10 text-center text-[13px] text-stone">
+                <td colSpan={renderActions ? 12 : 11} className="px-4 py-10 text-center text-[13px] text-stone">
                   {rows.length === 0 ? 'No people in this team yet.' : 'Nobody matches that search.'}
                 </td>
               </tr>
@@ -402,7 +399,7 @@ export function TeamWorkloadTable({
                       </td>
                       {renderActions ? (
                         <td className="px-2 py-2.5">
-                          <div className="flex items-center justify-end gap-1">
+                          <div className="flex flex-wrap items-center justify-end gap-1">
                             {onToggleExpand ? (
                               <button
                                 type="button"
@@ -421,15 +418,10 @@ export function TeamWorkloadTable({
                           </div>
                         </td>
                       ) : null}
-                      <td className="px-2 py-2.5">
-                        <Link href={`/team/${rep.repId}`} aria-label={`Open ${rep.repName}`} className="text-stone hover:text-ink">
-                          <ChevronRight className="size-4" aria-hidden />
-                        </Link>
-                      </td>
                     </tr>
                     {renderExpanded && expandedRepId === rep.repId ? (
                       <tr className="border-b border-line/40 bg-bone/60 align-top">
-                        <td colSpan={renderActions ? 14 : 13} className="px-4 py-3">
+                        <td colSpan={renderActions ? 12 : 11} className="px-4 py-3">
                           {renderExpanded(rep)}
                         </td>
                       </tr>

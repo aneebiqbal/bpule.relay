@@ -93,6 +93,7 @@ export default async function TodayPage({
             tasks={teamResult.tasks}
             reps={teamResult.reps}
             businessDate={teamResult.businessDate}
+            trend={teamResult.trend}
             now={renderedAt}
           />
         </div>
