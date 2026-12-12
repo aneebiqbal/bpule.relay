@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import Link from 'next/link'
 import { cn } from 'cn'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -20,11 +21,14 @@ export interface OpsMetric {
 }
 
 export function MetricStrip({ metrics, className }: { metrics: OpsMetric[]; className?: string }) {
+  // Match the column count to the metric count: a fixed 8-column track left
+  // two empty cells (the surface's line colour) whenever a strip held six.
+  const cols = metrics.length <= 4 ? 4 : Math.min(metrics.length, 8)
   return (
     <dl
+      style={{ '--metric-cols': cols } as CSSProperties}
       className={cn(
-        'grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-line ring-1 ring-line sm:grid-cols-4',
-        metrics.length > 4 && 'lg:grid-cols-8',
+        'grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-line ring-1 ring-line sm:grid-cols-4 lg:grid-cols-[repeat(var(--metric-cols),minmax(0,1fr))]',
         className,
       )}
     >

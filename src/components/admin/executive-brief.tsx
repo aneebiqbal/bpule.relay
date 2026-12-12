@@ -313,7 +313,7 @@ function EffectivenessSection({ brief }: { brief: ExecutiveBrief }) {
           label="Draft corrections"
           value={e.communication.draftCorrections}
           href="/manager/feedback"
-          sub={e.communication.draftCorrectionRate === null ? 'No reviewed drafts' : `${e.communication.draftCorrectionRate}% of ${e.communication.reviewedDrafts} reviewed`}
+          sub={e.communication.draftCorrectionRate === null ? 'No reviewed drafts' : `${(e.communication.draftCorrectionRate * 100).toFixed(2)}% of ${e.communication.reviewedDrafts} reviewed`}
         />
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

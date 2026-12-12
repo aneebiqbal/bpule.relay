@@ -143,6 +143,7 @@ export default async function Rep360Page({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {canAssign && <AssignTaskButton reps={reps} defaultAssigneeId={repId} />}
           <Link
             href="/team/profiles"
             className="inline-flex h-8 items-center rounded-lg border border-line bg-bone px-2.5 text-[13px] text-ink transition-colors hover:bg-bone-raised"
@@ -167,7 +168,6 @@ export default async function Rep360Page({
           >
             Open Leads
           </Link>
-          {canAssign && <AssignTaskButton reps={reps} defaultAssigneeId={repId} />}
           {canAssign && <WorkflowActions repId={repId} only={['coaching']} />}
           {canAssign && <RequestUpdateButton reps={reps} defaultAssigneeId={repId} />}
           <InterventionMenu repId={repId} reps={reps} canAssign={canAssign} notesAnchor={tab === 'overview' ? '#notes' : `${base}?tab=overview#notes`} />
@@ -345,7 +345,7 @@ async function OverviewTab({
   const w = weekPerf?.totals
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid gap-5">
       <div className="space-y-5">
         <Section title="Current workload">
           <MetricStrip
@@ -473,10 +473,10 @@ async function OverviewTab({
             </div>
           )}
         </Section>
-      </div>
 
-      <div id="notes" className="scroll-mt-20">
-        <NotesPanel subjectType="REP" subjectId={basics.id} title={`Notes about ${basics.name}`} />
+        <div id="notes" className="scroll-mt-20">
+          <NotesPanel subjectType="REP" subjectId={basics.id} title={`Notes about ${basics.name}`} />
+        </div>
       </div>
     </div>
   )

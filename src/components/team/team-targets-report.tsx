@@ -128,18 +128,24 @@ function TargetTable({ rows, drill }: { rows: TargetOwnerRow[]; drill: (row: Tar
               </th>
               {row.cells.map((cell) => (
                 <td key={cell.type} className="px-3 py-2 text-right">
-                  <Link
-                    href={drill(row, cell)}
-                    className="tabular-nums text-ink underline-offset-2 hover:underline"
-                    aria-label={`${cell.progress}${cell.goal !== null ? ` / ${cell.goal}` : ''} ${TARGET_TYPES.find((t) => t.type === cell.type)!.label} — open the events`}
-                  >
-                    {cell.progress}
-                    {cell.goal !== null && <span className="text-stone"> / {cell.goal}</span>}
-                  </Link>
-                  <div className={cn('text-[11px]', STATUS_CLASS[cell.status])}>
-                    {STATUS_LABEL[cell.status]}
-                    {cell.remaining !== null && cell.remaining > 0 && <span className="text-stone"> · {cell.remaining} left</span>}
-                  </div>
+                  {cell.status === 'no_target' ? (
+                    <span className="text-stone">—</span>
+                  ) : (
+                    <Link
+                      href={drill(row, cell)}
+                      className="tabular-nums text-ink underline-offset-2 hover:underline"
+                      aria-label={`${cell.progress}${cell.goal !== null ? ` / ${cell.goal}` : ''} ${TARGET_TYPES.find((t) => t.type === cell.type)!.label} — open the events`}
+                    >
+                      {cell.progress}
+                      {cell.goal !== null && <span className="text-stone"> / {cell.goal}</span>}
+                    </Link>
+                  )}
+                  {cell.status !== 'no_target' && (
+                    <div className={cn('text-[11px]', STATUS_CLASS[cell.status])}>
+                      {STATUS_LABEL[cell.status]}
+                      {cell.remaining !== null && cell.remaining > 0 && <span className="text-stone"> · {cell.remaining} left</span>}
+                    </div>
+                  )}
                 </td>
               ))}
             </tr>

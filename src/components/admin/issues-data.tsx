@@ -156,10 +156,13 @@ export function IssuesData({ report, isAdmin }: { report: ReconcileReport; isAdm
                 <div className="min-w-0 flex-1">
                   <p className="text-[13px] text-ink">{LABELS[finding.kind]}</p>
                   <p className="truncate text-[12px] text-graphite">{finding.detail}</p>
-                  <p className="text-[11px] text-stone">
-                    {finding.profileId ? `Profile ${finding.profileId.slice(0, 8)}` : 'No profile'}
-                    {finding.identityId ? ` · Channel ${finding.identityId.slice(0, 8)}` : ''}
-                    {finding.repId ? ` · Rep ${finding.repId.slice(0, 8)}` : ''}
+                  <p
+                    className="text-[11px] text-stone"
+                    title={[finding.profileId, finding.identityId, finding.repId].filter(Boolean).join(' · ')}
+                  >
+                    {[finding.profileId ? 'Profile' : 'No profile', finding.identityId ? 'Channel' : null, finding.repId ? 'Rep' : null]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </p>
                   {finding.proposed?.primaryRepId && (
                     <p className="text-[11px] text-graphite">

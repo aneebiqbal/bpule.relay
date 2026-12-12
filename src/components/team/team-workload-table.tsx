@@ -41,7 +41,7 @@ const COLUMNS: Array<{ key: SortKey; label: string; align?: 'right' }> = [
 
 function capacityLine(row: PeopleRow): string {
   const capacity = row.capacity
-  if (!capacity || !capacity.configured || capacity.availableMinutes == null) return 'Not configured'
+  if (!capacity || !capacity.configured || capacity.availableMinutes == null) return '—'
   const hours = Math.floor(capacity.availableMinutes / 60)
   const minutes = Math.round(capacity.availableMinutes % 60)
   const available = `${hours}h${minutes ? ` ${minutes}m` : ''}`
@@ -296,7 +296,10 @@ export function TeamWorkloadTable({
                 <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-stone">Status</span>
               </th>
               {renderActions ? (
-                <th scope="col" className="px-2 py-2 font-medium">
+                <th
+                  scope="col"
+                  className="sticky right-0 z-10 border-l border-line bg-bone-raised px-2 py-2 font-medium"
+                >
                   <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-stone">Actions</span>
                 </th>
               ) : null}
@@ -324,7 +327,7 @@ export function TeamWorkloadTable({
                   <Fragment key={rep.repId}>
                     <tr
                       key={rep.repId}
-                      className="cursor-pointer border-b border-line/60 align-top transition-colors hover:bg-bone/80"
+                      className="group cursor-pointer border-b border-line/60 align-top transition-colors hover:bg-bone/80"
                       onClick={(event) => {
                         const target = event.target as HTMLElement
                         if (target.closest('input, button, a, label')) return
@@ -357,7 +360,7 @@ export function TeamWorkloadTable({
                         {rep.availability ? labelForAvailability(rep.availability as AvailabilityState) : 'Available'}
                       </td>
                       {groupBy === 'rep' ? (
-                        <td className="max-w-[12rem] px-2 py-2.5 text-[12px] text-graphite">
+                        <td className="max-w-[8rem] px-2 py-2.5 text-[12px] text-graphite">
                           <span className="line-clamp-2" title={rep.profiles.join(', ')}>
                             {profileSummary}
                           </span>
@@ -372,7 +375,7 @@ export function TeamWorkloadTable({
                         <div className="flex items-center justify-end gap-2">
                           <Meter value={rep.completedToday} max={allocated || 1} label={`${rep.repName} progress today`} className="w-16" />
                           <span className="text-[12px] tabular-nums text-ink">
-                            {rep.completedToday} / {allocated || '—'}
+                            {allocated > 0 ? `${rep.completedToday} / ${allocated}` : '—'}
                           </span>
                         </div>
                       </td>
@@ -398,8 +401,8 @@ export function TeamWorkloadTable({
                         </V4Chip>
                       </td>
                       {renderActions ? (
-                        <td className="px-2 py-2.5">
-                          <div className="flex flex-wrap items-center justify-end gap-1">
+                        <td className="sticky right-0 border-l border-line/70 bg-bone-raised px-1.5 py-2.5 group-hover:bg-bone">
+                          <div className="flex items-center justify-end gap-1 whitespace-nowrap">
                             {onToggleExpand ? (
                               <button
                                 type="button"

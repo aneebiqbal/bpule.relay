@@ -8,10 +8,11 @@
  * figure comes from `loadTeamWorkspace` and every write goes through the
  * canonical services, so this surface cannot invent a number or a second store.
  */
-import { useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { CalendarClock, ChevronRight, Plus, UserPlus } from 'lucide-react'
+import { CalendarClock, ChevronRight, MoreHorizontal, Plus, UserPlus } from 'lucide-react'
 import { cn } from 'cn'
 import { PageHeader } from '@/components/ui/page-header'
 import { V4Panel, V4PanelHeader, V4StatStrip, V4Chip, V4Empty, V4Drawer } from '@/components/v4/primitives'
@@ -331,6 +332,160 @@ export function TeamCommandCenter({
  * People
  * ------------------------------------------------------------------ */
 
+/**
+ * Secondary roster actions in one menu. The row keeps the three primary actions
+ * (assign, task, follow-up) on one line; deactivate / leave / transfer are
+ * progressive disclosure, which keeps the table from scrolling at desktop.
+ */
+function RosterOverflow({
+  row,
+  self,
+  busy,
+  inactive,
+  onLeave,
+  canTransfer,
+  canManagePeople,
+  canManageTasks,
+  onFollowUp,
+  onToggleActive,
+  onSetLeave,
+  onTransfer,
+}: {
+  row: PeopleRow
+  self: boolean
+  busy: boolean
+  inactive: boolean
+  onLeave: boolean
+  canTransfer: boolean
+  canManagePeople: boolean
+  canManageTasks: boolean
+  onFollowUp: () => void
+  onToggleActive: () => void
+  onSetLeave: () => void
+  onTransfer: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const [pos, setPos] = useState<{ bottom: number; right: number } | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: MouseEvent) => {
+      if (triggerRef.current?.contains(event.target as Node)) return
+      setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false)
+    // A table scroll would leave the fixed menu floating over the wrong row.
+    const onScroll = () => setOpen(false)
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+  }, [open])
+
+  const item =
+    'block w-full rounded-md px-2.5 py-1.5 text-left text-[12px] text-ink transition-colors hover:bg-bone'
+
+  function toggle() {
+    if (open) {
+      setOpen(false)
+      return
+    }
+    const rect = triggerRef.current?.getBoundingClientRect()
+    if (rect) {
+      setPos({ bottom: window.innerHeight - rect.top + 4, right: window.innerWidth - rect.right })
+    }
+    setOpen(true)
+  }
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`More actions for ${row.repName}`}
+        onClick={toggle}
+        className="inline-flex h-6 items-center rounded-md border border-line px-1.5 text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
+      >
+        <MoreHorizontal className="size-3.5" aria-hidden />
+      </button>
+      {/* Portalled: the roster's horizontal scroll container clips any
+          in-flow menu, so the row actions render at the viewport edge. */}
+      {open && pos
+        ? createPortal(
+            <div
+              role="menu"
+              className="fixed z-50 w-44 overflow-hidden rounded-lg border border-line bg-bone-raised p-1 shadow-[0_1px_2px_rgba(28,28,26,0.04),0_10px_28px_-8px_rgba(28,28,26,0.18)]"
+              style={{ bottom: pos.bottom, right: pos.right }}
+            >
+              {canManageTasks ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={item}
+                  onClick={() => {
+                    setOpen(false)
+                    onFollowUp()
+                  }}
+                >
+                  Follow up
+                </button>
+              ) : null}
+              {canManagePeople ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={busy}
+                  className={cn(item, 'disabled:opacity-50')}
+                  onClick={() => {
+                    setOpen(false)
+                    onToggleActive()
+                  }}
+                >
+                  {inactive ? 'Activate' : 'Deactivate'}
+                </button>
+              ) : null}
+              {(canManagePeople || canManageTasks) && !self ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={busy}
+                  className={cn(item, 'disabled:opacity-50')}
+                  onClick={() => {
+                    setOpen(false)
+                    onSetLeave()
+                  }}
+                >
+                  {onLeave ? 'Back from leave' : 'Set leave'}
+                </button>
+              ) : null}
+              {canTransfer ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={item}
+                  onClick={() => {
+                    setOpen(false)
+                    onTransfer()
+                  }}
+                >
+                  {inactive ? 'Transfer work' : 'Transfer'}
+                </button>
+              ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  )
+}
+
 function PeopleTab({
   data,
   options,
@@ -422,7 +577,7 @@ function PeopleTab({
           <button
             type="button"
             onClick={() => onAssign([row.repId], 'OPERATOR')}
-            className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-ink transition-colors hover:bg-bone-raised"
+            className="rounded-md border border-line px-1.5 py-1 text-[11px] font-medium text-ink transition-colors hover:bg-bone-raised"
           >
             Assign
           </button>
@@ -431,56 +586,28 @@ function PeopleTab({
           <button
             type="button"
             onClick={() => onTask([row.repId], 'REVIEW')}
-            className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
+            className="rounded-md border border-line px-1.5 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
           >
             Task
           </button>
         ) : null}
-        {permissions.canManageTasks ? (
-          <button
-            type="button"
-            onClick={() => onTask([row.repId], 'FOLLOW_UP', `Follow up: ${row.repName}`)}
-            className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
-          >
-            Follow-up
-          </button>
-        ) : null}
-        {permissions.canManagePeople ? (
-          <button
-            type="button"
-            disabled={busyRep === row.repId}
-            onClick={() => void toggleActive(row.repId, options.activeByRep[row.repId] === false)}
-            className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink disabled:opacity-50"
-          >
-            {options.activeByRep[row.repId] === false ? 'Activate' : 'Deactivate'}
-          </button>
-        ) : null}
-        {(permissions.canManagePeople || permissions.canManageTasks) && row.repId !== currentRepId ? (
-          <button
-            type="button"
-            disabled={busyRep === row.repId}
-            onClick={() => void setLeave(row.repId, onLeave ? 'AVAILABLE' : 'ON_LEAVE')}
-            className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink disabled:opacity-50"
-          >
-            {onLeave ? 'Back' : 'Leave'}
-          </button>
-        ) : null}
-        {canTransfer ? (
-          <button
-            type="button"
-            onClick={() => {
-              setTransferRepId(row.repId)
-              setExpandedRepId(row.repId)
-            }}
-            className={
-              inactive
-                ? 'rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid transition-transform active:scale-[0.98]'
-                : 'rounded-md border border-line px-2 py-1 text-[11px] font-medium text-ink transition-colors hover:bg-bone-raised'
-            }
-          >
-            {inactive ? 'Transfer work' : 'Transfer'}
-          </button>
-        ) : null}
+        <RosterOverflow
+          row={row}
+          self={row.repId === currentRepId}
+          busy={busyRep === row.repId}
+          inactive={inactive}
+          onLeave={onLeave}
+          canTransfer={canTransfer}
+          canManagePeople={permissions.canManagePeople}
+          canManageTasks={permissions.canManageTasks}
+          onFollowUp={() => onTask([row.repId], 'FOLLOW_UP', `Follow up: ${row.repName}`)}
+          onToggleActive={() => void toggleActive(row.repId, !inactive)}
+          onSetLeave={() => void setLeave(row.repId, onLeave ? 'AVAILABLE' : 'ON_LEAVE')}
+          onTransfer={() => {
+            setTransferRepId(row.repId)
+            setExpandedRepId(row.repId)
+          }}
+        />
       </>
     )
   }

@@ -99,6 +99,34 @@ export function PeopleView({ dataPromise }: { dataPromise: Promise<PeopleData> }
         </section>
       )}
 
+      {/* Managers and members with no team still need a home on this page;
+          otherwise a whole role can disappear from the directory. */}
+      {data.managers.filter((m) => m.managedTeams.length === 0).length > 0 && (
+        <section className="space-y-2">
+          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-status-success">Managers</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {data.managers
+              .filter((m) => m.managedTeams.length === 0)
+              .map((person) => (
+                <PersonCard key={person.id} person={person} />
+              ))}
+          </div>
+        </section>
+      )}
+
+      {data.members.filter((m) => m.memberTeams.length === 0).length > 0 && (
+        <section className="space-y-2">
+          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-stone">Members</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {data.members
+              .filter((m) => m.memberTeams.length === 0)
+              .map((person) => (
+                <PersonCard key={person.id} person={person} />
+              ))}
+          </div>
+        </section>
+      )}
+
       {/* Teams */}
       {data.teams.map((team) => {
         const teamManagers = data.managers.filter((m) => m.managedTeams.some((t) => t.id === team.id))

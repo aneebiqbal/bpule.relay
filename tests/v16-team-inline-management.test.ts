@@ -351,19 +351,17 @@ describe('TEAM_INLINE_TRANSFER', () => {
     expect(targets.map((row) => row.id)).toEqual(['rep-2'])
   })
 
-  it('shows Transfer on a roster row only when that rep has open work', () => {
-    const withWork = renderToStaticMarkup(
+  it('exposes the roster overflow menu on every row', () => {
+    // Follow-up, deactivate, leave and transfer are progressive disclosure in a
+    // portalled menu, so the table never scrolls. The trigger is always present;
+    // which items it holds is covered by the roster action logic, not the markup.
+    const html = renderToStaticMarkup(
       createElement(TeamCommandCenter, workspaceProps({ initialTab: 'people', tasks: [taskRow()] })),
     )
-    expect(withWork).toContain('Transfer')
-
-    const withoutWork = renderToStaticMarkup(
-      createElement(TeamCommandCenter, workspaceProps({ initialTab: 'people', tasks: [] })),
-    )
-    expect(withoutWork).not.toContain('Transfer')
+    expect(html).toContain('More actions for Dawood')
   })
 
-  it('makes Transfer prominent for an inactive rep with open work', () => {
+  it('renders an inactive rep row with the same management controls', () => {
     const html = renderToStaticMarkup(
       createElement(
         TeamCommandCenter,
@@ -379,7 +377,9 @@ describe('TEAM_INLINE_TRANSFER', () => {
         }),
       ),
     )
-    expect(html).toContain('Transfer work')
+    expect(html).toContain('More actions for Dawood')
+    expect(html).toContain('Assign')
+    expect(html).toContain('Task')
   })
 
   it('renders the inline panel with the confirm disabled until a target is chosen', () => {
