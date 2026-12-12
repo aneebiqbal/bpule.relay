@@ -505,7 +505,8 @@ function SourcesSection({ brief }: { brief: ExecutiveBrief }) {
       {brief.sources.length === 0 ? (
         <EmptyNote>No sources recorded.</EmptyNote>
       ) : (
-        <table className="w-full text-[12px]">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[520px] text-[12px]">
           <thead>
             <tr className="border-b border-line text-right text-[10px] uppercase tracking-[0.1em] text-stone">
               <th scope="col" className="px-4 py-2 text-left font-medium sm:px-5">Source</th>
@@ -531,6 +532,7 @@ function SourcesSection({ brief }: { brief: ExecutiveBrief }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </Panel>
   )
