@@ -8,7 +8,7 @@
  * drop shadows, and a single restrained orange accent. Composition carries
  * hierarchy; nothing here is decorative.
  */
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, ArrowRight, Inbox, RefreshCw, X } from 'lucide-react'
 import { cn } from 'cn'
@@ -134,11 +134,15 @@ export function V4StatStrip({
   return (
     <div>
       {label && <p className="sr-only">{label}</p>}
+      {/* One surface divided by hairlines — a metric strip, not a grid of cards.
+          The column count matches the item count so the last row never leaves
+          empty tracks. */}
       <div
         role="list"
-        className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
+        style={{ '--stat-cols': items.length } as CSSProperties}
+        className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-line ring-1 ring-line sm:grid-cols-3 lg:grid-cols-[repeat(var(--stat-cols),minmax(0,1fr))]"
       >
-        {items.map((item, index) => {
+        {items.map((item) => {
           const body = (
             <>
               <p className="truncate text-[11px] text-graphite">{item.label}</p>
@@ -158,10 +162,8 @@ export function V4StatStrip({
               )}
             </>
           )
-          const spanLast = items.length % 2 !== 0 && index === items.length - 1
           const shell = cn(
-            'min-w-0 rounded-lg bg-bone-raised px-4 py-3.5 text-left ring-1 ring-line transition-colors',
-            spanLast && 'max-sm:col-span-2',
+            'min-w-0 bg-bone-raised px-4 py-3 text-left transition-colors',
             item.href && 'hover:bg-bone cursor-pointer',
           )
           if (item.href) {

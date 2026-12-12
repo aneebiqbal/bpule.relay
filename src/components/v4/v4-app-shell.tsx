@@ -219,7 +219,7 @@ export function V4AppShell({
     const config = domains.find((d) => d.id === activeDomain)
     if (!config) return null
     return (
-      <div className="mb-5 overflow-x-auto">
+      <div className="mb-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)]">
         <nav
           aria-label={`${config.label} sections`}
           className="flex min-w-max items-center gap-0.5 rounded-xl bg-bone p-0.5 ring-1 ring-line"

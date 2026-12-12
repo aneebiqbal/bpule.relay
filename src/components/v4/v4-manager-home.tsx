@@ -554,6 +554,7 @@ function TeamPulse({
           />
         </div>
         <div className="mt-5 border-t border-line/70 pt-4">
+          <p className="mb-2 text-[11px] text-stone">Events per day · replies, meetings and completed tasks</p>
           {trend && trend.length > 0 ? (
             <TeamTrendChart data={trend} />
           ) : (

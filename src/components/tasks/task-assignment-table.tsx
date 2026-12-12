@@ -361,6 +361,7 @@ export function TaskAssignmentTable({
                         min={0}
                         className={cn(control, 'w-20')}
                         value={task.quantityTarget ?? ''}
+                        placeholder="—"
                         aria-label={`Quantity target for ${task.title}`}
                         disabled={busy}
                         onChange={(e) => {

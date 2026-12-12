@@ -42,6 +42,9 @@ function statusLabel(status: string | null): string {
 
 function ProgressCell({ completed, target }: { completed: number; target: number }) {
   const pct = target > 0 ? Math.min(100, Math.round((completed / target) * 100)) : 0
+  if (target <= 0) {
+    return <span className="text-[12px] text-stone">No target</span>
+  }
   return (
     <div className="flex items-center gap-2">
       <span className="text-[12px] tabular-nums text-ink">
@@ -511,7 +514,9 @@ function PersonRow({
                     <span className="text-status-info"> · {pendingAckNames.join(', ')} not acknowledged</span>
                   )}
                   <span className="flex shrink-0 items-center gap-2">
-                    <span className="tabular-nums text-ink">{channel.completed} / {channel.target}</span>
+                    <span className="tabular-nums text-ink">
+                      {channel.target > 0 ? `${channel.completed} / ${channel.target}` : 'No target'}
+                    </span>
                     {canManageIdentities && (
                       <button
                         type="button"
@@ -622,7 +627,9 @@ function MobilePersonCard({
                   <ChannelBadge channel={channel.channel} />
                   {channel.primaryRepName ? ` · ${channel.primaryRepName}` : ' · No primary'}
                 </span>
-                <span className="shrink-0 tabular-nums text-ink">{channel.completed} / {channel.target}</span>
+                <span className="shrink-0 tabular-nums text-ink">
+                  {channel.target > 0 ? `${channel.completed} / ${channel.target}` : 'No target'}
+                </span>
               </div>
               {(channel.operators.length > 0 || channel.backups.length > 0 || channel.contributors.length > 0) && (
                 <p className="mt-0.5 text-[11px] text-stone">

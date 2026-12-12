@@ -216,7 +216,7 @@ function OverviewTab({
           <p className="mt-2 text-[14px] font-medium text-ink">
             {model.readinessExceptions.length + model.coverageExceptions.length + model.tasks.length === 0
               ? 'Nothing outstanding'
-              : `${model.readinessExceptions.length} readiness · ${model.coverageExceptions.length} coverage · ${model.tasks.length} open task${model.tasks.length === 1 ? '' : 's'}`}
+              : `${model.readinessExceptions.length} need readiness · ${model.coverageExceptions.length} coverage gap${model.coverageExceptions.length === 1 ? '' : 's'} · ${model.tasks.length} open task${model.tasks.length === 1 ? '' : 's'}`}
           </p>
         </V4Panel>
       </div>

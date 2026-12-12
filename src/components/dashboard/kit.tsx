@@ -94,7 +94,7 @@ export function StatTile({ label, value, sub, tone = 'neutral', icon, href, clas
   const body = (
     <>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-mono-medium truncate text-[10px] uppercase tracking-[0.12em] text-stone">{label}</p>
+        <p className="text-mono-medium break-words text-[10px] uppercase leading-tight tracking-[0.12em] text-stone">{label}</p>
         {icon && <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-md', TONE_ICON[tone])}>{icon}</span>}
       </div>
       <p className={cn('mt-2 text-[24px] font-light leading-none tracking-[-0.02em] tabular-nums', tone === 'neutral' ? 'text-ink' : TONE_TEXT[tone])}>{value}</p>

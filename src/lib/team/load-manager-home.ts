@@ -215,6 +215,16 @@ export async function loadManagerHomeTeam(options: { date?: string } = {}): Prom
       end: today.end,
       timezone: teamDay.timezone,
     }).catch(() => null)
+    // Fill the window with zero days: a gap in the aggregate means "no activity",
+    // not "missing data", and a trend with holes reads as a data fault.
+    const filledTrend = trend
+      ? Array.from({ length: 14 }, (_, index) => {
+          const day = addDays(teamDay.businessDate, -(13 - index))
+          return (
+            trend.find((point) => point.day === day) ?? { day, replies: 0, meetings: 0, tasks: 0 }
+          )
+        })
+      : null
 
     const overview = deriveManagerOverview({
       data,
@@ -245,7 +255,7 @@ export async function loadManagerHomeTeam(options: { date?: string } = {}): Prom
       profiles: overview.profiles,
       reps: teamDay.reps.map((rep) => ({ id: rep.repId, name: rep.repName })),
       businessDate: teamDay.businessDate,
-      trend,
+      trend: filledTrend,
     }
   } catch (err) {
     console.error('loadManagerHomeTeam failed:', err)

@@ -1,6 +1,7 @@
 import Link from 'next/link'
+import { ChevronRight } from 'lucide-react'
 import { requireProductAdmin } from '@/lib/auth/admin-page'
-import { V4Panel, V4PanelHeader } from '@/components/v4/primitives'
+import { V4Panel } from '@/components/v4/primitives'
 
 export const dynamic = 'force-dynamic'
 
@@ -69,16 +70,24 @@ export default async function AdminSystemPage() {
         </p>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
-        {tools.map((tool) => (
-          <Link key={tool.href} href={tool.href}>
-            <V4Panel className="h-full transition-colors hover:border-ink/20">
-              <V4PanelHeader title={tool.name} />
-              <p className="mt-2 text-[13px] leading-relaxed text-graphite">{tool.body}</p>
-            </V4Panel>
-          </Link>
-        ))}
-      </div>
+      <V4Panel padded={false}>
+        <ul className="divide-y divide-line/70">
+          {tools.map((tool) => (
+            <li key={tool.href}>
+              <Link
+                href={tool.href}
+                className="flex items-start gap-4 px-4 py-3 transition-colors hover:bg-bone-raised sm:px-5"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-[14px] font-medium text-ink">{tool.name}</p>
+                  <p className="mt-0.5 text-[12px] leading-relaxed text-graphite">{tool.body}</p>
+                </div>
+                <ChevronRight className="mt-1 size-4 shrink-0 text-stone" aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </V4Panel>
     </div>
   )
 }
