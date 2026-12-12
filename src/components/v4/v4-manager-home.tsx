@@ -550,6 +550,7 @@ function TeamPulse({
                 tone: overview.commitments ? 'warning' : 'neutral',
               },
               { key: 'wins', label: 'Wins', value: overview.wins, hint: 'contracts won' },
+              { key: 'revenue', label: 'Revenue', value: '—', hint: 'Not tracked' },
             ]}
           />
         </div>
