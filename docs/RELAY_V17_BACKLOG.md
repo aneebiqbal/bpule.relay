@@ -358,3 +358,29 @@ shared store. **Unattended:** yes.
   eval spend + env; GitHub account). Nothing was executed.
 - **Item 6/7 integration notes** touch files owned by other workstreams; the
   orchestrator must apply them.
+
+## Post-V17 UI gap closure — committed, deploy blocked (2026-12-12)
+
+Commit `7af18d2f` on `main` (pushed to `origin/main`). No new version, no new
+architecture, no business-logic change.
+
+| Change | File | Why |
+|---|---|---|
+| Owner dashboard executive metric strip + canonical 14-day team trend | `src/lib/team/load-manager-home.ts`, `src/components/v4/v4-manager-home.tsx`, `src/app/(app)/dashboard/page.tsx` | The brief's executive overview and performance analytics were missing. Reuses `loadTeamTrend` / `TeamTrendChart` (one aggregate read); degrades to an honest "no activity" note, never invented figures. |
+| Roster table phantom `Select` column removed | `src/components/team/team-workload-table.tsx` | The vestigial header took 258px, misaligned every column header and pushed the per-person actions off-screen at 1440/1280. Actions now wrap. |
+| Today eyebrow reads `Today` | `src/components/v4/v4-manager-home.tsx` | It read `Home / Team` on the Today surface. |
+| Executive brief source table scrolls internally | `src/components/admin/executive-brief.tsx` | 48px horizontal page overflow at 390px. |
+
+Verification: `tsc --noEmit` clean; `eslint` no new errors; `pnpm build` green;
+`tests/manager-home`, `tests/v15-owner-overview`, `tests/v16-team-inline-management`,
+`tests/v142-executive-effectiveness`, `tests/v9-executive-brief`, `tests/admin-command-center`,
+`tests/relay-shell-nav` — 163 passed.
+
+**Blocker:** the authenticated GitHub account (`fizza04`) cannot dispatch
+`Deploy Relay` — `HTTP 403: Must have admin rights to Repository`. Production is
+still `d04a4e6f`. Owner action: run the workflow from the GitHub UI on `main` and
+type `I APPROVE`, or grant the account admin and re-run
+`gh workflow run deploy.yml --ref main -f confirm_production_release="I APPROVE"`.
+After deploy, capture authenticated 1440/390 screenshots of `/dashboard`,
+`/team`, `/admin/intelligence` and confirm `/api/deploy-status` reports
+`7af18d2f` or later.
