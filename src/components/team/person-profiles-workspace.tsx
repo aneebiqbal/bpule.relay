@@ -49,6 +49,9 @@ function initials(name: string): string {
 
 function Progress({ completed, target }: { completed: number; target: number }) {
   const pct = target > 0 ? Math.min(100, Math.round((completed / target) * 100)) : 0
+  if (target <= 0) {
+    return <span className="text-[12px] text-stone">No target</span>
+  }
   return (
     <div className="flex items-center gap-2">
       <span className="text-[12px] tabular-nums text-ink">{completed}<span className="text-stone"> / {target}</span></span>
