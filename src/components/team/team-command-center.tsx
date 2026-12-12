@@ -366,12 +366,16 @@ function RosterOverflow({
 }) {
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ bottom: number; right: number } | null>(null)
 
   useEffect(() => {
     if (!open) return
     const onDown = (event: MouseEvent) => {
-      if (triggerRef.current?.contains(event.target as Node)) return
+      const target = event.target as Node
+      // The menu is portalled outside the trigger, so it must be checked too —
+      // otherwise the outside-click closes it on mousedown and swallows the click.
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return
       setOpen(false)
     }
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false)
@@ -420,6 +424,7 @@ function RosterOverflow({
       {open && pos
         ? createPortal(
             <div
+              ref={menuRef}
               role="menu"
               className="fixed z-50 w-44 overflow-hidden rounded-lg border border-line bg-bone-raised p-1 shadow-[0_1px_2px_rgba(28,28,26,0.04),0_10px_28px_-8px_rgba(28,28,26,0.18)]"
               style={{ bottom: pos.bottom, right: pos.right }}
