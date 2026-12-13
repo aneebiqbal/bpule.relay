@@ -19,11 +19,13 @@ import { V4Panel, V4PanelHeader, V4StatStrip, V4Chip, V4Empty, V4Drawer } from '
 import { TimelineTable, InlineError } from '@/components/operations/ops-primitives'
 import { ChannelBadge } from '@/components/ui/channel-badge'
 import { channelLabel } from '@/lib/profiles/channel'
-import { labelForAvailability, type AvailabilityState } from '@/lib/coverage/engine'
+import type { AvailabilityState } from '@/lib/coverage/engine'
 import type { PeopleRow } from '@/lib/operations/people'
+import { PeopleTable, type ProfileCoverage } from '@/components/operations/people-table'
 import { AssignmentDrawer } from './assignment-drawer'
 import { ChannelTargetEditor } from './channel-target-editor'
-import { TeamWorkloadTable } from './team-workload-table'
+import { PersonAccessDialog } from './rep-360-schedule-access'
+import { RepAvailabilityControl } from './rep-availability-control'
 import { AssignTaskDialog } from '@/components/tasks/assign-task-dialog'
 import type { AssignedTaskKind } from '@/lib/tasks/types'
 import type { CommandCenterData, CommandTargetRow, TeamOverview } from '@/lib/team/command-center'
@@ -90,7 +92,7 @@ export interface TeamCommandCenterProps {
   /** Explicit target capability; defaults to `permissions.canManageTargets`. */
   canManageTargets?: boolean
   initialTab?: Tab
-  /** Deep-linked person to expand in People (`/team?tab=people&rep=<id>`). */
+  /** Retired: `/team?rep=<id>` no longer auto-expands a row; every person links to their workspace. */
   initialRepId?: string | null
   /** Deep-linked profile to expand in Profiles (`/team?tab=profiles&profile=<id>`). */
   initialProfileId?: string | null
@@ -109,7 +111,6 @@ export function TeamCommandCenter({
   permissions,
   canManageTargets = permissions.canManageTargets,
   initialTab = 'people',
-  initialRepId = null,
   initialProfileId = null,
   currentRepId = '',
   templates = [],
@@ -212,7 +213,7 @@ export function TeamCommandCenter({
             key: 'commitments',
             label: 'Commitments due',
             value: overview.commitments,
-            hint: `${overview.blocked} blocked`,
+            hint: `${data.directory.rows.reduce((sum, row) => sum + row.followUpsOverdue, 0)} follow-ups · ${overview.blocked} blocked`,
             tone: overview.commitments ? 'warning' : 'neutral',
           },
           { key: 'opportunities', label: 'Opportunities', value: overview.opportunities, hint: 'open dossiers' },
@@ -255,7 +256,6 @@ export function TeamCommandCenter({
           data={data}
           options={options}
           permissions={permissions}
-          initialRepId={initialRepId}
           currentRepId={currentRepId}
           onAssign={(repIds, seat) => setAssign({ profileIds: [], repIds, seat })}
           onTask={(assigneeIds, kind, title) => setComposer({ assigneeIds, kind, title: title ?? '' })}
@@ -333,36 +333,15 @@ export function TeamCommandCenter({
  * ------------------------------------------------------------------ */
 
 /**
- * Secondary roster actions in one menu. The row keeps the three primary actions
- * (assign, task, follow-up) on one line; deactivate / leave / transfer are
- * progressive disclosure, which keeps the table from scrolling at desktop.
+ * Row overflow menu. The trigger is always present; the caller supplies only
+ * the canonical actions the actor may perform, and closes the menu itself.
  */
 function RosterOverflow({
   row,
-  self,
-  busy,
-  inactive,
-  onLeave,
-  canTransfer,
-  canManagePeople,
-  canManageTasks,
-  onFollowUp,
-  onToggleActive,
-  onSetLeave,
-  onTransfer,
+  renderMenu,
 }: {
   row: PeopleRow
-  self: boolean
-  busy: boolean
-  inactive: boolean
-  onLeave: boolean
-  canTransfer: boolean
-  canManagePeople: boolean
-  canManageTasks: boolean
-  onFollowUp: () => void
-  onToggleActive: () => void
-  onSetLeave: () => void
-  onTransfer: () => void
+  renderMenu: (close: () => void) => ReactNode
 }) {
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -391,9 +370,6 @@ function RosterOverflow({
     }
   }, [open])
 
-  const item =
-    'block w-full rounded-md px-2.5 py-1.5 text-left text-[12px] text-ink transition-colors hover:bg-bone'
-
   function toggle() {
     if (open) {
       setOpen(false)
@@ -419,70 +395,17 @@ function RosterOverflow({
       >
         <MoreHorizontal className="size-3.5" aria-hidden />
       </button>
-      {/* Portalled: the roster's horizontal scroll container clips any
+      {/* Portalled: the directory's horizontal scroll container clips any
           in-flow menu, so the row actions render at the viewport edge. */}
       {open && pos
         ? createPortal(
             <div
               ref={menuRef}
               role="menu"
-              className="fixed z-50 w-44 overflow-hidden rounded-lg border border-line bg-bone-raised p-1 shadow-[0_1px_2px_rgba(28,28,26,0.04),0_10px_28px_-8px_rgba(28,28,26,0.18)]"
+              className="fixed z-50 w-48 overflow-hidden rounded-lg border border-line bg-bone-raised p-1 shadow-[0_1px_2px_rgba(28,28,26,0.04),0_10px_28px_-8px_rgba(28,28,26,0.18)]"
               style={{ bottom: pos.bottom, right: pos.right }}
             >
-              {canManageTasks ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={item}
-                  onClick={() => {
-                    setOpen(false)
-                    onFollowUp()
-                  }}
-                >
-                  Follow up
-                </button>
-              ) : null}
-              {canManagePeople ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={busy}
-                  className={cn(item, 'disabled:opacity-50')}
-                  onClick={() => {
-                    setOpen(false)
-                    onToggleActive()
-                  }}
-                >
-                  {inactive ? 'Activate' : 'Deactivate'}
-                </button>
-              ) : null}
-              {(canManagePeople || canManageTasks) && !self ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={busy}
-                  className={cn(item, 'disabled:opacity-50')}
-                  onClick={() => {
-                    setOpen(false)
-                    onSetLeave()
-                  }}
-                >
-                  {onLeave ? 'Back from leave' : 'Set leave'}
-                </button>
-              ) : null}
-              {canTransfer ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={item}
-                  onClick={() => {
-                    setOpen(false)
-                    onTransfer()
-                  }}
-                >
-                  {inactive ? 'Transfer work' : 'Transfer'}
-                </button>
-              ) : null}
+              {renderMenu(() => setOpen(false))}
             </div>,
             document.body,
           )
@@ -491,11 +414,21 @@ function RosterOverflow({
   )
 }
 
+const MENU_ITEM =
+  'block w-full rounded-md px-2.5 py-1.5 text-left text-[12px] text-ink transition-colors hover:bg-bone disabled:opacity-50'
+
+/** Display role label → canonical organization role value. */
+function roleValue(label: string): 'OWNER' | 'ADMIN' | 'MANAGER' | 'MEMBER' {
+  if (label === 'Owner') return 'OWNER'
+  if (label === 'Admin') return 'ADMIN'
+  if (label === 'Manager') return 'MANAGER'
+  return 'MEMBER'
+}
+
 function PeopleTab({
   data,
   options,
   permissions,
-  initialRepId,
   currentRepId,
   onAssign,
   onTask,
@@ -505,7 +438,6 @@ function PeopleTab({
   data: CommandCenterData
   options: TeamCommandCenterProps['options']
   permissions: TeamCommandCenterProps['permissions']
-  initialRepId?: string | null
   currentRepId?: string
   onAssign: (repIds: string[], seat?: 'OPERATOR' | 'BACKUP') => void
   onTask: (assigneeIds: string[], kind: string, title?: string) => void
@@ -513,106 +445,153 @@ function PeopleTab({
   openTaskRepIds: Set<string>
 }) {
   const [query, setQuery] = useState('')
-  const [channel, setChannel] = useState('')
-  const [role, setRole] = useState('')
-  const [busyRep, setBusyRep] = useState<string | null>(null)
-  const [expandedRepId, setExpandedRepId] = useState<string | null>(initialRepId ?? null)
-  const [transferRepId, setTransferRepId] = useState<string | null>(null)
+  const [availabilityFor, setAvailabilityFor] = useState<PeopleRow | null>(null)
+  const [accessFor, setAccessFor] = useState<{
+    repId: string
+    repName: string
+    role: 'OWNER' | 'ADMIN' | 'MANAGER' | 'MEMBER'
+    active: boolean
+    mode: 'edit' | 'access'
+  } | null>(null)
+  const [transferFor, setTransferFor] = useState<string | null>(null)
 
-  const matrix = useMemo(() => {
+  const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return data.matrix
-      .map((row) => ({
-        ...row,
-        assignments: row.assignments.filter((assignment) => {
-          if (channel && !assignment.channels.includes(channel)) return false
-          if (role && assignment.role !== role) return false
-          if (q && !`${row.repName} ${assignment.profileName}`.toLowerCase().includes(q)) return false
-          return true
-        }),
-      }))
-      .filter((row) => row.assignments.length > 0)
-      .sort((a, b) => b.assignments.length - a.assignments.length || a.repName.localeCompare(b.repName))
-  }, [data.matrix, query, channel, role])
+    if (!q) return data.directory.rows
+    return data.directory.rows.filter((row) => {
+      const haystack = [row.repName, row.roleLabel, ...row.profiles, ...row.responsibilities.flatMap((r) => r.channels)]
+        .join(' ')
+        .toLowerCase()
+      return haystack.includes(q)
+    })
+  }, [data.directory.rows, query])
 
-  async function toggleActive(repId: string, active: boolean) {
-    setBusyRep(repId)
-    try {
-      const res = await fetch('/api/team/people', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: active ? 'activate' : 'deactivate', repId }),
-      })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        window.alert(typeof body.error === 'string' ? body.error : 'Could not update the person.')
+  /** Canonical coverage-plan status per profile name; never an invented state. */
+  const coverageByName = useMemo<Record<string, ProfileCoverage>>(() => {
+    const unassigned = new Set((data.canonical?.unassigned ?? []).map((profile) => profile.profileName))
+    const out: Record<string, ProfileCoverage> = {}
+    for (const profile of data.coverage.profiles) {
+      if (unassigned.has(profile.name)) {
+        out[profile.name] = { label: 'No one assigned', tone: 'danger' }
+        continue
       }
-      refresh()
-    } finally {
-      setBusyRep(null)
-    }
-  }
-
-  /** One-click leave/back from the roster; the availability API is canonical. */
-  async function setLeave(repId: string, state: 'ON_LEAVE' | 'AVAILABLE') {
-    setBusyRep(repId)
-    try {
-      const res = await fetch('/api/team/availability', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ repId, state }),
-      })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        window.alert(typeof body.error === 'string' ? body.error : 'Could not update availability.')
+      if (profile.status === 'COVERED') out[profile.name] = { label: 'Covered', tone: 'success' }
+      else if (profile.status === 'BACKUP_ACTIVE') out[profile.name] = { label: 'Backup active', tone: 'info' }
+      else if (profile.status === 'AT_RISK') out[profile.name] = { label: 'At risk', tone: 'warning' }
+      else if (profile.status === 'UNCOVERED') {
+        out[profile.name] = {
+          label: profile.primaryRepName ? 'No primary operator' : 'No one assigned',
+          tone: 'danger',
+        }
       }
-      refresh()
-    } finally {
-      setBusyRep(null)
     }
-  }
+    return out
+  }, [data.coverage, data.canonical])
 
-  const actions = (row: PeopleRow): ReactNode => {
+  /** The canonical writes this actor may perform on one row. */
+  const menuFor = (row: PeopleRow, close: () => void): ReactNode => {
     const inactive = options.activeByRep[row.repId] === false
+    const self = row.repId === currentRepId
+    const canAvailability = permissions.canManagePeople || permissions.canManageTasks
     const canTransfer = permissions.canManageTasks && openTaskRepIds.has(row.repId)
-    const onLeave = row.availability === 'ON_LEAVE'
+    const role = roleValue(row.roleLabel)
+    const openAccess = (mode: 'edit' | 'access') => {
+      setAccessFor({ repId: row.repId, repName: row.repName, role, active: !inactive, mode })
+      close()
+    }
     return (
       <>
-        {permissions.canAssign ? (
-          <button
-            type="button"
-            onClick={() => onAssign([row.repId], 'OPERATOR')}
-            className="rounded-md border border-line px-1.5 py-1 text-[11px] font-medium text-ink transition-colors hover:bg-bone-raised"
-          >
-            Assign
+        {permissions.canManagePeople ? (
+          <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => openAccess('edit')}>
+            Edit
           </button>
         ) : null}
         {permissions.canManageTasks ? (
           <button
             type="button"
-            onClick={() => onTask([row.repId], 'REVIEW')}
-            className="rounded-md border border-line px-1.5 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
+            role="menuitem"
+            className={MENU_ITEM}
+            onClick={() => {
+              close()
+              onTask([row.repId], 'REVIEW')
+            }}
           >
-            Task
+            Assign work
           </button>
         ) : null}
-        <RosterOverflow
-          row={row}
-          self={row.repId === currentRepId}
-          busy={busyRep === row.repId}
-          inactive={inactive}
-          onLeave={onLeave}
-          canTransfer={canTransfer}
-          canManagePeople={permissions.canManagePeople}
-          canManageTasks={permissions.canManageTasks}
-          onFollowUp={() => onTask([row.repId], 'FOLLOW_UP', `Follow up: ${row.repName}`)}
-          onToggleActive={() => void toggleActive(row.repId, !inactive)}
-          onSetLeave={() => void setLeave(row.repId, onLeave ? 'AVAILABLE' : 'ON_LEAVE')}
-          onTransfer={() => {
-            setTransferRepId(row.repId)
-            setExpandedRepId(row.repId)
-          }}
-        />
+        {permissions.canAssign ? (
+          <button
+            type="button"
+            role="menuitem"
+            className={MENU_ITEM}
+            onClick={() => {
+              close()
+              onAssign([row.repId], 'OPERATOR')
+            }}
+          >
+            Assign profile
+          </button>
+        ) : null}
+        {canAvailability && !self ? (
+          <button
+            type="button"
+            role="menuitem"
+            className={MENU_ITEM}
+            onClick={() => {
+              close()
+              setAvailabilityFor(row)
+            }}
+          >
+            Change availability
+          </button>
+        ) : canAvailability && self ? (
+          <button
+            type="button"
+            role="menuitem"
+            className={MENU_ITEM}
+            disabled
+            title="You cannot change your own availability here."
+          >
+            Change availability
+          </button>
+        ) : null}
+        <Link
+          href={`/team/${row.repId}?tab=performance`}
+          role="menuitem"
+          className={MENU_ITEM}
+          onClick={close}
+        >
+          Review performance
+        </Link>
+        <Link
+          href={`/team/${row.repId}?tab=messages`}
+          role="menuitem"
+          className={MENU_ITEM}
+          onClick={close}
+        >
+          Review messages
+        </Link>
+        <Link href="/manager/feedback" role="menuitem" className={MENU_ITEM} onClick={close}>
+          Give feedback
+        </Link>
+        {permissions.canManagePeople ? (
+          <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => openAccess('access')}>
+            Manage access
+          </button>
+        ) : null}
+        {canTransfer ? (
+          <button
+            type="button"
+            role="menuitem"
+            className={MENU_ITEM}
+            onClick={() => {
+              close()
+              setTransferFor(row.repId)
+            }}
+          >
+            {inactive ? 'Transfer work' : 'Transfer'}
+          </button>
+        ) : null}
       </>
     )
   }
@@ -622,38 +601,31 @@ function PeopleTab({
       <V4Panel>
         <V4PanelHeader
           eyebrow="People"
-          title="Member roster"
-          hint="One row per person — assign, add work and expand progress without leaving /team."
+          title="Member directory"
+          hint="One row per person. Open a workspace for the detail behind every number."
+          action={
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search people or profiles…"
+              aria-label="Search people"
+              className="h-9 w-52 rounded-lg border border-line bg-bone px-3 text-[13px] text-ink placeholder:text-stone"
+            />
+          }
         />
         <div className="mt-3">
-          <TeamWorkloadTable
-            rows={data.directory.rows ?? []}
-            canManage={permissions.canAssign}
-            businessDate={data.businessDate}
-            org={{ required: data.summary.target, completed: data.summary.completed }}
-            renderActions={actions}
-            expandedRepId={expandedRepId}
-            onToggleExpand={(repId) => {
-              const next = expandedRepId === repId ? null : repId
-              setExpandedRepId(next)
-              if (next === null) setTransferRepId(null)
-            }}
-            renderExpanded={(rep) => (
-              <div className="space-y-4">
-                <AssignedProfiles repId={rep.repId} data={data} />
-                {transferRepId === rep.repId ? (
-                  <TransferPanel
-                    fromRepId={rep.repId}
-                    fromRepName={rep.repName}
-                    reps={options.reps}
-                    activeByRep={options.activeByRep}
-                    onDone={refresh}
-                    onClose={() => setTransferRepId(null)}
-                  />
-                ) : null}
-              </div>
-            )}
-          />
+          <PeopleTable rows={rows} businessDate={data.businessDate} coverageByName={coverageByName} renderActions={(row) => (
+            <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+              <Link
+                href={`/team/${row.repId}`}
+                className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
+              >
+                Open
+              </Link>
+              <RosterOverflow row={row} renderMenu={(close) => menuFor(row, close)} />
+            </div>
+          )} />
         </div>
       </V4Panel>
 
@@ -684,94 +656,6 @@ function PeopleTab({
       ) : null}
 
       <V4Panel>
-        <V4PanelHeader
-          eyebrow="Responsibilities"
-          title="Who works what"
-          hint="Profile and channel ownership by operator."
-          action={
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search people or profiles…"
-                aria-label="Search responsibilities"
-                className="h-9 w-52 rounded-lg border border-line bg-bone px-3 text-[13px] text-ink placeholder:text-stone"
-              />
-              <select
-                value={channel}
-                onChange={(event) => setChannel(event.target.value)}
-                aria-label="Channel filter"
-                className="h-9 rounded-lg border border-line bg-bone px-2 text-[13px] text-ink"
-              >
-                <option value="">All channels</option>
-                {CHANNEL_OPTIONS.map((option) => (
-                  <option key={option} value={option}>{channelLabel(option)}</option>
-                ))}
-              </select>
-              <select
-                value={role}
-                onChange={(event) => setRole(event.target.value)}
-                aria-label="Role filter"
-                className="h-9 rounded-lg border border-line bg-bone px-2 text-[13px] text-ink"
-              >
-                <option value="">All roles</option>
-                <option value="PRIMARY">Primary</option>
-                <option value="OPERATOR">Operator</option>
-                <option value="BACKUP">Backup</option>
-              </select>
-            </div>
-          }
-        />
-        {matrix.length === 0 ? (
-          <V4Empty title="No assignments in view" body="Adjust the filters or assign people to a profile." />
-        ) : (
-          <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
-            {matrix.map((row) => (
-              <div key={row.repId} className="rounded-xl border border-line/70 bg-bone-raised p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <Link href={`/team/${row.repId}`} className="truncate text-[13px] font-medium text-ink hover:underline">
-                    {row.repName}
-                  </Link>
-                  <span className="text-[11px] text-stone">{row.roleLabel}</span>
-                  {row.availability && row.availability !== 'AVAILABLE' && row.availability !== 'WORKING' ? (
-                    <V4Chip tone={row.availability === 'CHECKED_OUT' ? 'neutral' : 'warning'}>
-                      {labelForAvailability(row.availability as AvailabilityState)}
-                    </V4Chip>
-                  ) : null}
-                </div>
-                <ul className="mt-2 space-y-1.5">
-                  {row.assignments.map((assignment) => (
-                    <li key={`${assignment.profileId}:${assignment.role}`} className="flex items-center justify-between gap-2 rounded-lg bg-bone px-2.5 py-1.5 ring-1 ring-line/70">
-                      <span className="min-w-0">
-                        <Link href={`/team/profiles/${assignment.profileId}`} className="truncate text-[12px] font-medium text-ink hover:underline">
-                          {assignment.profileName}
-                        </Link>
-                        <span className="mt-0.5 flex flex-wrap gap-1">
-                          {assignment.channels.length > 0
-                            ? assignment.channels.map((ch) => <ChannelBadge key={ch} channel={ch} />)
-                            : <span className="text-[10px] text-stone">—</span>}
-                        </span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-2">
-                        <V4Chip tone={assignment.role === 'PRIMARY' ? 'info' : 'neutral'}>
-                          {assignment.role === 'PRIMARY' ? 'Primary' : assignment.role === 'OPERATOR' ? 'Operator' : 'Backup'}
-                        </V4Chip>
-                        <span className="text-[11px] tabular-nums text-graphite">
-                          {assignment.contribution}
-                          {assignment.allocation ? <span className="text-stone"> / {assignment.allocation}</span> : null}
-                        </span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        )}
-      </V4Panel>
-
-      <V4Panel>
         <V4PanelHeader eyebrow="Activity" title="Recent changes" hint="Operational events across the team today." />
         <div className="mt-3">
           {data.timeline === null ? (
@@ -781,49 +665,68 @@ function PeopleTab({
           )}
         </div>
       </V4Panel>
-    </div>
-  )
-}
 
-/** A person's assigned profiles, rendered inline under their roster row. */
-function AssignedProfiles({ repId, data }: { repId: string; data: CommandCenterData }) {
-  const row = data.matrix.find((entry) => entry.repId === repId)
-  if (!row || row.assignments.length === 0) {
-    return <p className="text-[12px] text-stone">No profiles assigned to this person.</p>
-  }
-  return (
-    <div>
-      <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Assigned profiles</p>
-      <ul className="mt-1.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-        {row.assignments.map((assignment) => (
-          <li
-            key={`${assignment.profileId}:${assignment.role}`}
-            className="flex items-center justify-between gap-2 rounded-lg bg-bone px-2.5 py-1.5 ring-1 ring-line/70"
-          >
-            <span className="min-w-0">
-              <Link
-                href={`/team?tab=profiles&profile=${assignment.profileId}`}
-                className="truncate text-[12px] font-medium text-ink hover:underline"
-              >
-                {assignment.profileName}
-              </Link>
-              <span className="mt-0.5 flex flex-wrap gap-1">
-                {assignment.channels.length > 0
-                  ? assignment.channels.map((ch) => <ChannelBadge key={ch} channel={ch} />)
-                  : <span className="text-[10px] text-stone">—</span>}
-              </span>
-            </span>
-            <span className="flex shrink-0 items-center gap-2">
-              <V4Chip tone={assignment.role === 'PRIMARY' ? 'info' : 'neutral'}>
-                {assignment.role === 'PRIMARY' ? 'Primary' : assignment.role === 'OPERATOR' ? 'Operator' : 'Backup'}
-              </V4Chip>
-              <span className="text-[11px] tabular-nums text-graphite">
-                {assignment.completed} / {assignment.target || '—'}
-              </span>
-            </span>
-          </li>
-        ))}
-      </ul>
+      <V4Drawer
+        open={availabilityFor !== null}
+        onClose={() => setAvailabilityFor(null)}
+        title={
+          <div>
+            <p className="text-[15px] font-medium text-ink">Change availability</p>
+            <p className="mt-0.5 text-[12px] text-stone">
+              Sets this person&rsquo;s availability for the business day through the canonical availability writer.
+            </p>
+          </div>
+        }
+      >
+        <div className="px-5 py-4">
+          {availabilityFor ? (
+            <RepAvailabilityControl repId={availabilityFor.repId} initial={(availabilityFor.availability as AvailabilityState | null) ?? null} />
+          ) : null}
+        </div>
+      </V4Drawer>
+
+      {accessFor ? (
+        <PersonAccessDialog
+          open
+          onClose={() => setAccessFor(null)}
+          repId={accessFor.repId}
+          repName={accessFor.repName}
+          initialRole={accessFor.role}
+          isActive={accessFor.active}
+          isOwner={permissions.isOwner}
+          canManagePeople={permissions.canManagePeople}
+          isSelf={accessFor.repId === currentRepId}
+          mode={accessFor.mode}
+          onChanged={refresh}
+        />
+      ) : null}
+
+      {transferFor ? (
+        <V4Drawer
+          open
+          onClose={() => setTransferFor(null)}
+          title={
+            <div>
+              <p className="text-[15px] font-medium text-ink">Transfer open work</p>
+              <p className="mt-0.5 text-[12px] text-stone">Move open tasks to an active rep. Done and cancelled work stays untouched.</p>
+            </div>
+          }
+        >
+          <div className="px-5 py-4">
+            <TransferPanel
+              fromRepId={transferFor}
+              fromRepName={data.directory.rows.find((row) => row.repId === transferFor)?.repName ?? ''}
+              reps={options.reps}
+              activeByRep={options.activeByRep}
+              onDone={() => {
+                setTransferFor(null)
+                refresh()
+              }}
+              onClose={() => setTransferFor(null)}
+            />
+          </div>
+        </V4Drawer>
+      ) : null}
     </div>
   )
 }

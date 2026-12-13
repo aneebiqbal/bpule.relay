@@ -62,9 +62,10 @@ describe('PEOPLE AND PERFORMANCE WORKSPACES', () => {
   it('the People tab reads the canonical directory and offers direct actions', () => {
     const source = read('src/components/team/team-command-center.tsx')
     expect(source).toContain('data.directory.rows')
-    expect(source).toMatch(/Assign/)
-    expect(source).toMatch(/Follow-up/)
-    expect(source).toMatch(/Activate/)
+    expect(source).toMatch(/Assign work/)
+    expect(source).toMatch(/Assign profile/)
+    expect(source).toMatch(/Change availability/)
+    expect(source).toMatch(/Manage access/)
   })
 
   it('performance exposes views with target versus actual', () => {
