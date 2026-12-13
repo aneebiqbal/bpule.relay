@@ -1,5 +1,7 @@
 import { createServerSupabase } from '@/lib/supabase/server'
 import { assembleTeamLive, type TeamLivePayload } from '@/lib/admin/team-live'
+import { applyCanonicalLedger } from '@/lib/admin/apply-canonical-ledger'
+import { getAccountabilityLedger } from '@/lib/execution/accountability'
 import { businessDateRange, currentInstant, orgDate } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { isPlanEffectiveOn } from '@/lib/targets/load-plan-progress'
@@ -25,6 +27,10 @@ export async function loadTeamLive(orgId: string, now = currentInstant()): Promi
     profiles,
     coverageRows,
     allocationRows,
+    // The canonical organization summary is the ONE target/completion
+    // authority. Team Live must not rebuild seats or targets from a second
+    // derivation — that is what made Ahmad read 92 here and 179 in Work Setup.
+    ledger,
   ] = await Promise.all([
     supabase.from('reps').select('id, name, role').eq('organization_id', orgId),
     supabase.from('revenue_identities').select('id, identity_name, channel, title, profile_id').eq('organization_id', orgId).eq('status', 'active'),
@@ -33,11 +39,12 @@ export async function loadTeamLive(orgId: string, now = currentInstant()): Promi
     supabase.from('daily_accountability').select('rep_id, revenue_identity_id, activity_type, completed_count, status').eq('organization_id', orgId).eq('target_date', businessDate),
     supabase.from('messages').select('rep_id, type, direction, sent_at').eq('organization_id', orgId).not('sent_at', 'is', null).gte('sent_at', startOfDay).lt('sent_at', endOfDay),
     supabase.from('leads').select('owner_rep_id, created_at').eq('organization_id', orgId).gte('created_at', startOfDay).lt('created_at', endOfDay),
-    supabase.from('extraction_runs').select('rep_id, success, created_at').eq('organization_id', orgId).gte('created_at', startOfDay).lt('created_at', endOfDay),
+    supabase.from('extraction_runs').select('rep_id, success, created_at, task, model, cost_usd, error_message').eq('organization_id', orgId).gte('created_at', startOfDay).lt('created_at', endOfDay),
     supabase.from('leads').select('id, owner_rep_id, company, contact_name, status, canonical_score, score').eq('organization_id', orgId).in('status', OPEN_STATUSES).order('created_at', { ascending: false }).limit(800),
     supabase.from('profiles').select('id, display_name, full_name, label, person_id').eq('organization_id', orgId),
     supabase.from('profile_coverage').select('profile_id, rep_id, role, priority').eq('organization_id', orgId).eq('active', true).in('role', ['PRIMARY', 'OPERATOR']).limit(2000),
     supabase.from('daily_plan_allocations').select('plan_id, rep_id, target_count').eq('organization_id', orgId).eq('active', true).limit(2000),
+    getAccountabilityLedger(supabase, { orgId, businessDate, timezone: policy.timezone }).catch(() => null),
   ])
 
   // The plan belongs to the CHANNEL. Every active seat — the PRIMARY and each
@@ -107,7 +114,7 @@ export async function loadTeamLive(orgId: string, now = currentInstant()): Promi
     }))
   })
 
-  return assembleTeamLive({
+  const live = assembleTeamLive({
     now,
     businessDate,
     timezone: policy.timezone,
@@ -123,4 +130,8 @@ export async function loadTeamLive(orgId: string, now = currentInstant()): Promi
     openLeads: openLeads.data ?? [],
     profiles: profiles.data ?? [],
   })
+
+  // The in-memory derivation above is kept for the activity fields (messages,
+  // leads, extractions); target/completion come from the canonical ledger.
+  return applyCanonicalLedger(live, ledger)
 }
