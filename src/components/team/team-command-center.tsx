@@ -466,20 +466,20 @@ function PeopleTab({
     })
   }, [data.directory.rows, query])
 
-  /** Canonical coverage-plan status per profile name; never an invented state. */
-  const coverageByName = useMemo<Record<string, ProfileCoverage>>(() => {
-    const unassigned = new Set((data.canonical?.unassigned ?? []).map((profile) => profile.profileName))
+  /** Canonical coverage-plan status per profile id; never an invented state. */
+  const coverageByProfileId = useMemo<Record<string, ProfileCoverage>>(() => {
+    const unassigned = new Set((data.canonical?.unassigned ?? []).map((profile) => profile.profileId))
     const out: Record<string, ProfileCoverage> = {}
     for (const profile of data.coverage.profiles) {
-      if (unassigned.has(profile.name)) {
-        out[profile.name] = { label: 'No one assigned', tone: 'danger' }
+      if (unassigned.has(profile.profileId)) {
+        out[profile.profileId] = { label: 'No one assigned', tone: 'danger' }
         continue
       }
-      if (profile.status === 'COVERED') out[profile.name] = { label: 'Covered', tone: 'success' }
-      else if (profile.status === 'BACKUP_ACTIVE') out[profile.name] = { label: 'Backup active', tone: 'info' }
-      else if (profile.status === 'AT_RISK') out[profile.name] = { label: 'At risk', tone: 'warning' }
+      if (profile.status === 'COVERED') out[profile.profileId] = { label: 'Covered', tone: 'success' }
+      else if (profile.status === 'BACKUP_ACTIVE') out[profile.profileId] = { label: 'Backup active', tone: 'info' }
+      else if (profile.status === 'AT_RISK') out[profile.profileId] = { label: 'At risk', tone: 'warning' }
       else if (profile.status === 'UNCOVERED') {
-        out[profile.name] = {
+        out[profile.profileId] = {
           label: profile.primaryRepName ? 'No primary operator' : 'No one assigned',
           tone: 'danger',
         }
@@ -615,7 +615,7 @@ function PeopleTab({
           }
         />
         <div className="mt-3">
-          <PeopleTable rows={rows} businessDate={data.businessDate} coverageByName={coverageByName} renderActions={(row) => (
+          <PeopleTable rows={rows} businessDate={data.businessDate} coverageByProfileId={coverageByProfileId} renderActions={(row) => (
             <div className="flex items-center justify-end gap-1 whitespace-nowrap">
               <Link
                 href={`/team/${row.repId}`}

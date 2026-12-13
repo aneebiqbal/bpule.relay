@@ -311,15 +311,21 @@ async function RepProfilesSection({ ctx, basics }: { ctx: OpsPageContext; basics
     loadRepOperatingPlan(ctx.client, { orgId: ctx.auth.orgId, repId: basics.id, repName: basics.name }).catch(() => null),
     loadAssignableIdentities(ctx).catch(() => []),
   ])
+  // The operating plan is canonical for who works which channel; fall back to it
+  // when the legacy identity_assignment read shows nothing (and vice-versa).
+  const identities =
+    basics.identities.length > 0
+      ? basics.identities
+      : (plan?.responsibilities ?? []).map((row) => ({
+          id: row.identityId,
+          name: row.identityName,
+          channel: row.channel,
+          profileId: row.profileId,
+        }))
   return (
     <RepProfiles
       repId={basics.id}
-      identities={basics.identities.map((identity) => ({
-        id: identity.id,
-        name: identity.name,
-        channel: identity.channel,
-        profileId: identity.profileId,
-      }))}
+      identities={identities}
       plan={plan}
       assignable={assignable}
       canManage={canManage}

@@ -137,9 +137,8 @@ describe('TRANSFER_PRESERVES_HISTORY', () => {
 
 describe('REP_HOME_EQUALS_ADMIN_PLAN', () => {
   it('Rep Detail renders the canonical operating plan', () => {
-    const source = read('src/app/(app)/team/[repId]/page.tsx')
-    expect(source).toContain('loadRepOperatingPlan')
-    expect(source).toContain('RepOperatingPlanView')
+    expect(read('src/app/(app)/team/[repId]/page.tsx')).toContain('loadRepOperatingPlan')
+    expect(read('src/components/team/rep-360-profiles.tsx')).toContain('RepOperatingPlanView')
   })
 
   it('the Rep Detail overview no longer renders the reporting pipeline strip', () => {
