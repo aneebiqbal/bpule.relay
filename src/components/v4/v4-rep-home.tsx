@@ -459,6 +459,7 @@ export function V4RepHome({
         </V4Panel>
       </section>
 
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2 xl:items-start">
       <section aria-label="My assigned profiles" className="space-y-4">
         <AcknowledgementBanner acknowledgements={(coverage ?? data.coverage)?.acknowledgements ?? []} />
         <RepProfilesToday
@@ -657,6 +658,7 @@ export function V4RepHome({
           isWorkingDay={isWorkingDay}
         />
       </section>
+      </div>
     </div>
   )
 }

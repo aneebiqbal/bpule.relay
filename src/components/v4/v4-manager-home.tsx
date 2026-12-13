@@ -122,6 +122,7 @@ export function AttentionBrief({
         {signals.length === 0 ? (
           <div className="mt-4">
             <V4Empty
+              compact
               title="Team is on track"
               body="No overdue replies, follow-ups, tasks or coverage gaps need attention."
             />
@@ -383,7 +384,7 @@ function ManagerActionQueue({
         />
         {visible.length === 0 ? (
           <div className="mt-4">
-            <V4Empty title="Nothing overdue or blocked" body="New work lands here the moment it needs you." />
+            <V4Empty compact title="Nothing overdue or blocked" body="New work lands here the moment it needs you." />
           </div>
         ) : (
           <ul className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
@@ -425,7 +426,7 @@ function ManagerRoster({ rows }: { rows: ManagerRepOverviewRow[] }) {
         />
         {rows.length === 0 ? (
           <div className="mt-4">
-            <V4Empty title="No people on this team yet" body="Add people from Team → People to start." />
+            <V4Empty compact title="No people on this team yet" body="Add people from Team → People to start." />
           </div>
         ) : (
           <ul className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
@@ -513,6 +514,7 @@ function TeamPulse({
         />
         <div className="mt-4">
           <V4StatStrip
+            columns={3}
             items={[
               {
                 key: 'active',
@@ -671,21 +673,17 @@ export function V4ManagerHome({
         </div>
       )}
 
-      <AttentionBrief
-        team={team}
-        tasks={tasks}
-        reps={reps}
-        now={now}
-        onCreated={() => router.refresh()}
-      />
-
-      <TeamPulse overview={overview} trend={trend} />
-
-      <ManagerActionQueue tasks={tasks} reps={reps} now={now} timeZone={timeZone ?? 'UTC'} />
-
-      <ManagerRoster rows={overviewRows} />
-
-      <section aria-label="My next actions">
+      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,1fr)] xl:items-start">
+        <div className="min-w-0 space-y-8">
+          <AttentionBrief
+            team={team}
+            tasks={tasks}
+            reps={reps}
+            now={now}
+            onCreated={() => router.refresh()}
+          />
+          <ManagerActionQueue tasks={tasks} reps={reps} now={now} timeZone={timeZone ?? 'UTC'} />
+          <section aria-label="My next actions">
         <V4Panel>
           <V4PanelHeader
             eyebrow="My work"
@@ -758,11 +756,17 @@ export function V4ManagerHome({
             </ol>
           ) : (
             <div className="mt-4">
-              <V4Empty title="You're clear personally" body="Team attention above is the priority." />
+              <V4Empty compact title="You're clear personally" body="Team attention above is the priority." />
             </div>
           )}
         </V4Panel>
-      </section>
+          </section>
+        </div>
+        <div className="v4-rail min-w-0 space-y-8">
+          <TeamPulse overview={overview} trend={trend} />
+          <ManagerRoster rows={overviewRows} />
+        </div>
+      </div>
     </div>
   )
 }

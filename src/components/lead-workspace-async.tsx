@@ -3,7 +3,7 @@
 import { use, useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, LayoutList, MessagesSquare, ClipboardList, History } from 'lucide-react'
+import { ArrowLeft, ArrowRight, LayoutList, MessagesSquare, ClipboardList, History } from 'lucide-react'
 import { LeadWorkspace } from './lead-workspace-simple'
 import { LeadConversation } from './conversation/lead-conversation'
 import { Tabs } from './ui/tabs'
@@ -16,6 +16,7 @@ import { LeadDetailSkeleton } from '@/components/sales/lead-detail-skeleton'
 import { ActivityRow } from '@/components/ui/activity-row'
 import { V4Skeleton } from '@/components/v4/primitives'
 import { formatRelativeTime } from '@/lib/ui/time'
+import { deriveNextLeadAction } from '@/lib/relay/lead-state-machine'
 import type { LeadDetail } from '@/lib/store/types'
 import type { UnifiedTask } from '@/lib/tasks/types'
 import type { Profile } from '@/lib/domain/types'
@@ -74,6 +75,10 @@ export function LeadWorkspaceAsync({
     const profile = profiles.find((p) => p.id === lead.senderProfileId)
     return profile?.displayName ?? profile?.fullName ?? null
   }, [lead.senderProfileId, profiles])
+
+  // One source of truth for the next action: it leads the record, so it is
+  // rendered prominently above the view tabs (not only in the context rail).
+  const nextAction = useMemo(() => deriveNextLeadAction(lead), [lead])
 
   const changeTab = useCallback(
     (next: string) => {
@@ -162,6 +167,18 @@ export function LeadWorkspaceAsync({
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
+          <section aria-label="Next action" className="mb-4 rounded-xl border border-line bg-bone-raised p-4">
+            <h2 className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Next action</h2>
+            <p className="mt-1.5 text-[15px] font-medium text-ink">{nextAction.primaryLabel}</p>
+            <p className="mt-1 max-w-[70ch] text-[13px] text-graphite">{nextAction.reason}</p>
+            <Link
+              href={`/leads/${lead.id}?tab=conversation`}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-solid px-3.5 py-2 text-[13px] font-medium text-on-solid transition-transform active:scale-[0.98]"
+            >
+              Start
+              <ArrowRight className="size-3.5" aria-hidden />
+            </Link>
+          </section>
           <Tabs items={TAB_ITEMS} value={tab} onChange={changeTab} />
           {tab === 'overview' ? (
             <div className="mt-4">
@@ -232,7 +249,7 @@ export function LeadWorkspaceAsync({
           </div>
         </div>
 
-        <LeadContextPanel lead={lead} senderProfileName={senderProfileName} ownerName={ownerName} now={now} timezone={timezone} />
+        <LeadContextPanel lead={lead} senderProfileName={senderProfileName} ownerName={ownerName} now={now} timezone={timezone} hideNextAction />
       </div>
     </div>
   )

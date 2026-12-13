@@ -10,6 +10,7 @@
 import { useState } from 'react'
 import { cn } from 'cn'
 import type { ReconcileReport, ReconcileFinding, ReconcileKind } from '@/lib/profiles/reconcile'
+import type { TeamProfileDirectoryRow } from '@/lib/team/profiles'
 
 const LABELS: Record<ReconcileKind, string> = {
   eligibility_without_seat: 'Eligibility without a seat',
@@ -30,7 +31,7 @@ function key(finding: ReconcileFinding): string {
   return [finding.kind, finding.profileId ?? '', finding.identityId ?? '', finding.repId].join('|')
 }
 
-export function IssuesData({ report, isAdmin }: { report: ReconcileReport; isAdmin: boolean }) {
+export function IssuesData({ report, isAdmin, profiles = [] }: { report: ReconcileReport; isAdmin: boolean; profiles?: TeamProfileDirectoryRow[] }) {
   const [current, setCurrent] = useState(report)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
@@ -39,6 +40,35 @@ export function IssuesData({ report, isAdmin }: { report: ReconcileReport; isAdm
 
   const findings = current.findings.filter((row) => !filter || row.kind === filter)
   const repairable = current.findings.filter((row) => REPAIRABLE.includes(row.kind))
+
+  // Findings carry ids; without names every row reads the same. Resolve each id
+  // against the directory so an operator can tell which record is broken.
+  const profileName = new Map(profiles.map((row) => [row.profileId, row.profileName]))
+  const identityName = new Map<string, string>()
+  const repName = new Map<string, string>()
+  for (const row of profiles) {
+    for (const channel of row.channelDetails ?? []) {
+      if (channel.identityId) identityName.set(channel.identityId, channel.identityName)
+      if (channel.primaryRepId && channel.primaryRepName) repName.set(channel.primaryRepId, channel.primaryRepName)
+      channel.operatorRepIds.forEach((id, i) => {
+        const name = channel.operators[i]
+        if (id && name) repName.set(id, name)
+      })
+      for (const contributor of channel.contributors ?? []) {
+        if (contributor.repId && contributor.repName) repName.set(contributor.repId, contributor.repName)
+      }
+    }
+    if (row.primaryRepId && row.primaryRepName) repName.set(row.primaryRepId, row.primaryRepName)
+  }
+  const short = (id: string | null) => (id ? id.slice(0, 8) : null)
+  function describe(finding: ReconcileFinding): string {
+    const parts = [
+      finding.profileId ? profileName.get(finding.profileId) ?? `Profile ${short(finding.profileId)}` : null,
+      finding.identityId ? identityName.get(finding.identityId) ?? `Channel ${short(finding.identityId)}` : null,
+      finding.repId ? repName.get(finding.repId) ?? `Rep ${short(finding.repId)}` : null,
+    ].filter(Boolean)
+    return parts.length > 0 ? parts.join(' · ') : 'No linked record'
+  }
 
   async function rescan() {
     setBusy(true)
@@ -157,12 +187,10 @@ export function IssuesData({ report, isAdmin }: { report: ReconcileReport; isAdm
                   <p className="text-[13px] text-ink">{LABELS[finding.kind]}</p>
                   <p className="truncate text-[12px] text-graphite">{finding.detail}</p>
                   <p
-                    className="text-[11px] text-stone"
+                    className="truncate text-[11px] text-stone"
                     title={[finding.profileId, finding.identityId, finding.repId].filter(Boolean).join(' · ')}
                   >
-                    {[finding.profileId ? 'Profile' : 'No profile', finding.identityId ? 'Channel' : null, finding.repId ? 'Rep' : null]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    {describe(finding)}
                   </p>
                   {finding.proposed?.primaryRepId && (
                     <p className="text-[11px] text-graphite">

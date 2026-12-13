@@ -248,12 +248,13 @@ export function RepHomeTrend({
         ) : (
           <div className="mt-4">
             <V4Empty
+              compact
               title="No credited activity yet today"
               body="Replies, connections, meetings, wins, proposals and completed tasks will appear here as they are credited."
             >
               <Link
                 href="/chats"
-                className="mt-3 inline-flex items-center gap-1 rounded-lg border border-line bg-bone-raised px-3 py-1.5 text-[12px] font-medium text-ink transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                className="inline-flex items-center gap-1 rounded-lg border border-line bg-bone-raised px-3 py-1.5 text-[12px] font-medium text-ink transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
               >
                 Open inbox <ChevronRight className="size-3.5" aria-hidden />
               </Link>

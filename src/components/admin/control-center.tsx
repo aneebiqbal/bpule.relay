@@ -66,7 +66,7 @@ export function ControlCenter({
         </div>
       </header>
 
-      {tab === 'issues' && <IssuesData report={report} isAdmin={isAdmin} />}
+      {tab === 'issues' && <IssuesData report={report} isAdmin={isAdmin} profiles={profiles} />}
       {tab === 'data' && <DataManagement profiles={profiles} />}
     </div>
   )

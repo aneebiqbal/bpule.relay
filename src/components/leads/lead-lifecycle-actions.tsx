@@ -157,6 +157,8 @@ export function LeadLifecycleActions({
             type="button"
             onClick={() => void reassign()}
             disabled={busy || !ownerRepId}
+            title={busy ? 'Reassigning…' : !ownerRepId ? 'Select a rep above to reassign this lead' : undefined}
+            aria-describedby={!ownerRepId && !busy ? `lead-owner-${leadId}` : undefined}
             className={BUTTON_CLASS}
           >
             Reassign owner

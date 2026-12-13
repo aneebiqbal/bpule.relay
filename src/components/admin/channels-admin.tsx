@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { Plus, ShieldCheck } from 'lucide-react'
-import { V4Eyebrow, V4Empty, V4Error, V4Panel } from '@/components/v4/primitives'
+import { V4Empty, V4Error, V4Panel } from '@/components/v4/primitives'
 import { Button } from '@/components/ui/button'
 import {
   COUNTING_MODES,
@@ -98,13 +98,6 @@ export function ChannelsAdmin() {
 
   return (
     <div className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8">
-      <V4Eyebrow>Admin · Work Setup</V4Eyebrow>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight text-ink">Channels</h1>
-      <p className="mt-2 max-w-2xl text-sm text-graphite">
-        Define what business work exists and exactly what each activity means. Custom channels become usable in
-        Work Setup, targets, Rep Today and reporting without an application change.
-      </p>
-
       {error && <div className="mt-4"><V4Error message={error} /></div>}
 
       <div className="mt-8 grid gap-4 lg:grid-cols-3">
@@ -117,7 +110,12 @@ export function ChannelsAdmin() {
             <select aria-label="Operation mode" className={inputClass} value={channelForm.operationMode} onChange={(event) => setChannelForm({ ...channelForm, operationMode: event.target.value })}>
               {OPERATION_MODES.map((mode) => <option key={mode} value={mode}>{mode.replace(/_/g, ' ')}</option>)}
             </select>
-            <Button type="button" variant="orange" disabled={busy || !channelForm.name.trim() || !channelForm.slug.trim()} onClick={async () => {
+            <Button
+              type="button"
+              variant="orange"
+              disabled={busy || !channelForm.name.trim() || !channelForm.slug.trim()}
+              aria-describedby="create-channel-precondition"
+              onClick={async () => {
               const ok = await post('/api/admin/channels', 'POST', {
                 name: channelForm.name.trim(),
                 slug: channelForm.slug.trim(),
@@ -129,6 +127,9 @@ export function ChannelsAdmin() {
             }}>
               <Plus className="size-3.5" aria-hidden /> Create channel
             </Button>
+            <p id="create-channel-precondition" className="text-[11px] text-stone">
+              Name and slug are required.
+            </p>
           </div>
         </V4Panel>
 

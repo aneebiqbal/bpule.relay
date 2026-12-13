@@ -94,6 +94,19 @@ function toLocalInput(date: Date): string {
 }
 
 /**
+ * Idempotency key for a logged send. A length-only key collides: two different
+ * messages of the same length from one lead share a key, so the second is
+ * treated as a retry and the rep's text is silently never recorded. Keying on
+ * the text content keeps a genuine double-submit deduped while giving every
+ * distinct message its own key.
+ */
+export function sendIdempotencyKey(leadId: string, draftUpdatedAt: string | undefined, text: string): string {
+  let hash = 5381
+  for (let i = 0; i < text.length; i++) hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0
+  return `${leadId}:${draftUpdatedAt ?? 'manual'}:${(hash >>> 0).toString(36)}`
+}
+
+/**
  * Chat-style conversation for one lead: the thread, the AI composer under it,
  * and (full variant) what Relay knows about the deal on the right.
  * Sending stays manual (LinkedIn): copy the message, send it there, log it.
@@ -127,6 +140,9 @@ export function LeadConversation({
   // BUG-65: synchronous guard against a double-click opening two compose calls.
   const composingRef = useRef(false)
   const [sending, setSending] = useState(false)
+  // Set when a send fails: the optimistic turn is rolled back and the composer
+  // offers an inline retry with the draft preserved.
+  const [sendError, setSendError] = useState<string | null>(null)
   const [applyingCorrection, setApplyingCorrection] = useState(false)
   const [instruction, setInstruction] = useState('')
   // How to handle a decline. Null = Relay chooses from the conversation state.
@@ -253,18 +269,36 @@ export function LeadConversation({
       notifyError('Resolve the greeting warning before logging this as sent.', 'Not logged')
       return
     }
+    const snapshot = view
+    const message = text.trim()
     if (copyFirst) await copy()
+    setSendError(null)
+    // Optimistic: the rep sees their message immediately. The server response
+    // replaces it; a failure rolls it back and offers an inline retry.
+    const optimistic: ConversationTurn = {
+      id: `pending-${Date.now()}`,
+      role: 'me',
+      kind: intent === 'connection' ? 'connection' : intent === 'followup' ? 'followup' : intent === 'dm' ? 'dm' : 'reply',
+      text: message,
+      at: new Date().toISOString(),
+    }
+    setView((v) => (v ? { ...v, thread: [...v.thread, optimistic] } : v))
     setSending(true)
     try {
       const v = await api<ConversationView>(`/api/leads/${leadId}/conversation/send`, {
         method: 'POST',
-        body: JSON.stringify({ text, intent, idempotencyKey: `${leadId}:${draft?.updatedAt ?? 'manual'}:${text.trim().length}` }),
+        body: JSON.stringify({ text, intent, idempotencyKey: sendIdempotencyKey(leadId, draft?.updatedAt, message) }),
       })
       applyView(v)
       notifySuccess('Logged as sent. Relay will track the reply and follow-up.', 'Logged')
       onChanged?.()
+      textareaRef.current?.focus()
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Could not log the message.', 'Not logged')
+      if (snapshot) setView(snapshot)
+      const msg = err instanceof Error ? err.message : 'Could not log the message.'
+      // The inline banner is the notification; a second toast for the same
+      // cause is a repeated error notification.
+      setSendError(msg)
     } finally {
       setSending(false)
     }
@@ -382,6 +416,7 @@ export function LeadConversation({
         {variant === 'full' && (
           <header className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
             <span className="rounded-full bg-cobalt/10 px-2 py-0.5 text-[11px] font-medium text-cobalt-ink">{view.stageLabel}</span>
+            <Link href={`/leads/${leadId}?tab=overview`} className="text-[11px] text-cobalt-ink hover:underline">Move stage →</Link>
             <span className={cn('text-[12px] font-medium', view.nextAction.requiresAction ? 'text-orange-ink' : 'text-graphite')}>
               {view.nextAction.primaryLabel}
             </span>
@@ -538,7 +573,13 @@ export function LeadConversation({
                 {view.nextAction.requiresAction && (
                   <button
                     type="button"
-                    onClick={() => textareaRef.current?.focus()}
+                    onClick={() => {
+                      // The next action is one gesture: focus the reply box and
+                      // adopt the suggested intent, not just move focus.
+                      if (intent === 'custom' && view.suggestedIntent) setIntent(view.suggestedIntent)
+                      textareaRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+                      textareaRef.current?.focus()
+                    }}
                     className="inline-flex h-8 items-center rounded-lg bg-orange px-2.5 text-[12px] font-medium text-on-orange transition-opacity hover:opacity-90"
                   >
                     {ctaLabel(view.nextAction.action)}
@@ -656,10 +697,17 @@ export function LeadConversation({
                   ref={textareaRef}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                      e.preventDefault()
+                      void logSent({ copyFirst: false })
+                    }
+                  }}
                   placeholder={view.awaitingReply ? `Reply to ${firstName}, or click "Generate with AI".` : 'Write your message, or click "Generate with AI".'}
                   rows={4}
                   className="text-[13px]"
                   aria-label="Your message"
+                  aria-describedby={sendError ? 'composer-send-error' : undefined}
                 />
 
                 {draft?.rationale && text.trim() && (
@@ -719,7 +767,16 @@ export function LeadConversation({
                   <span className={cn('ml-auto font-mono text-[11px]', overLimit ? 'text-status-danger' : 'text-stone')}>
                     {intent === 'connection' ? `${charCount}/${CONNECTION_NOTE_LIMIT}` : `${text.trim() ? text.trim().split(/\s+/).length : 0} words`}
                   </span>
+                  <span className="text-[11px] text-stone">⌘↵ sends</span>
                 </div>
+                {sendError && (
+                  <div id="composer-send-error" role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-status-danger/30 bg-status-danger/5 px-3 py-2 text-[12px] text-status-danger">
+                    <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">Not sent: {sendError} Your draft is preserved.</span>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => void logSent({ copyFirst: false })} loading={sending}>Retry</Button>
+                    <button type="button" onClick={() => setSendError(null)} className="text-[12px] text-graphite hover:text-ink">Dismiss</button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -827,8 +884,15 @@ export function LeadConversation({
                 </div>
 
                 <Textarea
+                  ref={textareaRef}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                      e.preventDefault()
+                      void logSent({ copyFirst: false })
+                    }
+                  }}
                   placeholder={view.awaitingReply ? `Reply to ${firstName}, or click "Write with AI".` : 'Write your message, or click "Write with AI".'}
                   rows={6}
                   className="text-[13px]"
@@ -911,7 +975,15 @@ export function LeadConversation({
                     </Button>
                   </div>
                 </div>
-                <p className="text-[10px] text-graphite">Send the message on LinkedIn yourself, then log it here so Relay keeps the thread and timing right.</p>
+                <p className="text-[10px] text-graphite">⌘↵ sends · send the message on LinkedIn yourself, then log it here so Relay keeps the thread and timing right.</p>
+                {sendError && (
+                  <div id="composer-send-error" role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-status-danger/30 bg-status-danger/5 px-3 py-2 text-[12px] text-status-danger">
+                    <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">Not sent: {sendError} Your draft is preserved.</span>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => void logSent({ copyFirst: false })} loading={sending}>Retry</Button>
+                    <button type="button" onClick={() => setSendError(null)} className="text-[12px] text-graphite hover:text-ink">Dismiss</button>
+                  </div>
+                )}
               </div>
             )}
           </div>

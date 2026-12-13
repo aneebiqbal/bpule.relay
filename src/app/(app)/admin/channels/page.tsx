@@ -41,8 +41,8 @@ export default async function AdminChannelsPage() {
           <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-stone">Admin · Work Setup</p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-ink">Channels</h1>
           <p className="mt-2 max-w-2xl text-sm text-graphite">
-            Define what business work exists and exactly what each activity means, then set each channel&apos;s daily
-            targets inline.
+            Define what business work exists and exactly what each activity means. Custom channels become usable in
+            Work Setup, targets, Rep Today and reporting without an application change.
           </p>
         </div>
       </div>
