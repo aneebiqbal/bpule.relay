@@ -201,7 +201,7 @@ export function PeopleTable({
       {
         key: 'profiles',
         header: 'Profiles',
-        render: (r) => <ProfilesCell row={r} coverageByName={coverageByName} />,
+        render: (r) => <ProfilesCell row={r} coverageByProfileId={coverageByProfileId} />,
       },
       {
         key: 'today',
@@ -263,7 +263,7 @@ export function PeopleTable({
             </span>
           </div>
           <div className="mt-2">
-            <ProfilesCell row={r} coverageByName={coverageByName} />
+            <ProfilesCell row={r} coverageByProfileId={coverageByProfileId} />
           </div>
           <dl className="mt-2 grid grid-cols-2 gap-2 text-[12px]">
             <div>

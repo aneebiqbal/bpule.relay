@@ -40,7 +40,7 @@ export interface PeopleRow extends ManagerTeamRow {
   /** Person names the rep operates today — one entry per person, not per channel. */
   profiles: string[]
   /** The same people with their channels, for surfaces that show the channel. */
-  responsibilities: Array<{ name: string; channels: string[] }>
+  responsibilities: Array<{ name: string; channels: string[]; profileId?: string | null }>
   /** Today's availability state; null when no row exists (treated as available). */
   availability: AvailabilityState | null
   /** Canonical capacity projection for the same business day; null when unavailable. */
@@ -151,13 +151,13 @@ export function assemblePeopleDirectory(input: {
       lastActivityAt: day?.lastActivityAt ?? live?.lastActivityAt ?? null,
       dayState: day?.state ?? null,
       responsibilities: (() => {
-        const byPerson = new Map<string, { name: string; channels: string[] }>()
+        const byPerson = new Map<string, { name: string; channels: string[]; profileId?: string | null }>()
         for (const identity of live?.identities ?? []) {
           const key = identity.personKey ?? identity.profileId ?? identity.id
           const name = identity.profileName ?? identity.name
           let entry = byPerson.get(key)
           if (!entry) {
-            entry = { name, channels: [] }
+            entry = { name, channels: [], profileId: identity.profileId ?? null }
             byPerson.set(key, entry)
           }
           if (!entry.channels.includes(identity.channel)) entry.channels.push(identity.channel)
