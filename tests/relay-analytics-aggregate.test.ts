@@ -374,6 +374,17 @@ describe('PERFORMANCE_AGGREGATE_SCOPE', () => {
     expect(sql).toContain("'CLIENT_WON'")
     for (const type of PERFORMANCE_EVENT_TYPES) expect(sql).toContain(`'${type}'`)
   })
+
+  it('carries job_id through every CTE so the application count resolves', () => {
+    const { sql } = performanceMetricsSql('total', { orgId: ORG, repIds: null, start: 'a', end: 'b' })
+    expect(sql).toContain('COUNT(DISTINCT job_id)')
+    // Regression: the aggregate referenced job_id but the scoped CTE never
+    // selected it, so every grouped query failed and silently fell back.
+    const ev = sql.slice(sql.indexOf('ev AS'), sql.indexOf('pi AS'))
+    expect(ev).toContain('e.job_id')
+    const scoped = sql.slice(sql.indexOf('scoped AS'))
+    expect(scoped).toContain('job_id')
+  })
 })
 
 describe('PERFORMANCE_FUNNEL_SEMANTICS', () => {

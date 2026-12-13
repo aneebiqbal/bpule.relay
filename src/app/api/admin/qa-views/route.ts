@@ -1,7 +1,7 @@
 import { createServerSupabase } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { getAuthContext, can } from '@/lib/auth/organization'
-import { routingComparisonViews, scoringCoverage, unverifiedThreads, staleLeadIds } from '@/lib/admin/qa-views'
+import { routingComparisonViews, scoringCoverage, unverifiedThreads, staleLeadIds, conversationStateDrift } from '@/lib/admin/qa-views'
 import {
   messageReviewStats,
   thesisReviewStats,
@@ -40,6 +40,7 @@ export async function GET(request: Request) {
       out.staleLeadCount = (await staleLeadIds(client, auth.orgId)).length
     }
     if (section === 'threads' || section === 'all') out.threads = await unverifiedThreads(client, auth.orgId)
+    if (section === 'conversation-state') out.conversationState = await conversationStateDrift(client, auth.orgId)
     if (section === 'model-comparison' || section === 'all') out.modelComparison = await modelComparison(client, auth.orgId)
     if (section === 'funnel' || section === 'all') out.funnel = await revenueFunnel(client, auth.orgId)
     if (section === 'message-stats' || section === 'all') out.messageStats = await messageReviewStats(client, auth.orgId)

@@ -699,7 +699,7 @@ function ApplicationsView({ applications }: { applications: Array<Record<string,
                 </Link>
                 <p className="text-xs text-stone">{String(row.job_company ?? '')}</p>
               </td>
-              <td className="px-4 py-3"><StatusBadge status={String(row.status)} /></td>
+              <td className="px-4 py-3"><StatusBadge status={String(row.lifecycle ?? row.status)} /></td>
               <td className="px-4 py-3 text-graphite">{String(row.method)}</td>
               <td className="px-4 py-3 text-graphite">{relative(String(row.updated_at ?? ''))}</td>
               <td className="px-4 py-3 text-graphite">{row.submitted_at ? `Submitted ${relative(String(row.submitted_at))}` : '—'}</td>
@@ -712,8 +712,14 @@ function ApplicationsView({ applications }: { applications: Array<Record<string,
 }
 
 function StatusBadge({ status }: { status: string }) {
-  const tone = status === 'hired' || status === 'offer' ? 'success' : status === 'rejected' || status === 'withdrawn' ? 'destructive' : status === 'interview' ? 'cobalt' : 'secondary'
-  return <Badge variant={tone}>{status.replace('_', ' ')}</Badge>
+  const tone = status === 'hired' || status === 'offer' || status === 'contract_won'
+    ? 'success'
+    : status === 'rejected' || status === 'withdrawn' || status === 'archived'
+      ? 'destructive'
+      : status === 'interview' || status === 'reply_received'
+        ? 'cobalt'
+        : 'secondary'
+  return <Badge variant={tone}>{status.replace(/_/g, ' ')}</Badge>
 }
 
 function PreparedView({ prepared }: { prepared: PreparedCard[] }) {

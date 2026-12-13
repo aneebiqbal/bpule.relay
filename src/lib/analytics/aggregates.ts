@@ -208,7 +208,7 @@ export function performanceMetricsSql(
 
   return {
     sql: `WITH ev AS (
-  SELECT e.actor_id, e.action_type, e.lead_id, e.sender_profile_id
+  SELECT e.actor_id, e.action_type, e.lead_id, e.sender_profile_id, e.job_id
   FROM action_events e
   WHERE e.organization_id = ?
     AND e.action_type IN (${quoteList(PERFORMANCE_EVENT_TYPES)})
@@ -225,13 +225,14 @@ export function performanceMetricsSql(
     ev.actor_id,
     ev.action_type,
     ev.lead_id,
+    ev.job_id,
     ${PROFILE_KEY_SQL} AS profile_key,
     ${SOURCE_KEY_SQL} AS source_key
   FROM ev
   LEFT JOIN pi ON pi.profile_id = ev.sender_profile_id
   LEFT JOIN leads l ON l.id = ev.lead_id AND l.organization_id = ?
 ), scoped AS (
-  SELECT actor_id, action_type, lead_id, profile_key, source_key
+  SELECT actor_id, action_type, lead_id, job_id, profile_key, source_key
   FROM attributed
   WHERE 1 = 1${filterSql}
 )
