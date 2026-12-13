@@ -200,6 +200,62 @@ export interface RecoverResult {
 }
 
 /**
+ * Before-image audit so a recovery can be rolled back. Best-effort: a database
+ * without raw DDL (the Supabase rollback path) still recovers, it just cannot
+ * record a before-image, and the caller is told.
+ */
+async function ensureRecoveryAudit(client: DbClient): Promise<boolean> {
+  if (!client.raw) return false
+  const { error } = await client.raw(
+    `create table if not exists relay_conversation_state_recovery_audit (
+      id bigint generated always as identity primary key,
+      organization_id uuid not null,
+      lead_id uuid not null,
+      before_json jsonb,
+      after_json jsonb not null,
+      applied_at timestamptz not null default now(),
+      rolled_back_at timestamptz
+    )`,
+  )
+  return !error
+}
+
+/** Restore the before-images recorded by the last recovery. Idempotent. */
+export async function rollbackConversationState(client: DbClient, orgId: string, limit = 2000): Promise<{ restored: number }> {
+  if (!client.raw) return { restored: 0 }
+  const result = await client.raw<Array<{ id: number; lead_id: string; before_json: Record<string, unknown> | null }>>(
+    `select id, lead_id, before_json from relay_conversation_state_recovery_audit
+     where organization_id = $1 and rolled_back_at is null order by applied_at limit $2`,
+    [orgId, limit],
+  )
+  if (result.error) throw result.error
+  const data = result.data ?? []
+  let restored = 0
+  for (const row of data) {
+    if (row.before_json) {
+      const b = row.before_json
+      await client.from('conversation_states').upsert({
+        organization_id: orgId,
+        lead_id: row.lead_id,
+        stage: b.stage ?? 'new',
+        last_sent_at: b.last_sent_at ?? null,
+        last_reply_at: b.last_reply_at ?? null,
+        last_sent_message_id: b.last_sent_message_id ?? null,
+        followup_count: b.followup_count ?? 0,
+        next_followup_at: b.next_followup_at ?? null,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'lead_id' })
+    } else {
+      // No before-image means the row did not exist: remove what recovery added.
+      await client.from('conversation_states').delete().eq('organization_id', orgId).eq('lead_id', row.lead_id)
+    }
+    await client.raw(`update relay_conversation_state_recovery_audit set rolled_back_at = now() where id = $1`, [row.id])
+    restored += 1
+  }
+  return { restored }
+}
+
+/**
  * Idempotent recovery. Derives and writes only the state columns that are a
  * projection of `messages`; preserves everything a human or the AI stored, and
  * never touches `leads.status`.
@@ -222,6 +278,7 @@ export async function recoverConversationState(client: DbClient, orgId: string, 
     for (const row of (data ?? []) as Array<Record<string, unknown>>) existing.set(row.lead_id as string, row)
   }
 
+  const auditAvailable = apply ? await ensureRecoveryAudit(client) : false
   const written: string[] = []
   const skippedTerminal: string[] = []
   for (const finding of limited) {
@@ -258,6 +315,21 @@ export async function recoverConversationState(client: DbClient, orgId: string, 
       memory: prev?.memory ?? null,
       composer_draft: prev?.composer_draft ?? null,
       updated_at: new Date().toISOString(),
+    }
+    if (auditAvailable) {
+      await client.from('relay_conversation_state_recovery_audit').insert({
+        organization_id: orgId,
+        lead_id: finding.leadId,
+        before_json: prev ? {
+          stage: prev.stage ?? 'new',
+          last_sent_at: prev.last_sent_at ?? null,
+          last_reply_at: prev.last_reply_at ?? null,
+          last_sent_message_id: prev.last_sent_message_id ?? null,
+          followup_count: prev.followup_count ?? 0,
+          next_followup_at: prev.next_followup_at ?? null,
+        } : null,
+        after_json: finding.proposed,
+      })
     }
     const { error } = await client.from('conversation_states').upsert(row, { onConflict: 'lead_id' })
     if (error) throw error

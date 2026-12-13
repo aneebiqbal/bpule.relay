@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createServiceSupabase, requireCronSecret } from '@/lib/supabase/service'
-import { recoverConversationState } from '@/lib/conversations/state-recovery'
+import { recoverConversationState, rollbackConversationState } from '@/lib/conversations/state-recovery'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -28,6 +28,7 @@ export async function GET(request: Request) {
   const supabase = createServiceSupabase()
   const url = new URL(request.url)
   const apply = url.searchParams.get('apply') === '1'
+  const rollback = url.searchParams.get('rollback') === '1'
   const limitRaw = Number(url.searchParams.get('limit') ?? '')
   const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 2000) : DEFAULT_LIMIT
   const leadIdsParam = url.searchParams.get('leadIds') ?? ''
@@ -39,6 +40,11 @@ export async function GET(request: Request) {
 
     const results = []
     for (const org of (orgs ?? []) as Array<{ id: string }>) {
+      if (rollback) {
+        const rolledBack = await rollbackConversationState(supabase as never, org.id)
+        results.push({ organizationId: org.id, rolledBack: rolledBack.restored })
+        continue
+      }
       const result = await recoverConversationState(supabase as never, org.id, {
         apply,
         limit,
