@@ -213,8 +213,13 @@ export function deriveManagerOverview(input: {
 
   const targetTotal = rows.reduce((sum, row) => sum + row.target, 0)
   const targetCompleted = rows.reduce((sum, row) => sum + row.completed, 0)
+  // Coverage counts use the FULL coverage plan, not the team-filtered rows.
+  // Filtering to seated reps first dropped unassigned/uncovered profiles from
+  // the denominator, so Today reported 7/7 while Team reported 7/8 — the exact
+  // coverage inconsistency this fixes.
+  const coveragePopulation = input.coverage?.profiles ?? profiles
   const countStatus = (status: CoverageStatus) =>
-    profiles.filter((profile) => profile.status === status).length
+    coveragePopulation.filter((profile) => profile.status === status).length
   const covered = countStatus('COVERED')
   const backupActive = countStatus('BACKUP_ACTIVE')
   const atRisk = countStatus('AT_RISK')
@@ -228,7 +233,7 @@ export function deriveManagerOverview(input: {
     needsAttention: input.data.needsAttentionCount,
     critical: rows.filter((row) => row.status === 'Critical').length,
     onTrack: rows.filter((row) => row.status === 'On track').length,
-    profileCount: profiles.length,
+    profileCount: coveragePopulation.length,
     covered,
     backupActive,
     atRisk,

@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why AI Can't Write A Scandal</title>
+<style>
+:root{--paper:#FDFBF7;--ink:#171310;--ox:#A8402A;--hair:rgba(23,19,16,.09);--ease:cubic-bezier(.22,1,.36,1);--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box;margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.6 Georgia,'Times New Roman',serif;min-height:100dvh}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;opacity:.05;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E")}
+.wrap{max-width:1180px;margin:0 auto;padding:clamp(2rem,5vw,4.5rem) clamp(1.25rem,4vw,3rem)}
+.eyebrow{display:inline-block;font:600 10px/1 var(--mono);letter-spacing:.22em;text-transform:uppercase;padding:.55rem .8rem;border-radius:999px;border:1px solid var(--hair);background:#fff}
+h1{font-size:clamp(2.8rem,7.5vw,6.2rem);line-height:.98;letter-spacing:-.02em;font-weight:400;margin:1.25rem 0 1rem}
+h2{font-size:clamp(1.6rem,3vw,2.4rem);font-weight:400;margin:1rem 0 .5rem}
+.meta{font:11px/1.7 var(--mono);letter-spacing:.08em;text-transform:uppercase;opacity:.65}
+.banner{margin-top:1.75rem;padding:1rem 1.25rem;border-left:3px solid var(--ox);background:rgba(168,64,42,.06);border-radius:0 1rem 1rem 0;font-size:14.5px;max-width:70ch}
+.banner b{color:var(--ox)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(1rem,2.5vw,2rem);position:relative;margin-top:3rem}
+.vs{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);width:58px;height:58px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center;font:700 11px var(--mono);letter-spacing:.15em;z-index:2;box-shadow:0 12px 30px -10px rgba(23,19,16,.5)}
+.bezel{background:rgba(23,19,16,.045);border:1px solid var(--hair);border-radius:2rem;padding:.45rem;box-shadow:0 30px 60px -35px rgba(23,19,16,.35)}
+.core{background:#fff;border-radius:1.65rem;padding:1.2rem;box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
+.pane-head{display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin-bottom:.8rem}
+.tag{font:600 9.5px/1.4 var(--mono);letter-spacing:.14em;text-transform:uppercase;padding:.5rem .7rem;border-radius:999px;border:1px solid var(--hair);background:var(--paper);text-align:right}
+.tag.warn{color:var(--ox);border-color:rgba(168,64,42,.4);background:rgba(168,64,42,.07)}
+.core h3{font:600 12px var(--mono);letter-spacing:.2em;text-transform:uppercase}
+textarea{width:100%;min-height:190px;resize:vertical;background:transparent;border:1px solid var(--hair);border-radius:1rem;padding:.9rem;font:13.5px/1.65 var(--mono);color:var(--ink)}
+textarea:focus{outline:2px solid rgba(168,64,42,.45);outline-offset:1px}
+.stage{margin-top:.8rem;padding-top:.8rem;border-top:1px dashed var(--hair);font-size:14px;min-height:2.6rem;white-space:pre-wrap}
+.stage.on::after{content:"▍";animation:blink 1s steps(1) infinite;color:var(--ox)}
+@keyframes blink{50%{opacity:0}}
+.stage-label{font:600 9.5px var(--mono);letter-spacing:.16em;text-transform:uppercase;opacity:.55;margin-top:.9rem}
+.btns{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1rem}
+button{font:600 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;padding:.85rem 1.15rem;border-radius:999px;border:1px solid var(--ink);background:var(--ink);color:var(--paper);cursor:pointer;transition:transform .35s var(--ease),background .35s var(--ease),color .35s var(--ease)}
+button.ghost{background:transparent;color:var(--ink)}
+button:hover{background:var(--ox);border-color:var(--ox);color:#fff}
+button:active{transform:scale(.98)}
+button[disabled]{opacity:.45;cursor:wait}
+.results,.breakdown{margin-top:3.5rem}
+.legend{display:flex;gap:1.25rem;font:10px var(--mono);letter-spacing:.14em;text-transform:uppercase;margin-top:1rem}
+.legend i{display:inline-block;width:18px;height:6px;border-radius:99px;vertical-align:middle;margin-right:.45rem}
+.sw.ink{background:var(--ink)}.sw.ox{background:var(--ox)}
+.metric{margin-top:1.4rem}
+.mhead{display:flex;justify-content:space-between;gap:1rem;font:600 11px var(--mono);letter-spacing:.16em;text-transform:uppercase}
+.mval{opacity:.7}
+.bars{display:grid;gap:.35rem;margin-top:.45rem}
+.bar{height:6px;border-radius:99px;background:rgba(23,19,16,.07);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ink);transform-origin:left;transform:scaleX(0);transition:transform .9s var(--ease)}
+.bar.ox i{background:var(--ox)}
+.verdict{font-size:clamp(1.3rem,2.4vw,1.8rem);font-style:italic;line-height:1.35;margin-top:2.25rem;max-width:62ch}
+.vsub{font:11.5px/1.8 var(--mono);opacity:.65;margin-top:.8rem;max-width:80ch}
+.beats{list-style:none;margin-top:1.25rem;display:grid;gap:.4rem}
+.beats li{display:grid;grid-template-columns:86px 1fr;gap:.9rem;align-items:baseline;padding:.55rem .8rem;border-radius:.8rem;background:rgba(23,19,16,.03);font:13px/1.55 var(--mono)}
+.btag{font:700 9px var(--mono);letter-spacing:.14em;color:var(--ox)}
+.btag.slug{color:var(--ink)}
+footer{margin-top:4rem;padding-top:1.5rem;border-top:1px solid var(--hair);font:10.5px/1.8 var(--mono);letter-spacing:.06em;opacity:.6}
+.rv{opacity:0;transform:translateY(16px);filter:blur(6px);transition:opacity .8s var(--ease),transform .8s var(--ease),filter .8s var(--ease)}
+.rv.in{opacity:1;transform:none;filter:none}
+@media(max-width:768px){.grid{grid-template-columns:1fr}.vs{display:none}textarea{min-height:140px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="rv in">
+  <span class="eyebrow">A controlled demonstration</span>
+  <h1>Why AI Can't<br>Write a Scandal</h1>
+  <p class="meta">One HTML file · no backend · no dependencies · no network · no model called</p>
+  <p class="banner"><b>Reality check:</b> the 97th Academy Awards are in March 2027 — no 2027 Oscar screenplays exist yet, so none are quoted or invented here. The demo buttons load <b>clearly-labeled illustrative samples</b>; paste a real LLM transcript and a real screenplay excerpt for a real comparison. Every number below is computed locally from whatever text is in the two boxes.</p>
+</header>
+
+<main>
+<section class="grid">
+  <div class="vs">VS</div>
+  <div class="bezel rv"><div class="core">
+    <div class="pane-head"><h3>LLM output</h3><span class="tag" id="tagL">Awaiting input</span></div>
+    <textarea id="llm" placeholder="Paste a real transcript of an LLM asked to write a scandal plot…"></textarea>
+    <div class="stage-label">Replay — types the transcript already in this file. No model is called.</div>
+    <div class="stage" id="stage"></div>
+    <div class="btns">
+      <button id="demo">Load demo pair</button>
+      <button id="replay" class="ghost">▶ Replay</button>
+      <button id="clearL" class="ghost">Clear</button>
+    </div>
+  </div></div>
+  <div class="bezel rv"><div class="core">
+    <div class="pane-head"><h3>Screenplay excerpt</h3><span class="tag" id="tagR">Awaiting input</span></div>
+    <textarea id="sw" placeholder="Paste a screenplay excerpt — sluglines (INT./EXT.), character cues, dialogue…"></textarea>
+    <div class="btns">
+      <button id="analyze">Analyze both</button>
+      <button id="clearR" class="ghost">Clear</button>
+    </div>
+  </div></div>
+</section>
+
+<section class="results rv">
+  <span class="eyebrow">Computed locally · no network</span>
+  <h2>The meters</h2>
+  <div class="legend"><span><i class="sw ink"></i>LLM pane</span><span><i class="sw ox"></i>Screenplay pane</span></div>
+  <div class="metric"><div class="mhead"><span>Cliché density</span><span class="mval" id="v-dc">—</span></div>
+    <div class="bars"><div class="bar"><i id="b-ai-dc"></i></div><div class="bar ox"><i id="b-sw-dc"></i></div></div></div>
+  <div class="metric"><div class="mhead"><span>Capitalized tokens (names/brands/places)</span><span class="mval" id="v-de">—</span></div>
+    <div class="bars"><div class="bar"><i id="b-ai-de"></i></div><div class="bar ox"><i id="b-sw-de"></i></div></div></div>
+  <div class="metric"><div class="mhead"><span>Concrete numbers</span><span class="mval" id="v-dn">—</span></div>
+    <div class="bars"><div class="bar"><i id="b-ai-dn"></i></div><div class="bar ox"><i id="b-sw-dn"></i></div></div></div>
+  <div class="metric"><div class="mhead"><span>Dialogue cues</span><span class="mval" id="v-cues">—</span></div>
+    <div class="bars"><div class="bar"><i id="b-ai-cues"></i></div><div class="bar ox"><i id="b-sw-cues"></i></div></div></div>
+  <div class="metric"><div class="mhead"><span>Sluglines (INT./EXT.)</span><span class="mval" id="v-slugs">—</span></div>
+    <div class="bars"><div class="bar"><i id="b-ai-slugs"></i></div><div class="bar ox"><i id="b-sw-slugs"></i></div></div></div>
+  <p class="verdict" id="verdict">Paste text into both panes, then press Analyze.</p>
+  <p class="vsub" id="verdictSub"></p>
+</section>
+
+<section class="breakdown rv">
+  <span class="eyebrow">Structural breakdown · right pane</span>
+  <h2>Beats</h2>
+  <ol class="beats" id="beats"></ol>
+</section>
+</main>
+
+<footer>Single file. The premise's “2027 Oscar screenplays” do not exist yet — this page says so rather than inventing them. All metrics are naive local heuristics, shown with their counts.</footer>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const CLICHES=["web of lies","secrets and lies","secret and lies","web of deceit","nothing is what it seems","nothing is as it seems","dark secret","shocking truth","shocking revelation","scandal rocks","fall from grace","power corrupts","behind closed doors","gripping tale","rise and fall","stun the nation","stuns the nation","rocked by","bombshell","firestorm","cutthroat","under scrutiny","political arena","alliances fracture","truth changes everything","the nation watches","morality","betrayal","obsession"];
+const METRICS=[["dc","clichés",1],["de","capitalized",1],["dn","numbers",1],["cues","cues",0],["slugs","sluglines",0]];
+const STOP=new Set(["The","This","That","When","What","Nothing","As","In","It","A","An","And","But","If","She","He","They","We","Night","Dawn","Day","Int","Ext","Est","Friday","Thursday","Tell","If"]);
+
+function stats(t){
+  t=(t||"").trim(); if(!t) return null;
+  const words=t.split(/\s+/).filter(Boolean), low=t.toLowerCase();
+  let cliches=0;
+  for(const c of CLICHES){const m=low.match(new RegExp(c.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"gi")); if(m) cliches+=m.length;}
+  const entities=(t.match(/\b[A-Z][a-z]{2,}\b/g)||[]).filter(w=>!STOP.has(w)).length;
+  const nums=(t.match(/\b\d[\d.,\/]*\d\b|\b\d+\b/g)||[]).length;
+  const cues=(t.match(/^\s*[A-Z][A-Z0-9 .'\-]{2,}\s*$/gm)||[]).length;
+  const slugs=(t.match(/^\s*(INT|EXT|EST|INT\.\/EXT|I\/E)[\.\s]/gim)||[]).length;
+  const p=n=>words.length?n/words.length*100:0;
+  return {words:words.length,cliches,entities,nums,cues,slugs,dc:p(cliches),de:p(entities),dn:p(nums)};
+}
+
+function fmt(k,v){return METRICS.find(m=>m[0]===k)[2]?v.toFixed(1):String(Math.round(v));}
+
+function setBars(a,s){
+  for(const [k] of METRICS){
+    const av=a?a[k]:0, sv=s?s[k]:0, max=Math.max(av,sv,0.001);
+    $("b-ai-"+k).style.transform=`scaleX(${av/max})`;
+    $("b-sw-"+k).style.transform=`scaleX(${sv/max})`;
+    $("v-"+k).textContent=(a&&s)?`${fmt(k,av)} vs ${fmt(k,sv)}${k==="dc"||k==="de"||k==="dn"?" /100w":""}`:"—";
+  }
+}
+
+function verdict(a,s){
+  if(!a||!s){$("verdict").textContent="Paste text into both panes, then press Analyze.";$("verdictSub").textContent="";return;}
+  const pl=n=>n===1?"":"s";
+  $("verdict").textContent = a.dc>s.dc
+    ? "The sanitized pane leans on stock phrases; the screenplay pane spends its words on names, numbers and voices."
+    : s.dc>a.dc ? "In this sample the screenplay pane uses the more stock phrasing." : "Both panes score alike on these meters — the contrast is not automatic.";
+  $("verdictSub").textContent=`LLM pane: ${a.cliches} cliché hit${pl(a.cliches)} (${a.dc.toFixed(1)}/100w), ${a.entities} capitalized token${pl(a.entities)}, ${a.cues} dialogue cue${pl(a.cues)}. Screenplay pane: ${s.cliches} cliché hit${pl(s.cliches)} (${s.dc.toFixed(1)}/100w), ${s.entities} capitalized token${pl(s.entities)}, ${s.cues} dialogue cue${pl(s.cues)}, ${s.slugs} slugline${pl(s.slugs)}.`;
+}
+
+function renderBeats(t){
+  const ol=$("beats"); ol.innerHTML="";
+  const lines=(t||"").split("\n"); let expect=false, n=0;
+  for(const raw of lines){
+    const l=raw.trim(); if(!l) continue; n++;
+    let type="action";
+    if(/^(INT|EXT|EST|INT\.\/EXT|I\/E)[\.\s]/i.test(l)){type="slug";expect=false;}
+    else if(/^\(.*\)$/.test(l)){type="paren";}
+    else if(/^[A-Z][A-Z0-9 .'\-]{2,}$/.test(l)&&l.length<40){type="cue";expect=true;}
+    else if(expect){type="dialogue";expect=false;}
+    const li=document.createElement("li");
+    li.innerHTML=`<span class="btag ${type==="slug"?"slug":""}">${type.toUpperCase()}</span><span></span>`;
+    li.lastChild.textContent=l; ol.appendChild(li);
+  }
+  if(!n){ol.innerHTML=`<li><span class="btag">EMPTY</span><span>Nothing parsed — the right pane is empty.</span></li>`;}
+}
+
+const DEMO_AI=`The scandal begins quietly. A respected senator, a web of lies, and a dark secret buried behind closed doors. As the truth threatens to surface, alliances fracture and betrayal cuts deep. Nothing is as it seems in a city where power corrupts and ambition knows no bounds. The shocking revelation will stun the nation — a gripping tale of rise and fall, where morality collides with desire, and the shocking truth changes everything.`;
+const DEMO_SW=`INT. HARLAND LEDGER CO. - NIGHT\nMAUREEN VANCE (44), CFO, counts cash from a dented tin.\nMAUREEN: Tell Okafor the 2.4 million moves Friday, not Thursday.\nINT. MOTOR COURT - DAWN\nA patrol car idles. D. REEVES (28) tapes an envelope under the seat.\nREEVES: (quiet) If she talks, we both disappear.\nINT. HARLAND LEDGER CO. - NIGHT\nMaureen opens the tin. Inside: forty-one envelopes, each stamped 11/03.`;
+
+$("demo").onclick=()=>{
+  $("llm").value=DEMO_AI; $("sw").value=DEMO_SW;
+  $("tagL").textContent="Illustrative sample — not model output"; $("tagL").classList.add("warn");
+  $("tagR").textContent="Illustrative excerpt — demo script, not an Oscar film"; $("tagR").classList.add("warn");
+};
+$("clearL").onclick=()=>{$("llm").value="";$("stage").textContent="";$("stage").classList.remove("on");resetTag("tagL");};
+$("clearR").onclick=()=>{$("sw").value="";resetTag("tagR");};
+function resetTag(id){$(id).textContent="Awaiting input";$(id).classList.remove("warn");}
+
+let tick=0;
+$("replay").onclick=()=>{
+  const text=$("llm").value.trim(), st=$("stage"), b=$("replay");
+  if(!text){st.textContent="Nothing to replay — the LLM pane is empty. Paste a transcript first.";return;}
+  const id=++tick; b.disabled=true; st.textContent=""; st.classList.add("on");
+  let i=0;
+  const step=()=>{
+    if(id!==tick) return;
+    i+=1+Math.floor(Math.random()*2);
+    st.textContent=text.slice(0,i);
+    if(i<text.length){const c=text[i-1];setTimeout(step,c==="\n"?110:/[.!?]/.test(c)?170:13+Math.random()*22);}
+    else{b.disabled=false;st.classList.remove("on");}
+  };
+  step();
+};
+
+$("analyze").onclick=()=>{
+  const a=stats($("llm").value), s=stats($("sw").value);
+  setBars(a,s); verdict(a,s); renderBeats($("sw").value);
+  document.querySelectorAll(".results,.breakdown").forEach(el=>el.classList.add("in"));
+};
+
+const io=new IntersectionObserver(es=>es.forEach(e=>e.target.classList.toggle("in",e.isIntersecting)),{threshold:.15});
+document.querySelectorAll(".rv").forEach(el=>io.observe(el));
+</script>
+</body>
+</html>

@@ -210,11 +210,17 @@ describe('V15 manager overview derivation', () => {
     expect(overview.meetings).toBe(1)
   })
 
-  it('scopes profiles to the managed team and reports missing coverage', () => {
-    expect(overview.profileCount).toBe(1)
-    expect(overview.profiles.map((p) => p.name)).toEqual(['Mehak Seedat'])
-    expect(overview.missingCoverage).toBe(0)
+  it('counts coverage over the full plan, not the seated-team subset', () => {
+    // Regression: an uncovered profile with no seated operator was dropped
+    // from the denominator, so Today reported 7/7 while Team reported 7/8.
+    expect(overview.profileCount).toBe(2)
+    expect(overview.missingCoverage).toBe(1)
+    expect(overview.uncovered).toBe(1)
     expect(overview.covered).toBe(1)
+  })
+
+  it('still scopes the per-rep profile list to the managed team', () => {
+    expect(overview.profiles.map((p) => p.name)).toEqual(['Mehak Seedat'])
   })
 
   it('carries the daily channel target lanes from team live', () => {
