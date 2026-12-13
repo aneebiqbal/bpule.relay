@@ -105,8 +105,9 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       { id: 'pipeline-report', label: 'Pipeline', href: '/reports/pipeline', group: 'Insights' },
       { id: 'revenue-report', label: 'Revenue', href: '/reports/revenue', group: 'Insights' },
       { id: 'activity-report', label: 'Activity', href: '/reports/activity', group: 'Insights' },
-      // Manager review of flagged messages and coaching feedback.
-      { id: 'feedback', label: 'Feedback', href: '/manager/feedback', group: 'Insights' },
+      // Organization-wide communication quality: directory, flags, review,
+      // coaching and approved learning. Replaces the old /manager/feedback.
+      { id: 'quality', label: 'Quality', href: '/team/quality', group: 'Insights' },
     ],
   },
   {
@@ -275,7 +276,7 @@ const PAGE_OWNED_SUB_NAV: RegExp[] = [
   /^\/jobs\/[^/]+/,
   // Record details own tabs only when the segment is a record, not a list page.
   /^\/leads\/(?!import$|new$)[^/]+/,
-  /^\/team\/(?!people$|profiles$|coverage$|workload$|targets$|activity$|performance$|groups$|eval$|fixture-)[^/]+/,
+  /^\/team\/(?!people$|profiles$|coverage$|workload$|targets$|activity$|performance$|groups$|eval$|quality$|fixture-)[^/]+/,
 ]
 
 /** True when the active page renders its own sub-nav and the shell rail must hide. */
