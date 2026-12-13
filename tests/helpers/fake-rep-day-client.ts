@@ -15,23 +15,33 @@ export interface FakeCheckInRow {
 
 export function makeCheckInClient(
   initial: FakeCheckInRow | null,
-  options: { insertError?: { code?: string; message?: string } } = {},
+  options: {
+    insertError?: { code?: string; message?: string }
+    /** The reps row the active guard reads. Default: an active rep. Pass null for no row. */
+    rep?: { active: boolean } | null
+  } = {},
 ) {
   let row = initial
   const inserts: Record<string, unknown>[] = []
+  const rep = options.rep === null ? null : (options.rep ?? { active: true })
 
   const client = {
-    from() {
+    from(table: string) {
+      // Both read shapes the code uses: .match(key).maybeSingle() and
+      // .eq(...).eq(...).maybeSingle(). The stub does not evaluate the filters;
+      // it returns the modelled row for the table.
+      const select = () => {
+        const chain: Record<string, unknown> = {}
+        chain.match = () => chain
+        chain.eq = () => chain
+        chain.maybeSingle = async () => {
+          if (table === 'reps') return { data: rep ? { id: 'rep-1', active: rep.active } : null, error: null }
+          return { data: row, error: null }
+        }
+        return chain
+      }
       return {
-        select() {
-          return {
-            match() {
-              return {
-                maybeSingle: async () => ({ data: row, error: null }),
-              }
-            },
-          }
-        },
+        select,
         update(payload: Record<string, unknown>) {
           return {
             eq: async () => {

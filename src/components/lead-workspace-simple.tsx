@@ -23,7 +23,7 @@ import type { Message, ProofItem } from '@/lib/domain/types'
 import { getLeadDisplayScore, normalizeScoreDimensions, scoreExplanation } from '@/lib/scoring/display-score'
 import { calendarDaysBetween, followupDueInDays } from '@/lib/leads/followup'
 import { formatRoleLine, stripEmployerFromTitle } from '@/lib/leads/role-line'
-import { hasCanonicalOpeningMessage } from '@/lib/conversation/canonical-message'
+import { hasCanonicalOpeningMessage, sendIdempotencyKey } from '@/lib/conversation/canonical-message'
 import { resolveRecipientIdentity } from '@/lib/identity/contract'
 import {
   resolveDraftGenerationState,
@@ -108,6 +108,9 @@ export function LeadWorkspace({
   const [sentText, setSentText] = useState('')
   const [generating, setGenerating] = useState(false)
   const [sending, setSending] = useState(false)
+  // One id per compose: a double-click or retry reuses it (deduped); a fresh
+  // compose gets a new one. Cleared after a successful log.
+  const composeIdRef = useRef('')
   const [generationStatus, setGenerationStatus] = useState<string | null>(null)
   // Stream metadata for the generation-context panel: explanation, model and
   // measured speed. Kept separate from the draft text.
@@ -460,27 +463,30 @@ export function LeadWorkspace({
   const logSend = useCallback(async (text: string, type: Mode) => {
     if (!text.trim() || !type || !contact.allowed) return
     setSending(true)
+    if (!composeIdRef.current) composeIdRef.current = crypto.randomUUID()
     try {
       const res = await fetch(`/api/leads/${lead.id}/contact`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Relay-Handle-Error': '1' },
         // originalDraft lets the server learn from the rep's edits; the key
-        // makes a double-click log the send once.
+        // makes a double-click log the send once while still giving a fresh
+        // compose (even with identical text) its own message.
         body: JSON.stringify({
           sentText: text.trim(),
           type,
           originalDraft: draftText.trim() || null,
-          idempotencyKey: `${lead.id}:${type}:${draftText.length}:${text.trim().length}:${lead.messages.length}`,
+          idempotencyKey: sendIdempotencyKey(lead.id, type, composeIdRef.current),
         }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || 'Failed to log send.')
+      composeIdRef.current = ''
       setDraftText(''); setSentText(''); setMode(null); setLeadVersion((v) => v + 1); router.refresh()
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to log send.'
       setGenerationStatus(message)
       setActionError(message)
     } finally { setSending(false) }
-  }, [lead.id, lead.messages.length, draftText, contact.allowed, router])
+  }, [lead.id, draftText, contact.allowed, router])
 
   const markAccepted = useCallback(async () => {
     setMarkingAccepted(true)

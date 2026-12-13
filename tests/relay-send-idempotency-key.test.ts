@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sendIdempotencyKey } from '@/components/conversation/lead-conversation'
+import { sendIdempotencyKey } from '@/lib/conversation/canonical-message'
 
 /**
  * Regression: the logged-send idempotency key used to be
@@ -7,25 +7,28 @@ import { sendIdempotencyKey } from '@/components/conversation/lead-conversation'
  * messages of the same length from one lead therefore shared a key, so the
  * second send was treated as a retry and its text was never recorded — the rep
  * saw the optimistic turn, then the old message.
+ *
+ * The key now identifies the compose action, so it must still collapse a retry
+ * while separating a fresh compose.
  */
 describe('sendIdempotencyKey', () => {
   const lead = '10000000-0000-0000-0000-0000000000aa'
 
-  it('keys on content, so two different same-length messages do not collide', () => {
-    const a = sendIdempotencyKey(lead, undefined, 'Send certification 1797160589310')
-    const b = sendIdempotencyKey(lead, undefined, 'Send certification 1797160550798')
-    expect(a).not.toBe(b)
+  it('is stable for one compose, so a retry or double-submit is deduped', () => {
+    expect(sendIdempotencyKey(lead, 'reply', 'compose-1')).toBe(sendIdempotencyKey(lead, 'reply', 'compose-1'))
   })
 
-  it('is stable for the same text, so a genuine double-submit is deduped', () => {
-    expect(sendIdempotencyKey(lead, undefined, 'Thanks for connecting today')).toBe(
-      sendIdempotencyKey(lead, undefined, 'Thanks for connecting today'),
+  it('separates two composes, so an intentional repeat is not swallowed as a retry', () => {
+    expect(sendIdempotencyKey(lead, 'reply', 'compose-1')).not.toBe(sendIdempotencyKey(lead, 'reply', 'compose-2'))
+  })
+
+  it('separates intents, so the same text as a reply and a follow-up are distinct sends', () => {
+    expect(sendIdempotencyKey(lead, 'reply', 'compose-1')).not.toBe(sendIdempotencyKey(lead, 'followup', 'compose-1'))
+  })
+
+  it('separates leads', () => {
+    expect(sendIdempotencyKey(lead, 'reply', 'compose-1')).not.toBe(
+      sendIdempotencyKey('10000000-0000-0000-0000-0000000000bb', 'reply', 'compose-1'),
     )
-  })
-
-  it('keeps a draft-scoped key distinct from a manual one', () => {
-    const manual = sendIdempotencyKey(lead, undefined, 'Same text')
-    const drafted = sendIdempotencyKey(lead, '2026-12-13T00:00:00.000Z', 'Same text')
-    expect(manual).not.toBe(drafted)
   })
 })

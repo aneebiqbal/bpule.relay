@@ -16,6 +16,24 @@ export function inboundFirstMessageKey(leadId: string): string {
   return `inbound_first:${leadId}`
 }
 
+/**
+ * Idempotency key for one logical logged send.
+ *
+ * The key identifies the *compose action*, not the text. A double-submit or a
+ * retry of the same draft reuses the compose id and is deduped; a rep who
+ * deliberately sends the same words again composes anew and gets a new id, so
+ * an intentional repeat is never swallowed as a retry.
+ *
+ * A text-derived key cannot tell those apart: keying on length made two
+ * different same-length messages collide (the second was silently dropped), and
+ * keying on the text itself would swallow an intentional repeat.
+ *
+ * `composeId` is generated per compose and cleared after a successful send.
+ */
+export function sendIdempotencyKey(leadId: string, kind: string, composeId: string): string {
+  return `${leadId}:${kind}:${composeId}`
+}
+
 /** Whether a message row is the canonical opening message of its lead. */
 export function isInboundFirstMessage(message: { idempotencyKey?: string | null } | null | undefined): boolean {
   return Boolean(message?.idempotencyKey?.startsWith('inbound_first:'))
