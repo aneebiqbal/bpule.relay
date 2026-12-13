@@ -98,6 +98,7 @@ export default async function TodayPage({
             range={teamResult.range}
             rangeTotals={teamResult.rangeTotals}
             organization={teamResult.organization}
+            commercial={teamResult.commercial}
             now={renderedAt}
           />
         </div>

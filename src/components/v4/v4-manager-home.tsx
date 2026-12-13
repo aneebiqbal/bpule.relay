@@ -10,7 +10,7 @@
  * live operations → attention/commercial → activity), never a vertical stack of
  * identical panels. No second metric authority, no surveillance inference.
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ChevronRight, Clock3 } from 'lucide-react'
@@ -83,6 +83,32 @@ const STATE_DOT: Record<WorkState['tone'], string> = {
   neutral: 'bg-stone/50',
 }
 
+/** Money with currency when known; raw number when the currency is unknown. */
+function formatMoney(value: number, currency: string | null): string {
+  if (!currency) return String(value)
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 0 }).format(value)
+  } catch {
+    return `${currency} ${value}`
+  }
+}
+
+/** Time-only in the org zone; "—" when the instant is missing or invalid. */
+function formatTimeInTimezone(iso: string, timeZone: string): string {
+  const ms = Date.parse(iso)
+  if (!Number.isFinite(ms)) return '—'
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(new Date(ms))
+  } catch {
+    return '—'
+  }
+}
+
 /** A 00:00–23:59 policy is "all day", not a literal shift to print. */
 function isAllDayWorkday(start: string, end: string): boolean {
   return start.slice(0, 5) === '00:00' && end.slice(0, 5) >= '23:00'
@@ -101,16 +127,34 @@ function ExecutiveOverview({
   range,
   rangeTotals,
   organization,
+  commercial,
 }: {
   overview: ManagerOverview
   team: ManagerHomeTeamData
   range: OwnerTodayRange
   rangeTotals: { replies: number; meetings: number; tasks: number }
   organization: { requirement: number; completed: number; remaining: number; available: boolean }
+  commercial: {
+    proposals: number
+    agreed: number
+    invoiced: number
+    collected: number
+    currency: string | null
+    windowDays: number
+    available: boolean
+  }
 }) {
   const rows = overview.rows
   const onLeave = rows.filter((row) => row.availability === 'UNAVAILABLE').length
-  const rangeLabel = range === 'week' ? 'this week' : range === 'month' ? 'this month' : 'the last 14 days'
+  const periodLabel =
+    range === 'today'
+      ? 'today'
+      : range === 'yesterday'
+        ? 'yesterday'
+        : range === 'week'
+          ? 'this week'
+          : 'this month'
+  const trendLabel = range === 'week' ? 'this week' : range === 'month' ? 'this month' : 'the last 14 days'
   const pct = overview.targetTotal > 0 ? Math.round((overview.targetCompleted / overview.targetTotal) * 100) : 0
 
   return (
@@ -226,7 +270,7 @@ function ExecutiveOverview({
           </div>
           <div className="border-t border-line/70 pt-5">
             <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.18em] text-stone">
-              Commercial · {rangeLabel}
+              Commercial · {periodLabel}
             </p>
             <V4StatStrip
               columns={4}
@@ -256,36 +300,46 @@ function ExecutiveOverview({
                   definition: 'CLIENT_WON outcome events for the selected date.',
                 },
                 {
-                  key: 'revenue',
-                  label: 'Revenue',
-                  value: '—',
-                  hint: 'Not tracked here',
+                  key: 'proposals',
+                  label: 'Proposals',
+                  value: commercial.available ? commercial.proposals : '—',
+                  hint: commercial.available ? periodLabel : 'Unavailable',
+                  href: '/reports/activity',
+                  definition: 'Proposal prepared / applied / submitted action events in the period, across the managed team.',
+                },
+              ]}
+            />
+          </div>
+          <div className="border-t border-line/70 pt-5">
+            <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.18em] text-stone">
+              Revenue · last {commercial.windowDays} {commercial.windowDays === 1 ? 'day' : 'days'} by recording date
+            </p>
+            <V4StatStrip
+              columns={3}
+              items={[
+                {
+                  key: 'agreed',
+                  label: 'Agreed',
+                  value: commercial.available ? formatMoney(commercial.agreed, commercial.currency) : '—',
+                  hint: commercial.available ? 'contract value' : 'Unavailable',
                   href: '/reports/revenue',
-                  definition: 'Agreed and collected revenue are not tracked on this surface. Open Revenue for the canonical report.',
+                  definition: 'Sum of client_contracts.budget_earned for the managed team in the window. Never merged with collected.',
                 },
                 {
-                  key: 'rangeReplies',
-                  label: 'Replies',
-                  value: rangeTotals.replies,
-                  hint: rangeLabel,
-                  href: '/reports/activity',
-                  definition: `Reply events summed over ${rangeLabel} from the canonical team trend.`,
+                  key: 'invoiced',
+                  label: 'Invoiced',
+                  value: commercial.available ? formatMoney(commercial.invoiced, commercial.currency) : '—',
+                  hint: commercial.available ? 'invoiced amount' : 'Unavailable',
+                  href: '/reports/revenue',
+                  definition: 'Sum of client_contracts.invoiced_amount for the managed team in the window.',
                 },
                 {
-                  key: 'rangeMeetings',
-                  label: 'Meetings',
-                  value: rangeTotals.meetings,
-                  hint: rangeLabel,
-                  href: '/reports/activity',
-                  definition: `Meeting events summed over ${rangeLabel} from the canonical team trend.`,
-                },
-                {
-                  key: 'rangeTasks',
-                  label: 'Tasks completed',
-                  value: rangeTotals.tasks,
-                  hint: rangeLabel,
-                  href: '/reports/activity',
-                  definition: `Task completions summed over ${rangeLabel} from the canonical team trend.`,
+                  key: 'collected',
+                  label: 'Collected',
+                  value: commercial.available ? formatMoney(commercial.collected, commercial.currency) : '—',
+                  hint: commercial.available ? 'money collected' : 'Unavailable',
+                  href: '/reports/revenue',
+                  definition: 'Sum of client_contracts.collected_amount for the managed team in the window. Distinct from agreed.',
                 },
               ]}
             />
@@ -302,10 +356,12 @@ function TeamOperations({
   rows,
   isWorkingDay,
   now,
+  timeZone,
 }: {
   rows: ManagerRepOverviewRow[]
   isWorkingDay: boolean
   now: number
+  timeZone: string
 }) {
   return (
     <section aria-label="Live team operations">
@@ -329,15 +385,18 @@ function TeamOperations({
           </div>
         ) : (
           <div className="mt-4 overflow-x-auto rounded-xl ring-1 ring-line" tabIndex={0} role="region" aria-label="Team operations, horizontally scrollable">
-            <table className="w-full min-w-[860px] border-collapse text-left">
+            <table className="w-full min-w-[1120px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-line text-[10px] uppercase tracking-[0.14em] text-stone">
                   <th scope="col" className="px-3 py-2 font-medium">Person</th>
-                  <th scope="col" className="px-3 py-2 font-medium">State</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Responsibility</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Work status</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Check-in</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Current work</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Profile</th>
                   <th scope="col" className="px-3 py-2 text-right font-medium">Today</th>
                   <th scope="col" className="px-3 py-2 text-right font-medium">Replies</th>
                   <th scope="col" className="px-3 py-2 text-right font-medium">Overdue</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Quality</th>
                   <th scope="col" className="px-3 py-2 font-medium">Last activity</th>
                 </tr>
               </thead>
@@ -361,6 +420,14 @@ function TeamOperations({
                           {state.label}
                         </span>
                       </td>
+                      <td className="px-3 py-2.5 text-[12px] tabular-nums text-graphite">
+                        {row.checkInAt ? formatTimeInTimezone(row.checkInAt, timeZone) : '—'}
+                      </td>
+                      <td className="max-w-[220px] px-3 py-2.5">
+                        <span className="block truncate text-[12px] text-graphite" title={row.currentWork ?? undefined}>
+                          {row.currentWork ?? '—'}
+                        </span>
+                      </td>
                       <td className="max-w-[220px] px-3 py-2.5">
                         <span className="block truncate text-[12px] text-graphite">
                           {row.primaryProfile ?? row.activeProfile ?? 'No profile assigned'}
@@ -382,6 +449,19 @@ function TeamOperations({
                       </td>
                       <td className={cn('px-3 py-2.5 text-right text-[12px] tabular-nums', row.overdue > 0 ? 'text-status-danger' : 'text-graphite')}>
                         {row.overdue || '—'}
+                      </td>
+                      <td className="px-3 py-2.5 text-right text-[12px] tabular-nums">
+                        {(row.qualityFlags ?? 0) > 0 ? (
+                          <Link
+                            href={`/team/${row.repId}`}
+                            className="text-status-warning hover:underline"
+                            title="Open communication-quality flags"
+                          >
+                            {row.qualityFlags}
+                          </Link>
+                        ) : (
+                          <span className="text-stone">—</span>
+                        )}
                       </td>
                       <td className="px-3 py-2.5 text-[11px] text-stone">{freshness(row, now)}</td>
                     </tr>
@@ -768,6 +848,15 @@ export function V4ManagerHome({
   range = 'today',
   rangeTotals = { replies: 0, meetings: 0, tasks: 0 },
   organization = { requirement: 0, completed: 0, remaining: 0, available: false },
+  commercial = {
+    proposals: 0,
+    agreed: 0,
+    invoiced: 0,
+    collected: 0,
+    currency: null,
+    windowDays: 1,
+    available: false,
+  },
   now = 0,
 }: {
   personal: RepWorkspaceData
@@ -788,10 +877,32 @@ export function V4ManagerHome({
   range?: OwnerTodayRange
   rangeTotals?: { replies: number; meetings: number; tasks: number }
   organization?: { requirement: number; completed: number; remaining: number; available: boolean }
+  commercial?: {
+    proposals: number
+    agreed: number
+    invoiced: number
+    collected: number
+    currency: string | null
+    windowDays: number
+    available: boolean
+  }
   /** Server render instant; keeps overdue classification stable across hydration. */
   now?: number
 }) {
   const router = useRouter()
+  const [lastRefresh, setLastRefresh] = useState<number | null>(null)
+
+  // Bounded polling: refresh the server-rendered dashboard every 60s so new
+  // recorded operations appear without a full page load. No websocket, no
+  // invisible surveillance — only the same canonical reads the page already
+  // performs. A failed refresh keeps the last good render.
+  useEffect(() => {
+    const id = setInterval(() => {
+      router.refresh()
+      setLastRefresh(Date.now())
+    }, 60_000)
+    return () => clearInterval(id)
+  }, [router])
 
   function selectRange(value: string) {
     const params = new URLSearchParams()
@@ -827,6 +938,10 @@ export function V4ManagerHome({
             <span className="text-stone">Business date</span>
             <span className="font-medium text-ink">{businessDate || '—'}</span>
             {timeZone ? <span className="text-stone">· {timeZone}</span> : null}
+            <span className="text-stone">
+              · auto-refresh 60s
+              {lastRefresh ? ` · updated ${formatTimeInTimezone(new Date(lastRefresh).toISOString(), timeZone ?? 'UTC')}` : ''}
+            </span>
           </span>
         }
         action={
@@ -887,8 +1002,14 @@ export function V4ManagerHome({
             range={range}
             rangeTotals={rangeTotals}
             organization={organization}
+            commercial={commercial}
           />
-          <TeamOperations rows={overview.rows} isWorkingDay={isWorkingDay} now={now} />
+          <TeamOperations
+            rows={overview.rows}
+            isWorkingDay={isWorkingDay}
+            now={now}
+            timeZone={timeZone ?? 'UTC'}
+          />
           <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,1fr)] xl:items-start">
             <div className="min-w-0 space-y-8">
               <AttentionByPerson

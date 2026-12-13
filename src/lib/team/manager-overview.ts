@@ -89,6 +89,9 @@ export interface ManagerRepOverviewRow {
   hasProfileAssignment?: boolean
   requiredRemaining?: number
   availability?: string | null
+  checkInAt?: string | null
+  currentWork?: string | null
+  qualityFlags?: number
 }
 
 export interface ManagerOverview {
@@ -208,6 +211,9 @@ export function deriveManagerOverview(input: {
       hasProfileAssignment: row.hasProfileAssignment ?? false,
       requiredRemaining: row.requiredRemaining ?? 0,
       availability: row.availability ?? null,
+      checkInAt: row.checkInAt ?? null,
+      currentWork: row.currentWork ?? null,
+      qualityFlags: row.qualityFlags ?? 0,
     }
   })
 

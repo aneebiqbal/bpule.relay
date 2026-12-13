@@ -19,6 +19,7 @@ import { listExecutableIdentityScope } from '@/lib/coverage/access'
 import { loadCoveragePlan } from '@/lib/coverage/load'
 import { getInboxCountsForRep } from '@/lib/operations/inbox-counts'
 import { getAccountabilityLedger } from '@/lib/execution/accountability'
+import { revenueSummary } from '@/lib/revenue/service'
 import { perfTrace } from '@/lib/perf-trace'
 import { loadTimeline, type TimelineRow } from '@/lib/operations/activity'
 import {
@@ -47,6 +48,17 @@ export interface ManagerHomePayload {
    *  distinct from personal allocations so two populations never share a label.
    *  `available` is false when the ledger read failed — never shown as zero. */
   organization: { requirement: number; completed: number; remaining: number; available: boolean }
+  /** Commercial outcomes from the canonical revenue authority, scoped to the
+   *  managed team and the selected period. Missing data is null, never zero. */
+  commercial: {
+    proposals: number
+    agreed: number
+    invoiced: number
+    collected: number
+    currency: string | null
+    windowDays: number
+    available: boolean
+  }
   error?: boolean
 }
 
@@ -127,6 +139,7 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
       range: resolveOwnerTodayRange(options.range),
       rangeTotals: { replies: 0, meetings: 0, tasks: 0 },
       organization: { requirement: 0, completed: 0, remaining: 0, available: false },
+      commercial: { proposals: 0, agreed: 0, invoiced: 0, collected: 0, currency: null, windowDays: 1, available: false },
     }
   }
 
@@ -236,6 +249,34 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
       })).then((entries) => new Map(entries.filter((entry): entry is [string, { needsReply: number; followups: number }] => entry[1] !== null))),
     )
 
+    // Open communication-quality flags per rep — one bounded read. A failure
+    // degrades to an empty map; the UI then shows no flag count, never a fake 0
+    // that hides a broken read.
+    const qualityFlagsByRep = new Map<string, number>()
+    const qualityRes = await client
+      .from('message_feedback')
+      .select('rep_id')
+      .eq('organization_id', ctx.orgId)
+      .eq('status', 'OPEN')
+      .in('rep_id', [...allowed])
+      .limit(1000)
+    for (const row of ((qualityRes.data ?? []) as Array<{ rep_id: string }>)) {
+      qualityFlagsByRep.set(row.rep_id, (qualityFlagsByRep.get(row.rep_id) ?? 0) + 1)
+    }
+
+    // Explicit current work: only a task the rep actually started. Never
+    // inferred from an open tab or from an open task.
+    const currentWorkByRep = new Map<string, string>()
+    for (const row of taskRows) {
+      if (row.status === 'IN_PROGRESS' && !currentWorkByRep.has(row.assignee_rep_id)) {
+        currentWorkByRep.set(row.assignee_rep_id, row.title)
+      }
+    }
+
+    const checkInByRep = new Map<string, string | null>(
+      teamDay.reps.map((rep) => [rep.repId, rep.checkInAt]),
+    )
+
     const data = assembleManagerHomeTeamData({
       teamName,
       teamDay,
@@ -251,6 +292,9 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
           row.state === 'UNAVAILABLE' ? ('UNAVAILABLE' as const) : ('AVAILABLE' as const),
         ]),
       ),
+      currentWorkByRep,
+      qualityFlagsByRep,
+      checkInByRep,
     })
 
     // Bounded: the action queue never loads an unbounded task list.
@@ -296,6 +340,12 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
       { replies: 0, meetings: 0, tasks: 0 },
     )
 
+    // Commercial window matches the period selector. Agreed/invoiced/collected
+    // come from client_contracts via the canonical revenue service; proposals
+    // from action events. A failure is surfaced as unavailable, not as zero.
+    const commercialDays = range === 'week' ? 7 : range === 'month' ? 30 : 1
+    const commercial = await loadCommercial(client, ctx.orgId, [...allowed], commercialDays)
+
     const overview = deriveManagerOverview({
       data,
       teamDay,
@@ -329,6 +379,7 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
       range,
       rangeTotals,
       organization,
+      commercial,
     }
   } catch (err) {
     console.error('loadManagerHomeTeam failed:', err)
@@ -343,8 +394,61 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
       range,
       rangeTotals: { replies: 0, meetings: 0, tasks: 0 },
       organization: { requirement: 0, completed: 0, remaining: 0, available: false },
+      commercial: { proposals: 0, agreed: 0, invoiced: 0, collected: 0, currency: null, windowDays: 1, available: false },
       error: true,
     }
+  }
+}
+
+/**
+ * Commercial outcomes for the owner dashboard, from the canonical revenue
+ * authority (`client_contracts`) plus proposal action events. Agreed, invoiced
+ * and collected are kept separate; a missing read degrades to `available:false`
+ * rather than a fabricated zero.
+ */
+async function loadCommercial(
+  client: Parameters<typeof revenueSummary>[0],
+  orgId: string,
+  repIds: string[],
+  days: number,
+): Promise<ManagerHomePayload['commercial']> {
+  const empty = {
+    proposals: 0,
+    agreed: 0,
+    invoiced: 0,
+    collected: 0,
+    currency: null,
+    windowDays: days,
+    available: false,
+  }
+  try {
+    const [summary, proposalRes] = await Promise.all([
+      revenueSummary(client, orgId, days),
+      client
+        .from('action_events')
+        .select('id')
+        .eq('organization_id', orgId)
+        .in('actor_id', repIds)
+        .in('action_type', ['UPWORK_PROPOSAL_PREPARED', 'UPWORK_APPLIED', 'UPWORK_APPLICATION_SUBMITTED'])
+        .gte('occurred_at', new Date(Date.now() - days * 86_400_000).toISOString())
+        .limit(1000),
+    ])
+    const allowed = new Set(repIds)
+    const byRep = summary.byRep.filter((row) => allowed.has(row.repId))
+    const currencyCounts = new Map<string, number>()
+    for (const code of summary.currencies) currencyCounts.set(code, (currencyCounts.get(code) ?? 0) + 1)
+    const currency = [...currencyCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+    return {
+      proposals: (proposalRes.data ?? []).length,
+      agreed: byRep.reduce((sum, row) => sum + row.contractValue, 0),
+      invoiced: byRep.reduce((sum, row) => sum + row.invoicedValue, 0),
+      collected: byRep.reduce((sum, row) => sum + row.collectedValue, 0),
+      currency,
+      windowDays: days,
+      available: true,
+    }
+  } catch {
+    return empty
   }
 }
 
