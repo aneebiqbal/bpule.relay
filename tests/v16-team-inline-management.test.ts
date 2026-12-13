@@ -20,7 +20,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 import { ChannelTargetSection, TeamCommandCenter, TransferPanel, transferTargetOptions } from '@/components/team/team-command-center'
-import { TeamWorkloadTable } from '@/components/team/team-workload-table'
+import { PeopleTable } from '@/components/operations/people-table'
 import type { PeopleRow } from '@/lib/operations/people'
 import type { CommandCenterData, CommandTargetRow } from '@/lib/team/command-center'
 import type { TeamProfileChannel, TeamProfileRow, TeamTaskRow } from '@/lib/team/load-command-center'
@@ -225,45 +225,32 @@ describe('TEAM_INLINE_WIRING', () => {
 })
 
 describe('TEAM_INLINE_PEOPLE_DRILLDOWN', () => {
-  it('collapses a person to a chevron and expands their assigned profiles inline', () => {
-    const collapsed = renderToStaticMarkup(
-      createElement(TeamWorkloadTable, {
+  it('renders the compact directory: seven columns and a workspace link per person', () => {
+    const html = renderToStaticMarkup(
+      createElement(PeopleTable, {
         rows: [repRow()],
-        canManage: false,
         businessDate: '2026-12-11',
-        org: { required: 30, completed: 12 },
-        renderActions: () => null,
-        expandedRepId: null,
-        onToggleExpand: () => {},
-        renderExpanded: () => createElement('div', null, 'Assigned profiles'),
+        renderActions: () => createElement('div', null, 'Open'),
       }),
     )
-    expect(collapsed).toContain('Show assigned profiles for Dawood')
-    expect(collapsed).not.toContain('Assigned profiles')
-
-    const expanded = renderToStaticMarkup(
-      createElement(TeamWorkloadTable, {
-        rows: [repRow()],
-        canManage: false,
-        businessDate: '2026-12-11',
-        org: { required: 30, completed: 12 },
-        renderActions: () => null,
-        expandedRepId: 'rep-1',
-        onToggleExpand: () => {},
-        renderExpanded: () => createElement('div', { id: 'assigned' }, 'Assigned profiles'),
-      }),
-    )
-    expect(expanded).toContain('Hide assigned profiles for Dawood')
-    expect(expanded).toContain('id="assigned"')
+    for (const header of ['Person', 'Work status', 'Profiles', 'Today progress', 'Last activity', 'Attention', 'Actions']) {
+      expect(html).toContain(header)
+    }
+    // No rejected twelve-column roster: secondary metrics live in the detail.
+    expect(html).not.toContain('Capacity')
+    expect(html).not.toContain('Assigned profiles')
+    expect(html).toContain('/team/rep-1')
   })
 
-  it('expands the deep-linked person in the real workspace', () => {
+  it('links every person to their workspace from the real workspace', () => {
     const html = renderToStaticMarkup(
       createElement(TeamCommandCenter, workspaceProps({ initialTab: 'people', initialRepId: 'rep-1' })),
     )
-    expect(html).toContain('Assigned profiles')
-    expect(html).toContain('Aneeb')
-    expect(html).toContain('/team?tab=profiles')
+    expect(html).toContain('/team/rep-1')
+    expect(html).toContain('Member directory')
+    // The deep link opens the workspace; it never auto-expands an inline row.
+    expect(html).not.toContain('Assigned profiles')
+    expect(html).not.toContain('/team?tab=profiles')
   })
 })
 
@@ -378,8 +365,10 @@ describe('TEAM_INLINE_TRANSFER', () => {
       ),
     )
     expect(html).toContain('More actions for Dawood')
-    expect(html).toContain('Assign')
-    expect(html).toContain('Task')
+    // The overflow holds the eight canonical actions; it mounts on demand, so
+    // the directory itself stays a compact seven-column scan.
+    expect(html).toContain('Open')
+    expect(html).toContain('/team/rep-1')
   })
 
   it('renders the inline panel with the confirm disabled until a target is chosen', () => {

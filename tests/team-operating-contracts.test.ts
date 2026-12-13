@@ -68,7 +68,6 @@ describe('TEAM_WORKSPACE', () => {
       expect(source).toMatch(tab)
     }
     expect(source).toMatch(/Action queue/)
-    expect(source).toMatch(/Responsibilities/)
     expect(source).toMatch(/Target progress/)
     expect(source).toMatch(/Recent changes/)
   })
@@ -87,7 +86,7 @@ describe('PEOPLE_ONE_ROW_PER_REP', () => {
   it('the directory keys rows by rep, never by channel', () => {
     const source = read('src/components/operations/people-table.tsx')
     expect(source).toMatch(/rowKey=\{\(r\) => r\.repId\}/)
-    expect(source).toMatch(/r\.responsibilities/)
+    expect(source).toMatch(/row\.responsibilities/)
   })
 
   it('the directory carries concrete per-person facts', () => {
@@ -149,7 +148,7 @@ describe('WORKLOAD_EMBEDDED_IN_PEOPLE', () => {
 
   it('People shows concrete workload facts, not a score', () => {
     const source = read('src/components/operations/people-table.tsx')
-    expect(source).toMatch(/remaining/)
+    expect(source).toMatch(/completedToday/)
     expect(source).not.toMatch(/workloadScore|score/)
   })
 })
@@ -260,9 +259,9 @@ describe('COMMAND_CENTER_DRILLDOWN', () => {
     expect(source).toMatch(/Missing coverage/)
   })
 
-  it('surfaces availability from the people directory in the operator matrix', () => {
-    expect(source).toContain('labelForAvailability')
-    expect(source).toMatch(/row\.availability && row\.availability !== 'AVAILABLE'/)
+  it('surfaces availability from the people directory and links to the workspace', () => {
+    expect(source).toContain('RepAvailabilityControl')
+    expect(source).toMatch(/availabilityFor\.availability/)
   })
 
   it('labels the action queue with the pre-slice total and caps only the render', () => {
