@@ -5,11 +5,17 @@
  * fallback fills them from raw text.
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 
-// Test the backfill logic by importing the module and checking behavior
-// Since backfill functions are not exported, we test via extractUpworkJob
-// with a mock that simulates AI returning empty fields
+// The deterministic backfill is the release contract: it must hold with no
+// provider key and no warm response cache. Without this mock a developer
+// machine with a cached provider response passes while CI fails, which is how
+// these assertions stayed red. Force the provider to fail so both run the same
+// deterministic path.
+vi.mock('@/lib/ai/runtime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ai/runtime')>()),
+  generate: vi.fn(),
+}))
 
 const DEXA_JOB_TEXT = `Senior React Native Full-Stack Software Engineer
 Posted 25 minutes ago

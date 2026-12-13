@@ -334,7 +334,7 @@ function parseScreeningQuestions(text: string): string[] {
 
 function parseApplicationRequirements(text: string): string[] {
   const reqs: Array<[RegExp, string]> = [
-    [/\b(?:resume|cv|curriculum\s+vitae)\b/i, 'Résumé or CV'],
+    [/\b(?:r[ée]sum[ée]|cv|curriculum\s+vitae)\b/i, 'Résumé or CV'],
     [/\bportfolio\b|\bexamples?\s+of\s+(?:previous|past|similar)\s+work\b|\bsimilar\s+projects?\s+you\b/i, 'Portfolio or examples of similar work'],
     [/\b(?:your|proposed|hourly)\s+rate\b|\bmonthly\s+retainer\b/i, 'Proposed rate'],
     [/\bavailability\b|\bhours\s+you\s+can\s+commit\b|\btime\s*zone\b/i, 'Availability'],

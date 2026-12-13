@@ -308,11 +308,15 @@ function extractFixedBudget(text: string): number | null {
 }
 
 function extractExperience(text: string): string | null {
+  // An explicit years requirement is the stronger signal: "Senior (5+ Years
+  // Preferred)" states what the client wants, while "Expert" is an Upwork badge
+  // that can appear anywhere in a post.
+  const years = text.match(/(\d+)\s*\+?\s*years?\b[^.\n]{0,40}?\b(?:experience|preferred|required|minimum|desired)\b/i)
+    ?? text.match(/\b(?:experience|senior|level)\b[^.\n]{0,40}?(\d+)\s*\+?\s*years?\b/i)
+  if (years) return `${years[1]}+ years`
   if (/\bexpert\b/i.test(text)) return 'Expert'
   if (/\bintermediate\b/i.test(text)) return 'Intermediate'
   if (/\bentry[- ]?level\b/i.test(text)) return 'Entry'
-  const yearsMatch = text.match(/(\d+)\+?\s*years?(?:\s*of)?\s*experience/i)
-  if (yearsMatch) return `${yearsMatch[1]}+ years`
   return null
 }
 
@@ -374,7 +378,7 @@ function extractScreeningQuestions(text: string): string[] {
 function extractApplicationRequirements(text: string): string[] {
   const reqs: string[] = []
   const patterns = [
-    { pattern: /resume|cv|curriculum vitae/i, label: 'Updated résumé or CV' },
+    { pattern: /r[ée]sum[ée]|cv|curriculum vitae/i, label: 'Updated résumé or CV' },
     { pattern: /portfolio|examples of (?:previous|past) work/i, label: 'Work portfolio or examples' },
     { pattern: /hourly rate|monthly retainer|proposed rate|your rate/i, label: 'Proposed rate (hourly or monthly)' },
     { pattern: /availability|preferred working arrangement|weekly hours/i, label: 'Availability and working arrangement' },

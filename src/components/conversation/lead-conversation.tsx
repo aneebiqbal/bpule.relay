@@ -23,6 +23,7 @@ import { MessageFlagControl, useLeadFeedback, type LeadFeedbackItem } from '@/co
 import type { ConversationView } from '@/lib/conversation/service'
 import type { ComposeIntent, ComposerDraft, ConversationTurn } from '@/lib/conversation/types'
 import { CONNECTION_NOTE_LIMIT } from '@/lib/conversation/limits'
+import { sendIdempotencyKey } from '@/lib/conversation/canonical-message'
 import { VERIFICATION_META } from '@/lib/sales/sender-provenance'
 import { formatFullTimestamp } from '@/lib/ui/time'
 import { REPLY_STRATEGY_META, type ReplyStrategy } from '@/lib/conversation/types'
@@ -94,19 +95,6 @@ function toLocalInput(date: Date): string {
 }
 
 /**
- * Idempotency key for a logged send. A length-only key collides: two different
- * messages of the same length from one lead share a key, so the second is
- * treated as a retry and the rep's text is silently never recorded. Keying on
- * the text content keeps a genuine double-submit deduped while giving every
- * distinct message its own key.
- */
-export function sendIdempotencyKey(leadId: string, draftUpdatedAt: string | undefined, text: string): string {
-  let hash = 5381
-  for (let i = 0; i < text.length; i++) hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0
-  return `${leadId}:${draftUpdatedAt ?? 'manual'}:${(hash >>> 0).toString(36)}`
-}
-
-/**
  * Chat-style conversation for one lead: the thread, the AI composer under it,
  * and (full variant) what Relay knows about the deal on the right.
  * Sending stays manual (LinkedIn): copy the message, send it there, log it.
@@ -143,6 +131,10 @@ export function LeadConversation({
   // Set when a send fails: the optimistic turn is rolled back and the composer
   // offers an inline retry with the draft preserved.
   const [sendError, setSendError] = useState<string | null>(null)
+  // Identifies this compose for the send idempotency key. One id per compose:
+  // a double-submit or a retry reuses it (deduped), a fresh compose gets a new
+  // one. Cleared after a successful send so the next message is a new action.
+  const composeIdRef = useRef('')
   const [applyingCorrection, setApplyingCorrection] = useState(false)
   const [instruction, setInstruction] = useState('')
   // How to handle a decline. Null = Relay chooses from the conversation state.
@@ -273,6 +265,7 @@ export function LeadConversation({
     const message = text.trim()
     if (copyFirst) await copy()
     setSendError(null)
+    if (!composeIdRef.current) composeIdRef.current = crypto.randomUUID()
     // Optimistic: the rep sees their message immediately. The server response
     // replaces it; a failure rolls it back and offers an inline retry.
     const optimistic: ConversationTurn = {
@@ -287,11 +280,12 @@ export function LeadConversation({
     try {
       const v = await api<ConversationView>(`/api/leads/${leadId}/conversation/send`, {
         method: 'POST',
-        body: JSON.stringify({ text, intent, idempotencyKey: sendIdempotencyKey(leadId, draft?.updatedAt, message) }),
+        body: JSON.stringify({ text, intent, idempotencyKey: sendIdempotencyKey(leadId, intent, composeIdRef.current) }),
       })
       applyView(v)
       notifySuccess('Logged as sent. Relay will track the reply and follow-up.', 'Logged')
       onChanged?.()
+      composeIdRef.current = ''
       textareaRef.current?.focus()
     } catch (err) {
       if (snapshot) setView(snapshot)

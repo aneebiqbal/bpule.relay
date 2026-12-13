@@ -77,4 +77,13 @@ describe('REP_DAY_CHECKIN — idempotency', () => {
     expect(result.ok).toBe(false)
     expect(result.error).toContain('rep-day table is not present')
   })
+
+  it('refuses to open a day for a deactivated rep', async () => {
+    const fake = makeCheckInClient(null, { rep: { active: false } })
+    const result = await checkInRepDay({ ...INPUT, client: fake.client })
+
+    expect(result.ok).toBe(false)
+    expect(result.error).toContain('not active')
+    expect(fake.inserts).toHaveLength(0)
+  })
 })

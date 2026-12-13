@@ -215,7 +215,12 @@ describe('V17_TEAM_ROSTER_ACTIONS', () => {
     const html = renderToStaticMarkup(
       createElement(TeamCommandCenter, workspaceProps({ initialTab: 'people' })),
     )
-    expect(html).toContain('Leave')
+    // The roster's secondary actions (leave, deactivate, transfer) live in a
+    // portalled overflow menu that renders only when open and positioned, so
+    // static markup cannot contain the items. The one-click entry point is the
+    // row's overflow trigger — the same contract v16-team-inline-management
+    // asserts. The leave action itself is covered by the availability tests.
+    expect(html).toContain('More actions for Dawood')
 
     const profiles = renderToStaticMarkup(
       createElement(TeamCommandCenter, workspaceProps({ initialTab: 'profiles' })),
