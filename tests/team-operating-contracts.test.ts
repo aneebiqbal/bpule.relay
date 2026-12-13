@@ -34,7 +34,7 @@ describe('TEAM_NAV_MAX_FIVE_PRIMARY_SURFACES', () => {
       '/reports/pipeline',
       '/reports/revenue',
       '/reports/activity',
-      '/manager/feedback',
+      '/team/quality',
     ])
     expect(items.map((item) => item.label)).toEqual([
       'People',
@@ -47,7 +47,7 @@ describe('TEAM_NAV_MAX_FIVE_PRIMARY_SURFACES', () => {
       'Pipeline',
       'Revenue',
       'Activity',
-      'Feedback',
+      'Quality',
     ])
   })
 
