@@ -17,6 +17,7 @@ import { resolveRecipientIdentity } from '@/lib/identity/contract'
 import { validateRecipientGreeting } from '@/lib/identity/greeting'
 import { classifyContactName, type ContactNameAudit } from '@/lib/identity/audit'
 import { detectIdentityCorrection, type IdentityCorrectionProposal } from '@/lib/identity/correction'
+import { conversationStateAfterMessage, ensureUsableConversationState, isUsableConversationState } from './forward-path'
 
 export interface SentMessageAssessment {
   classification: MessageClassification
@@ -142,6 +143,31 @@ export async function loadConversation(store: ScoutStore, leadId: string, scope?
   const lead = await store.getLead(leadId, scope)
   if (!lead) return null
   const state = await store.getConversationState(leadId).catch(() => null)
+  // Forward-path backstop for inbound replies: `recordProspectReply` writes the
+  // projection best-effort, so a client message can commit with no usable state
+  // and the lead vanishes from every conversation list. Repair it from the
+  // thread's own latest message; idempotent, and never for a terminal lead.
+  if (!isUsableConversationState(state)) {
+    const latest = (lead.messages ?? [])
+      .filter((message) => message.sentAt ?? message.createdAt)
+      .sort((a, b) => (a.sentAt ?? a.createdAt ?? '').localeCompare(b.sentAt ?? b.createdAt ?? ''))
+      .at(-1)
+    const patch = latest
+      ? conversationStateAfterMessage(state, {
+          id: latest.id,
+          direction: latest.direction === 'inbound' ? 'inbound' : 'outbound',
+          sentAt: latest.sentAt ?? latest.createdAt,
+          type: latest.type,
+        }, lead.status)
+      : null
+    if (patch) {
+      try {
+        await store.upsertConversationState({ leadId, ...patch })
+      } catch {
+        // The read fallback keeps the thread discoverable even if this fails.
+      }
+    }
+  }
   // Sender names/verification travel with the thread so every bubble can show
   // who actually sent it. Fault-tolerant: a failed lookup must never take down
   // the conversation, it only leaves the identity unresolved.
@@ -347,6 +373,20 @@ export async function logSentMessage(
     } catch {
       // Learning must never block the send.
     }
+  }
+
+  // Forward-path guard: `markContacted` writes the projection best-effort and
+  // swallows its own failure, so a committed message can still leave a lead
+  // unusable. This is the canonical second attempt; it never blocks the send.
+  try {
+    await ensureUsableConversationState(
+      store,
+      leadId,
+      { id: result.messageId ?? null, direction: 'outbound', sentAt: new Date().toISOString(), type },
+      lead.status,
+    )
+  } catch {
+    // The read fallback keeps the conversation discoverable even if this fails.
   }
 
   try {

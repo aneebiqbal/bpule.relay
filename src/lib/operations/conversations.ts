@@ -303,6 +303,66 @@ export interface ConversationQuery {
 
 const LEAD_CAP = 1500
 
+export interface ConversationStateFallback {
+  lastSentAt: string | null
+  lastReplyAt: string | null
+  lastSentMessageId: string | null
+  followupCount: number
+}
+
+/**
+ * Read fallback for an incomplete `conversation_states` projection.
+ *
+ * The state writer is best-effort: a message can commit while its row is
+ * missing or both timestamps are null, and `deriveConversationRow` then returns
+ * null, hiding a real conversation. This derives the same scalar state from the
+ * authoritative `messages` table, so the lead stays discoverable. It writes
+ * nothing and is only called for leads whose projection is already unusable.
+ */
+export async function loadConversationStateFallback(
+  client: DbClient,
+  orgId: string,
+  leadIds: readonly string[],
+): Promise<Map<string, ConversationStateFallback>> {
+  const out = new Map<string, ConversationStateFallback>()
+  if (leadIds.length === 0) return out
+  const rows = await chunkedIn<{
+    lead_id: string
+    direction: string | null
+    sent_at: string | null
+    id: string
+    type: string | null
+  }>(leadIds, (chunk) =>
+    client
+      .from('messages')
+      .select('lead_id, direction, sent_at, id, type')
+      .eq('organization_id', orgId)
+      .in('lead_id', chunk)
+      .not('sent_at', 'is', null)
+      .order('sent_at', { ascending: false })
+      .limit(chunk.length * 100),
+  )
+  for (const row of rows) {
+    const current = out.get(row.lead_id) ?? {
+      lastSentAt: null,
+      lastReplyAt: null,
+      lastSentMessageId: null,
+      followupCount: 0,
+    }
+    if (row.direction === 'inbound') {
+      if (!current.lastReplyAt) current.lastReplyAt = row.sent_at
+    } else {
+      if (!current.lastSentAt) {
+        current.lastSentAt = row.sent_at
+        current.lastSentMessageId = row.id
+      }
+      if (row.type === 'followup') current.followupCount += 1
+    }
+    out.set(row.lead_id, current)
+  }
+  return out
+}
+
 export async function loadConversationRows(
   client: DbClient,
   query: ConversationQuery,
@@ -363,9 +423,20 @@ export async function loadConversationRows(
   const identityName = new Map(identities.map((i) => [i.id, i.identity_name]))
   const repName = new Map(reps.map((r) => [r.id, r.name]))
 
+  // Only leads whose projection is missing or unusable pay for the fallback
+  // read; a healthy row never triggers a second query.
+  const fallbackLeadIds = leads
+    .filter((lead) => {
+      const s = stateByLead.get(lead.id)
+      return !s || (!s.last_sent_at && !s.last_reply_at)
+    })
+    .map((lead) => lead.id)
+  const fallbackByLead = await loadConversationStateFallback(client, query.orgId, fallbackLeadIds)
+
   const rows: ConversationRow[] = []
   for (const lead of leads) {
     const s = stateByLead.get(lead.id)
+    const fallback = fallbackByLead.get(lead.id)
     const row = deriveConversationRow(
       {
         id: lead.id,
@@ -376,7 +447,7 @@ export async function loadConversationRows(
         profileName: lead.revenue_identity_id ? identityName.get(lead.revenue_identity_id) ?? null : null,
         status: lead.status,
       },
-      s
+      s && (s.last_sent_at || s.last_reply_at)
         ? {
             stage: s.stage,
             lastSentAt: s.last_sent_at,
@@ -386,7 +457,20 @@ export async function loadConversationRows(
             wonAt: s.won_at,
             lostAt: s.lost_at,
           }
-        : null,
+        : fallback
+          ? {
+              // The projection is unusable; the message timeline is the truth.
+              // The stored stage and terminal markers survive; `nextFollowupAt`
+              // stays null so the live policy decides cadence.
+              stage: s?.stage ?? null,
+              lastSentAt: fallback.lastSentAt,
+              lastReplyAt: fallback.lastReplyAt,
+              nextFollowupAt: null,
+              followupCount: fallback.followupCount,
+              wonAt: s?.won_at ?? null,
+              lostAt: s?.lost_at ?? null,
+            }
+          : null,
       lead.owner_rep_id ? repName.get(lead.owner_rep_id) ?? null : null,
       now,
     )

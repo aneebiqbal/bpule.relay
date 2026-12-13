@@ -16,6 +16,7 @@ import type { UnifiedTask } from '@/lib/tasks/types'
 import type { RepCoverageView } from '@/lib/coverage/load'
 import type { DailyAction } from '@/lib/daily-actions/types'
 import { projectDailyActions } from '@/lib/daily-actions/project'
+import { deriveQueueAnswer } from '@/lib/rep-home/execution-queue'
 import { REP_V3_PRIMARY_CTA } from '@/lib/rep-home/v3-present'
 import { relativeWait } from '@/lib/rep-home/action-presentation'
 import { selectAssignedOpenTasks, selectAssignedOverdueTasks } from '@/lib/tasks/rank-unified-tasks'
@@ -96,7 +97,17 @@ function primaryActionLabel(action: DailyAction, inboxCtaById?: Map<string, stri
 }
 
 /** Deep link for one ranked DailyAction, routed by its canonical surface. */
-function deepLinkForAction(action: DailyAction): RepDeepLink {
+function deepLinkForAction(
+  action: DailyAction,
+  workspaceByProfileId?: Map<string, string>,
+): RepDeepLink {
+  // A target shortfall is operated on a profile, not on the dashboard: send the
+  // rep to the workspace they can actually work.
+  if (action.type === 'TARGET') {
+    const profileId = action.id.startsWith('target:') ? action.id.slice('target:'.length) : null
+    const identityId = profileId ? workspaceByProfileId?.get(profileId) : null
+    if (identityId) return { href: `/workspace/${identityId}`, prepare: false }
+  }
   const unifiedId = action.id.startsWith('task:') ? action.id.slice('task:'.length) : null
   return repTaskDeepLink({
     id: action.id,
@@ -193,6 +204,25 @@ export function V4RepHome({
     // A day off carries no target commitment: never present target shortfall as work.
     return isWorkingDay ? actions : actions.filter((action) => action.type !== 'TARGET')
   }, [data, coverage, now, isWorkingDay])
+  // The one-sentence answer to "what now": profile, client, assigned, training.
+  const queueAnswer = useMemo(
+    () =>
+      deriveQueueAnswer({
+        data,
+        actions: nextActions,
+        assignedOpen: assignedOpen.length,
+        assignedOverdue: assignedOverdue.length,
+      }),
+    [data, nextActions, assignedOpen, assignedOverdue],
+  )
+  // Profile id → primary identity, so a target row opens the profile it operates.
+  const workspaceByProfileId = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const profile of data.profilesToday ?? []) {
+      if (profile.identityIds[0]) map.set(profile.profileId, profile.identityIds[0])
+    }
+    return map
+  }, [data.profilesToday])
   // The eight-element daily surface: assigned profiles/channels, targets,
   // completed work, remaining work, replies, overdue and opportunities.
   const surface = useMemo(
@@ -247,7 +277,7 @@ export function V4RepHome({
             : 'Day off — numbers are not due. Still answer anyone who replied.'
         }
         meta={
-          <>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <RepDayControl repDay={data.repDay} />
             {started && <span className="text-[12px] text-graphite">Started {started}</span>}
             <span className="hidden h-3 w-px bg-line sm:block" aria-hidden />
@@ -302,7 +332,7 @@ export function V4RepHome({
               <span className="font-medium text-ink">{data.day.followUpsDue}</span>
               <span className="text-stone"> follow-ups due</span>
             </Link>
-          </>
+          </div>
         }
         action={
           <>
@@ -329,7 +359,7 @@ export function V4RepHome({
           <V4PanelHeader
             eyebrow="Next actions"
             title="Do this next"
-            hint={`${nextActions.length} ranked from your book`}
+            hint={queueAnswer.hint}
             action={
               <Link
                 href="/tasks?view=today"
@@ -343,7 +373,7 @@ export function V4RepHome({
             <ol className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
               {nextActions.map((action: DailyAction, index) => {
                 const isOpen = expanded === action.id
-                const link = deepLinkForAction(action)
+                const link = deepLinkForAction(action, workspaceByProfileId)
                 const nextLabel = nextLabelForAction(action, inboxCtaById)
                 const facts: Array<[string, string]> = [
                   ['Why it matters', action.reason],
