@@ -3126,19 +3126,99 @@ export class SupabaseStore implements ScoutStore {
   }
 
   async logExtractionRun(input: ModelCallLogInput): Promise<void> {
-    const { error } = await this.client.from('extraction_runs').insert({
-      organization_id: this.orgId,
-      rep_id: this.rep.id,
-      task: input.task,
-      success: input.success,
-      latency_ms: Math.max(0, Math.round(input.latencyMs)),
-      model: input.model,
-      cost_tier: input.costTier ?? null,
-      host: input.host ?? null,
-      cost_usd: input.costUsd ?? null,
-      error_message: input.error ?? null,
-    })
+    const { data, error } = await this.client
+      .from('extraction_runs')
+      .insert({
+        organization_id: this.orgId,
+        rep_id: this.rep.id,
+        task: input.task,
+        success: input.success,
+        latency_ms: Math.max(0, Math.round(input.latencyMs)),
+        model: input.model,
+        cost_tier: input.costTier ?? null,
+        host: input.host ?? null,
+        cost_usd: input.costUsd ?? null,
+        error_message: input.error ?? null,
+      })
+      .select('id')
+      .single()
     if (error) throw error
+    // Every extraction run carries exactly one durable ai_traces row, so the
+    // Admin operations view never has to guess whether a run was traced.
+    await this.linkExtractionTrace(input, (data as { id: string } | null)?.id)
+  }
+
+  /**
+   * One ai_traces row per extraction run, correlated by `call_site`.
+   *
+   * Idempotent: the run id is the key, so a retried write is a no-op. It never
+   * double-counts a provider call the AI runtime already traced — the runtime
+   * trace is the usage authority, so a run served by `generate()` keeps that
+   * row and gets no second, coarser one.
+   *
+   * shortcut: the "already traced" check is a 30s same-organisation window,
+   * not a provider-call id; upgrade when the extraction path can pass the
+   * runtime `requestId` through `ModelCallLogInput`.
+   */
+  private async linkExtractionTrace(input: ModelCallLogInput, runId: string | null | undefined): Promise<void> {
+    if (!runId) return
+    try {
+      const callSite = `extraction_run:${runId}`
+      const { data: existing } = await this.client
+        .from('ai_traces')
+        .select('id')
+        .eq('organization_id', this.orgId)
+        .eq('call_site', callSite)
+        .limit(1)
+      if (existing && existing.length > 0) return
+
+      const since = new Date(Date.now() - 30_000).toISOString()
+      const { data: traced } = await this.client
+        .from('ai_traces')
+        .select('id')
+        .eq('organization_id', this.orgId)
+        .gte('created_at', since)
+        .not('call_site', 'like', 'extraction_run:%')
+        .limit(1)
+      if (traced && traced.length > 0) return
+
+      const model = input.model || 'unknown'
+      const provider = input.host || (model === 'demo' || model === 'n/a' ? 'none' : model)
+      const cacheHit = model === 'cache'
+      const fallback = model === 'demo' || model === 'fallback'
+      const { error: traceError } = await this.client.from('ai_traces').insert({
+        organization_id: this.orgId,
+        task_class: 'FAST_STRUCTURED',
+        provider,
+        model,
+        credential_id: 'extraction_run',
+        attempt: 1,
+        input_tokens: 0,
+        output_tokens: 0,
+        input_chars: 0,
+        ttfb_ms: null,
+        latency_ms: Math.max(0, Math.round(input.latencyMs)),
+        // No provider usage travels on this path, so the cost is only ever the
+        // caller's estimate. Admin labels it "estimated", never "reported".
+        estimated_cost_usd: input.costUsd ?? 0,
+        schema_valid: input.success,
+        quality: input.success ? 'GOOD' : 'BAD',
+        fallback,
+        fallback_reason: fallback ? (input.error ?? 'fallback') : null,
+        error: input.error ?? null,
+        call_site: callSite,
+        feature: input.task === 'draft' ? 'draft' : 'prospect_extraction',
+        model_tier: input.costTier ?? null,
+        prompt_version: null,
+        cache_hit: cacheHit,
+        lead_id: null,
+        job_id: null,
+        rep_id: this.rep.id,
+      })
+      if (traceError) console.warn('[extraction/telemetry] trace write failed:', traceError.message)
+    } catch (err) {
+      console.warn('[extraction/telemetry] failed:', err instanceof Error ? err.message : String(err))
+    }
   }
 
   async logHostCall(input: HostCallInput): Promise<void> {

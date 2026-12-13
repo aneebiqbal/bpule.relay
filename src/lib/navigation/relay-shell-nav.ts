@@ -169,12 +169,15 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
   {
     id: 'admin',
     label: 'Admin',
-    href: '/admin/control-center',
+    href: '/admin/command',
     icon: ShieldCheck,
     visible: adminUp,
     secondary: [
-      // One control surface for people, channels, operators, targets and data.
-      { id: 'control-center', label: 'Control Center', href: '/admin/control-center', group: 'Operations' },
+      // The Admin overview is the landing: organization, AI operations,
+      // commercial intelligence and system health. Issues & Data is secondary.
+      { id: 'control-center', label: 'Overview', href: '/admin/command', group: 'Operations' },
+      // Secondary diagnostic view (assignment drift, data tools) — not the landing.
+      { id: 'issues-data', label: 'Issues & Data', href: '/admin/control-center', group: 'Operations' },
       { id: 'people-roles', label: 'People & Roles', href: '/admin/people', group: 'Operations' },
       // Admin configures who works what and how much; Team reviews progress.
       { id: 'admin-targets', label: 'Work Setup', href: '/admin/targets', group: 'Operations' },
