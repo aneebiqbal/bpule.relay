@@ -13,6 +13,7 @@ import type { DbClient } from '@/lib/db/types'
 import { buildRoutingComparison, type RoutingComparisonView } from '@/lib/relay/routing-comparison'
 import { loadSenderProfiles, parsePacket } from '@/lib/relay/routing-context'
 import { analyzeScoreStaleness } from '@/lib/intelligence-v3/score-staleness'
+import { scanConversationStateDrift } from '@/lib/conversations/state-recovery'
 
 export interface RoutingQARow extends RoutingComparisonView {
   company: string
@@ -69,6 +70,14 @@ export async function scoringCoverage(client: DbClient, orgId: string) {
       scoredAt: row.scored_at ?? null,
     })),
   )
+}
+
+/**
+ * Conversation-state drift: leads with real messages but no usable state row
+ * (or a stale one) vanish from `/chats` and every stage report. Read-only.
+ */
+export async function conversationStateDrift(client: DbClient, orgId: string) {
+  return scanConversationStateDrift(client, orgId)
 }
 
 /** Unverified conversation threads awaiting identity review. */

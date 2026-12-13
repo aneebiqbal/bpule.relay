@@ -540,19 +540,69 @@ export async function transitionApplication(
   void note
 }
 
+/**
+ * Applications are read from the canonical `upwork_applications` store. The
+ * legacy `applications` table is a separate, non-canonical store that the
+ * Upwork workflow never writes, so reading it made the surface look empty.
+ *
+ * `lifecycle` distinguishes what actually happened: submitted, reply received,
+ * interview, contract won, rejected or archived. A prepared-but-never-sent
+ * proposal is NOT an application and never appears here.
+ */
 export async function listApplications(db: DbClient, orgId: string, profileId?: string): Promise<Array<Record<string, unknown>>> {
-  const result = await db.raw!<Array<Record<string, unknown>>>(
-    `select a.*, j.title as job_title, j.company as job_company, j.source_id as job_source_id,
-            j.source_job_id as job_source_job_id
-     from applications a
-     join jobs j on j.id = a.job_id
-     where a.organization_id = ? ${profileId ? 'and a.profile_id = ?' : ''}
-     order by a.updated_at desc
+  if (!db.raw) {
+    // Supabase rollback path: the canonical store is still the authority; the
+    // embed keeps it to one query without raw SQL.
+    let query = db
+      .from('upwork_applications')
+      .select('*, job:upwork_jobs(title)')
+      .eq('organization_id', orgId)
+      .neq('status', 'archived')
+      .order('submitted_at', { ascending: false })
+      .limit(200)
+    if (profileId) query = query.eq('person_profile_id', profileId)
+    const { data, error } = await query
+    if (error) throw new Error(error.message)
+    return ((data ?? []) as Array<Record<string, unknown>>).map((row) => withLifecycle(row, (row as { job?: { title?: string } }).job?.title ?? null))
+  }
+
+  const result = await db.raw<Array<Record<string, unknown>>>(
+    `select a.id, a.job_id, a.person_profile_id as profile_id, j.title as job_title,
+            a.status, 'upwork' as method, a.updated_at, a.submitted_at,
+            a.first_reply_at, a.latest_reply_at, a.interview_at, a.won_at, a.lost_at,
+            case
+              when a.status = 'archived' then 'archived'
+              when a.won_at is not null then 'contract_won'
+              when a.lost_at is not null then 'rejected'
+              when a.interview_at is not null then 'interview'
+              when a.latest_reply_at is not null then 'reply_received'
+              else 'submitted'
+            end as lifecycle
+     from upwork_applications a
+     left join upwork_jobs j on j.id = a.job_id
+     where a.organization_id = ? ${profileId ? 'and a.person_profile_id = ?' : ''}
+     order by a.submitted_at desc nulls last, a.updated_at desc
      limit 200`,
     profileId ? [orgId, profileId] : [orgId],
   )
   if (result.error) throw new Error(result.error.message)
-  return result.data ?? []
+  return (result.data ?? []).map((row) => withLifecycle(row, row.job_title as string | null))
+}
+
+/** Derive the lifecycle for the embed path, where the raw SQL label is absent. */
+function withLifecycle(row: Record<string, unknown>, jobTitle: string | null): Record<string, unknown> {
+  const lifecycle = row.status === 'archived'
+    ? 'archived'
+    : row.won_at
+      ? 'contract_won'
+      : row.lost_at
+        ? 'rejected'
+        : row.interview_at
+          ? 'interview'
+          : row.latest_reply_at
+            ? 'reply_received'
+            : 'submitted'
+  return { ...row, job_title: jobTitle ?? null, method: 'upwork', lifecycle }
 }
 
 export async function listDocuments(db: DbClient, orgId: string, profileId: string, jobId?: string): Promise<Array<Record<string, unknown>>> {
