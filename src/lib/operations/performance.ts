@@ -518,8 +518,11 @@ async function loadPerformanceAggregate(client: DbClient, query: PerformanceQuer
       client.raw<Record<string, unknown>[]>(total.sql, total.params),
       needsTasks ? loadTaskRows(client, query) : Promise.resolve([] as TaskCountRow[]),
     ])
-    if (actorRes.error || profileRes.error || sourceRes.error || totalRes.error) {
-      console.error('[performance] aggregate failed, falling back to event reads')
+    const aggregateError = actorRes.error ?? profileRes.error ?? sourceRes.error ?? totalRes.error
+    if (aggregateError) {
+      // The underlying error is the only diagnosable signal; a generic message
+      // here made the fallback invisible in logs.
+      console.error('[performance] aggregate failed, falling back to event reads', aggregateError?.message ?? aggregateError)
       return null
     }
 

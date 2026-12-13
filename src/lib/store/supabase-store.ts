@@ -1887,8 +1887,10 @@ export class SupabaseStore implements ScoutStore {
         lastSentMessageId: inserted.id as string,
         nextFollowupAt: policy.nextFollowupAt,
       })
-    } catch {
-      // Non-fatal: conversation state must not block the send
+    } catch (error) {
+      // Non-fatal: conversation state must not block the send, but a repeated
+      // failure here silently empties /chats and every stage report.
+      console.error('[markContacted] conversation state failed', error instanceof Error ? error.message : error)
     }
 
     // Transition outbound run: awaiting_human -> action_recorded -> waiting
@@ -3690,6 +3692,9 @@ export class SupabaseStore implements ScoutStore {
         executionStatus: 'sent',
         channel: 'upwork',
         idempotencyKey: `upwork_application:${input.jobId}`,
+        // Request-scoped client: the module-cached default can be bound to
+        // another org, and RLS then silently drops the ledger event.
+        client: this.client,
       })
     } catch {
       // Action ledger must never break domain operations

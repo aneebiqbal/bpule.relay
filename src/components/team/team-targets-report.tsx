@@ -5,10 +5,12 @@ import { assignableReps, getPeopleDirectory, requireTeamContext } from '@/lib/op
 import { getDatabaseCapabilities, NOT_AVAILABLE_MESSAGE } from '@/lib/operations/capabilities'
 import { filterRepIdsToScope } from '@/lib/operations/scope'
 import { opsHref, rangeWindow } from '@/lib/operations/filters'
+import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import {
   PERIODS,
   TARGET_TYPES,
   loadTargets,
+  workingDaysForWindow,
   type TargetCell,
   type TargetOwnerRow,
   type TargetPeriod,
@@ -29,19 +31,25 @@ export async function TeamTargetsReport({ period }: { period: TargetPeriod }) {
   const elapsedShare =
     period === 'DAY' ? Math.min(1, (Date.now() - Date.parse(window.start)) / 86_400_000) : 1
 
-  const [reps, directory, capabilities] = await Promise.all([
+  const [reps, directory, capabilities, policy] = await Promise.all([
     assignableReps(ctx),
     getPeopleDirectory().catch(() => null),
     getDatabaseCapabilities(ctx.client),
+    loadOperatingPolicy(ctx.auth.orgId).catch(() => null),
   ])
   const teams = (directory?.teams ?? []).map((t) => ({
     id: t.id,
     name: t.name,
     memberIds: filterRepIdsToScope(ctx.scope, t.memberIds),
   }))
+  // Goals are derived from the days the organization actually operates, so a
+  // first month or a holiday-heavy window cannot invent unreachable targets.
+  // "Today" keeps its single-day goal even on a non-working day.
+  const workingDays =
+    period === 'DAY' ? periodMeta.workingDays : policy ? workingDaysForWindow(policy, window) : periodMeta.workingDays
 
   const data = capabilities.targets
-    ? await loadTargets(ctx.client, { orgId: ctx.auth.orgId, reps, teams, period, window, elapsedShare }).catch((err) => {
+    ? await loadTargets(ctx.client, { orgId: ctx.auth.orgId, reps, teams, period, window, elapsedShare, workingDays }).catch((err) => {
         console.error('targets failed:', err)
         return null
       })
@@ -83,7 +91,7 @@ export async function TeamTargetsReport({ period }: { period: TargetPeriod }) {
             <TargetTable rows={data.reps} drill={drill} />
           </Section>
           <div className="space-y-1 text-[12px] text-graphite">
-            {period !== 'DAY' && <p>Week / month goals are derived: daily target × {periodMeta.workingDays} working days.</p>}
+            {period !== 'DAY' && <p>Week / month goals are derived: daily target × {workingDays} eligible working days in this window.</p>}
             {data.ignoredActivityTypes.length > 0 && (
               <p>Not canonical targets (not shown): {data.ignoredActivityTypes.join(', ')}.</p>
             )}

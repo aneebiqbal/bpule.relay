@@ -475,15 +475,37 @@ function capabilitiesFromCanonical(canonicalIntelligence: unknown): string[] {
   const packet = root.v3DecisionPacket && typeof root.v3DecisionPacket === 'object'
     ? (root.v3DecisionPacket as Record<string, unknown>)
     : null
-  const episodes = packet && Array.isArray(packet.episodes) ? packet.episodes : []
+  const facts = packet && typeof packet.sourceFacts === 'object'
+    ? (packet.sourceFacts as Record<string, unknown>)
+    : null
+  const add = (value: unknown): void => {
+    if (typeof value === 'string' && value.trim()) capabilities.add(value.trim())
+  }
+
   const capabilities = new Set<string>()
+  // Explicit requests from the decision episodes.
+  const episodes = packet && Array.isArray(packet.episodes) ? packet.episodes : []
   for (const episode of episodes) {
     const list = episode && typeof episode === 'object'
       ? (episode as Record<string, unknown>).requestedCapabilities
       : null
     if (!Array.isArray(list)) continue
-    for (const item of list) {
-      if (typeof item === 'string' && item.trim()) capabilities.add(item.trim())
+    for (const item of list) add(item)
+  }
+  // Deterministic buyer/hiring needs.
+  if (facts && Array.isArray(facts.capabilityNeeds)) {
+    for (const item of facts.capabilityNeeds) add(item)
+  }
+  // The technology context is populated for essentially every lead; reading it
+  // is what keeps a real capability from being reported as "no data".
+  // `domains` is deliberately excluded — it carries industry names, not needs.
+  const tech = facts && typeof facts.technologyContext === 'object'
+    ? (facts.technologyContext as Record<string, unknown>)
+    : null
+  if (tech) {
+    for (const key of ['languages', 'frameworks', 'platforms'] as const) {
+      const list = tech[key]
+      if (Array.isArray(list)) for (const item of list) add(item)
     }
   }
   return [...capabilities]
