@@ -58,6 +58,7 @@ export const SERVICE_CLIENT_ALLOWLIST: ReadonlyArray<{ prefix: string; reason: s
   { prefix: 'src/app/api/admin/integrity/', reason: 'Action-ledger integrity audit; read-only admin system' },
   { prefix: 'src/app/api/admin/invitations/', reason: 'Invitation provisioning; auth-admin write' },
   { prefix: 'src/app/api/team/people/', reason: 'Team invite provisioning; auth-admin write to the pending-invitation/account tables, mirroring /api/admin/invitations/' },
+  { prefix: 'src/app/api/admin/ai-usage/', reason: 'Read-only AI usage/cost telemetry across provider and trace tables; admin-gated' },
   { prefix: 'src/app/api/admin/performance/', reason: 'Performance analytics; read-only admin system' },
   { prefix: 'src/app/api/admin/rep-performance/', reason: 'Rep performance analytics; read-only admin system' },
   { prefix: 'src/app/api/admin/scoring-', reason: 'Scoring QA/monitoring; read-only admin system' },
