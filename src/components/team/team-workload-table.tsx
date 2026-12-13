@@ -69,11 +69,14 @@ function SortHeader({
   align?: 'right'
 }) {
   return (
-    <th scope="col" className={cn('px-2 py-2 font-medium', align === 'right' && 'text-right')}>
+    <th
+      scope="col"
+      aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
+      className={cn('px-2 py-2 font-medium', align === 'right' && 'text-right')}
+    >
       <button
         type="button"
         onClick={() => onSort(sortKey)}
-        aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
         className={cn(
           'inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.12em] transition-colors hover:text-ink',
           active ? 'text-ink' : 'text-stone',

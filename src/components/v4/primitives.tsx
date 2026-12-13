@@ -120,6 +120,7 @@ export function V4PanelHeader({
 export function V4StatStrip({
   items,
   label,
+  columns,
 }: {
   items: Array<{
     key: string
@@ -130,16 +131,19 @@ export function V4StatStrip({
     tone?: V4Tone
   }>
   label?: string
+  /** Desktop column count. Defaults to the item count; pass a smaller number
+   *  when the strip sits in a narrow rail. */
+  columns?: number
 }) {
   return (
     <div>
       {label && <p className="sr-only">{label}</p>}
       {/* One surface divided by hairlines — a metric strip, not a grid of cards.
-          The column count matches the item count so the last row never leaves
-          empty tracks. */}
+          The column count is capped so a wide strip in a narrow rail wraps
+          instead of crushing every metric into one column. */}
       <div
         role="list"
-        style={{ '--stat-cols': items.length } as CSSProperties}
+        style={{ '--stat-cols': Math.min(items.length, columns ?? items.length) } as CSSProperties}
         className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-line ring-1 ring-line sm:grid-cols-3 lg:grid-cols-[repeat(var(--stat-cols),minmax(0,1fr))]"
       >
         {items.map((item) => {
@@ -281,11 +285,26 @@ export function V4Empty({
   title,
   body,
   children,
+  compact = false,
 }: {
   title: string
   body?: string
   children?: ReactNode
+  /** Inline "all clear" row for a panel whose empty state should not dominate. */
+  compact?: boolean
 }) {
+  if (compact) {
+    return (
+      <div className="flex items-center gap-3 rounded-xl bg-bone-raised/50 px-4 py-3 text-left ring-1 ring-line">
+        <Inbox className="size-4 shrink-0 text-stone" aria-hidden />
+        <div className="min-w-0">
+          <p className="text-[13px] font-medium text-ink">{title}</p>
+          {body && <p className="mt-0.5 text-[12px] text-graphite">{body}</p>}
+        </div>
+        {children && <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">{children}</div>}
+      </div>
+    )
+  }
   return (
     <div className="flex flex-col items-center rounded-xl bg-bone-raised/50 px-6 py-10 text-center ring-1 ring-line">
       <Inbox className="size-6 text-stone" aria-hidden />

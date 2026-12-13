@@ -121,7 +121,7 @@ export function CommercialLifecycleActions({ leadId }: { leadId: string }) {
           </>
         ) : null}
         <label className="min-w-40 flex-1 space-y-1 text-[11px] text-stone">
-          Evidence <span className="text-stone/70">(optional)</span>
+          Evidence <span className="text-stone">(optional)</span>
           <input
             type="text"
             value={evidence}

@@ -36,6 +36,7 @@ export function LeadContextPanel({
   ownerName,
   now,
   timezone,
+  hideNextAction = false,
 }: {
   lead: LeadDetail
   senderProfileName: string | null
@@ -43,6 +44,8 @@ export function LeadContextPanel({
   now: number
   /** IANA zone used for every wall-clock value on this surface. */
   timezone: string
+  /** The next action is rendered prominently in the main column when true. */
+  hideNextAction?: boolean
 }) {
   const nextAction = deriveNextLeadAction(lead)
   const relationship = nextAction.relationship ?? null
@@ -51,6 +54,7 @@ export function LeadContextPanel({
 
   return (
     <aside className="space-y-4 lg:sticky lg:top-12">
+      {hideNextAction ? null : (
       <section className="rounded-lg border border-line bg-bone-raised p-4">
         <h2 className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Next action</h2>
         <p className="mt-1.5 text-[13px] font-medium text-ink">{nextAction.primaryLabel}</p>
@@ -63,6 +67,7 @@ export function LeadContextPanel({
           <ArrowRight className="size-3.5" aria-hidden />
         </Link>
       </section>
+      )}
 
       {reopen && (
         <section className="rounded-lg border border-cobalt/30 bg-bone-raised p-4" aria-label="Reopened objective">
