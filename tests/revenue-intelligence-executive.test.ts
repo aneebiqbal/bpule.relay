@@ -182,6 +182,29 @@ describe('Capability interest', () => {
     expect(result.basis).toBe('MISSING')
     expect(result.byCapability).toEqual([])
   })
+
+  it('reads deterministic needs and technology context, not just explicit episodes', () => {
+    const result = capabilityInterest([
+      {
+        canonicalIntelligence: {
+          v3DecisionPacket: {
+            episodes: [],
+            sourceFacts: {
+              capabilityNeeds: ['Kubernetes'],
+              // `domains` is an industry list and must never be read as a need.
+              technologyContext: { languages: ['TypeScript'], frameworks: [], platforms: ['AWS'], domains: ['fintech'] },
+            },
+          },
+        },
+      },
+    ])
+    expect(result.withData).toBe(1)
+    expect(result.byCapability).toEqual([
+      { capability: 'AWS', count: 1 },
+      { capability: 'Kubernetes', count: 1 },
+      { capability: 'TypeScript', count: 1 },
+    ])
+  })
 })
 
 describe('Executive insights', () => {

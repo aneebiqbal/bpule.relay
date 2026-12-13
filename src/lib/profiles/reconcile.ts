@@ -63,7 +63,7 @@ export const RECONCILE_KINDS: ReconcileKind[] = [
 
 export async function scanAssignmentDrift(client: DbClient, orgId: string): Promise<ReconcileReport> {  const [seatsRes, eligibilityRes, identityRes, profileRes, planRes, primaryHistoryRes, allocationsRes] = await Promise.all([
     client.from('profile_coverage').select('profile_id, rep_id, role, active').eq('organization_id', orgId).limit(5000),
-    client.from('identity_assignments').select('revenue_identity_id, rep_id').eq('organization_id', orgId).limit(5000),
+    client.from('identity_assignments').select('revenue_identity_id, rep_id, role').eq('organization_id', orgId).limit(5000),
     client.from('revenue_identities').select('id, profile_id, status').eq('organization_id', orgId).limit(5000),
     client.from('profiles').select('id, archived_at').eq('organization_id', orgId).limit(5000),
     client.from('daily_target_plans').select('id, revenue_identity_id').eq('organization_id', orgId).eq('active', true).limit(5000),
@@ -73,7 +73,7 @@ export async function scanAssignmentDrift(client: DbClient, orgId: string): Prom
   ])
 
   const seats = (seatsRes.data ?? []) as Array<{ profile_id: string; rep_id: string; role: string; active: boolean }>
-  const eligibility = (eligibilityRes.data ?? []) as Array<{ revenue_identity_id: string; rep_id: string }>
+  const eligibility = (eligibilityRes.data ?? []) as Array<{ revenue_identity_id: string; rep_id: string; role: string | null }>
   const identities = (identityRes.data ?? []) as Array<{ id: string; profile_id: string | null; status: string }>
   const profiles = (profileRes.data ?? []) as Array<{ id: string; archived_at: string | null }>
 
@@ -81,6 +81,15 @@ export async function scanAssignmentDrift(client: DbClient, orgId: string): Prom
   const profileById = new Map(profiles.map((row) => [row.id, row]))
   const activeSeats = seats.filter((seat) => seat.active)
   const seatKeys = new Set(activeSeats.map((seat) => `${seat.profile_id}:${seat.rep_id}`))
+  // A role-bearing `identity_assignments` row is itself a seat (PRIMARY /
+  // OPERATOR / BACKUP), not eligibility-only drift. Without this the scanner
+  // reported a legitimate backup as "eligibility without a seat" and offered a
+  // delete that would have removed it.
+  for (const row of eligibility) {
+    if (!row.role) continue
+    const identity = identityById.get(row.revenue_identity_id)
+    if (identity?.profile_id) seatKeys.add(`${identity.profile_id}:${row.rep_id}`)
+  }
 
   // Profile → its active identities.
   const identitiesByProfile = new Map<string, string[]>()
@@ -179,6 +188,9 @@ export async function scanAssignmentDrift(client: DbClient, orgId: string): Prom
       continue
     }
     if (!identity.profile_id) continue
+    // A row with a seat role is the seat; only a role-less row is eligibility
+    // that grants nothing and therefore drift.
+    if (row.role) continue
     if (!seatKeys.has(`${identity.profile_id}:${row.rep_id}`)) {
       push({ kind: 'eligibility_without_seat', profileId: identity.profile_id, identityId: row.revenue_identity_id, repId: row.rep_id, detail: 'eligibility with no active seat' })
     }

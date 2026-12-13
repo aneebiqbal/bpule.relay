@@ -68,6 +68,10 @@ export async function POST(
     }
   }
 
+  // The captured prospect already carries the scoring version in its canonical
+  // intelligence; without copying it the promoted lead reads as unscored and
+  // the staleness monitor reports 100% unscored for scored leads.
+  const canonical = (candidate.canonical_intelligence ?? null) as Record<string, unknown> | null
   const result = await store.createLead({
     company,
     contactName: (candidate.extracted_name as string) ?? undefined,
@@ -82,6 +86,8 @@ export async function POST(
     canonicalScore: candidate.canonical_score as number | null | undefined,
     canonicalIntelligence: candidate.canonical_intelligence as never,
     scoreBreakdown: candidate.score_breakdown as never,
+    scoreVersion: typeof canonical?.scoreVersion === 'string' ? canonical.scoreVersion : null,
+    scoredAt: typeof canonical?.scoredAt === 'string' ? canonical.scoredAt : null,
     isTest: false,
   })
 

@@ -278,7 +278,7 @@ export function mostRecentPostAgeDays(rawText: string): number | null {
 const CAPABILITY_TERMS = [
   'react', 'next.js', 'nextjs', 'node', 'node.js', 'typescript', 'javascript', 'python', 'django', 'flask', 'fastapi', 'go', 'golang', 'rust', 'java', 'kotlin', 'swift', 'flutter', 'react native', '.net', 'c#', 'php', 'laravel', 'ruby', 'rails', 'vue', 'angular', 'svelte',
   'aws', 'azure', 'gcp', 'kubernetes', 'docker', 'terraform', 'devops', 'ci/cd', 'postgresql', 'postgres', 'mysql', 'mongodb', 'redis', 'graphql', 'rest api', 'api',
-  'ai', 'ml', 'machine learning', 'llm', 'rag', 'nlp', 'computer vision', 'data engineering', 'data pipeline', 'analytics', 'dashboard', 'mobile app', 'ios', 'android', 'web app', 'saas', 'mvp', 'backend', 'frontend', 'full-stack', 'fullstack', 'ui/ux', 'design system', 'security', 'compliance', 'automation', 'integration', 'shopify', 'wordpress', 'salesforce', 'hubspot',
+  'ai', 'ml', 'machine learning', 'llm', 'rag', 'nlp', 'computer vision', 'data engineering', 'data pipeline', 'analytics', 'dashboard', 'mobile app', 'ios', 'android', 'web app', 'saas', 'mvp', 'backend', 'frontend', 'full-stack', 'fullstack', 'full stack', 'ui/ux', 'design system', 'security', 'compliance', 'automation', 'integration', 'shopify', 'wordpress', 'salesforce', 'hubspot',
 ]
 
 function capabilityTermsIn(text: string): string[] {

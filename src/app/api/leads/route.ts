@@ -227,6 +227,14 @@ export async function POST(request: Request) {
     )
   }
 
+  // The lead's acquisition channel is the sending identity's channel; without
+  // it every lead reads as an unknown source and source reporting is blank.
+  const leadSource = await resolveLeadSource(
+    store,
+    validatedIdentity.id ?? workspace?.id ?? null,
+    workspace?.channel ?? null,
+  )
+
   const result = await store.createLead({
     company,
     contactName: extracted.name,
@@ -260,6 +268,7 @@ export async function POST(request: Request) {
       typeof body.senderProfileId === 'string' ? body.senderProfileId : null,
     ) ?? workspace?.profileId ?? null,
     revenueIdentityId: validatedIdentity.id ?? workspace?.id ?? null,
+    source: leadSource,
     // Intelligence V2 fields
     canonicalScore: canonical?.canonicalScore ?? null,
     scoreVersion: canonical?.scoreVersion ?? null,
@@ -335,6 +344,33 @@ export async function POST(request: Request) {
  * 2. Assigned to the current rep (for non-admin users)
  * Returns the validated ID or null.
  */
+/** The identity's channel, falling back to the active workspace's channel. */
+async function resolveLeadSource(
+  store: Awaited<ReturnType<typeof createScoutStore>>,
+  identityId: string | null,
+  workspaceChannel: string | null,
+): Promise<'linkedin' | 'upwork' | 'email' | 'referral' | 'other' | null> {
+  let channel: string | null = workspaceChannel
+  if (identityId) {
+    try {
+      const { data } = await store
+        .getSupabaseClient()
+        .from('revenue_identities')
+        .select('channel')
+        .eq('id', identityId)
+        .maybeSingle()
+      channel = (data?.channel as string | null) ?? channel
+    } catch {
+      // A failed lookup keeps the workspace channel rather than blocking the lead.
+    }
+  }
+  return channel === 'linkedin' || channel === 'upwork' || channel === 'email' || channel === 'referral'
+    ? channel
+    : channel
+      ? 'other'
+      : null
+}
+
 async function validateRevenueIdentityId(
   rawId: unknown,
 ): Promise<{ id: string | null; denied: boolean }> {

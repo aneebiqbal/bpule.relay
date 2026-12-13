@@ -252,6 +252,19 @@ export function isOrgWorkingDay(policy: OperatingPolicy, businessDate: string): 
 }
 
 /**
+ * Working days in the inclusive business-date range [start, end]. Targets and
+ * accountability derive their period length from this, never from a fixed
+ * calendar-day count, so weekends and holidays are never counted as failures.
+ */
+export function countWorkingDays(policy: OperatingPolicy, start: string, end: string): number {
+  let count = 0
+  for (let cursor = start; cursor <= end; cursor = addDays(cursor, 1)) {
+    if (isOrgWorkingDay(policy, cursor)) count += 1
+  }
+  return count
+}
+
+/**
  * Fraction of the workday elapsed, 0..1, clamped.
  * Before the window opens it is 0; after it closes it is 1.
  */

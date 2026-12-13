@@ -61,7 +61,14 @@ export async function scoringCoverage(client: DbClient, orgId: string) {
     .from('leads')
     .select('score_version, scored_at')
     .eq('organization_id', orgId)
-  return analyzeScoreStaleness((rows ?? []) as Array<{ scoreVersion?: string | null; scoredAt?: string | null }>)
+  // The columns are snake_case; the analyzer reads camelCase. Passing the rows
+  // straight through made every scored lead read as unscored.
+  return analyzeScoreStaleness(
+    ((rows ?? []) as Array<{ score_version?: string | null; scored_at?: string | null }>).map((row) => ({
+      scoreVersion: row.score_version ?? null,
+      scoredAt: row.scored_at ?? null,
+    })),
+  )
 }
 
 /** Unverified conversation threads awaiting identity review. */

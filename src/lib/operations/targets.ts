@@ -19,6 +19,7 @@ import { lanePersonalTarget } from '@/lib/execution/accountability'
 import { MEETING_EVENT } from '@/lib/sales/meetings'
 import { CONNECTION_EVENTS, SENT_MESSAGE_EVENTS } from '@/lib/sales/send-truth'
 import { targetProgressSql } from '@/lib/analytics/aggregates'
+import { countWorkingDays, orgDate, type OperatingPolicy } from '@/lib/org-clock'
 
 export type TargetType = 'CONNECTIONS' | 'MESSAGES_SENT' | 'UPWORK_APPLICATIONS' | 'MEETINGS' | 'PROPOSALS'
 export type TargetPeriod = 'DAY' | 'WEEK' | 'MONTH'
@@ -112,9 +113,15 @@ export function assembleTargets(input: {
    * object per event.
    */
   progress?: Map<string, number>
+  /**
+   * Eligible working days in the period. Supplied by the caller from the
+   * operating policy; the hardcoded `PERIODS` fallback is only for callers
+   * that have no policy (tests, pre-cutover data).
+   */
+  workingDays?: number
 }): Omit<TargetsData, 'available'> {
   const period = PERIODS.find((p) => p.value === input.period)!
-  const factor = period.workingDays
+  const factor = input.workingDays ?? period.workingDays
   const goals = new Map<string, number>() // `${rep}|${type}` → daily goal
   const ignored = new Set<string>()
   for (const t of input.dailyTargets) {
@@ -183,6 +190,25 @@ function countTargetProgress(
   return progress
 }
 
+/**
+ * Eligible working days in the window, clamped to the policy cutover. A period
+ * that begins before the organization existed cannot create goal days, so a
+ * first-month target is prorated to the days the org actually operated.
+ */
+export function workingDaysForWindow(
+  policy: OperatingPolicy,
+  window: { start: string; end: string },
+): number {
+  const timezone = policy.timezone
+  const reset = policy.dailyResetTime
+  const first = orgDate(new Date(window.start), timezone, reset)
+  // `end` is exclusive; the last eligible day is the instant before it.
+  const last = orgDate(new Date(Date.parse(window.end) - 1), timezone, reset)
+  const from = first < policy.cutoverDate ? policy.cutoverDate : first
+  if (from > last) return 0
+  return countWorkingDays(policy, from, last)
+}
+
 export async function loadTargets(
   client: DbClient,
   input: {
@@ -192,6 +218,8 @@ export async function loadTargets(
     period: TargetPeriod
     window: { start: string; end: string }
     elapsedShare: number
+    /** Eligible working days in `window`; omit to use the hardcoded fallback. */
+    workingDays?: number
   },
 ): Promise<TargetsData & { truncated: boolean }> {
   const repIds = input.reps.map((r) => r.id)
@@ -302,7 +330,7 @@ async function loadTargetEvents(
       }
       return { grouped, rows: null }
     }
-    console.error('[targets] aggregate failed, falling back to event reads')
+    console.error('[targets] aggregate failed, falling back to event reads', error?.message ?? error)
   }
   const { data, error } = await client
     .from('action_events')

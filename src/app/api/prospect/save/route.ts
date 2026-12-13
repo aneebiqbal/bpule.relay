@@ -60,10 +60,18 @@ export async function POST(request: Request) {
     const linkedinUrl = typeof body.url === 'string' && body.url.trim() ? body.url.trim() : null
     const requestedSenderProfileId = typeof body.senderProfileId === 'string' ? body.senderProfileId : null
     let revenueIdentityId: string | null = null
+    // The lead's acquisition channel is the sending identity's channel. Without
+    // it every lead reads as an unknown source and source reporting is blank.
+    let leadSource: 'linkedin' | 'upwork' | 'email' | 'referral' | 'other' | null = null
     if (typeof body.revenueIdentityId === 'string' && body.revenueIdentityId.trim()) {
       try {
         const workspace = await resolveAccessibleIdentity(body.revenueIdentityId)
         revenueIdentityId = workspace?.id ?? null
+        leadSource = workspace?.channel === 'linkedin' || workspace?.channel === 'upwork' || workspace?.channel === 'email' || workspace?.channel === 'referral'
+          ? workspace.channel
+          : workspace?.channel
+            ? 'other'
+            : null
       } catch {
         revenueIdentityId = null
       }
@@ -257,6 +265,7 @@ export async function POST(request: Request) {
       assignedProfileId: senderProfileId,
       senderProfileId,
       revenueIdentityId,
+      source: leadSource,
       allowPotentialDuplicate,
       // QA seeding: an explicit isTest marks the lead as E2E so analytics
       // exclude it and the QA cleanup can sweep it. Absent = production.

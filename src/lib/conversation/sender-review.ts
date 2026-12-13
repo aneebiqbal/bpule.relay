@@ -126,6 +126,7 @@ interface RawMessage {
   sender_attribution_status: string | null
   sender_profile_id: string | null
   revenue_identity_id: string | null
+  rep_id: string | null
   sender_confirmed_at: string | null
   sender_confirmed_by: string | null
 }
@@ -252,7 +253,9 @@ export async function loadSenderReview(
         revenueIdentityId: message.revenue_identity_id,
         senderAttributionStatus: message.sender_attribution_status as 'KNOWN' | 'UNKNOWN' | null,
         threadStatus: message.thread_status as 'UNVERIFIED' | 'VERIFIED' | 'DISMISSED' | null,
-        repId: null,
+        // The message row carries the acting rep; passing null hid the actor
+        // in admin sender review even though the data was present.
+        repId: message.rep_id ?? null,
         senderConfirmedAt: message.sender_confirmed_at,
         senderConfirmedBy: message.sender_confirmed_by,
       },
