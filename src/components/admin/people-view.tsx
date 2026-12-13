@@ -1,8 +1,8 @@
 'use client'
 
 import { use, useState } from 'react'
-import { ChevronDown, ChevronRight, Shield, Users, Settings, CheckCircle2 } from 'lucide-react'
-import { cn } from 'cn'
+import Link from 'next/link'
+import { ChevronDown, ChevronRight, Users, Settings, CheckCircle2 } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { InvitePersonDialog } from './invite-person-dialog'
@@ -40,6 +40,8 @@ export function PeopleView({ dataPromise }: { dataPromise: Promise<PeopleData> }
   const totalPeople = data.people.length
   const totalTeams = data.teams.length
 
+  const roleDescription = (role: string) => ROLE_DESCRIPTIONS[role] ?? 'Executes their own work.'
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-5 py-6 sm:px-6">
       {/* Header */}
@@ -75,57 +77,72 @@ export function PeopleView({ dataPromise }: { dataPromise: Promise<PeopleData> }
         </div>
       </div>
 
-      {/* Owners */}
-      {data.owners.length > 0 && (
-        <section className="space-y-2">
-          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-orange-ink">Owner</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {data.owners.map((person) => (
-              <PersonCard key={person.id} person={person} />
-            ))}
-          </div>
-        </section>
-      )}
+      {/* What a role can do — plain language, from the canonical capability set. */}
+      <section className="rounded-lg border border-line bg-bone-raised px-4 py-3">
+        <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-stone">What each role can do</p>
+        <dl className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
+          {Object.entries(ROLE_DESCRIPTIONS).map(([role, description]) => (
+            <div key={role} className="flex gap-2 text-[12px]">
+              <dt className="shrink-0 font-medium text-ink">{role}</dt>
+              <dd className="text-graphite">{description}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
-      {/* Admins */}
-      {data.admins.length > 0 && (
-        <section className="space-y-2">
-          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-cobalt-ink">Admins</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {data.admins.map((person) => (
-              <PersonCard key={person.id} person={person} />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Managers and members with no team still need a home on this page;
-          otherwise a whole role can disappear from the directory. */}
-      {data.managers.filter((m) => m.managedTeams.length === 0).length > 0 && (
-        <section className="space-y-2">
-          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-status-success">Managers</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {data.managers
-              .filter((m) => m.managedTeams.length === 0)
-              .map((person) => (
-                <PersonCard key={person.id} person={person} />
+      {/* Directory: every person, one row each. Nothing hides behind a team
+          accordion, so a role can never disappear from the page. */}
+      <section className="space-y-2">
+        <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-stone">People</p>
+        <div className="overflow-x-auto rounded-lg border border-line" tabIndex={0} role="region" aria-label="People directory, horizontally scrollable">
+          <table className="w-full min-w-[760px] border-collapse text-left">
+            <thead>
+              <tr className="border-b border-line text-[10px] uppercase tracking-[0.14em] text-stone">
+                <th scope="col" className="px-3 py-2 font-medium">Person</th>
+                <th scope="col" className="px-3 py-2 font-medium">Role</th>
+                <th scope="col" className="px-3 py-2 font-medium">Teams</th>
+                <th scope="col" className="px-3 py-2 font-medium">Manages</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Manage</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.people.map((person) => (
+                <tr key={person.id} className="border-b border-line/60 last:border-0 hover:bg-bone-raised/60">
+                  <td className="px-3 py-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-solid text-[10px] font-medium text-on-solid">
+                        {person.name.charAt(0)}
+                      </div>
+                      <span className="text-[13px] font-medium text-ink">{person.name}</span>
+                    </div>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <StatusBadge status={person.role} variant={person.role === 'OWNER' ? 'orange' : person.role === 'ADMIN' ? 'cobalt' : person.role === 'MANAGER' ? 'success' : 'neutral'} />
+                    <span className="mt-0.5 block text-[10px] text-stone">{roleDescription(person.role)}</span>
+                  </td>
+                  <td className="max-w-[220px] px-3 py-2.5 text-[12px] text-graphite">
+                    {person.memberTeams.length > 0 ? person.memberTeams.map((t) => t.name).join(', ') : '—'}
+                  </td>
+                  <td className="max-w-[220px] px-3 py-2.5 text-[12px] text-graphite">
+                    {person.managedTeams.length > 0 ? person.managedTeams.map((t) => t.name).join(', ') : '—'}
+                  </td>
+                  <td className="px-3 py-2.5 text-right">
+                    <Link
+                      href={`/team/${person.id}`}
+                      className="inline-flex items-center gap-1 rounded border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                    >
+                      Open <ChevronRight className="size-3" aria-hidden />
+                    </Link>
+                  </td>
+                </tr>
               ))}
-          </div>
-        </section>
-      )}
-
-      {data.members.filter((m) => m.memberTeams.length === 0).length > 0 && (
-        <section className="space-y-2">
-          <p className="text-mono-medium text-[10px] uppercase tracking-[0.14em] text-stone">Members</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {data.members
-              .filter((m) => m.memberTeams.length === 0)
-              .map((person) => (
-                <PersonCard key={person.id} person={person} />
-              ))}
-          </div>
-        </section>
-      )}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-[11px] text-stone">
+          Routine operations — assignments, schedules, leave, targets, tasks and feedback — live in Team → People and each person&apos;s workspace. This page is the organization view.
+        </p>
+      </section>
 
       {/* Teams */}
       {data.teams.map((team) => {
@@ -150,30 +167,10 @@ export function PeopleView({ dataPromise }: { dataPromise: Promise<PeopleData> }
             </button>
 
             {isExpanded && (
-              <div className="border-t border-line px-4 py-3 space-y-2">
-                {teamManagers.length > 0 && (
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wide text-stone mb-1">Managers</p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {teamManagers.map((person) => (
-                        <PersonCard key={person.id} person={person} />
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {teamMembers.length > 0 && (
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wide text-stone mb-1">Members</p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {teamMembers.map((person) => (
-                        <PersonCard key={person.id} person={person} />
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {totalInTeam === 0 && (
-                  <p className="text-[12px] text-graphite py-4 text-center">No members yet.</p>
-                )}
+              <div className="border-t border-line px-4 py-3 text-[12px] text-graphite">
+                {totalInTeam === 0
+                  ? 'No members yet.'
+                  : [...teamManagers, ...teamMembers].map((person) => person.name).join(', ')}
               </div>
             )}
           </section>
@@ -181,6 +178,13 @@ export function PeopleView({ dataPromise }: { dataPromise: Promise<PeopleData> }
       })}
     </div>
   )
+}
+
+const ROLE_DESCRIPTIONS: Record<string, string> = {
+  OWNER: 'Full access, including roles, billing and organization settings.',
+  ADMIN: 'Manages people, work setup, targets, channels and system settings.',
+  MANAGER: 'Manages their team’s assignments, schedules, performance and feedback.',
+  MEMBER: 'Executes their own work on assigned profiles.',
 }
 
 function BypassAllButton() {
@@ -208,30 +212,6 @@ function BypassAllButton() {
       {status === 'done' && result && (
         <p className="text-[10px] text-status-success flex items-center gap-1"><CheckCircle2 className="size-3" />{result.created} created · {result.skipped} skipped</p>
       )}
-    </div>
-  )
-}
-
-function PersonCard({ person }: { person: any }) {
-  return (
-    <div className="rounded border border-line bg-bone p-3 flex items-center justify-between">
-      <div className="flex items-center gap-3">
-        <div className="flex size-8 items-center justify-center rounded-full bg-solid text-[11px] font-medium text-on-solid">
-          {person.name.charAt(0)}
-        </div>
-        <div>
-          <p className="text-[13px] font-medium text-ink">{person.name}</p>
-          <div className="flex items-center gap-2">
-            <StatusBadge status={person.role} variant={person.role === 'OWNER' ? 'orange' : person.role === 'ADMIN' ? 'cobalt' : person.role === 'MANAGER' ? 'success' : 'neutral'} />
-            {person.managedTeams?.length > 0 && (
-              <span className="text-[10px] text-graphite">Manages: {person.managedTeams.map((t: any) => t.name).join(', ')}</span>
-            )}
-            {person.memberTeams?.length > 0 && person.managedTeams?.length === 0 && (
-              <span className="text-[10px] text-graphite">{person.memberTeams.map((t: any) => t.name).join(', ')}</span>
-            )}
-          </div>
-        </div>
-      </div>
     </div>
   )
 }

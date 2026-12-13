@@ -259,6 +259,9 @@ export function domainForPathname(pathname: string): RelayNavDomain | null {
  * page-specific logic of its own. Anything not listed keeps the domain rail.
  */
 const PAGE_OWNED_SUB_NAV: RegExp[] = [
+  // Today is the home domain itself: it owns its period/date controls, so the
+  // shell's inbox-only section rail would be a redundant second navigation.
+  /^\/dashboard(\/|$)/,
   /^\/chats(\/|$)/,
   /^\/notifications(\/|$)/,
   /^\/team\/?$/,

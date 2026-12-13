@@ -1,10 +1,10 @@
 /**
  * V16 owner Today DOM evidence.
  *
- * Renders the real attention brief (the surface that replaced the nine-tile
- * strip) to static HTML and asserts the attention-first hierarchy: who needs
- * attention, what is overdue, what is blocked, and one direct action per
- * signal. Also asserts the nine raw-volume tiles are gone.
+ * Renders the real attention surface (the surface that replaced the nine-tile
+ * strip) to static HTML and asserts the attention-first hierarchy: one row per
+ * person, their signals grouped, and one direct action per person. The old
+ * per-signal rows and the nine raw-volume tiles are gone.
  */
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -14,9 +14,8 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: () => {}, push: () => {} }),
 }))
 
-import { AttentionBrief } from '@/components/v4/v4-manager-home'
+import { AttentionByPerson } from '@/components/v4/v4-manager-home'
 import type { ManagerHomeTeamData } from '@/lib/team/manager-home-summary'
-import type { UnifiedTask } from '@/lib/tasks/types'
 
 const team: ManagerHomeTeamData = {
   teamName: 'BD Team',
@@ -57,39 +56,34 @@ const team: ManagerHomeTeamData = {
   scopeNote: 'managed_team',
 }
 
-const tasks = [
-  {
-    id: 'assigned:t1',
-    title: 'Chase Acme proposal',
-    status: 'WAITING',
-    priority: 'HIGH',
-    assigneeRepId: 'r1',
-    profileId: 'p1',
-    channel: 'linkedin',
-    dueAt: null,
-    createdAt: new Date().toISOString(),
-  },
-] as unknown as UnifiedTask[]
-
 const reps = [
   { id: 'r1', name: 'Mehak' },
   { id: 'r2', name: 'Aneeb' },
 ]
 
 describe('V16 owner attention brief DOM', () => {
-  const html = renderToStaticMarkup(
-    createElement(AttentionBrief, { team, tasks, reps, now: Date.parse('2026-12-11T12:00:00Z') }),
-  )
+  const html = renderToStaticMarkup(createElement(AttentionByPerson, { team, reps }))
 
-  it('opens on who needs attention, what is overdue and what is blocked', () => {
-    for (const label of ['Who needs attention', '2 of 3 need attention', '0 overdue', '1 blocked', 'Mehak', 'Aneeb']) {
+  it('opens on who needs attention, one row per person', () => {
+    for (const label of [
+      'What needs my attention',
+      '2 people',
+      'one row per person, not per signal',
+      'Mehak',
+      'Aneeb',
+      '2 overdue tasks',
+      '3 overdue follow-ups',
+    ]) {
       expect(html).toContain(label)
     }
+    // Each person links to their workspace exactly once.
+    expect(html.match(/href="\/team\/r1"/g)).toHaveLength(1)
+    expect(html.match(/href="\/team\/r2"/g)).toHaveLength(1)
   })
 
-  it('gives each signal one direct action', () => {
-    expect(html).toContain('Reassign')
+  it('gives each person one direct action', () => {
     expect(html).toContain('Follow up')
+    expect(html).toContain('Open')
   })
 
   it('drops the nine raw-volume tiles', () => {
