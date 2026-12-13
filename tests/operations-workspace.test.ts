@@ -279,7 +279,7 @@ describe('ROLE_VISIBILITY', () => {
       '/reports/pipeline',
       '/reports/revenue',
       '/reports/activity',
-      '/manager/feedback',
+      '/team/quality',
     ])
     expect(hrefs).not.toContain('/admin/command')
     expect(secondaryItems('team', admin).map((i) => i.href)).toEqual(hrefs)
