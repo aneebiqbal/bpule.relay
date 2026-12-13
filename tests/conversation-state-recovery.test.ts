@@ -58,6 +58,35 @@ describe('conversation-state recovery', () => {
     expect(second.written).toEqual([])
   })
 
+  it('does not call a healthy row stale for sub-second write skew', async () => {
+    const fake = createFakeSupabase({
+      leads: [{ id: LEAD, organization_id: ORG, owner_rep_id: REP, status: 'contacted', archived: false, sender_profile_id: null }],
+      messages: [{ id: 'm1', organization_id: ORG, lead_id: LEAD, direction: 'outbound', type: 'dm', sent_at: '2026-12-10T10:00:00.000Z' }],
+      conversation_states: [{
+        id: 'cs1', organization_id: ORG, lead_id: LEAD, stage: 'contacted',
+        // Written 1s after the message: the normal send order, not drift.
+        last_sent_at: '2026-12-10T10:00:01.000Z', last_reply_at: null, followup_count: 0,
+        last_sent_message_id: 'm1', commercial_state: {},
+      }],
+    })
+    const scan = await scanConversationStateDrift(fake.client as never, ORG)
+    expect(scan.findings).toEqual([])
+  })
+
+  it('flags a state row whose timestamp is meaningfully older than the latest message', async () => {
+    const fake = createFakeSupabase({
+      leads: [{ id: LEAD, organization_id: ORG, owner_rep_id: REP, status: 'contacted', archived: false, sender_profile_id: null }],
+      messages: [{ id: 'm1', organization_id: ORG, lead_id: LEAD, direction: 'outbound', type: 'dm', sent_at: '2026-12-10T10:00:10.000Z' }],
+      conversation_states: [{
+        id: 'cs1', organization_id: ORG, lead_id: LEAD, stage: 'contacted',
+        last_sent_at: '2026-12-10T10:00:00.000Z', last_reply_at: null, followup_count: 0,
+        last_sent_message_id: 'm1', commercial_state: {},
+      }],
+    })
+    const scan = await scanConversationStateDrift(fake.client as never, ORG)
+    expect(scan.findings[0]?.issues).toContain('stale_timestamps')
+  })
+
   it('never reopens a terminal lead or overwrites its stored memory', async () => {
     const fake = seed()
     await recoverConversationState(fake.client as never, ORG, { apply: true, limit: 50 })

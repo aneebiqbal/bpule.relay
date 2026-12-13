@@ -70,6 +70,15 @@ interface StateRow {
 }
 
 const TERMINAL_STAGES: ReadonlySet<string> = new Set(['won', 'lost'])
+
+/** True when `stateAt` is meaningfully older than `messageAt` (beyond write skew). */
+function isOlderThan(stateAt: string | null, messageAt: string | null, toleranceMs = 2000): boolean {
+  if (!stateAt || !messageAt) return false
+  const stateMs = Date.parse(stateAt)
+  const messageMs = Date.parse(messageAt)
+  if (!Number.isFinite(stateMs) || !Number.isFinite(messageMs)) return false
+  return messageMs - stateMs > toleranceMs
+}
 /** Stages a human/AI advanced that recovery must never demote. */
 const ADVANCED_STAGES: ReadonlySet<string> = new Set(['qualifying', 'interested', 'meeting', 'proposal', 'negotiation', 'won', 'lost'])
 
@@ -139,7 +148,10 @@ export async function scanConversationStateDrift(client: DbClient, orgId: string
     if (!state) issues.push('missing_state')
     else {
       if (!state.last_sent_at && !state.last_reply_at) issues.push('null_timestamps')
-      if ((lastOutbound && state.last_sent_at !== lastOutbound) || (lastInbound && state.last_reply_at !== lastInbound)) issues.push('stale_timestamps')
+      // The state timestamp is written just after the message's own sent_at,
+      // so compare instants with a tolerance rather than strings: an exact
+      // match would flag every healthy row as stale.
+      if (isOlderThan(state.last_sent_at, lastOutbound) || isOlderThan(state.last_reply_at, lastInbound)) issues.push('stale_timestamps')
       if (lastOutbound && !state.last_sent_message_id) issues.push('missing_last_sent_pointer')
     }
     if (issues.length === 0) continue
