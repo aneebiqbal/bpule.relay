@@ -87,6 +87,34 @@ Freshness timestamp is shown for every person. "No recent activity" is not
 7. **Metric drill-down parity** — every aggregate on Today should link to the
    exact record set behind it.
 
+## 5. Production metric certification (2026-12-14, read-only)
+
+Live `https://relay.bpulse.dev` at SHA `9b9256be`, org `bpulse`, business date
+2026-12-14, viewed as an admin on the BD team.
+
+| Surface | Metric | Value | Population |
+|---|---|---|---|
+| Team | Profiles covered | 7 / 8 | full coverage plan |
+| Today (old) | Profiles covered | 7 / 7 | team-filtered rows — **defect, fixed** |
+| Today (old) | Target today | 5 / 504 | `loadTeamLive` personal targets |
+| Team | Target today | 5 / 579 | organization requirement (ledger) |
+| Team | Team personal | 5 / 504 allocated | per-rep personal allocations |
+| Work Setup | Ahmad allocated | 179 | canonical ledger `assigned` |
+| Team | Ahmad today | 5 / 92 | `loadTeamLive` — **defect, fixed** |
+| Work Setup | Planned requirement | 579 | targetable lanes |
+| Work Setup | Remaining | 586 (all lanes) / 574 (allocated) | labelled separately |
+
+Root causes fixed in this phase:
+1. Today's coverage denominator dropped profiles with no seated operator
+   (`coverageRowsForTeam` filter) → now the full plan (7/8).
+2. `loadTeamLive` rebuilt seats/targets with its own derivation (no
+   `schedule_overrides`, different seat source, no inactive filter) → now the
+   per-person target/completion figures come from the canonical
+   `getOrganizationDailySummary` ledger, so Team, Today, Rep and Work Setup
+   agree (Ahmad 179, not 92).
+3. Team "Commitments due" (13) = follow-ups due (12) + blocked (1). The label
+   carries the breakdown; the footer keeps the follow-up-only figure.
+
 ### Local verification evidence
 
 - Before: `artifacts/audit-2026-12-14/` (92 viewport captures, production dump
