@@ -371,7 +371,7 @@ export function JobsWorkspace(props: JobsWorkspaceProps) {
               if (event.target.value) params.set('profileId', event.target.value)
               window.location.href = `/jobs?${params.toString()}`
             }}
-            className="h-9 rounded-lg border border-line bg-bone-raised px-3 text-sm text-ink outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
+            className="h-9 max-w-full rounded-lg border border-line bg-bone-raised px-3 text-sm text-ink outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
             aria-label="Profile"
           >
             {props.profiles.map((profile) => (
