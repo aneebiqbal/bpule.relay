@@ -17,7 +17,11 @@ import type { DbClient } from '@/lib/db/types'
 import { chunkedIn } from '@/lib/supabase/chunked-in'
 import { loadProfileChains } from '@/lib/profiles/chain'
 import { leadBelongsToAnyWorkspace } from '@/lib/workspace/active-identity'
-import { deriveConversationRow, type ConversationRow } from '@/lib/operations/conversations'
+import {
+  deriveConversationRow,
+  loadConversationStateFallback,
+  type ConversationRow,
+} from '@/lib/operations/conversations'
 import { sourceBucket, type OpsSource } from '@/lib/operations/filters'
 import { pipelineGroupForStage } from '@/lib/operations/reports'
 import { isCoverageActiveOn } from '@/lib/coverage/access'
@@ -225,8 +229,9 @@ interface StateRowRaw {
 
 async function loadStates(client: DbClient, orgId: string, leadIds: string[]): Promise<StateRowRaw[]> {
   const base = 'lead_id, stage, last_sent_at, last_reply_at, next_followup_at, followup_count, won_at, lost_at'
+  let rows: StateRowRaw[]
   try {
-    return await chunkedIn<StateRowRaw>(leadIds, (chunk) =>
+    rows = await chunkedIn<StateRowRaw>(leadIds, (chunk) =>
       client
         .from('conversation_states')
         .select(`${base}, intent:memory->lastClientAnalysis->>intent`)
@@ -235,10 +240,40 @@ async function loadStates(client: DbClient, orgId: string, leadIds: string[]): P
     )
   } catch {
     // Databases without the memory column: the queue still works, intents are unknown.
-    return chunkedIn<StateRowRaw>(leadIds, (chunk) =>
+    rows = await chunkedIn<StateRowRaw>(leadIds, (chunk) =>
       client.from('conversation_states').select(base).eq('organization_id', orgId).in('lead_id', chunk),
     )
   }
+
+  // A projection is usable iff last_sent_at or last_reply_at is present. For
+  // the leads whose row is missing or has both null, derive the same scalar
+  // state from `messages` so a real conversation is never invisible in the
+  // inbox. Healthy rows cost nothing extra; nothing is written.
+  const byLead = new Map(rows.map((row) => [row.lead_id, row]))
+  const unusable = leadIds.filter((id) => {
+    const row = byLead.get(id)
+    return !row || (row.last_sent_at == null && row.last_reply_at == null)
+  })
+  if (unusable.length === 0) return rows
+
+  const fallback = await loadConversationStateFallback(client, orgId, unusable)
+  for (const id of unusable) {
+    const derived = fallback.get(id)
+    if (!derived) continue
+    const existing = byLead.get(id)
+    byLead.set(id, {
+      lead_id: id,
+      stage: existing?.stage ?? null,
+      last_sent_at: derived.lastSentAt,
+      last_reply_at: derived.lastReplyAt,
+      next_followup_at: existing?.next_followup_at ?? null,
+      followup_count: derived.followupCount,
+      won_at: existing?.won_at ?? null,
+      lost_at: existing?.lost_at ?? null,
+      intent: existing?.intent,
+    })
+  }
+  return [...byLead.values()]
 }
 
 interface LatestPreview {
