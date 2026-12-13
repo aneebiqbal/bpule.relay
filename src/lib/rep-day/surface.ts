@@ -570,8 +570,12 @@ export function deriveRepDailySurface(input: {
   const followUpTasks = openTasks.filter((task) => task.kind === 'FOLLOW_UP')
   const targetRemaining = data.targetSummary?.totalRemaining ?? 0
 
-  const repliesWaiting = replyTasks.length || data.day?.repliesWaiting || 0
-  const followUpsDue = followUpTasks.length || data.day?.followUpsDue || 0
+  // The rep-day inbox counts are the canonical authority. The task counts are
+  // a fallback for a missing day payload, never a competing number — showing
+  // the task count over the inbox count made Rep Home read 21 while /chats
+  // showed 2 for the same day.
+  const repliesWaiting = data.day?.repliesWaiting ?? replyTasks.length
+  const followUpsDue = data.day?.followUpsDue ?? followUpTasks.length
   const remaining: RepSurfaceRemaining[] = [
     { key: 'replies', label: 'Client replies', count: repliesWaiting, href: '/chats?view=waiting_me' },
     { key: 'followUps', label: 'Follow-ups', count: followUpsDue, href: '/chats?view=followups' },
