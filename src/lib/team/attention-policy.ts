@@ -53,6 +53,8 @@ export interface ManagerRepSnapshot {
   requiredRemaining: number
   /** Rep-day state from loadTeamDay when available. */
   dayState?: string | null
+  /** Day-close exception state from loadTeamDay; null when absent. */
+  exceptionState?: string | null
 }
 
 export interface AttentionSignal {

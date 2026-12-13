@@ -109,17 +109,30 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'You cannot change your own active state here.' }, { status: 400 })
     }
     const active = action === 'activate'
-    if (!active && rep.role === 'admin') {
-      // Never silently deactivate the last administrator without an owner decision.
-      const { data: admins } = await supabase
+    if (!active) {
+      // Never remove the last active owner/admin. The canonical role source is
+      // `organization_roles`; `reps.role` is only a bootstrap fallback, so
+      // checking it would let a demoted-then-deactivated last admin slip through.
+      const { data: activeReps } = await supabase
         .from('reps')
         .select('id')
         .eq('organization_id', ctx.orgId)
-        .eq('role', 'admin')
         .eq('active', true)
-        .limit(10)
-      if ((admins?.length ?? 0) <= 1) {
-        return NextResponse.json({ error: 'An organization needs at least one active admin.' }, { status: 400 })
+        .limit(500)
+      const { data: privileged } = await supabase
+        .from('organization_roles')
+        .select('person_id')
+        .eq('organization_id', ctx.orgId)
+        .in('role', ['OWNER', 'ADMIN'])
+        .limit(500)
+      const activeIds = new Set((activeReps ?? []).map((row) => row.id as string))
+      const keepers = new Set(
+        (privileged ?? [])
+          .map((row) => row.person_id as string)
+          .filter((id) => activeIds.has(id) && id !== repId),
+      )
+      if (keepers.size === 0) {
+        return NextResponse.json({ error: 'An organization needs at least one active owner or admin.' }, { status: 400 })
       }
     }
     const { error } = await supabase

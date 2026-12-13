@@ -18,6 +18,7 @@ import { V4ManagerHome } from '@/components/v4/v4-manager-home'
 import { AdminDashboard } from '@/components/admin/admin-dashboard'
 import { loadAdminDashboard } from '@/lib/admin/load-admin-dashboard'
 import { loadManagerHomeTeam } from '@/lib/team/load-manager-home'
+import { resolveOwnerTodayRange } from '@/lib/team/owner-today-range'
 import { qualifyCanonicalScore, displayScoreForCanonical } from '@/lib/scoring/qualification'
 import { resolveActiveWorkspace } from '@/lib/workspace/resolve-active-identity'
 import {
@@ -74,9 +75,10 @@ export default async function TodayPage({
     // Personal work is profile-scoped; team payload is managed-team scope —
     // never filter team metrics by the manager's active sending profile.
     const dateParam = typeof sp.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : undefined
+    const rangeParam = resolveOwnerTodayRange(sp.range)
     const [repData, teamResult] = await Promise.all([
       loadRepWorkspaceData(user.rep.id),
-      loadManagerHomeTeam(dateParam ? { date: dateParam } : {}),
+      loadManagerHomeTeam({ date: dateParam, range: rangeParam }),
     ])
 
     return (
@@ -90,10 +92,12 @@ export default async function TodayPage({
             greeting={greeting}
             timeZone={timeZone}
             overview={teamResult.overview}
-            tasks={teamResult.tasks}
             reps={teamResult.reps}
             businessDate={teamResult.businessDate}
             trend={teamResult.trend}
+            range={teamResult.range}
+            rangeTotals={teamResult.rangeTotals}
+            organization={teamResult.organization}
             now={renderedAt}
           />
         </div>

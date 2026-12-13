@@ -32,6 +32,16 @@ export interface ManagerTeamRow {
   /** Canonical daily target sum; undefined when the snapshot has no target data. */
   totalTarget?: number
   status: RepStatus
+  /** Rep-day state machine result; null when the rep is outside team day. */
+  dayState?: string | null
+  /** Last recorded operational event, for freshness. Never inferred from a tab. */
+  lastActivityAt?: string | null
+  /** Day-close exception state (NONE/REQUESTED/APPROVED/REJECTED). */
+  exceptionState?: string | null
+  hasProfileAssignment?: boolean
+  requiredRemaining?: number
+  /** Explicit availability for the business date; null when not recorded. */
+  availability?: string | null
 }
 
 export interface ManagerTeamMetrics {
@@ -49,6 +59,12 @@ export interface ManagerActivityItem {
   detail: string
   occurredAt: string
   href: string | null
+  actorId?: string | null
+  actorName?: string | null
+  profileName?: string | null
+  channel?: string | null
+  category?: string | null
+  company?: string | null
 }
 
 export interface ManagerHomeTeamData {
@@ -59,6 +75,14 @@ export interface ManagerHomeTeamData {
   attention: AttentionSignal[]
   rows: ManagerTeamRow[]
   activity: ManagerActivityItem[]
+  /** Operating-day facts, so surfaces never re-derive the clock. */
+  workday?: {
+    isWorkingDay: boolean
+    start: string
+    end: string
+    progress: number
+    minutesRemaining: number
+  } | null
   /** Explicit: team scope is independent of active sending profile. */
   scopeNote: 'managed_team'
 }
@@ -150,6 +174,7 @@ export function assembleManagerRepSnapshots(input: {
       hasProfileAssignment: (row.identities.length > 0) || (live?.identityCount ?? 0) > 0,
       requiredRemaining: row.requiredRemaining,
       dayState: row.state,
+      exceptionState: row.exceptionState,
     })
   }
 
@@ -195,6 +220,8 @@ export function assembleManagerHomeTeamData(input: {
   overdueTasksByRep?: Map<string, number>
   outcomeEventsByRep?: Map<string, { meetings: number; wins: number }>
   inboxCountsByRep?: Map<string, { needsReply: number; followups: number }>
+  /** Explicit availability per rep for the business date. */
+  availabilityByRep?: Map<string, 'AVAILABLE' | 'UNAVAILABLE'>
 }): ManagerHomeTeamData {
   const snaps = assembleManagerRepSnapshots(input)
   const attention = buildTeamAttention(snaps)
@@ -219,6 +246,12 @@ export function assembleManagerHomeTeamData(input: {
         targetPct: Math.round(snap.targetPct),
         totalTarget: snap.totalTarget ?? 0,
         status: deriveRepStatus(signals),
+        dayState: snap.dayState ?? null,
+        lastActivityAt: snap.lastActivityAt ?? null,
+        exceptionState: snap.exceptionState ?? null,
+        hasProfileAssignment: snap.hasProfileAssignment,
+        requiredRemaining: snap.requiredRemaining,
+        availability: input.availabilityByRep?.get(snap.repId) ?? null,
       }
     })
     .sort((a, b) => {
@@ -249,6 +282,13 @@ export function assembleManagerHomeTeamData(input: {
     attention: attention.slice(0, 12),
     rows,
     activity: (input.activity ?? []).slice(0, 10),
+    workday: {
+      isWorkingDay: input.teamDay.isWorkingDay,
+      start: input.teamDay.workdayStart,
+      end: input.teamDay.workdayEnd,
+      progress: input.teamDay.workdayProgress,
+      minutesRemaining: input.teamDay.minutesRemaining,
+    },
     scopeNote: 'managed_team',
   }
 }

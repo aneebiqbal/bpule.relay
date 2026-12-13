@@ -82,6 +82,13 @@ export interface ManagerRepOverviewRow {
   /** High-priority open leads — commercial opportunities. */
   opportunities: number
   coverageGapProfiles: string[]
+  /** Rep-day state machine result; null when the rep is outside team day. */
+  dayState?: string | null
+  lastActivityAt?: string | null
+  exceptionState?: string | null
+  hasProfileAssignment?: boolean
+  requiredRemaining?: number
+  availability?: string | null
 }
 
 export interface ManagerOverview {
@@ -195,6 +202,12 @@ export function deriveManagerOverview(input: {
       overdue: row.overdueTasks,
       opportunities: row.highPriority,
       coverageGapProfiles: gaps.map((profile) => profile.name),
+      dayState: row.dayState,
+      lastActivityAt: row.lastActivityAt,
+      exceptionState: row.exceptionState,
+      hasProfileAssignment: row.hasProfileAssignment ?? false,
+      requiredRemaining: row.requiredRemaining ?? 0,
+      availability: row.availability ?? null,
     }
   })
 

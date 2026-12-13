@@ -325,11 +325,11 @@ export function WorkSetupManager() {
       <V4StatStrip
         label="Organization targets"
         items={[
-          { key: 'requirement', label: 'Planned requirement', value: totals.plannedRequirement, tone: 'info' },
-          { key: 'allocated', label: 'Allocated', value: totals.allocatedTarget },
-          { key: 'unallocated', label: 'Unallocated', value: totals.unallocatedTarget, tone: totals.unallocatedTarget > 0 ? 'warning' : 'success' },
-          { key: 'completed', label: 'Completed today', value: totals.completedActions, tone: 'success' },
-          { key: 'remaining', label: 'Remaining', value: totals.remainingOrganization },
+          { key: 'requirement', label: 'Planned requirement', value: totals.plannedRequirement, tone: 'info', definition: 'Targetable lanes only. The organization requirement.' },
+          { key: 'allocated', label: 'Allocated', value: totals.allocatedTarget, definition: 'Requirement covered by a seated operator. An unseated allocation is drift, not an expectation.' },
+          { key: 'unallocated', label: 'Unallocated', value: totals.unallocatedTarget, tone: totals.unallocatedTarget > 0 ? 'warning' : 'success', definition: 'Planned requirement with no seated operator.' },
+          { key: 'completed', label: 'Completed today', value: totals.completedActions, tone: 'success', definition: 'Completed units across every lane, targetable or not.' },
+          { key: 'remaining', label: 'Remaining allocated', value: totals.remainingAllocated, definition: 'Allocated − completed. This is the number that must reconcile with Allocated.' },
           { key: 'effort', label: 'Estimated effort / day', value: `${totals.estimatedEffortMinutes}m` },
         ]}
       />
@@ -339,7 +339,7 @@ export function WorkSetupManager() {
           { key: 'people', label: 'Active people', value: totals.activePeople },
           { key: 'accounts', label: 'Active accounts', value: totals.activeAccounts },
           { key: 'overdue', label: 'Overdue tasks', value: totals.overdueTasks, tone: totals.overdueTasks > 0 ? 'danger' : 'success' },
-          { key: 'remainingAllocated', label: 'Remaining allocated', value: totals.remainingAllocated },
+          { key: 'remainingOrganization', label: 'Remaining requirement (all lanes)', value: totals.remainingOrganization, definition: 'Tracked lanes (including non-targetable) − completed. Distinct from Remaining allocated.' },
           { key: 'rows', label: 'Accounts listed', value: rows.length },
         ]}
       />

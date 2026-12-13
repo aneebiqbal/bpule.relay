@@ -129,6 +129,8 @@ export function V4StatStrip({
     hint?: string
     href?: string
     tone?: V4Tone
+    /** Plain-language definition + scope, shown as a tooltip. */
+    definition?: string
   }>
   label?: string
   /** Desktop column count. Defaults to the item count; pass a smaller number
@@ -172,13 +174,20 @@ export function V4StatStrip({
           )
           if (item.href) {
             return (
-              <Link key={item.key} role="listitem" href={item.href} aria-label={`${item.label}: ${item.value ?? '—'}`} className={shell}>
+              <Link
+                key={item.key}
+                role="listitem"
+                href={item.href}
+                aria-label={`${item.label}: ${item.value ?? '—'}`}
+                title={item.definition}
+                className={shell}
+              >
                 {body}
               </Link>
             )
           }
           return (
-            <div key={item.key} role="listitem" className={shell}>
+            <div key={item.key} role="listitem" title={item.definition} className={shell}>
               {body}
             </div>
           )

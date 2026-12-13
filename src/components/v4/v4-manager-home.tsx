@@ -1,27 +1,25 @@
 'use client'
 
 /**
- * Relay V16 — Owner Today: one attention-first screen.
+ * Relay Owner Today — a business-operations command center.
  *
- * The owner must see who needs attention, what is overdue and what is blocked,
- * and act without walking another analytics dashboard. The nine-tile volume
- * strip is gone: the screen opens on the canonical attention signals, then the
- * overdue/blocked work queue with direct actions, then the roster with honest
- * primary/backup labels and attention counts only.
- *
- * Every figure still comes from the canonical payloads (`ManagerHomeTeamData`,
- * `ManagerOverview`, `UnifiedTask[]`); every mutation goes to the canonical
- * task API. No second store, no raw-volume reward metrics.
+ * The first viewport answers six questions: how is the company performing, who
+ * is working, what are they working on, what needs my attention, are we making
+ * commercial progress, and is Relay operating. Every figure comes from the
+ * canonical manager-home payload; the composition is deliberate (overview →
+ * live operations → attention/commercial → activity), never a vertical stack of
+ * identical panels. No second metric authority, no surveillance inference.
  */
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Clock3 } from 'lucide-react'
 import { cn } from 'cn'
-import { formatDateInTimezone } from '@/lib/ui/time'
 import type { RepWorkspaceData } from '@/lib/rep-home/rep-workspace-data'
 import type { ManagerHomeTeamData } from '@/lib/team/manager-home-summary'
-import { TeamFollowUp } from '@/components/team/team-follow-up'
+import type { AttentionSignal } from '@/lib/team/attention-policy'
+import type { ManagerOverview, ManagerRepOverviewRow } from '@/lib/team/manager-overview'
+import { OWNER_TODAY_RANGES, type OwnerTodayRange } from '@/lib/team/owner-today-range'
 import {
   actionDeepLink,
   humanWhyNow,
@@ -29,7 +27,6 @@ import {
   rankActions,
   relativeWait,
 } from '@/lib/rep-home/action-presentation'
-import type { AttentionSeverity, AttentionSignal } from '@/lib/team/attention-policy'
 import {
   V4Avatar,
   V4Chip,
@@ -41,386 +38,288 @@ import {
 import { TeamTrendChart } from '@/components/operations/team-trend-chart'
 import type { TeamTrendPoint } from '@/lib/operations/team-trend'
 import { PageHeader } from '@/components/ui/page-header'
-import {
-  MANAGER_OVERVIEW_FILTER_DEFAULT,
-  filterManagerTasks,
-  type ManagerOverview,
-  type ManagerRepOverviewRow,
-} from '@/lib/team/manager-overview'
-import { assignedTaskIdFromUnified } from '@/lib/tasks/map-unified-task'
-import { classifyUnifiedTaskTab } from '@/lib/tasks/rank-unified-tasks'
-import type { UnifiedTask } from '@/lib/tasks/types'
+import { TeamFollowUp } from '@/components/team/team-follow-up'
 
-function severityClass(severity: AttentionSeverity | string) {
-  if (severity === 'critical' || severity === 'Critical') return 'bg-status-danger/10 text-status-danger'
-  if (severity === 'attention' || severity === 'Attention') return 'bg-status-warning/10 text-status-warning'
-  return 'bg-status-success/10 text-status-success'
+// ── Work-state vocabulary ────────────────────────────────────────────────────
+
+type WorkState = {
+  label: string
+  tone: 'success' | 'warning' | 'danger' | 'info' | 'neutral'
 }
-
-const linkButton =
-  'inline-flex items-center gap-1 rounded-md border border-line bg-bone px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink'
-
-/** One direct action per canonical attention category. */
-function signalActionLabel(category: AttentionSignal['category']): string {
-  switch (category) {
-    case 'FOLLOWUPS_OVERDUE':
-      return 'Follow up'
-    case 'TASKS_OVERDUE':
-      return 'Reassign'
-    case 'REPLIES_WAITING':
-      return 'Open inbox'
-    case 'HIGH_PRIORITY_UNTOUCHED':
-      return 'Review'
-    default:
-      return 'Open'
-  }
-}
-
-// ── Attention brief ─────────────────────────────────────────────────────────
 
 /**
- * The first thing the owner reads: who needs attention, what is overdue, what
- * is blocked — each with one direct action. Replaces the nine-tile strip.
+ * State is derived only from canonical records. "No recent activity" is never
+ * reported as "idle"; an open tab is never reported as "working".
  */
-export function AttentionBrief({
+function workState(row: ManagerRepOverviewRow, isWorkingDay: boolean): WorkState {
+  if (row.availability === 'UNAVAILABLE') return { label: 'On leave', tone: 'info' }
+  switch (row.dayState) {
+    case 'CLOSED':
+      return { label: 'Closed', tone: 'neutral' }
+    case 'MISSED':
+      return { label: 'Missed', tone: 'danger' }
+    case 'READY_TO_CLOSE':
+      return { label: 'Ready to close', tone: 'success' }
+    case 'ACTIVE':
+      return { label: 'Working', tone: 'success' }
+    case 'AT_RISK':
+      return { label: 'At risk', tone: 'warning' }
+    case 'CRITICAL':
+      return { label: 'Critical', tone: 'danger' }
+    case 'NOT_STARTED':
+      return isWorkingDay
+        ? { label: 'Not started', tone: 'neutral' }
+        : { label: 'Outside hours', tone: 'neutral' }
+    default:
+      return { label: 'Unknown', tone: 'neutral' }
+  }
+}
+
+const STATE_DOT: Record<WorkState['tone'], string> = {
+  success: 'bg-status-success',
+  warning: 'bg-status-warning',
+  danger: 'bg-status-danger',
+  info: 'bg-cobalt',
+  neutral: 'bg-stone/50',
+}
+
+/** A 00:00–23:59 policy is "all day", not a literal shift to print. */
+function isAllDayWorkday(start: string, end: string): boolean {
+  return start.slice(0, 5) === '00:00' && end.slice(0, 5) >= '23:00'
+}
+
+function freshness(row: ManagerRepOverviewRow, now: number): string {
+  if (!row.lastActivityAt) return 'No activity recorded'
+  return relativeWait(row.lastActivityAt, now)
+}
+
+// ── Executive overview ───────────────────────────────────────────────────────
+
+function ExecutiveOverview({
+  overview,
   team,
-  tasks = [],
-  reps = [],
-  now = 0,
-  onCreated,
+  range,
+  rangeTotals,
+  organization,
 }: {
+  overview: ManagerOverview
   team: ManagerHomeTeamData
-  tasks?: UnifiedTask[]
-  reps?: Array<{ id: string; name: string }>
-  now?: number
-  onCreated?: () => void
+  range: OwnerTodayRange
+  rangeTotals: { replies: number; meetings: number; tasks: number }
+  organization: { requirement: number; completed: number; remaining: number; available: boolean }
 }) {
-  const overdue = useMemo(
-    () => tasks.filter((task) => classifyUnifiedTaskTab(task, now) === 'overdue').length,
-    [tasks, now],
-  )
-  const blocked = useMemo(() => tasks.filter((task) => task.status === 'WAITING').length, [tasks])
-  const signals = team.attention.slice(0, 6)
-  const summary =
-    team.needsAttentionCount > 0
-      ? `${team.needsAttentionCount} of ${team.memberCount} need attention · ${overdue} overdue · ${blocked} blocked`
-      : `${team.memberCount} on track · ${overdue} overdue · ${blocked} blocked`
+  const rows = overview.rows
+  const onLeave = rows.filter((row) => row.availability === 'UNAVAILABLE').length
+  const rangeLabel = range === 'week' ? 'this week' : range === 'month' ? 'this month' : 'the last 14 days'
+  const pct = overview.targetTotal > 0 ? Math.round((overview.targetCompleted / overview.targetTotal) * 100) : 0
 
   return (
-    <section aria-label="Who needs attention">
+    <section aria-label="Executive overview">
       <V4Panel>
         <V4PanelHeader
-          eyebrow="Today"
-          title="Who needs attention"
-          hint={summary}
+          eyebrow="Executive overview"
+          title="Company performance"
+          hint={`Scope: managed team · business date ${overview.businessDate}`}
           action={
-            reps.length > 0 ? (
-              <TeamFollowUp reps={reps} label="Add follow-up" onCreated={onCreated} />
-            ) : undefined
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-stone">
+              <Clock3 className="size-3.5" aria-hidden />
+              {team.workday
+                ? team.workday.isWorkingDay
+                  ? isAllDayWorkday(team.workday.start, team.workday.end)
+                    ? `Working day · ${Math.round(team.workday.progress * 100)}% elapsed`
+                    : `Workday ${team.workday.start.slice(0, 5)}–${team.workday.end.slice(0, 5)} · ${Math.round(team.workday.progress * 100)}% elapsed`
+                  : 'Non-working day'
+                : 'Operating calendar unavailable'}
+            </span>
           }
         />
-        {signals.length === 0 ? (
-          <div className="mt-4">
-            <V4Empty
-              compact
-              title="Team is on track"
-              body="No overdue replies, follow-ups, tasks or coverage gaps need attention."
+        <div className="mt-4 space-y-5">
+          <div>
+            <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.18em] text-stone">People</p>
+            <V4StatStrip
+              columns={4}
+              items={[
+                {
+                  key: 'scheduled',
+                  label: 'Scheduled today',
+                  value: overview.headcount,
+                  hint: 'managed team',
+                  href: '/team',
+                  definition: 'Reps on a managed team with a working day on the selected business date.',
+                },
+                {
+                  key: 'working',
+                  label: 'Working now',
+                  value: `${overview.workingNow} / ${overview.headcount}`,
+                  hint: 'checked in and on pace',
+                  href: '/team',
+                  definition: 'Reps whose rep-day state is ACTIVE or READY_TO_CLOSE at the selected date.',
+                },
+                {
+                  key: 'attention',
+                  label: 'Need attention',
+                  value: overview.needsAttention,
+                  hint: `${overview.critical} critical`,
+                  href: '/team',
+                  tone: overview.needsAttention > 0 ? 'danger' : 'neutral',
+                  definition: 'Reps with at least one canonical attention signal (replies, follow-ups, overdue tasks, coverage).',
+                },
+                {
+                  key: 'leave',
+                  label: 'On leave',
+                  value: onLeave,
+                  hint: 'explicit availability',
+                  definition: 'Reps marked UNAVAILABLE for the business date in the availability authority.',
+                },
+              ]}
             />
           </div>
-        ) : (
-          <ul className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
-            {signals.map((signal) => (
-              <li key={`${signal.repId}-${signal.category}`} className="flex items-start gap-3 px-4 py-3">
-                <V4Avatar name={signal.repName} size="sm" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <p className="text-[13px] font-medium text-ink">{signal.repName}</p>
-                    <V4Chip tone={signal.severity === 'critical' ? 'danger' : signal.severity === 'attention' ? 'warning' : 'success'}>
-                      {signal.severity}
-                    </V4Chip>
-                  </div>
-                  <p className="mt-0.5 text-[12px] text-graphite">{signal.reason}</p>
-                </div>
-                {signal.category === 'FOLLOWUPS_OVERDUE' && reps.length > 0 ? (
-                  <TeamFollowUp
-                    reps={reps}
-                    defaultAssigneeId={signal.repId}
-                    label={signalActionLabel(signal.category)}
-                    onCreated={onCreated}
-                  />
-                ) : (
-                  <Link href={signal.href} className={cn(linkButton, 'shrink-0')}>
-                    {signalActionLabel(signal.category)}
-                    <ChevronRight className="size-3" aria-hidden />
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </V4Panel>
-    </section>
-  )
-}
-
-// ── Direct-action queue ──────────────────────────────────────────────────────
-
-const TAB_RANK: Record<string, number> = {
-  overdue: 0,
-  waiting: 1,
-  today: 2,
-  upcoming: 3,
-  completed: 4,
-}
-
-const PRIORITY_RANK: Record<string, number> = {
-  CRITICAL: 0,
-  HIGH: 1,
-  NORMAL: 2,
-  LOW: 3,
-}
-
-function toDateInput(iso: string | null | undefined, timeZone: string): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  // Explicit zone: the server and the hydration pass must derive the same
-  // calendar date or React raises #418.
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(d)
-  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? ''
-  return `${get('year')}-${get('month')}-${get('day')}`
-}
-
-function TaskActionRow({
-  task,
-  reps,
-  now,
-  timeZone,
-  onChanged,
-}: {
-  task: UnifiedTask
-  reps: Array<{ id: string; name: string }>
-  now: number
-  timeZone: string
-  onChanged: () => void
-}) {
-  const rawId = assignedTaskIdFromUnified(task.id)
-  const [assignee, setAssignee] = useState(task.assigneeRepId)
-  const [due, setDue] = useState(toDateInput(task.dueAt, timeZone))
-  const [waitingOn, setWaitingOn] = useState('ADMIN')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const assigneeName = reps.find((rep) => rep.id === task.assigneeRepId)?.name ?? 'Unknown'
-  const tab = classifyUnifiedTaskTab(task, now)
-
-  async function act(body: Record<string, unknown>) {
-    if (!rawId) return
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await fetch(`/api/tasks/${rawId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      const json = (await res.json().catch(() => ({}))) as { error?: string }
-      if (!res.ok) throw new Error(json.error || 'Action failed')
-      onChanged()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Action failed')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const button =
-    'h-7 rounded-md border border-line bg-bone px-2 text-[11px] font-medium text-ink transition-colors hover:bg-bone-raised disabled:opacity-50'
-
-  return (
-    <li className="px-4 py-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-medium text-ink">{task.title}</p>
-          <p className="mt-0.5 text-[11px] text-stone">
-            {assigneeName} · {task.status === 'WAITING' ? 'Blocked' : tab}
-            {task.dueAt ? ` · due ${formatDateInTimezone(task.dueAt, timeZone)}` : ''}
-          </p>
-        </div>
-        <V4Chip
-          tone={
-            tab === 'overdue' ? 'danger' : tab === 'waiting' ? 'warning' : task.priority === 'CRITICAL' ? 'danger' : 'neutral'
-          }
-        >
-          {tab === 'overdue' ? 'Overdue' : tab === 'waiting' ? 'Blocked' : task.priority.toLowerCase()}
-        </V4Chip>
-      </div>
-
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <select
-          aria-label={`Reassign ${task.title}`}
-          className="h-7 rounded-md border border-line bg-bone px-1.5 text-[11px] text-ink"
-          value={assignee}
-          onChange={(event) => setAssignee(event.target.value)}
-        >
-          {reps.map((rep) => (
-            <option key={rep.id} value={rep.id}>
-              {rep.name}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className={button}
-          disabled={busy || assignee === task.assigneeRepId}
-          onClick={() => act({ action: 'reassign', assigneeRepId: assignee })}
-        >
-          Reassign
-        </button>
-        <input
-          type="date"
-          aria-label={`Due date for ${task.title}`}
-          className="h-7 rounded-md border border-line bg-bone px-1.5 text-[11px] text-ink"
-          value={due}
-          onChange={(event) => setDue(event.target.value)}
-        />
-        <button
-          type="button"
-          className={button}
-          disabled={busy || !due || due === toDateInput(task.dueAt, timeZone)}
-          onClick={() => act({ action: 'reschedule', dueAt: new Date(due).toISOString() })}
-        >
-          Change due
-        </button>
-        {task.status === 'WAITING' ? (
-          <button type="button" className={button} disabled={busy} onClick={() => act({ action: 'resume' })}>
-            Resume
-          </button>
-        ) : (
-          <>
-            <select
-              aria-label={`Blocked on for ${task.title}`}
-              className="h-7 rounded-md border border-line bg-bone px-1.5 text-[11px] text-ink"
-              value={waitingOn}
-              onChange={(event) => setWaitingOn(event.target.value)}
-            >
-              <option value="ADMIN">Admin</option>
-              <option value="REP">Another rep</option>
-              <option value="CLIENT">Client</option>
-              <option value="EXTERNAL">External</option>
-            </select>
-            <button
-              type="button"
-              className={button}
-              disabled={busy}
-              onClick={() => act({ action: 'waiting', waitingOn, note: null })}
-            >
-              Mark blocked
-            </button>
-          </>
-        )}
-        {task.status === 'OPEN' && (
-          <button type="button" className={button} disabled={busy} onClick={() => act({ action: 'start' })}>
-            Review
-          </button>
-        )}
-        <button type="button" className={button} disabled={busy} onClick={() => act({ action: 'complete' })}>
-          Complete
-        </button>
-      </div>
-      {error && (
-        <p role="alert" className="mt-1.5 text-[11px] text-status-danger">
-          {error}
-        </p>
-      )}
-    </li>
-  )
-}
-
-function ManagerActionQueue({
-  tasks,
-  reps,
-  now,
-  timeZone,
-}: {
-  tasks: UnifiedTask[]
-  reps: Array<{ id: string; name: string }>
-  now: number
-  timeZone: string
-}) {
-  const router = useRouter()
-  const visible = useMemo(() => {
-    const rows = filterManagerTasks(tasks, MANAGER_OVERVIEW_FILTER_DEFAULT, { now })
-    return [...rows].sort((a, b) => {
-      const byTab = TAB_RANK[classifyUnifiedTaskTab(a, now)] - TAB_RANK[classifyUnifiedTaskTab(b, now)]
-      if (byTab !== 0) return byTab
-      const byPriority = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
-      if (byPriority !== 0) return byPriority
-      const aDue = a.dueAt ? new Date(a.dueAt).getTime() : Number.POSITIVE_INFINITY
-      const bDue = b.dueAt ? new Date(b.dueAt).getTime() : Number.POSITIVE_INFINITY
-      return aDue - bDue
-    })
-  }, [tasks, now])
-
-  return (
-    <section aria-label="Work needing action">
-      <V4Panel>
-        <V4PanelHeader
-          eyebrow="Work"
-          title="Needs action"
-          hint={`${visible.length} open · overdue first, then blocked · act here`}
-          action={
-            <Link
-              href="/tasks?source=ASSIGNED&view=all"
-              className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink"
-            >
-              View all work <ChevronRight className="size-3.5" aria-hidden />
-            </Link>
-          }
-        />
-        {visible.length === 0 ? (
-          <div className="mt-4">
-            <V4Empty compact title="Nothing overdue or blocked" body="New work lands here the moment it needs you." />
+          <div className="border-t border-line/70 pt-5">
+            <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.18em] text-stone">Work</p>
+            <V4StatStrip
+              columns={5}
+              items={[
+                {
+                  key: 'completed',
+                  label: 'Completed today',
+                  value: overview.targetCompleted,
+                  hint: 'personal allocations',
+                  href: '/tasks?source=ASSIGNED&view=all',
+                  definition: 'Sum of completed daily-target units across managed reps for the selected date.',
+                },
+                {
+                  key: 'remaining',
+                  label: 'Remaining',
+                  value: overview.targetRemaining,
+                  hint: `${pct}% of personal target`,
+                  href: '/tasks?source=ASSIGNED&view=all',
+                  tone: overview.targetRemaining > 0 ? 'warning' : 'success',
+                  definition: 'Sum of (personal daily target − completed), floored at zero. Personal allocations only.',
+                },
+                {
+                  key: 'orgRequirement',
+                  label: 'Organization requirement',
+                  value: organization.available ? organization.remaining : '—',
+                  hint: organization.available ? `of ${organization.requirement} required` : 'Unavailable',
+                  href: '/admin/targets',
+                  tone: organization.available && organization.remaining > 0 ? 'warning' : 'success',
+                  definition: 'Targetable lanes across every account, from the canonical accountability ledger. A different population from personal allocations — the two are never summed.',
+                },
+                {
+                  key: 'overdue',
+                  label: 'Overdue tasks',
+                  value: overview.overdueTasks,
+                  href: '/tasks?view=overdue&source=ASSIGNED',
+                  tone: overview.overdueTasks > 0 ? 'danger' : 'neutral',
+                  definition: 'Open assigned tasks past their due date, as of the selected date close (past days) or now (today).',
+                },
+                {
+                  key: 'blocked',
+                  label: 'Blocked',
+                  value: overview.waitingTasks,
+                  href: '/tasks?source=ASSIGNED&view=all',
+                  tone: overview.waitingTasks > 0 ? 'warning' : 'neutral',
+                  definition: 'Open assigned tasks in the WAITING state.',
+                },
+              ]}
+            />
           </div>
-        ) : (
-          <ul className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
-            {visible.slice(0, 6).map((task) => (
-              <TaskActionRow
-                key={task.id}
-                task={task}
-                reps={reps}
-                now={now}
-                timeZone={timeZone ?? 'UTC'}
-                onChanged={() => router.refresh()}
-              />
-            ))}
-          </ul>
-        )}
+          <div className="border-t border-line/70 pt-5">
+            <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.18em] text-stone">
+              Commercial · {rangeLabel}
+            </p>
+            <V4StatStrip
+              columns={4}
+              items={[
+                {
+                  key: 'opportunities',
+                  label: 'Opportunities',
+                  value: overview.opportunities,
+                  hint: 'qualified open leads',
+                  href: '/opportunities',
+                  definition: 'Open leads qualified STRONG or WORTH_PURSUING for the selected date.',
+                },
+                {
+                  key: 'meetings',
+                  label: 'Meetings',
+                  value: overview.meetings,
+                  hint: 'booked today',
+                  href: '/reports/sales',
+                  definition: 'MEETING_BOOKED outcome events for the selected date.',
+                },
+                {
+                  key: 'wins',
+                  label: 'Wins',
+                  value: overview.wins,
+                  hint: 'contracts won',
+                  href: '/reports/revenue',
+                  definition: 'CLIENT_WON outcome events for the selected date.',
+                },
+                {
+                  key: 'revenue',
+                  label: 'Revenue',
+                  value: '—',
+                  hint: 'Not tracked here',
+                  href: '/reports/revenue',
+                  definition: 'Agreed and collected revenue are not tracked on this surface. Open Revenue for the canonical report.',
+                },
+                {
+                  key: 'rangeReplies',
+                  label: 'Replies',
+                  value: rangeTotals.replies,
+                  hint: rangeLabel,
+                  href: '/reports/activity',
+                  definition: `Reply events summed over ${rangeLabel} from the canonical team trend.`,
+                },
+                {
+                  key: 'rangeMeetings',
+                  label: 'Meetings',
+                  value: rangeTotals.meetings,
+                  hint: rangeLabel,
+                  href: '/reports/activity',
+                  definition: `Meeting events summed over ${rangeLabel} from the canonical team trend.`,
+                },
+                {
+                  key: 'rangeTasks',
+                  label: 'Tasks completed',
+                  value: rangeTotals.tasks,
+                  hint: rangeLabel,
+                  href: '/reports/activity',
+                  definition: `Task completions summed over ${rangeLabel} from the canonical team trend.`,
+                },
+              ]}
+            />
+          </div>
+        </div>
       </V4Panel>
     </section>
   )
 }
 
-// ── Roster ───────────────────────────────────────────────────────────────────
+// ── Live team operations ─────────────────────────────────────────────────────
 
-function ManagerRoster({ rows }: { rows: ManagerRepOverviewRow[] }) {
+function TeamOperations({
+  rows,
+  isWorkingDay,
+  now,
+}: {
+  rows: ManagerRepOverviewRow[]
+  isWorkingDay: boolean
+  now: number
+}) {
   return (
-    <section aria-label="Who works what">
+    <section aria-label="Live team operations">
       <V4Panel>
         <V4PanelHeader
-          eyebrow="Team"
-          title="Who works what"
-          hint="Primary and backup coverage, and what is waiting on each person"
+          eyebrow="Live operations"
+          title="Who is working"
+          hint="One row per person · state from canonical records, never an open tab"
           action={
             <Link
               href="/team"
               className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink"
             >
-              Manage team <ChevronRight className="size-3.5" aria-hidden />
+              People directory <ChevronRight className="size-3.5" aria-hidden />
             </Link>
           }
         />
@@ -429,49 +328,342 @@ function ManagerRoster({ rows }: { rows: ManagerRepOverviewRow[] }) {
             <V4Empty compact title="No people on this team yet" body="Add people from Team → People to start." />
           </div>
         ) : (
+          <div className="mt-4 overflow-x-auto rounded-xl ring-1 ring-line" tabIndex={0} role="region" aria-label="Team operations, horizontally scrollable">
+            <table className="w-full min-w-[860px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-line text-[10px] uppercase tracking-[0.14em] text-stone">
+                  <th scope="col" className="px-3 py-2 font-medium">Person</th>
+                  <th scope="col" className="px-3 py-2 font-medium">State</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Responsibility</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Today</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Replies</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Overdue</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Last activity</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => {
+                  const state = workState(row, isWorkingDay)
+                  return (
+                    <tr key={row.repId} className="border-b border-line/60 last:border-0 hover:bg-bone-raised/50">
+                      <td className="px-3 py-2.5">
+                        <Link href={`/team/${row.repId}`} className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40">
+                          <V4Avatar name={row.repName} size="sm" />
+                          <span className="min-w-0">
+                            <span className="block truncate text-[13px] font-medium text-ink">{row.repName}</span>
+                            <span className="block text-[10px] text-stone">{row.status}</span>
+                          </span>
+                        </Link>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <span className="inline-flex items-center gap-1.5 text-[12px] text-graphite">
+                          <span className={cn('size-1.5 rounded-full', STATE_DOT[state.tone])} aria-hidden />
+                          {state.label}
+                        </span>
+                      </td>
+                      <td className="max-w-[220px] px-3 py-2.5">
+                        <span className="block truncate text-[12px] text-graphite">
+                          {row.primaryProfile ?? row.activeProfile ?? 'No profile assigned'}
+                        </span>
+                        {row.backupProfiles.length > 0 && (
+                          <span className="block truncate text-[10px] text-stone">
+                            Backup: {row.backupProfiles.join(', ')}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-right text-[12px] tabular-nums text-ink">
+                        {row.target > 0 ? `${row.completed} / ${row.target}` : '—'}
+                        {(row.requiredRemaining ?? 0) > 0 && row.target === 0 && (
+                          <span className="block text-[10px] text-status-warning">{row.requiredRemaining} required</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-right text-[12px] tabular-nums text-graphite">
+                        {row.repliesWaiting || '—'}
+                      </td>
+                      <td className={cn('px-3 py-2.5 text-right text-[12px] tabular-nums', row.overdue > 0 ? 'text-status-danger' : 'text-graphite')}>
+                        {row.overdue || '—'}
+                      </td>
+                      <td className="px-3 py-2.5 text-[11px] text-stone">{freshness(row, now)}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </V4Panel>
+    </section>
+  )
+}
+
+// ── Attention grouped by person ──────────────────────────────────────────────
+
+export function AttentionByPerson({
+  team,
+  reps = [],
+  onCreated,
+}: {
+  team: ManagerHomeTeamData
+  reps?: Array<{ id: string; name: string }>
+  onCreated?: () => void
+}) {
+  const grouped = useMemo(() => {
+    const byRep = new Map<string, AttentionSignal[]>()
+    for (const signal of team.attention) {
+      const list = byRep.get(signal.repId) ?? []
+      list.push(signal)
+      byRep.set(signal.repId, list)
+    }
+    return [...byRep.entries()]
+      .map(([repId, signals]) => ({
+        repId,
+        repName: signals[0]?.repName ?? 'Unknown',
+        signals: [...signals].sort((a, b) => {
+          const rank = { critical: 0, attention: 1, normal: 2 }
+          return rank[a.severity] - rank[b.severity]
+        }),
+      }))
+      .sort((a, b) => {
+        const rank = (group: { signals: AttentionSignal[] }) =>
+          Math.min(...group.signals.map((s) => (s.severity === 'critical' ? 0 : s.severity === 'attention' ? 1 : 2)))
+        return rank(a) - rank(b) || b.signals.length - a.signals.length || a.repName.localeCompare(b.repName)
+      })
+  }, [team.attention])
+
+  const overdue = useMemo(
+    () => (team.metrics.followUpsOverdue ?? 0),
+    [team.metrics.followUpsOverdue],
+  )
+
+  return (
+    <section aria-label="Who needs attention">
+      <V4Panel>
+        <V4PanelHeader
+          eyebrow="Attention"
+          title="What needs my attention"
+          hint={`${grouped.length} ${grouped.length === 1 ? 'person' : 'people'} · one row per person, not per signal`}
+          action={
+            reps.length > 0 ? (
+              <TeamFollowUp reps={reps} label="Add follow-up" onCreated={onCreated} />
+            ) : undefined
+          }
+        />
+        {grouped.length === 0 ? (
+          <div className="mt-4">
+            <V4Empty compact title="Team is on track" body="No overdue replies, follow-ups, tasks or coverage gaps need attention." />
+          </div>
+        ) : (
           <ul className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
-            {rows.map((row) => (
-              <li key={row.repId} className="px-4 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <V4Avatar name={row.repName} size="sm" />
-                    <div className="min-w-0">
-                      <p className="truncate text-[13px] font-medium text-ink">{row.repName}</p>
-                      <p className="text-[11px] text-stone">
-                        {row.primaryProfile
-                          ? `Primary: ${row.primaryProfile}`
-                          : row.activeProfile ?? 'No profile'}
-                        {row.backupProfiles.length > 0 ? ` · Backup: ${row.backupProfiles.join(', ')}` : ''}
-                      </p>
+            {grouped.map((group) => {
+              const primary = group.signals[0]
+              return (
+                <li key={group.repId} className="flex items-start gap-3 px-4 py-3">
+                  <V4Avatar name={group.repName} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <Link
+                        href={`/team/${group.repId}`}
+                        className="text-[13px] font-medium text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                      >
+                        {group.repName}
+                      </Link>
+                      <V4Chip tone={primary.severity === 'critical' ? 'danger' : 'warning'}>{primary.severity}</V4Chip>
                     </div>
+                    <ul className="mt-1 space-y-0.5">
+                      {group.signals.map((signal) => (
+                        <li key={`${signal.category}-${signal.repId}`} className="text-[12px] text-graphite">
+                          {signal.reason}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <span
-                    className={cn(
-                      'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium',
-                      severityClass(row.status),
-                    )}
+                  <Link
+                    href={primary.href}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-bone px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
                   >
-                    {row.status}
-                  </span>
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-graphite">
-                  <span>
-                    <span className="font-medium text-ink">{row.repliesWaiting}</span> replies waiting
-                  </span>
-                  <span>
-                    <span className="font-medium text-ink">{row.overdue}</span> overdue
-                  </span>
-                  <span>
-                    <span className="font-medium text-ink">{row.blocked}</span> blocked
-                  </span>
-                </div>
-                {row.coverageGapProfiles.length > 0 && (
-                  <p className="mt-1 text-[11px] text-status-warning">
-                    Coverage gap: {row.coverageGapProfiles.join(', ')}
-                  </p>
-                )}
-              </li>
+                    {primary.category === 'FOLLOWUPS_OVERDUE' ? 'Follow up' : 'Open'}
+                    <ChevronRight className="size-3" aria-hidden />
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {overdue > 0 && (
+          <p className="mt-3 text-[11px] text-stone">
+            {overdue} overdue follow-up{overdue === 1 ? '' : 's'} across the team. Follow-ups are client commitments, not raw volume.
+          </p>
+        )}
+      </V4Panel>
+    </section>
+  )
+}
+
+// ── Commercial health ────────────────────────────────────────────────────────
+
+function CommercialHealth({
+  overview,
+  trend,
+  rangeTotals,
+  range,
+}: {
+  overview: ManagerOverview
+  trend?: TeamTrendPoint[] | null
+  rangeTotals: { replies: number; meetings: number; tasks: number }
+  range: OwnerTodayRange
+}) {
+  const rangeLabel = range === 'week' ? 'this week' : range === 'month' ? 'this month' : 'last 14 days'
+  return (
+    <section aria-label="Commercial health">
+      <V4Panel>
+        <V4PanelHeader
+          eyebrow="Commercial"
+          title="Commercial health"
+          hint="Qualified opportunities, meetings and wins"
+          action={
+            <Link
+              href="/opportunities"
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink"
+            >
+              Opportunities <ChevronRight className="size-3.5" aria-hidden />
+            </Link>
+          }
+        />
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {[
+            { label: 'Opportunities', value: overview.opportunities, href: '/opportunities' },
+            { label: 'Meetings', value: overview.meetings, href: '/reports/sales' },
+            { label: 'Wins', value: overview.wins, href: '/reports/revenue' },
+          ].map((item) => (
+            <Link
+              key={item.label}
+              href={item.href}
+              className="rounded-lg bg-bone-raised px-3 py-2 ring-1 ring-line transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+            >
+              <span className="block text-[11px] text-graphite">{item.label}</span>
+              <span className="mt-0.5 block text-[18px] font-light tabular-nums text-ink">{item.value}</span>
+            </Link>
+          ))}
+        </div>
+        <div className="mt-4 border-t border-line/70 pt-4">
+          <p className="mb-2 text-[11px] text-stone">Events per day · replies, meetings and completed tasks</p>
+          {trend && trend.length > 0 ? (
+            <TeamTrendChart data={trend} />
+          ) : (
+            <p className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-[13px] text-graphite">
+              No team activity recorded in this period.
+            </p>
+          )}
+        </div>
+        <p className="mt-3 text-[11px] text-stone">
+          {rangeLabel}: {rangeTotals.replies} replies · {rangeTotals.meetings} meetings · {rangeTotals.tasks} tasks completed.
+          Agreed and collected revenue are not tracked here — see Revenue.
+        </p>
+      </V4Panel>
+    </section>
+  )
+}
+
+// ── Activity stream ──────────────────────────────────────────────────────────
+
+function ActivityStream({ team, now }: { team: ManagerHomeTeamData; now: number }) {
+  const [actor, setActor] = useState('all')
+  const [category, setCategory] = useState('all')
+
+  const actors = useMemo(
+    () => [...new Set(team.activity.map((item) => item.actorName).filter((name): name is string => Boolean(name)))].sort(),
+    [team.activity],
+  )
+  const categories = useMemo(
+    () => [...new Set(team.activity.map((item) => item.category).filter((value): value is string => Boolean(value)))].sort(),
+    [team.activity],
+  )
+  const items = useMemo(
+    () =>
+      team.activity.filter((item) => {
+        if (actor !== 'all' && item.actorName !== actor) return false
+        if (category !== 'all' && item.category !== category) return false
+        return true
+      }),
+    [team.activity, actor, category],
+  )
+
+  const select =
+    'h-8 rounded-lg border border-line bg-bone px-2 text-[12px] text-ink disabled:opacity-50'
+
+  return (
+    <section aria-label="Organization activity">
+      <V4Panel>
+        <V4PanelHeader
+          eyebrow="Activity"
+          title="What happened recently"
+          hint="Canonical operational events · AI preparation and human execution are labelled by the record"
+          action={
+            <span className="text-[11px] text-stone">
+              {items.length} of {team.activity.length} events
+            </span>
+          }
+        />
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <label className="sr-only" htmlFor="activity-actor">Filter by employee</label>
+          <select id="activity-actor" className={select} value={actor} onChange={(event) => setActor(event.target.value)}>
+            <option value="all">All employees</option>
+            {actors.map((name) => (
+              <option key={name} value={name}>{name}</option>
             ))}
+          </select>
+          <label className="sr-only" htmlFor="activity-category">Filter by event type</label>
+          <select id="activity-category" className={select} value={category} onChange={(event) => setCategory(event.target.value)}>
+            <option value="all">All event types</option>
+            {categories.map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+        </div>
+        {items.length === 0 ? (
+          <div className="mt-4">
+            <V4Empty compact title="No events match" body="Broaden the filters, or the team has not recorded operational activity yet." />
+          </div>
+        ) : (
+          <ul className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
+            {items.map((item) => {
+              const body = (
+                <>
+                  <V4Avatar name={item.actorName ?? 'System'} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] text-ink">
+                      <span className="font-medium">{item.actorName ?? 'System'}</span>
+                      <span className="text-graphite"> {item.label.toLowerCase()}</span>
+                    </p>
+                    <p className="mt-0.5 truncate text-[12px] text-graphite">
+                      {[item.company, item.profileName, item.channel].filter(Boolean).join(' · ') || item.detail}
+                    </p>
+                  </div>
+                  <span suppressHydrationWarning className="shrink-0 text-[11px] tabular-nums text-stone">
+                    {relativeWait(item.occurredAt, now)}
+                  </span>
+                </>
+              )
+              // A row with no record link is still an honest event, but it is not
+              // a dead control: render it as text rather than a link to '#'.
+              if (!item.href) {
+                return (
+                  <li key={item.id} className="flex items-start gap-3 px-4 py-3">
+                    {body}
+                  </li>
+                )
+              }
+              return (
+                <li key={item.id}>
+                  <Link
+                    href={item.href}
+                    className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-bone-raised/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                  >
+                    {body}
+                  </Link>
+                </li>
+              )
+            })}
           </ul>
         )}
       </V4Panel>
@@ -479,99 +671,89 @@ function ManagerRoster({ rows }: { rows: ManagerRepOverviewRow[] }) {
   )
 }
 
-// ── Performance pulse ────────────────────────────────────────────────────────
+// ── Personal next actions ────────────────────────────────────────────────────
 
-/**
- * The executive read: one dense metric strip for the whole business, then the
- * canonical 14-day trend. Every figure is a derivation already computed by
- * `deriveManagerOverview` / `loadTeamTrend`; nothing is re-derived or invented
- * here. Attention stays above this — analytics is context, not the headline.
- */
-function TeamPulse({
-  overview,
-  trend,
-}: {
-  overview?: ManagerOverview
-  trend?: TeamTrendPoint[] | null
-}) {
-  if (!overview) return null
-  const pct = overview.targetTotal > 0 ? Math.round((overview.targetCompleted / overview.targetTotal) * 100) : 0
+function PersonalNextActions({ personal, now }: { personal: RepWorkspaceData; now: number }) {
+  const ranked = useMemo(() => rankActions(personal.allActions ?? []), [personal.allActions])
+  const doNext = ranked.slice(0, 3)
   return (
-    <section aria-label="Team performance">
+    <section aria-label="My next actions">
       <V4Panel>
         <V4PanelHeader
-          eyebrow="Performance"
-          title="Team pulse"
-          hint="Last 14 days across the managed team"
+          eyebrow="My work"
+          title="Your next actions"
+          hint="Across your active profiles"
           action={
             <Link
-              href="/team/performance"
-              className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink"
+              href="/chats?scope=me"
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
             >
-              Open performance <ChevronRight className="size-3.5" aria-hidden />
+              My inbox <ChevronRight className="size-3.5" aria-hidden />
             </Link>
           }
         />
-        <div className="mt-4">
-          <V4StatStrip
-            columns={3}
-            items={[
-              {
-                key: 'active',
-                label: 'Active now',
-                value: `${overview.workingNow} / ${overview.headcount}`,
-                hint: 'working today',
-              },
-              {
-                key: 'covered',
-                label: 'Profiles covered',
-                value: `${overview.covered} / ${overview.profileCount}`,
-                hint: `${overview.missingCoverage} missing`,
-                tone: overview.missingCoverage ? 'danger' : 'neutral',
-              },
-              {
-                key: 'target',
-                label: 'Target today',
-                value: `${overview.targetCompleted} / ${overview.targetTotal}`,
-                hint: `${pct}%`,
-                tone: overview.targetRemaining > 0 ? 'warning' : 'success',
-              },
-              {
-                key: 'overdue',
-                label: 'Overdue',
-                value: overview.overdueTasks,
-                tone: overview.overdueTasks ? 'danger' : 'neutral',
-              },
-              { key: 'opportunities', label: 'Opportunities', value: overview.opportunities, hint: 'open dossiers' },
-              { key: 'meetings', label: 'Meetings', value: overview.meetings, hint: 'booked today' },
-              {
-                key: 'commitments',
-                label: 'Commitments',
-                value: overview.commitments,
-                hint: 'follow-ups due',
-                tone: overview.commitments ? 'warning' : 'neutral',
-              },
-              { key: 'wins', label: 'Wins', value: overview.wins, hint: 'contracts won' },
-              { key: 'revenue', label: 'Revenue', value: '—', hint: 'Not tracked' },
-            ]}
-          />
+        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {[
+            { label: 'Replies waiting', value: personal.day?.repliesWaiting ?? 0, href: '/chats?view=waiting_me&scope=me' },
+            { label: 'Waiting on clients', value: personal.day?.waitingOnClient ?? 0, href: '/chats?view=waiting_them&scope=me' },
+            { label: 'Follow-ups due', value: personal.day?.followUpsDue ?? 0, href: '/chats?view=followups&scope=me' },
+          ].map((metric) => (
+            <Link
+              key={metric.label}
+              href={metric.href}
+              className="flex items-baseline justify-between gap-2 rounded-lg bg-bone-raised px-3 py-2 ring-1 ring-line transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+            >
+              <span className="text-[11px] text-graphite">{metric.label}</span>
+              <span className="text-[18px] font-light tabular-nums text-ink">{metric.value}</span>
+            </Link>
+          ))}
         </div>
-        <div className="mt-5 border-t border-line/70 pt-4">
-          <p className="mb-2 text-[11px] text-stone">Events per day · replies, meetings and completed tasks</p>
-          {trend && trend.length > 0 ? (
-            <TeamTrendChart data={trend} />
-          ) : (
-            <p className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-[13px] text-graphite">
-              No team activity recorded in the last 14 days.
-            </p>
-          )}
-        </div>
+        {doNext.length > 0 ? (
+          <ol className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
+            {doNext.map((task, i) => (
+              <li key={`${task.id}-${i}`}>
+                <Link
+                  href={actionDeepLink(task)}
+                  className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                >
+                  <span className="w-6 shrink-0 pt-0.5 text-[11px] font-medium tabular-nums text-stone">
+                    {String(i + 1).padStart(2, '0')}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-medium text-ink">{task.title}</p>
+                    <p className="mt-0.5 truncate text-[12px] text-graphite">{humanWhyNow(task)}</p>
+                    {task.createdAt && (
+                      <p suppressHydrationWarning className="mt-0.5 text-[11px] text-stone">
+                        {relativeWait(task.createdAt, now)}
+                      </p>
+                    )}
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid">
+                    {primaryCtaLabel(task)}
+                    <ChevronRight className="size-3" aria-hidden />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <div className="mt-4">
+            <V4Empty compact title="You're clear personally" body="Team attention above is the priority." />
+          </div>
+        )}
       </V4Panel>
     </section>
   )
 }
 
-// ── Manager home ─────────────────────────────────────────────────────────────
+// ── Owner home ───────────────────────────────────────────────────────────────
+
+const RANGE_LABEL: Record<OwnerTodayRange, string> = {
+  today: 'Today',
+  yesterday: 'Yesterday',
+  week: 'This week',
+  month: 'This month',
+}
 
 export function V4ManagerHome({
   personal,
@@ -580,10 +762,12 @@ export function V4ManagerHome({
   greeting,
   timeZone,
   overview,
-  tasks = [],
   reps = [],
   businessDate,
   trend = null,
+  range = 'today',
+  rangeTotals = { replies: 0, meetings: 0, tasks: 0 },
+  organization = { requirement: 0, completed: 0, remaining: 0, available: false },
   now = 0,
 }: {
   personal: RepWorkspaceData
@@ -595,26 +779,37 @@ export function V4ManagerHome({
   timeZone?: string
   /** The 30-second team overview. Omitted on the QA harness. */
   overview?: ManagerOverview
-  /** Fourteen days of canonical team trend; null when the aggregate is unavailable. */
-  trend?: TeamTrendPoint[] | null
-  /** Canonical assigned tasks for the direct-action queue. */
-  tasks?: UnifiedTask[]
   /** Assignable reps for reassign and follow-ups. */
   reps?: Array<{ id: string; name: string }>
   /** Selected business date (YYYY-MM-DD). */
   businessDate?: string
+  /** Canonical team trend; null when the aggregate is unavailable. */
+  trend?: TeamTrendPoint[] | null
+  range?: OwnerTodayRange
+  rangeTotals?: { replies: number; meetings: number; tasks: number }
+  organization?: { requirement: number; completed: number; remaining: number; available: boolean }
   /** Server render instant; keeps overdue classification stable across hydration. */
   now?: number
 }) {
   const router = useRouter()
-  const ranked = useMemo(() => rankActions(personal.allActions ?? []), [personal.allActions])
-  const doNext = ranked.slice(0, 3)
 
-  const overviewRows = useMemo(() => overview?.rows ?? [], [overview])
+  function selectRange(value: string) {
+    const params = new URLSearchParams()
+    if (value !== 'today') params.set('range', value)
+    if (businessDate) params.set('date', businessDate)
+    const query = params.toString()
+    router.push(query ? `/dashboard?${query}` : '/dashboard')
+  }
 
   function changeDate(value: string) {
-    router.push(value ? `/dashboard?date=${value}` : '/dashboard')
+    const params = new URLSearchParams()
+    if (value) params.set('date', value)
+    if (range !== 'today') params.set('range', range)
+    const query = params.toString()
+    router.push(query ? `/dashboard?${query}` : '/dashboard')
   }
+
+  const isWorkingDay = team.workday?.isWorkingDay ?? true
 
   return (
     <div className="space-y-8">
@@ -628,16 +823,27 @@ export function V4ManagerHome({
           </>
         }
         meta={
-          personal.activeWorkspace && (
-            <span className="inline-flex items-center gap-1.5 text-[12px] text-graphite">
-              <span className="text-stone">Working as</span>
-              <span className="font-medium text-ink">{personal.activeWorkspace.identityName}</span>
-              <span className="text-stone">· all your active profiles</span>
-            </span>
-          )
+          <span className="inline-flex items-center gap-1.5 text-[12px] text-graphite">
+            <span className="text-stone">Business date</span>
+            <span className="font-medium text-ink">{businessDate || '—'}</span>
+            {timeZone ? <span className="text-stone">· {timeZone}</span> : null}
+          </span>
         }
         action={
           <>
+            <label className="inline-flex items-center gap-1.5 text-[12px] text-graphite">
+              <span>Period</span>
+              <select
+                aria-label="Period"
+                className="h-9 rounded-lg border border-line bg-bone-raised px-2 text-[12px] text-ink"
+                value={range}
+                onChange={(event) => selectRange(event.target.value)}
+              >
+                {OWNER_TODAY_RANGES.map((value) => (
+                  <option key={value} value={value}>{RANGE_LABEL[value]}</option>
+                ))}
+              </select>
+            </label>
             {businessDate && (
               <label className="inline-flex items-center gap-1.5 text-[12px] text-graphite">
                 <span>Date</span>
@@ -658,10 +864,10 @@ export function V4ManagerHome({
               Assign task
             </Link>
             <Link
-              href="/team"
+              href="/admin/system"
               className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-bone-raised px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-bone"
             >
-              Team overview
+              System health
             </Link>
           </>
         }
@@ -669,104 +875,48 @@ export function V4ManagerHome({
 
       {error && (
         <div role="alert" className="rounded-xl border border-status-warning/30 bg-status-warning/5 px-4 py-3 text-[12px] text-graphite">
-          Could not load some team data. Your personal work below is still available.
+          Could not load some team data. The sections below that depend on it are omitted rather than shown as zero.
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,1fr)] xl:items-start">
-        <div className="min-w-0 space-y-8">
-          <AttentionBrief
+      {overview ? (
+        <>
+          <ExecutiveOverview
+            overview={overview}
             team={team}
-            tasks={tasks}
-            reps={reps}
-            now={now}
-            onCreated={() => router.refresh()}
+            range={range}
+            rangeTotals={rangeTotals}
+            organization={organization}
           />
-          <ManagerActionQueue tasks={tasks} reps={reps} now={now} timeZone={timeZone ?? 'UTC'} />
-          <section aria-label="My next actions">
-        <V4Panel>
-          <V4PanelHeader
-            eyebrow="My work"
-            title="Your next actions"
-            hint="Across your active profiles"
-            action={
-              <Link
-                href="/chats?scope=me"
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-              >
-                My inbox <ChevronRight className="size-3.5" aria-hidden />
-              </Link>
-            }
-          />
-          <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
-            {[
-              {
-                label: 'Replies waiting',
-                value: personal.day?.repliesWaiting ?? 0,
-                href: '/chats?view=waiting_me&scope=me',
-              },
-              {
-                label: 'Waiting on clients',
-                value: personal.day?.waitingOnClient ?? 0,
-                href: '/chats?view=waiting_them&scope=me',
-              },
-              {
-                label: 'Follow-ups due',
-                value: personal.day?.followUpsDue ?? 0,
-                href: '/chats?view=followups&scope=me',
-              },
-            ].map((metric) => (
-              <Link
-                key={metric.label}
-                href={metric.href}
-                className="flex items-baseline justify-between gap-2 rounded-lg bg-bone-raised px-3 py-2 ring-1 ring-line transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-              >
-                <span className="text-[11px] text-graphite">{metric.label}</span>
-                <span className="text-[18px] font-light tabular-nums text-ink">{metric.value}</span>
-              </Link>
-            ))}
-          </div>
-          {doNext.length > 0 ? (
-            <ol className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
-              {doNext.map((task, i) => (
-                <li key={`${task.id}-${i}`}>
-                  <Link
-                    href={actionDeepLink(task)}
-                    className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-                  >
-                    <span className="w-6 shrink-0 pt-0.5 text-[11px] font-medium tabular-nums text-stone">
-                      {String(i + 1).padStart(2, '0')}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-medium text-ink">{task.title}</p>
-                      <p className="mt-0.5 truncate text-[12px] text-graphite">{humanWhyNow(task)}</p>
-                      {task.createdAt && (
-                        <p suppressHydrationWarning className="mt-0.5 text-[11px] text-stone">
-                          {relativeWait(task.createdAt, now)}
-                        </p>
-                      )}
-                    </div>
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid">
-                      {primaryCtaLabel(task)}
-                      <ChevronRight className="size-3" aria-hidden />
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <div className="mt-4">
-              <V4Empty compact title="You're clear personally" body="Team attention above is the priority." />
+          <TeamOperations rows={overview.rows} isWorkingDay={isWorkingDay} now={now} />
+          <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,1fr)] xl:items-start">
+            <div className="min-w-0 space-y-8">
+              <AttentionByPerson
+                team={team}
+                reps={reps}
+                onCreated={() => router.refresh()}
+              />
+              <PersonalNextActions personal={personal} now={now} />
             </div>
-          )}
-        </V4Panel>
-          </section>
+            <div className="min-w-0 space-y-8">
+              <CommercialHealth overview={overview} trend={trend} rangeTotals={rangeTotals} range={range} />
+            </div>
+          </div>
+          <ActivityStream team={team} now={now} />
+        </>
+      ) : (
+        <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,1fr)] xl:items-start">
+          <PersonalNextActions personal={personal} now={now} />
+          <div className="min-w-0">
+            <V4Panel>
+              <V4PanelHeader eyebrow="Team" title="Team data unavailable" hint="Your personal work is still available." />
+              <div className="mt-4">
+                <V4Empty compact title="Team overview could not be loaded" body="Nothing is shown as zero. Retry from the browser, or open Admin → System." />
+              </div>
+            </V4Panel>
+          </div>
         </div>
-        <div className="v4-rail min-w-0 space-y-8">
-          <TeamPulse overview={overview} trend={trend} />
-          <ManagerRoster rows={overviewRows} />
-        </div>
-      </div>
+      )}
     </div>
   )
 }
