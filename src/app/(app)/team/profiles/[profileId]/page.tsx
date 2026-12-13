@@ -4,15 +4,24 @@ import { createServerSupabase } from '@/lib/supabase/server'
 import { loadProfileOperatingModel } from '@/lib/profiles/operating-model'
 import { loadCoveragePlan } from '@/lib/coverage/load'
 import { listSchedulesForProfile } from '@/lib/schedules/load'
-import { TeamProfileDetailView } from '@/components/team/team-profile-detail'
+import { loadChatQueue, type ChatRow } from '@/lib/operations/chat-queue'
+import { listManagerFeedback, type ManagerFeedbackItem } from '@/lib/relay/feedback'
+import { retrieveCommunicationPreferences, type CommunicationPreference } from '@/lib/relay/learning'
+import { loadOutcomeEventCounts } from '@/lib/operations/outcome-events'
+import { businessDateRange } from '@/lib/org-clock'
+import { loadOperatingPolicy } from '@/lib/org-clock/load'
+import { ProfileOperatingCenter } from '@/components/profiles/profile-operating-center'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * Profile detail — ONE page per person.
+ * Profile detail — ONE operating center per person.
  *
  * The route accepts either a canonical person key or one of its channel
  * profiles; the operating model resolves the person and unions every channel.
+ * Conversations, weak-message flags, outcome events and communication
+ * preferences are read from their canonical authorities and composed here, so
+ * a manager never visits People, Channels, Work Setup and Admin separately.
  */
 export default async function TeamProfileDetailPage({
   params,
@@ -28,7 +37,7 @@ export default async function TeamProfileDetailPage({
   const { profileId } = await params
   const sp = await searchParams
   const rawTab = Array.isArray(sp.tab) ? sp.tab[0] : sp.tab
-  const initialTab: 'overview' | 'channels' | 'schedule' | 'knowledge' | 'execution' | 'history' | undefined =
+  const initialAnchor: 'overview' | 'channels' | 'schedule' | 'knowledge' | 'execution' | 'history' | undefined =
     rawTab === 'channels' || rawTab === 'schedule' || rawTab === 'knowledge' || rawTab === 'execution' || rawTab === 'history'
       ? rawTab
       : undefined
@@ -136,8 +145,74 @@ export default async function TeamProfileDetailPage({
     }
   }
 
+  const identityIds = model.channels.map((channel) => channel.identityId)
+
+  // Conversations: the canonical chat queue, one bounded read per channel.
+  const conversationsByIdentity: Record<string, ChatRow[]> = {}
+  if (identityIds.length > 0) {
+    const queues = await Promise.all(
+      identityIds.map(async (identityId) => {
+        try {
+          const queue = await loadChatQueue(
+            supabase,
+            { orgId: ctx.orgId, repIds: null, profileId: identityId, view: 'all', managerViews: false, limit: 12 },
+          )
+          return [identityId, queue.rows] as [string, ChatRow[]]
+        } catch {
+          return [identityId, []] as [string, ChatRow[]]
+        }
+      }),
+    )
+    for (const [identityId, rows] of queues) conversationsByIdentity[identityId] = rows
+  }
+
+  // Weak-message flags: the canonical manager queue, filtered to this person's
+  // conversations by lead identity.
+  let feedback: ManagerFeedbackItem[] = []
+  try {
+    const items = await listManagerFeedback(supabase, ctx)
+    if (items.length > 0 && identityIds.length > 0) {
+      const { data: leadRows } = await supabase
+        .from('leads')
+        .select('id, revenue_identity_id')
+        .eq('organization_id', ctx.orgId)
+        .in('revenue_identity_id', identityIds)
+        .limit(500)
+      const leadIds = new Set((leadRows ?? []).map((row) => row.id as string))
+      feedback = items.filter((item) => leadIds.has(item.leadId)).slice(0, 20)
+    }
+  } catch {
+    feedback = []
+  }
+
+  // Commercial outcome events for the reps who operate this person today.
+  let outcomes: { meetings: number; wins: number } | undefined
+  try {
+    const operatorIds = [
+      ...new Set(
+        model.channels.flatMap((channel) =>
+          [channel.primaryRepId, ...channel.operators.map((seat) => seat.repId)].filter((id): id is string => Boolean(id)),
+        ),
+      ),
+    ]
+    const policy = await loadOperatingPolicy(ctx.orgId, supabase)
+    const range = businessDateRange(model.businessDate, policy.timezone, policy.dailyResetTime)
+    const counts = await loadOutcomeEventCounts(supabase, { orgId: ctx.orgId, repIds: operatorIds, start: range.start, end: range.end })
+    outcomes = { meetings: counts.meetings, wins: counts.wins }
+  } catch {
+    outcomes = undefined
+  }
+
+  // Advisory writing preferences scoped to this person.
+  let preferences: CommunicationPreference[] = []
+  try {
+    preferences = await retrieveCommunicationPreferences(supabase, ctx, { profileId: model.personId, limit: 10 })
+  } catch {
+    preferences = []
+  }
+
   return (
-    <TeamProfileDetailView
+    <ProfileOperatingCenter
       model={model}
       canManage={canManage}
       canManageTargets={canManageTargets}
@@ -146,7 +221,11 @@ export default async function TeamProfileDetailPage({
       activeCoverage={activeCoverage}
       schedules={schedules}
       operatorStatus={operatorStatus}
-      initialTab={initialTab}
+      initialAnchor={initialAnchor}
+      conversationsByIdentity={conversationsByIdentity}
+      feedback={feedback}
+      outcomes={outcomes}
+      preferences={preferences}
     />
   )
 }

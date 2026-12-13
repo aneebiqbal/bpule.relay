@@ -1,16 +1,18 @@
 'use client'
 
 /**
- * Admin → Work Setup — the one management surface.
+ * Admin → Work Setup — person-first configuration.
  *
- * One compact row per real account/channel: who owns it, who else works it, the
- * daily requirement, the allocated share and the live progress. Every figure is
- * the canonical accountability projection; every save goes through the single
- * `/api/admin/work-setup` write path.
+ * Select an employee, see the profiles they operate, expand a profile to its
+ * channels, and configure each channel's responsibility, supported activities,
+ * daily targets, schedule and allocation. Every figure comes from the canonical
+ * accountability projection; the ONE save goes through
+ * `POST /api/admin/work-setup` (`saveWorkSetup`). No component writes the
+ * assignment, plan or allocation tables directly.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, CheckCircle2, RotateCw, Search } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, RotateCw, Search, SlidersHorizontal } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   V4Avatar,
@@ -20,14 +22,17 @@ import {
   V4Error,
   V4Eyebrow,
   V4Panel,
+  V4PanelHeader,
   V4StatStrip,
 } from '@/components/v4/primitives'
 import { ChannelBadge } from '@/components/ui/channel-badge'
 import { activityLabel } from '@/lib/accountability/default-targets'
-import type { WorkSetupPayload, WorkSetupRow } from '@/lib/operations/work-setup'
+import type { WorkSetupPayload, WorkSetupRow, WorkSetupPerson } from '@/lib/operations/work-setup'
 import { catalogKeyLabels, legacyChannelSlug, type ActivityCatalog } from '@/lib/execution/activity-catalog'
+import type { TargetOverride } from '@/lib/targets/schedule'
 
 const EMPTY_CATALOG: ActivityCatalog = { channels: [], definitions: [], aliases: [] }
+const EMPTY_PRESETS: WorkSetupPayload['presets'] = { linkedin: [], upwork: [], email: [], direct_apply: [], easy_apply: [], other: [] }
 
 interface Draft {
   primaryRepId: string
@@ -35,6 +40,7 @@ interface Draft {
   backupIds: string[]
   targets: Array<{ activityType: string; targetCount: number }>
   allocations: Array<{ activityType: string; repId: string; targetCount: number }>
+  overrides: TargetOverride[]
   /** Compare-and-set token captured when the drawer opened. */
   expectedRevision: string | null
 }
@@ -89,6 +95,7 @@ function draftFromRow(row: WorkSetupRow, presets: WorkSetupPayload['presets'], c
         targetCount: allocation.targetCount,
       })),
     ),
+    overrides: row.overrides.map((row) => ({ ...row })),
     expectedRevision: row.revision ?? null,
   }
 }
@@ -101,6 +108,53 @@ const ISSUE_LABEL: Record<string, string> = {
   archived: 'Archived',
 }
 
+const CAPACITY_TONE: Record<WorkSetupPerson['capacityStatus'], string> = {
+  available: 'text-status-success',
+  near_capacity: 'text-status-warning',
+  overloaded: 'text-status-danger',
+  not_configured: 'text-stone',
+}
+
+function capacityLabel(status: WorkSetupPerson['capacityStatus']): string {
+  if (status === 'not_configured') return 'Capacity not configured'
+  if (status === 'overloaded') return 'Overloaded'
+  if (status === 'near_capacity') return 'Near capacity'
+  return 'Available'
+}
+
+/**
+ * Seat-based allocation: the same rule as the canonical
+ * `reconcilePopulations.requirementAssigned` (explicit share, else the lane
+ * target only when the rep is the sole seat). `WorkSetupRow.allocated` counts
+ * explicit allocation rows only, so it reads as 0 on a solo lane even though
+ * the organization requirement is covered — this keeps the per-row figure
+ * reconcilable with the headline Allocated total.
+ */
+function seatAllocated(row: WorkSetupRow): number {
+  const seated = [row.primaryRepId, ...row.operators.map((seat) => seat.repId)].filter((id): id is string => Boolean(id))
+  return row.lanes.reduce((sum, lane) => {
+    const personal = (repId: string): number => {
+      const allocation = lane.allocations.find((entry) => entry.repId === repId)
+      if (allocation) return allocation.targetCount
+      if (seated.length > 1) return 0
+      return seated.includes(repId) ? lane.targetCount : 0
+    }
+    return sum + seated.reduce((inner, repId) => inner + personal(repId), 0)
+  }, 0)
+}
+
+function seatUnallocated(row: WorkSetupRow): number {
+  return Math.max(0, row.requirement - seatAllocated(row))
+}
+
+function minutesLabel(minutes: number | null): string {
+  if (minutes == null) return '—'
+  const hours = Math.floor(minutes / 60)
+  const rest = Math.round(minutes % 60)
+  if (hours === 0) return `${rest}m`
+  return rest ? `${hours}h ${rest}m` : `${hours}h`
+}
+
 export function WorkSetupManager() {
   const router = useRouter()
   const [data, setData] = useState<WorkSetupPayload | null>(null)
@@ -110,11 +164,16 @@ export function WorkSetupManager() {
   const [repFilter, setRepFilter] = useState('')
   const [channelFilter, setChannelFilter] = useState('')
   const [onlyProblems, setOnlyProblems] = useState(false)
+  const [selectedRepId, setSelectedRepId] = useState<string>('')
+  const [expandedProfiles, setExpandedProfiles] = useState<Set<string>>(new Set())
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [conflict, setConflict] = useState<{ current: WorkSetupRow } | null>(null)
+  const [showAllocation, setShowAllocation] = useState(false)
+  const [showOverrides, setShowOverrides] = useState(false)
+  const [capacityDraft, setCapacityDraft] = useState<Record<string, string>>({})
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -137,6 +196,10 @@ export function WorkSetupManager() {
     void load()
   }, [load])
 
+  // Default to the busiest employee so the person-first view is meaningful on
+  // first load; the admin can switch to anyone. Derived, never a second render.
+  const activeRepId = selectedRepId || [...(data?.people ?? [])].sort((a, b) => b.assignedUnits - a.assignedUnits)[0]?.repId || ''
+
   const rows = useMemo(() => {
     if (!data) return []
     const needle = query.trim().toLowerCase()
@@ -158,11 +221,34 @@ export function WorkSetupManager() {
     })
   }, [data, query, repFilter, channelFilter, onlyProblems])
 
+  const selectedPerson = data?.people.find((person) => person.repId === activeRepId) ?? null
+
+  /** Rows the selected employee owns or operates, grouped by profile. */
+  const assignedGroups = useMemo(() => {
+    if (!data || !activeRepId) return []
+    const operated = data.rows.filter(
+      (row) => row.primaryRepId === activeRepId || row.operators.some((seat) => seat.repId === activeRepId),
+    )
+    const groups = new Map<string, { key: string; profileName: string; rows: WorkSetupRow[] }>()
+    for (const row of operated) {
+      const key = row.profileId ?? row.identityId
+      const group = groups.get(key) ?? { key, profileName: row.profileName ?? row.identityName, rows: [] }
+      group.rows.push(row)
+      groups.set(key, group)
+    }
+    return [...groups.values()].sort((a, b) => a.profileName.localeCompare(b.profileName))
+  }, [data, activeRepId])
+
   const selected = data?.rows.find((row) => row.identityId === selectedId) ?? null
   const catalogLabels = catalogKeyLabels(data?.catalog ?? EMPTY_CATALOG)
   const labelFor = (key: string): string => catalogLabels[key]?.label ?? activityLabel(key as never)
 
-  const [capacityDraft, setCapacityDraft] = useState<Record<string, string>>({})
+  /** Available minutes not covered by estimated effort — the person's spare time. */
+  const personSpareMinutes = useMemo(() => {
+    const person = data?.people.find((row) => row.repId === activeRepId)
+    if (!person || person.availableMinutes == null) return null
+    return Math.max(0, person.availableMinutes - person.estimatedEffortMinutes)
+  }, [data, activeRepId])
 
   async function saveCapacity(repId: string): Promise<void> {
     const raw = capacityDraft[repId] ?? ''
@@ -185,9 +271,11 @@ export function WorkSetupManager() {
   }
 
   function openRow(row: WorkSetupRow) {
-    setDraft(draftFromRow(row, data?.presets ?? { linkedin: [], upwork: [], email: [], direct_apply: [], easy_apply: [], other: [] }, data?.catalog ?? EMPTY_CATALOG))
+    setDraft(draftFromRow(row, data?.presets ?? EMPTY_PRESETS, data?.catalog ?? EMPTY_CATALOG))
     setSaveError(null)
     setConflict(null)
+    setShowAllocation(row.operators.length > 0)
+    setShowOverrides(row.overrides.length > 0)
     setSelectedId(row.identityId)
   }
 
@@ -196,6 +284,8 @@ export function WorkSetupManager() {
     setDraft(null)
     setSaveError(null)
     setConflict(null)
+    setShowAllocation(false)
+    setShowOverrides(false)
   }
 
   function toggleSeat(field: 'operatorIds' | 'backupIds', repId: string) {
@@ -233,6 +323,29 @@ export function WorkSetupManager() {
     })
   }
 
+  function setOverride(index: number, patch: Partial<TargetOverride>) {
+    setDraft((current) =>
+      current
+        ? { ...current, overrides: current.overrides.map((row, i) => (i === index ? { ...row, ...patch } : row)) }
+        : current,
+    )
+  }
+
+  function addOverride() {
+    setDraft((current) =>
+      current
+        ? {
+            ...current,
+            overrides: [...current.overrides, { activityType: draft?.targets[0]?.activityType ?? 'dm', date: data?.businessDate ?? '', targetCount: null }],
+          }
+        : current,
+    )
+  }
+
+  function removeOverride(index: number) {
+    setDraft((current) => (current ? { ...current, overrides: current.overrides.filter((_, i) => i !== index) } : current))
+  }
+
   async function save() {
     if (!draft || !selected) return
     setSaving(true)
@@ -248,6 +361,7 @@ export function WorkSetupManager() {
           backups: draft.backupIds.map((repId) => ({ repId })),
           targets: draft.targets,
           allocations: draft.allocations,
+          overrides: draft.overrides,
           expectedRevision: draft.expectedRevision ?? undefined,
         }),
       })
@@ -287,6 +401,15 @@ export function WorkSetupManager() {
     else closeDrawer()
   }
 
+  function toggleProfile(key: string) {
+    setExpandedProfiles((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
   if (loading && !data) {
     return (
       <div className="space-y-4" role="status" aria-busy="true" aria-label="Loading work setup">
@@ -312,8 +435,8 @@ export function WorkSetupManager() {
           <V4Eyebrow>Admin · Work Setup</V4Eyebrow>
           <h1 className="mt-1.5 text-[26px] font-medium tracking-tight text-ink">Work setup</h1>
           <p className="mt-1 max-w-2xl text-[13px] text-graphite">
-            One row per account. Assign the primary rep and operators, set the daily target, and allocate a share —
-            every dashboard reads the same numbers.
+            Choose a person, expand a profile, configure each channel they operate — responsibility, activities, targets,
+            schedule and allocation — then save once. Every dashboard reads the same numbers.
           </p>
         </div>
         <div className="flex items-center gap-2 text-[12px] text-stone">
@@ -341,96 +464,200 @@ export function WorkSetupManager() {
           { key: 'overdue', label: 'Overdue tasks', value: totals.overdueTasks, tone: totals.overdueTasks > 0 ? 'danger' : 'success' },
           { key: 'remainingOrganization', label: 'Remaining requirement (all lanes)', value: totals.remainingOrganization, definition: 'Tracked lanes (including non-targetable) − completed. Distinct from Remaining allocated.' },
           { key: 'rows', label: 'Accounts listed', value: rows.length },
+          { key: 'profiles', label: 'Profiles listed', value: new Set(data.rows.map((row) => row.profileId).filter(Boolean)).size },
         ]}
       />
 
-      {data && data.people.length > 0 && (
-        <V4Panel className="mb-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium text-ink">People workload</h2>
-            <span className="text-[11px] text-stone">personal allocations · capacity not configured where blank</span>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
+        <V4Panel padded={false} className="overflow-hidden">
+          <div className="border-b border-line px-4 py-3">
+            <h2 className="text-sm font-medium text-ink">People</h2>
+            <p className="mt-0.5 text-[11px] text-stone">select an employee to configure their work</p>
           </div>
-          <div className="mt-3 overflow-x-auto" tabIndex={0} role="region" aria-label="People workload, horizontally scrollable">
-            <table className="w-full min-w-[760px] border-collapse text-left">
-              <thead>
-                <tr className="border-b border-line text-[10px] uppercase tracking-[0.14em] text-stone">
-                  <th scope="col" className="py-2 pr-3 font-medium">Rep</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">Accounts</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">Allocated</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">Completed</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">Remaining</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">Completion</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">Est. min</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium" title="Minutes of planned outreach this person can do in a business day">
-                    Available (min)
-                  </th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">Capacity</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">Overdue</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.people.map((person) => (
-                  <tr key={person.repId} className="border-b border-line/60 last:border-0">
-                    <td className="py-2 pr-3 text-[12px] text-ink">{person.repName}</td>
-                    <td className="py-2 pr-3 text-right text-[12px] tabular-nums text-graphite">{person.identities}</td>
-                    <td className="py-2 pr-3 text-right text-[12px] tabular-nums text-ink">{person.assignedUnits}</td>
-                    <td className="py-2 pr-3 text-right text-[12px] tabular-nums text-graphite">{person.completedUnits}</td>
-                    <td className="py-2 pr-3 text-right text-[12px] tabular-nums text-graphite">{person.remainingUnits}</td>
-                    <td className="py-2 pr-3 text-right text-[12px] tabular-nums text-graphite">
-                      {person.completionPct === null ? 'No assigned activity target.' : `${person.completionPct}%`}
-                    </td>
-                    <td className="py-2 pr-3 text-right text-[12px] tabular-nums text-graphite">{person.estimatedEffortMinutes}</td>
-                    <td className="py-2 pr-3">
-                      <div className="flex items-center justify-end gap-1">
-                        <input
-                          type="number"
-                          min={1}
-                          max={1440}
-                          value={capacityDraft[person.repId] ?? (person.availableMinutes ?? '')}
-                          onChange={(event) => setCapacityDraft({ ...capacityDraft, [person.repId]: event.target.value })}
-                          onBlur={() => void saveCapacity(person.repId)}
-                          className="h-6 w-16 rounded border border-line bg-bone px-1 text-right text-[11px] tabular-nums text-ink focus:border-orange/50 focus:outline-none"
-                          aria-label={`Available minutes for ${person.repName}`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => void saveCapacity(person.repId)}
-                          className="rounded bg-bone-raised px-1.5 py-0.5 text-[10px] text-stone ring-1 ring-line hover:text-ink"
-                        >
-                          Save
-                        </button>
-                      </div>
-                      <p className="mt-1 text-right text-[10px] text-stone">
-                        {(() => {
-                          const minutes = Number(capacityDraft[person.repId] ?? person.availableMinutes ?? 0)
-                          if (!minutes || Number.isNaN(minutes)) return 'No available time set.'
-                          const hours = Math.floor(minutes / 60)
-                          const rest = Math.round(minutes % 60)
-                          const human = `${hours}h${rest ? ` ${rest}m` : ''}`
-                          if (!person.estimatedEffortMinutes) return `≈ ${human} of planned work a day.`
-                          const diff = minutes - person.estimatedEffortMinutes
-                          const diffHuman = `${Math.floor(Math.abs(diff) / 60)}h${Math.round(Math.abs(diff) % 60) ? ` ${Math.round(Math.abs(diff) % 60)}m` : ''}`
-                          return diff >= 0
-                            ? `≈ ${human} available · ${diffHuman} spare after estimated work.`
-                            : `≈ ${human} available · ${diffHuman} over the estimated work.`
-                        })()}
-                      </p>
-                    </td>
-                    <td className="py-2 pr-3 text-right text-[12px] tabular-nums">
-                      {person.capacityStatus === 'not_configured'
-                        ? <span className="text-stone">Capacity not configured</span>
-                        : <span className={person.capacityStatus === 'overloaded' ? 'text-status-danger' : person.capacityStatus === 'near_capacity' ? 'text-status-warning' : 'text-status-success'}>
-                            {person.utilizationPct}% · {person.capacityStatus === 'overloaded' ? 'Overloaded' : person.capacityStatus === 'near_capacity' ? 'Near capacity' : 'Available'}
-                          </span>}
-                    </td>
-                    <td className={`py-2 pr-3 text-right text-[12px] tabular-nums ${person.overdueTasks > 0 ? 'text-status-danger' : 'text-graphite'}`}>{person.overdueTasks}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="max-h-[560px] overflow-y-auto">
+            {data.people.length === 0 ? (
+              <p className="px-4 py-6 text-[12px] text-stone">No assignable people.</p>
+            ) : (
+              <ul className="divide-y divide-line/60">
+                {data.people.map((person) => {
+                  const active = person.repId === activeRepId
+                  return (
+                    <li key={person.repId}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedRepId(person.repId)
+                          setExpandedProfiles(new Set())
+                        }}
+                        aria-pressed={person.repId === activeRepId}
+                        className={cn(
+                          'flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors',
+                          active ? 'bg-bone' : 'hover:bg-bone-raised/60',
+                        )}
+                      >
+                        <V4Avatar name={person.repName} size="sm" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13px] text-ink">{person.repName}</span>
+                          <span className="block text-[11px] tabular-nums text-stone">
+                            {person.assignedUnits} assigned · {person.remainingUnits} remaining
+                          </span>
+                        </span>
+                        <span className={cn('text-[11px] tabular-nums', CAPACITY_TONE[person.capacityStatus])}>
+                          {person.capacityStatus === 'not_configured' ? '—' : `${person.utilizationPct ?? 0}%`}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
           </div>
         </V4Panel>
-      )}
+
+        <div className="min-w-0 space-y-5">
+          <V4Panel>
+            <V4PanelHeader
+              eyebrow="Workload preview"
+              title={selectedPerson ? selectedPerson.repName : 'Select a person'}
+              hint="personal allocations · canonical capacity projection"
+              action={
+                selectedPerson && (
+                  <button
+                    type="button"
+                    onClick={() => setRepFilter(selectedPerson.repId)}
+                    className="rounded-lg border border-line px-2.5 py-1 text-[11px] text-graphite transition-colors hover:text-ink"
+                  >
+                    Filter accounts
+                  </button>
+              )
+            }
+            />
+            {selectedPerson ? (
+              <div className="mt-3">
+                <V4StatStrip
+                  columns={4}
+                  items={[
+                    { key: 'assigned', label: 'Assigned', value: selectedPerson.assignedUnits, definition: 'Personal expectation: explicit share, or the lane target when solo.' },
+                    { key: 'remaining', label: 'Remaining', value: selectedPerson.remainingUnits, definition: 'Assigned − completed today.' },
+                    { key: 'overdue', label: 'Overdue tasks', value: selectedPerson.overdueTasks, tone: selectedPerson.overdueTasks > 0 ? 'danger' : 'success' },
+                    { key: 'available', label: 'Available time', value: minutesLabel(selectedPerson.availableMinutes), definition: 'Configured available minutes for the business day.' },
+                    { key: 'effort', label: 'Estimated effort', value: minutesLabel(selectedPerson.estimatedEffortMinutes), definition: 'Σ(targetable requirement × effective estimated minutes).' },
+                    { key: 'unallocated', label: 'Unallocated time', value: minutesLabel(personSpareMinutes), tone: personSpareMinutes == null ? undefined : 'success', definition: 'Available minutes not covered by estimated effort.' },
+                    {
+                      key: 'overload',
+                      label: 'Overload',
+                      value: selectedPerson.capacityStatus === 'not_configured' ? '—' : capacityLabel(selectedPerson.capacityStatus),
+                      tone: selectedPerson.capacityStatus === 'overloaded' ? 'danger' : selectedPerson.capacityStatus === 'near_capacity' ? 'warning' : 'success',
+                      definition: 'Estimated effort against configured available time.',
+                    },
+                    { key: 'identities', label: 'Accounts', value: selectedPerson.identities, definition: 'Distinct channel accounts this person is seated on.' },
+                  ]}
+                />
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-stone">
+                  <span className={cn('font-medium', CAPACITY_TONE[selectedPerson.capacityStatus])}>{capacityLabel(selectedPerson.capacityStatus)}</span>
+                  <span className="text-line" aria-hidden>·</span>
+                  <label className="flex items-center gap-1.5">
+                    Available minutes
+                    <input
+                      type="number"
+                      min={1}
+                      max={1440}
+                      value={capacityDraft[selectedPerson.repId] ?? (selectedPerson.availableMinutes ?? '')}
+                      onChange={(event) => setCapacityDraft({ ...capacityDraft, [selectedPerson.repId]: event.target.value })}
+                      onBlur={() => void saveCapacity(selectedPerson.repId)}
+                      className="h-6 w-16 rounded border border-line bg-bone px-1 text-right text-[11px] tabular-nums text-ink focus:border-orange/50 focus:outline-none"
+                      aria-label={`Available minutes for ${selectedPerson.repName}`}
+                    />
+                  </label>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-3 text-[12px] text-stone">Select an employee to see their assigned profiles and workload.</p>
+            )}
+          </V4Panel>
+
+          <V4Panel padded={false}>
+            <div className="flex items-center justify-between border-b border-line px-4 py-3">
+              <div>
+                <h2 className="text-sm font-medium text-ink">Assigned profiles</h2>
+                <p className="mt-0.5 text-[11px] text-stone">expand a profile to configure each channel</p>
+              </div>
+              <span className="text-[11px] tabular-nums text-stone">{assignedGroups.length} profile{assignedGroups.length === 1 ? '' : 's'}</span>
+            </div>
+            {assignedGroups.length === 0 ? (
+              <div className="p-4">
+                <V4Empty
+                  compact
+                  title="No profiles assigned"
+                  body={selectedPerson ? `Assign ${selectedPerson.repName} to a profile from the all-accounts table below.` : 'Select an employee to see their profiles.'}
+                />
+              </div>
+            ) : (
+              <ul className="divide-y divide-line/60">
+                {assignedGroups.map((group) => {
+                  const open = expandedProfiles.has(group.key)
+                  const requirement = group.rows.reduce((sum, row) => sum + row.requirement, 0)
+                  const completed = group.rows.reduce((sum, row) => sum + row.completed, 0)
+                  const issues = [...new Set(group.rows.flatMap((row) => row.issues))]
+                  return (
+                    <li key={group.key}>
+                      <button
+                        type="button"
+                        onClick={() => toggleProfile(group.key)}
+                        aria-expanded={open}
+                        className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-bone-raised/50"
+                      >
+                        {open ? <ChevronDown className="size-4 shrink-0 text-stone" aria-hidden /> : <ChevronRight className="size-4 shrink-0 text-stone" aria-hidden />}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13px] font-medium text-ink">{group.profileName}</span>
+                          <span className="block text-[11px] tabular-nums text-stone">
+                            {group.rows.length} channel{group.rows.length === 1 ? '' : 's'} · {completed}/{requirement} today · {group.rows.reduce((sum, row) => sum + seatAllocated(row), 0)} allocated
+                          </span>
+                        </span>
+                        {issues.length > 0 && (
+                          <span className="flex flex-wrap gap-1">
+                            {issues.map((issue) => (
+                              <V4Chip key={issue} tone="warning">{ISSUE_LABEL[issue] ?? issue}</V4Chip>
+                            ))}
+                          </span>
+                        )}
+                      </button>
+                      {open && (
+                        <ul className="space-y-2 border-t border-line/60 px-4 py-3">
+                          {group.rows.map((row) => (
+                            <li key={row.identityId} className="rounded-xl bg-bone-raised px-3 py-2.5 ring-1 ring-line/70">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <ChannelBadge channel={row.channel} />
+                                <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{row.identityName}</span>
+                                <span className="text-[11px] tabular-nums text-stone">
+                                  {row.completed}/{row.requirement} · {row.estimatedEffortMinutes}m
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => openRow(row)}
+                                  className="rounded-lg bg-ink px-2.5 py-1 text-[11px] font-medium text-bone transition-transform active:scale-[0.98]"
+                                >
+                                  Configure
+                                </button>
+                              </div>
+                              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-stone">
+                                <span>Primary {row.primaryRepName ?? 'unassigned'}</span>
+                                {row.operators.length > 0 && <span>Operators {row.operators.map((seat) => seat.repName).join(', ')}</span>}
+                                {row.backups.length > 0 && <span>Backups {row.backups.map((seat) => seat.repName).join(', ')}</span>}
+                                {seatUnallocated(row) > 0 && <span className="text-status-warning">{seatUnallocated(row)} unallocated</span>}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </V4Panel>
+        </div>
+      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative">
@@ -540,8 +767,8 @@ export function WorkSetupManager() {
                     <td className="px-3 py-3 text-right text-[13px] tabular-nums text-ink">{row.requirement}</td>
                     <td className="px-3 py-3 text-right text-[12px] tabular-nums text-stone">{row.estimatedEffortMinutes}</td>
                     <td className="px-3 py-3 text-right text-[13px] tabular-nums text-graphite">
-                      {row.allocated}
-                      {row.unallocated > 0 && <span className="ml-1 text-[10px] text-status-warning">+{row.unallocated}</span>}
+                      {seatAllocated(row)}
+                      {seatUnallocated(row) > 0 && <span className="ml-1 text-[10px] text-status-warning">+{seatUnallocated(row)}</span>}
                     </td>
                     <td className="px-3 py-3 text-right text-[12px] tabular-nums text-graphite">
                       {row.completed}<span className="text-stone">/{row.remaining}</span>
@@ -585,6 +812,20 @@ export function WorkSetupManager() {
       >
         {selected && draft && (
           <div className="space-y-6 px-5 py-5">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                { label: 'Requirement', value: selected.requirement },
+                { label: 'Allocated', value: seatAllocated(selected) },
+                { label: 'Completed', value: selected.completed },
+                { label: 'Est. effort', value: `${selected.estimatedEffortMinutes}m` },
+              ].map((item) => (
+                <div key={item.label} className="rounded-lg bg-bone-raised px-3 py-2 ring-1 ring-line/70">
+                  <p className="text-[10px] uppercase tracking-[0.12em] text-stone">{item.label}</p>
+                  <p className="mt-0.5 tabular-nums text-ink">{item.value}</p>
+                </div>
+              ))}
+            </div>
+
             <div>
               <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Primary rep</p>
               <select
@@ -655,7 +896,7 @@ export function WorkSetupManager() {
 
             <div>
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Daily target plan</p>
+                <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Supported activities &amp; daily targets</p>
                 <span className="text-[11px] text-stone">per day</span>
               </div>
               <div className="mt-2 space-y-1.5">
@@ -708,56 +949,145 @@ export function WorkSetupManager() {
               </p>
             </div>
 
-            {draft.operatorIds.length > 0 && (
-              <div>
-                <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Allocation</p>
-                <p className="mt-1 text-[11px] text-graphite">
-                  Optional. Blank means the operators share the lane. A lane&apos;s shares may not exceed its target.
-                </p>
-                <div className="mt-2 space-y-2">
-                  {draft.targets
-                    .filter((lane) => lane.targetCount > 0)
-                    .map((lane) => {
-                      const shares = draft.allocations.filter((row) => row.activityType === lane.activityType)
-                      const total = shares.reduce((sum, row) => sum + row.targetCount, 0)
-                      return (
-                        <div key={lane.activityType} className="rounded-lg border border-line bg-bone-raised px-3 py-2">
-                          <div className="flex items-center justify-between text-[12px]">
-                            <span className="text-ink">{labelFor(lane.activityType)}</span>
-                            <span className={cn('tabular-nums', total > lane.targetCount ? 'text-status-danger' : 'text-stone')}>
-                              {total}/{lane.targetCount}
-                            </span>
-                          </div>
-                          <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
-                            {[draft.primaryRepId, ...draft.operatorIds].map((repId) => {
-                              const rep = data.reps.find((row) => row.id === repId)
-                              if (!rep) return null
-                              const value = draft.allocations.find(
-                                (row) => row.activityType === lane.activityType && row.repId === repId,
-                              )?.targetCount
-                              return (
-                                <label key={repId} className="flex items-center gap-2 text-[11px] text-graphite">
-                                  <span className="min-w-0 flex-1 truncate">{rep.name}</span>
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    value={value ?? ''}
-                                    placeholder="—"
-                                    onChange={(event) =>
-                                      setAllocation(lane.activityType, repId, Number.parseInt(event.target.value, 10) || 0)
-                                    }
-                                    className="h-7 w-16 rounded border border-line bg-bone px-1.5 text-right text-[12px] tabular-nums text-ink focus:border-orange/50 focus:outline-none"
-                                  />
-                                </label>
-                              )
-                            })}
-                          </div>
-                        </div>
-                      )
-                    })}
+            <div className="rounded-lg border border-line bg-bone-raised">
+              <button
+                type="button"
+                onClick={() => setShowAllocation((value) => !value)}
+                aria-expanded={showAllocation}
+                className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left"
+              >
+                <span className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.14em] text-stone">
+                  <SlidersHorizontal className="size-3.5" aria-hidden />
+                  Advanced allocation
+                </span>
+                <ChevronDown className={cn('size-4 text-stone transition-transform', showAllocation && 'rotate-180')} aria-hidden />
+              </button>
+              {showAllocation && (
+                <div className="border-t border-line/70 px-3 py-3">
+                  {draft.operatorIds.length === 0 ? (
+                    <p className="text-[12px] text-stone">Add an operator to split this channel&apos;s target into shares.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      <p className="text-[11px] text-graphite">
+                        Optional. Blank means the operators share the lane. A lane&apos;s shares may not exceed its target.
+                      </p>
+                      {draft.targets
+                        .filter((lane) => lane.targetCount > 0)
+                        .map((lane) => {
+                          const shares = draft.allocations.filter((row) => row.activityType === lane.activityType)
+                          const total = shares.reduce((sum, row) => sum + row.targetCount, 0)
+                          return (
+                            <div key={lane.activityType} className="rounded-lg border border-line bg-bone px-3 py-2">
+                              <div className="flex items-center justify-between text-[12px]">
+                                <span className="text-ink">{labelFor(lane.activityType)}</span>
+                                <span className={cn('tabular-nums', total > lane.targetCount ? 'text-status-danger' : 'text-stone')}>
+                                  {total}/{lane.targetCount}
+                                </span>
+                              </div>
+                              <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                                {[draft.primaryRepId, ...draft.operatorIds].map((repId) => {
+                                  const rep = data.reps.find((row) => row.id === repId)
+                                  if (!rep) return null
+                                  const value = draft.allocations.find(
+                                    (row) => row.activityType === lane.activityType && row.repId === repId,
+                                  )?.targetCount
+                                  return (
+                                    <label key={repId} className="flex items-center gap-2 text-[11px] text-graphite">
+                                      <span className="min-w-0 flex-1 truncate">{rep.name}</span>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        value={value ?? ''}
+                                        placeholder="—"
+                                        onChange={(event) =>
+                                          setAllocation(lane.activityType, repId, Number.parseInt(event.target.value, 10) || 0)
+                                        }
+                                        className="h-7 w-16 rounded border border-line bg-bone-raised px-1.5 text-right text-[12px] tabular-nums text-ink focus:border-orange/50 focus:outline-none"
+                                      />
+                                    </label>
+                                  )
+                                })}
+                              </div>
+                            </div>
+                          )
+                        })}
+                    </div>
+                  )}
                 </div>
-              </div>
-            )}
+              )}
+            </div>
+
+            <div className="rounded-lg border border-line bg-bone-raised">
+              <button
+                type="button"
+                onClick={() => setShowOverrides((value) => !value)}
+                aria-expanded={showOverrides}
+                className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left"
+              >
+                <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">
+                  Working days &amp; effective dates
+                </span>
+                <ChevronDown className={cn('size-4 text-stone transition-transform', showOverrides && 'rotate-180')} aria-hidden />
+              </button>
+              {showOverrides && (
+                <div className="border-t border-line/70 px-3 py-3">
+                  <p className="text-[11px] text-graphite">
+                    Dated pauses or one-day exceptions for this channel. An override never changes the base plan.
+                  </p>
+                  <div className="mt-2 space-y-2">
+                    {draft.overrides.map((row, index) => (
+                      <div key={`${row.activityType}-${row.date}-${index}`} className="grid grid-cols-[1fr_130px_90px_28px] items-center gap-1.5">
+                        <select
+                          value={row.activityType}
+                          onChange={(event) => setOverride(index, { activityType: event.target.value })}
+                          aria-label="Override activity"
+                          className="h-7 rounded border border-line bg-bone px-1.5 text-[11px] text-ink"
+                        >
+                          {draft.targets.map((lane) => (
+                            <option key={lane.activityType} value={lane.activityType}>{labelFor(lane.activityType)}</option>
+                          ))}
+                        </select>
+                        <input
+                          type="date"
+                          value={row.date}
+                          onChange={(event) => setOverride(index, { date: event.target.value })}
+                          aria-label="Override date"
+                          className="h-7 rounded border border-line bg-bone px-1.5 text-[11px] tabular-nums text-ink"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          value={row.targetCount ?? ''}
+                          placeholder="pause"
+                          onChange={(event) =>
+                            setOverride(index, {
+                              targetCount: event.target.value === '' ? null : Number.parseInt(event.target.value, 10) || 0,
+                            })
+                          }
+                          aria-label="Override target (blank pauses)"
+                          className="h-7 rounded border border-line bg-bone px-1.5 text-right text-[11px] tabular-nums text-ink"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeOverride(index)}
+                          aria-label="Remove override"
+                          className="flex size-7 items-center justify-center rounded-full text-stone hover:text-status-danger"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={addOverride}
+                      className="rounded-lg border border-line px-2.5 py-1 text-[11px] text-graphite transition-colors hover:text-ink"
+                    >
+                      Add override
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
 
             {conflict && (
               <div role="alert" className="rounded-lg border border-status-warning/40 bg-status-warning/5 px-3 py-2.5">
