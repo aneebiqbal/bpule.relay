@@ -605,18 +605,16 @@ export function ChannelTargetEditor({
                 <button
                   key={day.date}
                   type="button"
+                  aria-label={`Schedule ${day.workingDay ? '' : 'off '}${day.date.slice(5)} ${day.requirement} required`}
                   onClick={() => setSelectedDay(isSelected ? null : day.date)}
                   className={`rounded-md px-1 py-1.5 text-center ring-1 transition-colors ${
                     isSelected ? 'bg-ink text-bone ring-ink' : 'bg-bone-raised text-graphite ring-line hover:text-ink'
                   }`}
                 >
-                  {/* No aria-label: the visible text IS the accessible name, and
-                      a fixed label that omits the visible count fails
-                      label-content-name-mismatch. */}
                   <span className="block text-[10px] uppercase tracking-wide">
-                    {day.workingDay ? '' : 'off'}
+                    {day.workingDay ? '' : 'off '}
                   </span>
-                  <span className="block text-[11px] tabular-nums">{day.date.slice(5)}</span>
+                  <span className="block text-[11px] tabular-nums">{day.date.slice(5)}</span>{' '}
                   <span className="block text-[11px] font-medium tabular-nums">{day.requirement}</span>
                   {marked && <span className="mt-0.5 block size-1 rounded-full bg-orange" aria-hidden />}
                 </button>

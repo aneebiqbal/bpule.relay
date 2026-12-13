@@ -78,8 +78,10 @@ describe('CHANNEL_TARGET_EDITOR_DOM', () => {
   it('renders the 7-day working schedule with pause controls', () => {
     const html = render()
     expect(html).toContain('Working-day schedule')
-    expect(html).toContain('aria-label="Schedule for 2026-12-11"')
-    expect(html).toContain('aria-label="Schedule for 2026-12-17"')
+    // The accessible name must include the visible text (day + requirement + off),
+    // or axe raises label-content-name-mismatch.
+    expect(html).toContain('aria-label="Schedule 12-11')
+    expect(html).toContain('aria-label="Schedule 12-17')
     // The selected-day panel is closed initially, so no pause button yet.
     expect(html).not.toContain('>pause<')
   })
