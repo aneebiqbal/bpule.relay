@@ -42,6 +42,12 @@ export interface ManagerTeamRow {
   requiredRemaining?: number
   /** Explicit availability for the business date; null when not recorded. */
   availability?: string | null
+  /** Rep-day check-in timestamp; null when not checked in. Distinct from activity. */
+  checkInAt?: string | null
+  /** Explicitly started task title, when one is in progress. Never inferred. */
+  currentWork?: string | null
+  /** Open communication-quality flags for this rep. 0 when none. */
+  qualityFlags?: number
 }
 
 export interface ManagerTeamMetrics {
@@ -222,6 +228,12 @@ export function assembleManagerHomeTeamData(input: {
   inboxCountsByRep?: Map<string, { needsReply: number; followups: number }>
   /** Explicit availability per rep for the business date. */
   availabilityByRep?: Map<string, 'AVAILABLE' | 'UNAVAILABLE'>
+  /** Explicitly started task title per rep (status IN_PROGRESS). */
+  currentWorkByRep?: Map<string, string>
+  /** Open quality-flag count per rep. */
+  qualityFlagsByRep?: Map<string, number>
+  /** Rep-day check-in timestamp per rep. */
+  checkInByRep?: Map<string, string | null>
 }): ManagerHomeTeamData {
   const snaps = assembleManagerRepSnapshots(input)
   const attention = buildTeamAttention(snaps)
@@ -252,6 +264,9 @@ export function assembleManagerHomeTeamData(input: {
         hasProfileAssignment: snap.hasProfileAssignment,
         requiredRemaining: snap.requiredRemaining,
         availability: input.availabilityByRep?.get(snap.repId) ?? null,
+        checkInAt: input.checkInByRep?.get(snap.repId) ?? null,
+        currentWork: input.currentWorkByRep?.get(snap.repId) ?? null,
+        qualityFlags: input.qualityFlagsByRep?.get(snap.repId) ?? 0,
       }
     })
     .sort((a, b) => {
