@@ -35,7 +35,7 @@ describe('V15_IA_FIVE_DOMAINS', () => {
       ['Projects', '/jobs'],
       ['Studio', '/content'],
       ['Settings', '/settings'],
-      ['Admin', '/admin/control-center'],
+      ['Admin', '/admin/command'],
     ])
   })
 
@@ -277,7 +277,8 @@ describe('V3_NAV_CANONICAL_LABELS', () => {
     expect(byHref('/reports/sales')).toBe('Insights')
     const adminItem = (href: string) =>
       NAV_DOMAINS.find((d) => d.id === 'admin')!.secondary.find((i) => i.href === href)?.label
-    expect(adminItem('/admin/control-center')).toBe('Control Center')
+    expect(adminItem('/admin/command')).toBe('Overview')
+    expect(adminItem('/admin/control-center')).toBe('Issues & Data')
     expect(adminItem('/admin/people')).toBe('People & Roles')
     expect(adminItem('/admin/system')).toBe('System / Quality')
     expect(adminItem('/admin/channels')).toBe('Channels')
@@ -606,7 +607,7 @@ describe('ADMIN_ENTRY_IS_REACHABLE', () => {
   it('the Admin domain points at a real admin page, not a redirect into Team', () => {
     const adminDomain = NAV_DOMAINS.find((domain) => domain.id === 'admin')
     expect(adminDomain).toBeTruthy()
-    expect(adminDomain!.href).toBe('/admin/control-center')
+    expect(adminDomain!.href).toBe('/admin/command')
     expect(domainForPathname(adminDomain!.href)).toBe('admin')
   })
 

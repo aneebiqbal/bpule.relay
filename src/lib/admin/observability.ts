@@ -79,8 +79,7 @@ export interface LifecycleReport {
 }
 
 
-export async function checkIntegrity(orgId: string): Promise<IntegrityReport> {
-  const client = getClient()
+export async function checkIntegrity(orgId: string, client = getClient()): Promise<IntegrityReport> {
 
   // Duplicate ledger events (same action on same lead within 5 minutes)
   const { data: dupes } = await client.rpc('check_duplicate_ledger_events', {
@@ -159,8 +158,7 @@ export async function checkIntegrity(orgId: string): Promise<IntegrityReport> {
 }
 
 
-export async function getFallbackStats(orgId: string): Promise<FallbackReport> {
-  const client = getClient()
+export async function getFallbackStats(orgId: string, client = getClient()): Promise<FallbackReport> {
 
   const { data: runs } = await client
     .from('extraction_runs')
@@ -185,8 +183,180 @@ export async function getFallbackStats(orgId: string): Promise<FallbackReport> {
 }
 
 
-export async function getLifecycleDistribution(orgId: string): Promise<LifecycleReport> {
-  const client = getClient()
+export interface ExtractionTelemetry {
+  windowDays: number
+  totalRuns: number
+  /** Runs carrying exactly one durable ai_traces row. */
+  tracedRuns: number
+  /** Runs with no trace — the gap the extraction writer exists to close. */
+  untracedRuns: number
+  cacheHits: number
+  failures: number
+  fallbackRuns: number
+  /** Traces whose usage came from the provider (tokens reported). */
+  providerReportedUsage: number
+  /** Traces with no provider usage; cost is an estimate, never a bill. */
+  estimatedUsage: number
+  totalCostUsd: number
+}
+
+/**
+ * Extraction-run coverage against the durable trace authority.
+ *
+ * Answers "does every extraction run have a trace, and is its usage real?".
+ * Fail-soft: an unavailable table yields zeros, never a thrown page.
+ */
+export async function getExtractionTelemetry(
+  orgId: string,
+  days: number = 7,
+  client = getClient(),
+): Promise<ExtractionTelemetry> {
+  const empty: ExtractionTelemetry = {
+    windowDays: days,
+    totalRuns: 0,
+    tracedRuns: 0,
+    untracedRuns: 0,
+    cacheHits: 0,
+    failures: 0,
+    fallbackRuns: 0,
+    providerReportedUsage: 0,
+    estimatedUsage: 0,
+    totalCostUsd: 0,
+  }
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
+
+  type RunRow = {
+    id: string
+    rep_id: string | null
+    success: boolean | null
+    model: string | null
+    cost_usd: number | string | null
+    created_at: string
+  }
+  type TraceRow = {
+    call_site: string | null
+    rep_id: string | null
+    created_at: string
+    input_tokens: number | null
+    output_tokens: number | null
+    estimated_cost_usd: number | string | null
+    cache_hit: boolean | null
+  }
+
+  let runs: RunRow[] = []
+  let traces: TraceRow[] = []
+  try {
+    const [runRes, traceRes] = await Promise.all([
+      client
+        .from('extraction_runs')
+        .select('id, rep_id, success, model, cost_usd, created_at')
+        .eq('organization_id', orgId)
+        .gte('created_at', since)
+        .limit(1000),
+      client
+        .from('ai_traces')
+        .select('call_site, rep_id, created_at, input_tokens, output_tokens, estimated_cost_usd, cache_hit')
+        .eq('organization_id', orgId)
+        .gte('created_at', since)
+        .limit(1000),
+    ])
+    if (runRes.error || traceRes.error) return empty
+    runs = (runRes.data ?? []) as RunRow[]
+    traces = (traceRes.data ?? []) as TraceRow[]
+  } catch {
+    return empty
+  }
+
+  // A run is traced when it carries its own marker row OR the AI runtime already
+  // recorded the provider call. Both are the durable trace authority; counting
+  // only markers would report a runtime-traced run as untraced.
+  const markerByRun = new Map<string, TraceRow>()
+  const runtimeByRep = new Map<string, Array<{ ts: number; tokens: number; cost: number }>>()
+  for (const row of traces) {
+    const runId = (row.call_site ?? '').replace(/^extraction_run:/, '')
+    if (runId) {
+      markerByRun.set(runId, row)
+      continue
+    }
+    if (!row.rep_id) continue
+    const ts = Date.parse(row.created_at)
+    if (Number.isNaN(ts)) continue
+    const list = runtimeByRep.get(row.rep_id) ?? []
+    list.push({
+      ts,
+      tokens: Number(row.input_tokens ?? 0) + Number(row.output_tokens ?? 0),
+      cost: Number(row.estimated_cost_usd ?? 0),
+    })
+    runtimeByRep.set(row.rep_id, list)
+  }
+
+  let cacheHits = 0
+  let failures = 0
+  let fallbackRuns = 0
+  for (const run of runs) {
+    if (run.success === false) failures++
+    if (run.model === 'cache') cacheHits++
+    if (run.model === 'demo' || run.model === 'fallback') fallbackRuns++
+  }
+
+  // shortcut: 60s same-rep correlation between an extraction run and a runtime
+  // trace; upgrade when the extraction path can pass the runtime requestId.
+  const CORRELATE_MS = 60_000
+  let traced = 0
+  let providerReported = 0
+  let estimated = 0
+  let cost = 0
+  for (const run of runs) {
+    const marker = markerByRun.get(run.id)
+    let tokens = Number(marker?.input_tokens ?? 0) + Number(marker?.output_tokens ?? 0)
+    let runCost = Number(marker?.estimated_cost_usd ?? 0)
+    let matched = Boolean(marker)
+
+    if (!matched) {
+      const runTs = Date.parse(run.created_at)
+      const candidates = runtimeByRep.get(run.rep_id ?? '') ?? []
+      let bestDelta = Infinity
+      let nearest: { tokens: number; cost: number } | null = null
+      for (const candidate of candidates) {
+        const delta = Math.abs(candidate.ts - runTs)
+        if (delta <= CORRELATE_MS && delta < bestDelta) {
+          bestDelta = delta
+          nearest = candidate
+        }
+      }
+      if (nearest) {
+        matched = true
+        tokens = nearest.tokens
+        runCost = nearest.cost
+      }
+    }
+
+    if (matched) {
+      traced++
+      if (tokens > 0) providerReported++
+      else estimated++
+      cost += runCost
+    } else {
+      // No trace at all: the run's own cost is the only known figure.
+      cost += Number(run.cost_usd ?? 0)
+    }
+  }
+
+  return {
+    windowDays: days,
+    totalRuns: runs.length,
+    tracedRuns: traced,
+    untracedRuns: Math.max(0, runs.length - traced),
+    cacheHits,
+    failures,
+    fallbackRuns,
+    providerReportedUsage: providerReported,
+    estimatedUsage: estimated,
+    totalCostUsd: Math.round(cost * 10000) / 10000,
+  }
+}
+
+export async function getLifecycleDistribution(orgId: string, client = getClient()): Promise<LifecycleReport> {
 
   const { data: leads } = await client
     .from('leads')
@@ -221,11 +391,11 @@ export async function getLifecycleDistribution(orgId: string): Promise<Lifecycle
 }
 
 
-export async function generateObservabilityReport(orgId: string): Promise<ObservabilityReport> {
+export async function generateObservabilityReport(orgId: string, client = getClient()): Promise<ObservabilityReport> {
   const [integrity, fallbacks, lifecycle] = await Promise.all([
-    checkIntegrity(orgId),
-    getFallbackStats(orgId),
-    getLifecycleDistribution(orgId),
+    checkIntegrity(orgId, client),
+    getFallbackStats(orgId, client),
+    getLifecycleDistribution(orgId, client),
   ])
 
   return {
