@@ -69,7 +69,7 @@ function workState(row: ManagerRepOverviewRow, isWorkingDay: boolean): WorkState
     case 'NOT_STARTED':
       return isWorkingDay
         ? { label: 'Not started', tone: 'neutral' }
-        : { label: 'Outside hours', tone: 'neutral' }
+        : { label: 'Not working', tone: 'neutral' }
     default:
       return { label: 'Unknown', tone: 'neutral' }
   }

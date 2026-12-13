@@ -2,7 +2,8 @@ import { getAuthContext } from '@/lib/auth/organization'
 import { createScoutStore } from '@/lib/store'
 import { loadTeamDay } from '@/lib/rep-day/team'
 import { loadTeamLive } from '@/lib/admin/load-team-live'
-import { addDays, businessDateRange, currentInstant } from '@/lib/org-clock'
+import { addDays, businessDateRange, currentInstant, orgDate } from '@/lib/org-clock'
+import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { loadTeamTrend, type TeamTrendPoint } from '@/lib/operations/team-trend'
 import {
   assembleManagerHomeTeamData,
@@ -130,8 +131,20 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
   }
 
   const range = resolveOwnerTodayRange(options.range)
+  // An explicit date wins. Otherwise "yesterday" resolves against the org clock
+  // so the period selector cannot label today's snapshot as yesterday's.
+  const policy = await loadOperatingPolicy(ctx.orgId).catch(() => null)
+  const todayBusinessDate = orgDate(
+    currentInstant(),
+    policy?.timezone ?? 'UTC',
+    policy?.dailyResetTime ?? '00:00',
+  )
   const requestedDate =
-    options.date && /^\d{4}-\d{2}-\d{2}$/.test(options.date) ? options.date : undefined
+    options.date && /^\d{4}-\d{2}-\d{2}$/.test(options.date)
+      ? options.date
+      : range === 'yesterday'
+        ? addDays(todayBusinessDate, -1)
+        : undefined
   // loadTeamLive derives its business date from `now`; noon UTC keeps the
   // requested calendar day in every realistic org timezone.
   // shortcut: UTC+14 orgs can roll to the next day, upgrade to a tz-aware instant.
