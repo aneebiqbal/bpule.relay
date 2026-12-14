@@ -181,7 +181,7 @@ function ExecutiveOverview({
           <div>
             <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.18em] text-stone">People</p>
             <V4StatStrip
-              columns={4}
+              columns={5}
               items={[
                 {
                   key: 'scheduled',
@@ -190,6 +190,15 @@ function ExecutiveOverview({
                   hint: 'managed team',
                   href: '/team',
                   definition: 'Reps on a managed team with a working day on the selected business date.',
+                },
+                {
+                  key: 'profilesCovered',
+                  label: 'Profiles covered',
+                  value: `${overview.covered} / ${overview.profileCount}`,
+                  hint: `${overview.missingCoverage} missing`,
+                  href: '/team',
+                  tone: overview.missingCoverage > 0 ? 'danger' : 'neutral',
+                  definition: 'Profiles in the full coverage plan with a seated primary operator, for the selected date. A different count from the people on shift.',
                 },
                 {
                   key: 'working',
