@@ -101,6 +101,24 @@
   --color-chart-2: var(--status-success);
   --color-chart-1: var(--ink);
 
+  /* Ops surfaces — the management workspaces (Today / Team) sit on a cooler,
+     more neutral material than the warm editorial canvas. Same hairline
+     grammar, same accent, graphite-neutral dark. */
+  --color-ops-canvas: var(--ops-canvas);
+  --color-ops-surface: var(--ops-surface);
+  --color-ops-surface-2: var(--ops-surface-2);
+  --color-ops-line: var(--ops-line);
+  --color-ops-ink: var(--ops-ink);
+  --color-ops-graphite: var(--ops-graphite);
+  --color-ops-stone: var(--ops-stone);
+  --color-ops-accent: var(--ops-accent);
+  --color-ops-accent-ink: var(--ops-accent-ink);
+  --color-ops-cobalt: var(--ops-cobalt);
+  --color-ops-success: var(--ops-success);
+  --color-ops-warning: var(--ops-warning);
+  --color-ops-danger: var(--ops-danger);
+  --color-ops-muted: var(--ops-muted);
+
   --color-ring: var(--ring);
   --color-input: var(--line);
   --color-border: var(--line);
@@ -146,6 +164,23 @@
   --stone-light: #b0afa9;
   --line: #e0ddd6;
   --line-organic: #d4d1c9;
+
+  /* Ops material — warm-neutral light. */
+  --ops-canvas: #f3f3f0;
+  --ops-surface: #ffffff;
+  --ops-surface-2: #f8f8f6;
+  --ops-line: #e6e5e0;
+  --ops-ink: #17181a;
+  --ops-graphite: #53565a;
+  /* 4.6:1 on the ops muted surface, so 10–11px labels pass AA. */
+  --ops-stone: #66696c;
+  --ops-accent: #d4652f;
+  --ops-accent-ink: #a84a1f;
+  --ops-cobalt: #3b5bdb;
+  --ops-success: #1f6b45;
+  --ops-warning: #7a4e0e;
+  --ops-danger: #a93428;
+  --ops-muted: #ececea;
 
   --orange: #d4652f;
   --orange-light: #e8844e;
@@ -246,6 +281,23 @@
   --line: #282624;
   --line-soft: #1f1d1c;
   --line-organic: #2e2b28;
+
+  /* Ops material — graphite dark. Neutral, not brown. */
+  --ops-canvas: #0e1013;
+  --ops-surface: #15181c;
+  --ops-surface-2: #1b1f24;
+  --ops-line: #272c32;
+  --ops-ink: #eceef0;
+  --ops-graphite: #a4a9ae;
+  /* 6.4:1 on the graphite surface, so 10–11px labels pass AA. */
+  --ops-stone: #9a9ea3;
+  --ops-accent: #e8844e;
+  --ops-accent-ink: #e8844e;
+  --ops-cobalt: #6b9ae8;
+  --ops-success: #4caf7e;
+  --ops-warning: #d6a13c;
+  --ops-danger: #ef7d63;
+  --ops-muted: #101316;
 
   --orange: #d4652f;
   --orange-light: #e8844e;

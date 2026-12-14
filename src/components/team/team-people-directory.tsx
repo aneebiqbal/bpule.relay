@@ -1,0 +1,602 @@
+'use client'
+
+/**
+ * Team → People directory, profile responsibility map, workload and quality.
+ *
+ * One canonical read (`loadTeamWorkspace`) feeds every view; the two directory
+ * modes share the same rows, filters and sort. Nothing here invents a status:
+ * presence comes from check-in + recorded activity, coverage from the coverage
+ * engine, workload from personal allocations + the capacity projection, and
+ * quality from the `/team/quality` authority.
+ */
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import Link from 'next/link'
+import { ChevronRight, Search } from 'lucide-react'
+import { cn } from 'cn'
+import {
+  OpsActivityChart,
+  OpsAvatar,
+  OpsBarRow,
+  OpsCellGlyph,
+  OpsChip,
+  OpsDot,
+  OpsEmpty,
+  OpsMeter,
+  OpsPanel,
+  OpsPanelHeader,
+  OpsSegmented,
+  type OpsTone,
+} from '@/components/ops/kit'
+import { PeopleTable, attentionSummary, workStatusFor, type ProfileCoverage } from '@/components/operations/people-table'
+import { channelLabel } from '@/lib/profiles/channel'
+import { formatRelativeTime } from '@/lib/ui/time'
+import type { PeopleRow } from '@/lib/operations/people'
+import type { CommandCenterData } from '@/lib/team/command-center'
+import type { TeamQualitySummary } from '@/lib/team/load-command-center'
+
+type DirectoryView = 'cards' | 'list'
+
+function useDirectoryView(): [DirectoryView, (view: DirectoryView) => void] {
+  const [view, setView] = useState<DirectoryView>('cards')
+  useEffect(() => {
+    const stored = localStorage.getItem('relay-team-people-view')
+    if (stored === 'list' || stored === 'cards') setView(stored)
+  }, [])
+  function change(next: DirectoryView) {
+    setView(next)
+    try {
+      localStorage.setItem('relay-team-people-view', next)
+    } catch {
+      /* private mode — the preference simply does not persist */
+    }
+  }
+  return [view, change]
+}
+
+const AVAILABILITY_TONE: Record<string, OpsTone> = {
+  AVAILABLE: 'success',
+  ON_LEAVE: 'cobalt',
+  UNAVAILABLE: 'cobalt',
+  OFFLINE: 'neutral',
+  CHECKED_OUT: 'neutral',
+}
+
+function PeopleCards({
+  rows,
+  coverageByProfileId,
+  renderActions,
+  now,
+}: {
+  rows: PeopleRow[]
+  coverageByProfileId: Record<string, ProfileCoverage>
+  renderActions?: (row: PeopleRow) => ReactNode
+  now: number
+}) {
+  return (
+    <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+      {rows.map((row) => {
+        const status = workStatusFor(row)
+        const presenceTone: OpsTone = row.availability
+          ? AVAILABILITY_TONE[row.availability] ?? 'neutral'
+          : status.tone === 'working'
+            ? 'success'
+            : status.tone === 'leave'
+              ? 'cobalt'
+              : 'neutral'
+        const attention = attentionSummary(row)
+        return (
+          <li key={row.repId}>
+            <div className="group flex h-full flex-col rounded-xl bg-ops-surface p-3 ring-1 ring-ops-line transition-all hover:-translate-y-0.5 hover:ring-ops-ink/25">
+              <div className="flex items-start gap-2.5">
+                <OpsAvatar name={row.repName} size="md" presence={presenceTone === 'neutral' ? null : presenceTone} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-medium leading-tight text-ops-ink">
+                    <Link href={`/team/${row.repId}`} className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ops-accent/50">
+                      {row.repName}
+                    </Link>
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-tight text-ops-stone">{row.roleLabel}</p>
+                </div>
+                <OpsChip tone={status.tone === 'working' ? 'success' : status.tone === 'risk' ? 'danger' : status.tone === 'leave' ? 'cobalt' : 'neutral'}>
+                  {status.label}
+                </OpsChip>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap gap-1">
+                {row.responsibilities.length === 0 ? (
+                  <OpsChip tone="warning">No profile assigned</OpsChip>
+                ) : (
+                  row.responsibilities.slice(0, 3).map((person, index) => {
+                    const coverage = person.profileId ? coverageByProfileId[person.profileId] : undefined
+                    return (
+                      <span key={`${person.profileId ?? person.name}-${index}`} className="inline-flex items-center gap-1 rounded-full bg-ops-muted px-2 py-0.5 text-[10px] text-ops-graphite ring-1 ring-ops-line">
+                        {person.name}
+                        {person.channels.slice(0, 1).map((channel) => (
+                          <span key={channel} className="text-ops-stone">{channelLabel(channel)}</span>
+                        ))}
+                        {coverage ? <OpsDot tone={coverage.tone === 'info' ? 'cobalt' : coverage.tone} /> : null}
+                      </span>
+                    )
+                  })
+                )}
+                {row.responsibilities.length > 3 ? (
+                  <span className="text-[10px] text-ops-stone">+{row.responsibilities.length - 3} more</span>
+                ) : null}
+              </div>
+
+              <div className="mt-2.5">
+                <div className="flex items-baseline justify-between text-[11px]">
+                  <span className="text-ops-stone">Today</span>
+                  <span className="tabular-nums text-ops-graphite">
+                    {row.totalTarget ? `${row.completedToday} / ${row.totalTarget}` : `${row.completedToday} done`}
+                  </span>
+                </div>
+                <OpsMeter
+                  className="mt-1"
+                  value={row.completedToday}
+                  max={row.totalTarget || Math.max(1, row.completedToday)}
+                  tone={row.totalTarget ? (row.completedToday >= row.totalTarget ? 'success' : row.completedToday > 0 ? 'accent' : 'neutral') : 'cobalt'}
+                  label={`${row.repName} today`}
+                />
+              </div>
+
+              <div className="mt-2 flex items-center gap-1.5 text-[11px] text-ops-stone">
+                <OpsDot tone={presenceTone} />
+                <span className="truncate">
+                  {row.lastActivityAt ? `Active ${formatRelativeTime(row.lastActivityAt, now)}` : 'No recorded activity'}
+                </span>
+              </div>
+
+              <div className="mt-auto flex items-center justify-between gap-2 pt-2.5">
+                {attention.length > 0 ? (
+                  <span className="flex flex-wrap gap-1">
+                    {attention.map((item) => (
+                      <OpsChip key={item.label} tone={item.danger ? 'danger' : 'warning'}>
+                        {item.label}
+                      </OpsChip>
+                    ))}
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-ops-stone">On track</span>
+                )}
+                {renderActions ? renderActions(row) : (
+                  <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-ops-graphite transition-colors group-hover:text-ops-ink">
+                    Manage <ChevronRight className="size-3" aria-hidden />
+                  </span>
+                )}
+              </div>
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+export function PeopleDirectory({
+  rows,
+  businessDate,
+  coverageByProfileId,
+  renderActions,
+}: {
+  rows: PeopleRow[]
+  businessDate: string
+  coverageByProfileId: Record<string, ProfileCoverage>
+  renderActions?: (row: PeopleRow) => ReactNode
+}) {
+  const [view, setView] = useDirectoryView()
+  const [query, setQuery] = useState('')
+  const [roleFilter, setRoleFilter] = useState('all')
+
+  const roles = useMemo(() => [...new Set(rows.map((row) => row.roleLabel))].sort(), [rows])
+  const now = Date.now()
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return rows.filter((row) => {
+      if (roleFilter !== 'all' && row.roleLabel !== roleFilter) return false
+      if (!q) return true
+      const haystack = [row.repName, row.roleLabel, ...row.profiles, ...row.responsibilities.flatMap((r) => r.channels)].join(' ').toLowerCase()
+      return haystack.includes(q)
+    })
+  }, [rows, query, roleFilter])
+
+  return (
+    <OpsPanel>
+      <OpsPanelHeader
+        eyebrow="People"
+        title="Member directory"
+        hint={`${filtered.length} of ${rows.length} people · presence, coverage and workload in one view`}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ops-stone" aria-hidden />
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search people or profiles…"
+                aria-label="Search people"
+                className="h-9 w-48 rounded-lg bg-ops-surface pl-8 pr-3 text-[13px] text-ops-ink ring-1 ring-ops-line placeholder:text-ops-stone"
+              />
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-ops-stone">
+              Role
+              <select
+                value={roleFilter}
+                onChange={(event) => setRoleFilter(event.target.value)}
+                className="h-8 rounded-lg bg-ops-surface px-2 text-[12px] text-ops-ink ring-1 ring-ops-line"
+              >
+                <option value="all">All roles</option>
+                {roles.map((role) => <option key={role} value={role}>{role}</option>)}
+              </select>
+            </label>
+            <OpsSegmented
+              size="sm"
+              label="Directory view"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'cards', label: 'Visual' },
+                { value: 'list', label: 'Compact' },
+              ]}
+            />
+          </div>
+        }
+      />
+      <div className="mt-4">
+        {filtered.length === 0 ? (
+          <OpsEmpty title="No one matches" body="Clear the search or choose a different role." />
+        ) : view === 'cards' ? (
+          <PeopleCards
+            rows={filtered}
+            coverageByProfileId={coverageByProfileId}
+            renderActions={renderActions}
+            now={now}
+          />
+        ) : (
+          <PeopleTable rows={filtered} businessDate={businessDate} coverageByProfileId={coverageByProfileId} renderActions={renderActions} />
+        )}
+      </div>
+    </OpsPanel>
+  )
+}
+
+// ── Profile responsibility map ───────────────────────────────────────────────
+
+export function ProfileCoverageMap({
+  data,
+  onManage,
+}: {
+  data: CommandCenterData
+  onManage?: () => void
+}) {
+  const people = data.directory.rows
+  const profiles = data.coverage.profiles
+  const uncovered = profiles.filter((profile) => profile.status === 'UNCOVERED' || profile.status === 'AT_RISK')
+  const covered = profiles.filter((profile) => profile.status !== 'UNCOVERED' && profile.status !== 'AT_RISK')
+  const pending = data.profiles.filter((profile) => profile.pendingAcknowledgementRepIds.length > 0)
+
+  if (profiles.length === 0) {
+    return (
+      <OpsPanel>
+        <OpsPanelHeader eyebrow="Coverage" title="Profile responsibility" />
+        <div className="mt-4">
+          <OpsEmpty title="No coverage plan" body="Profiles and their operators will appear here once the coverage plan is configured." />
+        </div>
+      </OpsPanel>
+    )
+  }
+
+  return (
+    <OpsPanel>
+      <OpsPanelHeader
+        eyebrow="Coverage"
+        title="Who operates each profile"
+        hint={`${covered.length} covered · ${uncovered.length} need attention · click a profile for its operating center`}
+        action={
+          onManage ? (
+            <button
+              type="button"
+              onClick={onManage}
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-ops-graphite transition-colors hover:text-ops-ink"
+            >
+              Manage profiles <ChevronRight className="size-3.5" aria-hidden />
+            </button>
+          ) : undefined
+        }
+      />
+      {pending.length > 0 ? (
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-ops-warning/10 px-3 py-2.5 text-[12px] text-ops-ink ring-1 ring-ops-warning/25">
+          <OpsChip tone="warning">Pending acknowledgement</OpsChip>
+          {pending.map((profile) => (
+            <Link key={profile.profileId} href={`/team/profiles/${profile.profileId}`} className="text-ops-graphite transition-colors hover:text-ops-ink">
+              {profile.profileName} · {profile.pendingAcknowledgementRepIds.length}
+            </Link>
+          ))}
+        </div>
+      ) : null}
+      {/* Mobile: a stacked responsibility list. The full matrix needs room, so
+          it is only rendered from the md breakpoint up. */}
+      <div className="mt-4 space-y-1.5 md:hidden">
+        {profiles.map((profile) => (
+          <Link
+            key={profile.profileId}
+            href={`/team/profiles/${profile.profileId}`}
+            className="flex items-center justify-between gap-3 rounded-lg bg-ops-surface px-3 py-2 ring-1 ring-ops-line"
+          >
+            <span className="min-w-0">
+              <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ops-ink">
+                {profile.name}
+                <OpsDot tone={profile.status === 'UNCOVERED' ? 'danger' : profile.status === 'AT_RISK' ? 'warning' : profile.status === 'BACKUP_ACTIVE' ? 'cobalt' : 'success'} />
+              </span>
+              <span className="block text-[10px] text-ops-stone">
+                {profile.channels[0] ? channelLabel(profile.channels[0]) : 'No channel'} ·{' '}
+                {profile.status === 'UNCOVERED' ? 'uncovered' : profile.status === 'AT_RISK' ? 'at risk' : profile.status === 'BACKUP_ACTIVE' ? 'backup active' : 'covered'}
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-0.5">
+              {people.map((person) => (
+                <span key={person.repId} title={person.repName}>
+                  <OpsCellGlyph
+                    repId={person.repId}
+                    profile={{
+                      primaryRepId: profile.primaryRepId,
+                      backupRepIds: profile.backups.map((backup) => backup.repId),
+                      operatorRepIds: profile.activeOperators.map((operator) => operator.repId),
+                    }}
+                  />
+                </span>
+              ))}
+            </span>
+          </Link>
+        ))}
+      </div>
+      <div className="mt-4 hidden overflow-x-auto md:block">
+        <table className="w-full min-w-[640px] border-collapse">
+          <caption className="sr-only">Profile responsibility by person</caption>
+          <thead>
+            <tr className="border-b border-ops-line text-left">
+              <th scope="col" className="py-2 pr-3 text-[11px] font-medium text-ops-stone">Profile</th>
+              {people.map((person) => (
+                <th key={person.repId} scope="col" className="px-1 py-2 text-center">
+                  <Link
+                    href={`/team/${person.repId}`}
+                    className="inline-flex flex-col items-center gap-1 rounded-md px-1 py-0.5 text-[10px] font-medium text-ops-graphite transition-colors hover:text-ops-ink"
+                  >
+                    <OpsAvatar name={person.repName} size="xs" />
+                    <span className="max-w-[64px] truncate">{person.repName.split(' ')[0]}</span>
+                  </Link>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {uncovered.map((profile) => (
+              <tr key={profile.profileId} className="border-b border-ops-line/60 last:border-0">
+                <th scope="row" className="py-2 pr-3 text-left font-normal">
+                  <Link href={`/team/profiles/${profile.profileId}`} className="group inline-flex items-center gap-1.5 text-[12px] font-medium text-ops-ink hover:underline">
+                    {profile.name}
+                    <OpsDot tone={profile.status === 'UNCOVERED' ? 'danger' : 'warning'} />
+                  </Link>
+                  <span className="block text-[10px] text-ops-stone">
+                    {profile.channels[0] ? channelLabel(profile.channels[0]) : 'No channel'} ·{' '}
+                    {profile.status === 'UNCOVERED' ? 'uncovered' : 'at risk'}
+                  </span>
+                </th>
+                {people.map((person) => (
+                  <td key={person.repId} className="px-1 py-2 text-center">
+                    <OpsCellGlyph
+                      repId={person.repId}
+                      profile={{
+                        primaryRepId: profile.primaryRepId,
+                        backupRepIds: profile.backups.map((backup) => backup.repId),
+                        operatorRepIds: profile.activeOperators.map((operator) => operator.repId),
+                      }}
+                    />
+                  </td>
+                ))}
+              </tr>
+            ))}
+            {covered.map((profile) => (
+              <tr key={profile.profileId} className="border-b border-ops-line/60 last:border-0">
+                <th scope="row" className="py-2 pr-3 text-left font-normal">
+                  <Link href={`/team/profiles/${profile.profileId}`} className="group inline-flex items-center gap-1.5 text-[12px] font-medium text-ops-ink hover:underline">
+                    {profile.name}
+                    <OpsDot tone={profile.status === 'BACKUP_ACTIVE' ? 'cobalt' : 'success'} />
+                  </Link>
+                  <span className="block text-[10px] text-ops-stone">
+                    {profile.channels[0] ? channelLabel(profile.channels[0]) : 'No channel'} ·{' '}
+                    {profile.status === 'BACKUP_ACTIVE' ? 'backup active' : 'covered'}
+                  </span>
+                </th>
+                {people.map((person) => (
+                  <td key={person.repId} className="px-1 py-2 text-center">
+                    <OpsCellGlyph
+                      repId={person.repId}
+                      profile={{
+                        primaryRepId: profile.primaryRepId,
+                        backupRepIds: profile.backups.map((backup) => backup.repId),
+                        operatorRepIds: profile.activeOperators.map((operator) => operator.repId),
+                      }}
+                    />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-ops-line/70 pt-3 text-[10px] text-ops-stone">
+        <span className="inline-flex items-center gap-1.5"><span className="flex size-4 items-center justify-center rounded-full bg-ops-accent/15 text-[8px] font-bold text-ops-accent-ink ring-1 ring-ops-accent/25">P</span> Primary</span>
+        <span className="inline-flex items-center gap-1.5"><span className="flex size-4 items-center justify-center rounded-full bg-ops-cobalt/10 text-[8px] font-bold text-ops-cobalt ring-1 ring-ops-cobalt/25">B</span> Backup</span>
+        <span className="inline-flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-ops-success" /> Operator</span>
+        <span className="inline-flex items-center gap-1.5"><OpsDot tone="danger" /> Uncovered</span>
+        <span className="inline-flex items-center gap-1.5"><OpsDot tone="warning" /> At risk</span>
+      </div>
+    </OpsPanel>
+  )
+}
+
+// ── Workload ─────────────────────────────────────────────────────────────────
+
+export function WorkloadComparison({ data }: { data: CommandCenterData }) {
+  const rows = useMemo(() => {
+    return data.directory.rows
+      .map((row) => {
+        const assignments = data.matrix.find((entry) => entry.repId === row.repId)?.assignments ?? []
+        const allocation = assignments.reduce((sum, item) => sum + (item.allocation ?? 0), 0)
+        const contribution = assignments.reduce((sum, item) => sum + item.contribution, 0)
+        const capacity = row.capacity ?? null
+        return {
+          repId: row.repId,
+          repName: row.repName,
+          roleLabel: row.roleLabel,
+          completed: row.completedToday,
+          contribution,
+          allocation,
+          remaining: Math.max(0, allocation - contribution),
+          overdue: row.overdueTasks,
+          capacityUnits: capacity?.expectedUnits ?? null,
+          configured: capacity?.configured ?? false,
+          availableMinutes: capacity?.availableMinutes ?? null,
+        }
+      })
+      .sort((a, b) => b.completed - a.completed || a.repName.localeCompare(b.repName))
+  }, [data.directory.rows, data.matrix])
+
+  const max = Math.max(1, ...rows.flatMap((row) => [row.completed, row.allocation, row.capacityUnits ?? 0]))
+
+  return (
+    <OpsPanel>
+      <OpsPanelHeader
+        eyebrow="Workload"
+        title="Workload comparison"
+        hint="Completed activity versus personal allocations · the tick is the allocation, not a target"
+      />
+      {rows.length === 0 ? (
+        <div className="mt-4">
+          <OpsEmpty title="No people yet" body="Add people to compare their workload." />
+        </div>
+      ) : (
+        <>
+          <ul className="mt-3 space-y-0.5">
+            {rows.map((row) => (
+              <li key={row.repId}>
+                <OpsBarRow
+                  href={`/team/${row.repId}?tab=work`}
+                  label={row.repName}
+                  value={row.completed}
+                  max={max}
+                  allocation={row.allocation > 0 ? row.allocation : null}
+                  tone={row.overdue > 0 ? 'danger' : row.completed > 0 ? 'accent' : 'neutral'}
+                  valueLabel={`${row.completed} done`}
+                  hint={
+                    row.allocation > 0
+                      ? `${row.remaining} left · alloc ${row.allocation}`
+                      : row.configured
+                        ? `capacity ${row.capacityUnits ?? '—'}`
+                        : 'no allocation'
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 border-t border-ops-line/70 pt-3 text-[11px] text-ops-stone">
+            Estimated workload is not measured working time. Organization requirements are separate from these personal
+            allocations and are never summed with them.
+          </p>
+        </>
+      )}
+    </OpsPanel>
+  )
+}
+
+// ── Quality ──────────────────────────────────────────────────────────────────
+
+export function QualityPanel({ quality }: { quality: TeamQualitySummary | null }) {
+  const weekly = useMemo(() => {
+    if (!quality) return []
+    return quality.weekly.map((point) => ({
+      label: point.week.slice(5),
+      flagged: point.flagged,
+      reviewed: point.reviewed,
+    }))
+  }, [quality])
+
+  return (
+    <OpsPanel>
+      <OpsPanelHeader
+        eyebrow="Quality"
+        title="Message quality"
+        hint="Canonical review authority · no invented quality score"
+        action={
+          <Link href="/team/quality" className="inline-flex items-center gap-1 text-[12px] font-medium text-ops-graphite transition-colors hover:text-ops-ink">
+            Review messages <ChevronRight className="size-3.5" aria-hidden />
+          </Link>
+        }
+      />
+      {!quality ? (
+        <div className="mt-4">
+          <OpsEmpty title="Quality review unavailable" body="The message-quality authority could not be loaded. Nothing is shown as zero." />
+        </div>
+      ) : (
+        <>
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              { label: 'Open flags', value: quality.openFlags, tone: quality.openFlags > 0 ? 'danger' as OpsTone : 'neutral' as OpsTone },
+              { label: 'Reviewed decisions', value: quality.reviewedCount, tone: 'success' as OpsTone },
+              { label: 'Reviewable messages', value: quality.total, tone: 'neutral' as OpsTone },
+              {
+                label: 'Latest reviewed',
+                value: quality.reviewedCoveragePct === null ? '—' : `${quality.reviewedCoveragePct}%`,
+                tone: 'cobalt' as OpsTone,
+              },
+            ].map((item) => (
+              <div key={item.label} className="rounded-xl bg-ops-surface px-3 py-2.5 ring-1 ring-ops-line">
+                <p className="text-[11px] text-ops-stone">{item.label}</p>
+                <p className={cn('mt-1 text-[18px] font-medium leading-none tabular-nums', item.tone === 'danger' ? 'text-ops-danger' : item.tone === 'success' ? 'text-ops-success' : item.tone === 'cobalt' ? 'text-ops-cobalt' : 'text-ops-ink')}>
+                  {item.value}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-4">
+            <OpsActivityChart
+              data={weekly}
+              series={[
+                { key: 'flagged', name: 'Flagged', color: 'var(--ops-warning)' },
+                { key: 'reviewed', name: 'Reviewed', color: 'var(--ops-success)' },
+              ]}
+              height={140}
+              yLabel="Messages"
+              empty="No reviewed messages yet — flags and review decisions will appear here."
+            />
+          </div>
+
+          {quality.rows.length > 0 ? (
+            <ul className="mt-3 space-y-1.5">
+              {quality.rows.map((row) => (
+                <li key={row.id}>
+                  <Link
+                    href={row.href}
+                    className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-ops-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ops-accent/40"
+                  >
+                    <OpsAvatar name={row.repName ?? 'System'} size="xs" />
+                    <span className="min-w-0 flex-1 truncate text-[12px] text-ops-graphite">
+                      <span className="font-medium text-ops-ink">{row.repName ?? 'System'}</span> · {row.company}
+                    </span>
+                    {row.flagged ? <OpsChip tone="warning">Flagged</OpsChip> : row.reviewed ? <OpsChip tone="success">Reviewed</OpsChip> : <OpsChip>Unreviewed</OpsChip>}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <p className="mt-3 text-[11px] text-ops-stone">
+            “Latest reviewed” is the share of the 30 most recent messages carrying a review decision; it is not a score.
+          </p>
+        </>
+      )}
+    </OpsPanel>
+  )
+}

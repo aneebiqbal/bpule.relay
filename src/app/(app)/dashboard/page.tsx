@@ -84,7 +84,6 @@ export default async function TodayPage({
     return (
       <Suspense fallback={<DashboardShellSkeleton />}>
         <div className="space-y-6">
-          <NextActionBanner />
           <V4ManagerHome
             personal={repData}
             team={teamResult.data}
@@ -99,6 +98,7 @@ export default async function TodayPage({
             rangeTotals={teamResult.rangeTotals}
             organization={teamResult.organization}
             commercial={teamResult.commercial}
+            activityTimeline={teamResult.activityTimeline}
             now={renderedAt}
           />
         </div>

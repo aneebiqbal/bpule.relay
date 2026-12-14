@@ -28,6 +28,7 @@ export default async function TeamPage({
       tasks={data.tasks}
       options={data.options}
       overview={data.overview}
+      quality={data.quality}
       permissions={data.permissions}
       currentRepId={data.currentRepId}
       templates={data.templates}
