@@ -1,24 +1,31 @@
 'use client'
 
 /**
- * Relay Owner Today — a business-operations command center.
+ * Relay Owner Today — a high-density executive operations workspace.
  *
- * The first viewport answers six questions: how is the company performing, who
- * is working, what are they working on, what needs my attention, are we making
- * commercial progress, and is Relay operating. Every figure comes from the
- * canonical manager-home payload; the composition is deliberate (overview →
- * live operations → attention/commercial → activity), never a vertical stack of
- * identical panels. No second metric authority, no surveillance inference.
+ * The first viewport answers: what is happening, how much work is done, who is
+ * active, who needs attention, are we progressing commercially, and what do I
+ * do next. Every figure comes from the canonical manager-home payload; the
+ * composition is deliberate (executive strip → roster → activity → attention →
+ * commercial → feed), never a vertical stack of identical panels. Presence and
+ * operational state are shown as two distinct dimensions, and presence is never
+ * inferred from an open tab.
  */
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ChevronRight, Clock3 } from 'lucide-react'
+import {
+  AlertTriangle,
+  ChevronRight,
+  Clock3,
+  Inbox,
+  UserPlus,
+} from 'lucide-react'
 import { cn } from 'cn'
 import type { RepWorkspaceData } from '@/lib/rep-home/rep-workspace-data'
 import type { ManagerHomeTeamData } from '@/lib/team/manager-home-summary'
-import type { AttentionSignal } from '@/lib/team/attention-policy'
 import type { ManagerOverview, ManagerRepOverviewRow } from '@/lib/team/manager-overview'
+import type { ManagerActivityTimeline } from '@/lib/team/load-manager-home'
 import { OWNER_TODAY_RANGES, type OwnerTodayRange } from '@/lib/team/owner-today-range'
 import {
   actionDeepLink,
@@ -27,32 +34,51 @@ import {
   rankActions,
   relativeWait,
 } from '@/lib/rep-home/action-presentation'
-import {
-  V4Avatar,
-  V4Chip,
-  V4Empty,
-  V4Panel,
-  V4PanelHeader,
-  V4StatStrip,
-} from '@/components/v4/primitives'
-import { TeamTrendChart } from '@/components/operations/team-trend-chart'
-import type { TeamTrendPoint } from '@/lib/operations/team-trend'
+import { channelLabel } from '@/lib/profiles/channel'
 import { PageHeader } from '@/components/ui/page-header'
 import { TeamFollowUp } from '@/components/team/team-follow-up'
+import type { TeamTrendPoint } from '@/lib/operations/team-trend'
+import {
+  OpsActivityChart,
+  OpsAvatar,
+  OpsChip,
+  OpsDot,
+  OpsEmpty,
+  OpsEyebrow,
+  OpsMeter,
+  OpsPanel,
+  OpsPanelHeader,
+  OpsSegmented,
+  OpsStatStrip,
+  OpsStages,
+  type OpsTone,
+} from '@/components/ops/kit'
 
-// ── Work-state vocabulary ────────────────────────────────────────────────────
+// ── Vocabulary ───────────────────────────────────────────────────────────────
 
-type WorkState = {
-  label: string
-  tone: 'success' | 'warning' | 'danger' | 'info' | 'neutral'
-}
+type Presence = { tone: OpsTone; label: string; detail: string }
 
 /**
- * State is derived only from canonical records. "No recent activity" is never
- * reported as "idle"; an open tab is never reported as "working".
+ * Presence is a different dimension from the rep-day state: check-in and
+ * recorded activity only. An open browser tab is never evidence of work.
  */
-function workState(row: ManagerRepOverviewRow, isWorkingDay: boolean): WorkState {
-  if (row.availability === 'UNAVAILABLE') return { label: 'On leave', tone: 'info' }
+function presenceOf(row: ManagerRepOverviewRow, now: number, isWorkingDay: boolean): Presence {
+  if (row.availability === 'UNAVAILABLE') return { tone: 'cobalt', label: 'On leave', detail: 'Unavailable today' }
+  if (row.checkInAt && Number.isFinite(Date.parse(row.checkInAt))) {
+    return { tone: 'success', label: 'Checked in', detail: relativeWait(row.checkInAt, now) }
+  }
+  if (row.lastActivityAt && Number.isFinite(Date.parse(row.lastActivityAt))) {
+    const age = now - Date.parse(row.lastActivityAt)
+    if (age < 5 * 60_000) return { tone: 'accent', label: 'Active now', detail: 'Recorded just now' }
+    if (age < 60 * 60_000) return { tone: 'cobalt', label: 'Recently active', detail: relativeWait(row.lastActivityAt, now) }
+    return { tone: 'neutral', label: 'Last active', detail: relativeWait(row.lastActivityAt, now) }
+  }
+  return { tone: 'neutral', label: isWorkingDay ? 'Not checked in' : 'Not working', detail: 'No check-in recorded' }
+}
+
+/** Operational state — the canonical rep-day machine, independent of presence. */
+function operationalState(row: ManagerRepOverviewRow, isWorkingDay: boolean): { label: string; tone: OpsTone } {
+  if (row.availability === 'UNAVAILABLE') return { label: 'On leave', tone: 'cobalt' }
   switch (row.dayState) {
     case 'CLOSED':
       return { label: 'Closed', tone: 'neutral' }
@@ -67,23 +93,30 @@ function workState(row: ManagerRepOverviewRow, isWorkingDay: boolean): WorkState
     case 'CRITICAL':
       return { label: 'Critical', tone: 'danger' }
     case 'NOT_STARTED':
-      return isWorkingDay
-        ? { label: 'Not started', tone: 'neutral' }
-        : { label: 'Not working', tone: 'neutral' }
+      return { label: isWorkingDay ? 'Not started' : 'Not working', tone: 'neutral' }
     default:
       return { label: 'Unknown', tone: 'neutral' }
   }
 }
 
-const STATE_DOT: Record<WorkState['tone'], string> = {
-  success: 'bg-status-success',
-  warning: 'bg-status-warning',
-  danger: 'bg-status-danger',
-  info: 'bg-cobalt',
-  neutral: 'bg-stone/50',
+const CHANNEL_COLORS: Record<string, string> = {
+  linkedin: 'var(--ops-cobalt)',
+  upwork: 'var(--ops-success)',
+  email: 'var(--ops-warning)',
+  direct_apply: 'var(--ops-accent)',
+  easy_apply: 'var(--ops-danger)',
+  other: 'var(--ops-stone)',
 }
 
-/** Money with currency when known; raw number when the currency is unknown. */
+const CATEGORY_ICON: Record<string, string> = {
+  outreach: 'bg-ops-accent/10 text-ops-accent-ink',
+  conversation: 'bg-ops-cobalt/10 text-ops-cobalt',
+  pipeline: 'bg-ops-success/10 text-ops-success',
+  outcome: 'bg-ops-success/10 text-ops-success',
+  task: 'bg-ops-warning/10 text-ops-warning',
+  note: 'bg-ops-muted text-ops-graphite',
+}
+
 function formatMoney(value: number, currency: string | null): string {
   if (!currency) return String(value)
   try {
@@ -93,7 +126,6 @@ function formatMoney(value: number, currency: string | null): string {
   }
 }
 
-/** Time-only in the org zone; "—" when the instant is missing or invalid. */
 function formatTimeInTimezone(iso: string, timeZone: string): string {
   const ms = Date.parse(iso)
   if (!Number.isFinite(ms)) return '—'
@@ -109,30 +141,42 @@ function formatTimeInTimezone(iso: string, timeZone: string): string {
   }
 }
 
-/** A 00:00–23:59 policy is "all day", not a literal shift to print. */
 function isAllDayWorkday(start: string, end: string): boolean {
   return start.slice(0, 5) === '00:00' && end.slice(0, 5) >= '23:00'
 }
 
-function freshness(row: ManagerRepOverviewRow, now: number): string {
-  if (!row.lastActivityAt) return 'No activity recorded'
-  return relativeWait(row.lastActivityAt, now)
+function hourLabel(hour: number): string {
+  if (hour === 0) return '12a'
+  if (hour < 12) return `${hour}a`
+  if (hour === 12) return '12p'
+  return `${hour - 12}p`
 }
 
-// ── Executive overview ───────────────────────────────────────────────────────
+function localHourOf(iso: string, timeZone: string): number {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(iso))
+    return Number(parts.find((part) => part.type === 'hour')?.value ?? 0) % 24
+  } catch {
+    return 0
+  }
+}
 
-function ExecutiveOverview({
+// ── Executive strip ──────────────────────────────────────────────────────────
+
+function ExecutiveStrip({
   overview,
   team,
+  timeline,
+  trend,
   range,
-  rangeTotals,
   organization,
   commercial,
 }: {
   overview: ManagerOverview
   team: ManagerHomeTeamData
+  timeline: ManagerActivityTimeline | null
+  trend?: TeamTrendPoint[] | null
   range: OwnerTodayRange
-  rangeTotals: { replies: number; meetings: number; tasks: number }
   organization: { requirement: number; completed: number; remaining: number; available: boolean }
   commercial: {
     proposals: number
@@ -144,350 +188,520 @@ function ExecutiveOverview({
     available: boolean
   }
 }) {
-  const rows = overview.rows
-  const onLeave = rows.filter((row) => row.availability === 'UNAVAILABLE').length
-  const periodLabel =
-    range === 'today'
-      ? 'today'
-      : range === 'yesterday'
-        ? 'yesterday'
-        : range === 'week'
-          ? 'this week'
-          : 'this month'
-  const trendLabel = range === 'week' ? 'this week' : range === 'month' ? 'this month' : 'the last 14 days'
+  // Comparable comparison only: a 14-day window can be split into the most
+  // recent 7 days versus the 7 before. A 7- or 30-day window has no prior
+  // period, so no delta is invented.
+  const replyDelta = useMemo(() => {
+    if (!trend || trend.length < 14) return null
+    const recent = trend.slice(-7).reduce((sum, point) => sum + point.replies, 0)
+    const prior = trend.slice(-14, -7).reduce((sum, point) => sum + point.replies, 0)
+    if (prior === 0) return null
+    const diff = recent - prior
+    return `${diff >= 0 ? '▲' : '▼'} ${Math.abs(diff)} replies vs prior week`
+  }, [trend])
   const pct = overview.targetTotal > 0 ? Math.round((overview.targetCompleted / overview.targetTotal) * 100) : 0
+  const periodLabel =
+    range === 'today' ? 'today' : range === 'yesterday' ? 'yesterday' : range === 'week' ? 'this week' : 'this month'
+  const recent = timeline?.recent ?? { last60: team.activity.length, prev60: 0 }
+  const recentDelta =
+    timeline && recent.prev60 > 0
+      ? `${recent.last60 >= recent.prev60 ? '▲' : '▼'} ${Math.abs(recent.last60 - recent.prev60)} vs prior hour`
+      : undefined
 
   return (
     <section aria-label="Executive overview">
-      <V4Panel>
-        <V4PanelHeader
-          eyebrow="Executive overview"
-          title="Company performance"
-          hint={`Scope: managed team · business date ${overview.businessDate}`}
-          action={
-            <span className="inline-flex items-center gap-1.5 text-[11px] text-stone">
-              <Clock3 className="size-3.5" aria-hidden />
-              {team.workday
-                ? team.workday.isWorkingDay
-                  ? isAllDayWorkday(team.workday.start, team.workday.end)
-                    ? `Working day · ${Math.round(team.workday.progress * 100)}% elapsed`
-                    : `Workday ${team.workday.start.slice(0, 5)}–${team.workday.end.slice(0, 5)} · ${Math.round(team.workday.progress * 100)}% elapsed`
-                  : 'Non-working day'
-                : 'Operating calendar unavailable'}
+      <OpsPanel padded={false} className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ops-line/70 px-4 py-3 sm:px-5">
+          <div className="flex items-center gap-2">
+            <OpsEyebrow>Executive overview</OpsEyebrow>
+            <span className="hidden text-[11px] text-ops-stone sm:inline">
+              · {team.workday?.isWorkingDay ? 'working day' : 'non-working day'} · {overview.businessDate}
             </span>
-          }
-        />
-        <div className="mt-4 space-y-5">
-          <div>
-            <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.18em] text-stone">People</p>
-            <V4StatStrip
-              columns={5}
-              items={[
-                {
-                  key: 'scheduled',
-                  label: 'Scheduled today',
-                  value: overview.headcount,
-                  hint: 'managed team',
-                  href: '/team',
-                  definition: 'Reps on a managed team with a working day on the selected business date.',
-                },
-                {
-                  key: 'profilesCovered',
-                  label: 'Profiles covered',
-                  value: `${overview.covered} / ${overview.profileCount}`,
-                  hint: `${overview.missingCoverage} missing`,
-                  href: '/team',
-                  tone: overview.missingCoverage > 0 ? 'danger' : 'neutral',
-                  definition: 'Profiles in the full coverage plan with a seated primary operator, for the selected date. A different count from the people on shift.',
-                },
-                {
-                  key: 'working',
-                  label: 'Working now',
-                  value: `${overview.workingNow} / ${overview.headcount}`,
-                  hint: 'checked in and on pace',
-                  href: '/team',
-                  definition: 'Reps whose rep-day state is ACTIVE or READY_TO_CLOSE at the selected date.',
-                },
-                {
-                  key: 'attention',
-                  label: 'Need attention',
-                  value: overview.needsAttention,
-                  hint: `${overview.critical} critical`,
-                  href: '/team',
-                  tone: overview.needsAttention > 0 ? 'danger' : 'neutral',
-                  definition: 'Reps with at least one canonical attention signal (replies, follow-ups, overdue tasks, coverage).',
-                },
-                {
-                  key: 'leave',
-                  label: 'On leave',
-                  value: onLeave,
-                  hint: 'explicit availability',
-                  definition: 'Reps marked UNAVAILABLE for the business date in the availability authority.',
-                },
-              ]}
-            />
           </div>
-          <div className="border-t border-line/70 pt-5">
-            <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.18em] text-stone">Work</p>
-            <V4StatStrip
-              columns={5}
-              items={[
-                {
-                  key: 'completed',
-                  label: 'Completed today',
-                  value: overview.targetCompleted,
-                  hint: 'personal allocations',
-                  href: '/tasks?source=ASSIGNED&view=all',
-                  definition: 'Sum of completed daily-target units across managed reps for the selected date.',
-                },
-                {
-                  key: 'remaining',
-                  label: 'Remaining',
-                  value: overview.targetRemaining,
-                  hint: `${pct}% of personal target`,
-                  href: '/tasks?source=ASSIGNED&view=all',
-                  tone: overview.targetRemaining > 0 ? 'warning' : 'success',
-                  definition: 'Sum of (personal daily target − completed), floored at zero. Personal allocations only.',
-                },
-                {
-                  key: 'orgRequirement',
-                  label: 'Organization requirement',
-                  value: organization.available ? organization.remaining : '—',
-                  hint: organization.available ? `of ${organization.requirement} required` : 'Unavailable',
-                  href: '/admin/targets',
-                  tone: organization.available && organization.remaining > 0 ? 'warning' : 'success',
-                  definition: 'Targetable lanes across every account, from the canonical accountability ledger. A different population from personal allocations — the two are never summed.',
-                },
-                {
-                  key: 'overdue',
-                  label: 'Overdue tasks',
-                  value: overview.overdueTasks,
-                  href: '/tasks?view=overdue&source=ASSIGNED',
-                  tone: overview.overdueTasks > 0 ? 'danger' : 'neutral',
-                  definition: 'Open assigned tasks past their due date, as of the selected date close (past days) or now (today).',
-                },
-                {
-                  key: 'blocked',
-                  label: 'Blocked',
-                  value: overview.waitingTasks,
-                  href: '/tasks?source=ASSIGNED&view=all',
-                  tone: overview.waitingTasks > 0 ? 'warning' : 'neutral',
-                  definition: 'Open assigned tasks in the WAITING state.',
-                },
-              ]}
-            />
-          </div>
-          <div className="border-t border-line/70 pt-5">
-            <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.18em] text-stone">
-              Commercial · {periodLabel}
-            </p>
-            <V4StatStrip
-              columns={4}
-              items={[
-                {
-                  key: 'opportunities',
-                  label: 'Opportunities',
-                  value: overview.opportunities,
-                  hint: 'qualified open leads',
-                  href: '/opportunities',
-                  definition: 'Open leads qualified STRONG or WORTH_PURSUING for the selected date.',
-                },
-                {
-                  key: 'meetings',
-                  label: 'Meetings',
-                  value: overview.meetings,
-                  hint: 'booked today',
-                  href: '/reports/sales',
-                  definition: 'MEETING_BOOKED outcome events for the selected date.',
-                },
-                {
-                  key: 'wins',
-                  label: 'Wins',
-                  value: overview.wins,
-                  hint: 'contracts won',
-                  href: '/reports/revenue',
-                  definition: 'CLIENT_WON outcome events for the selected date.',
-                },
-                {
-                  key: 'proposals',
-                  label: 'Proposals',
-                  value: commercial.available ? commercial.proposals : '—',
-                  hint: commercial.available ? periodLabel : 'Unavailable',
-                  href: '/reports/activity',
-                  definition: 'Proposal prepared / applied / submitted action events in the period, across the managed team.',
-                },
-              ]}
-            />
-          </div>
-          <div className="border-t border-line/70 pt-5">
-            <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.18em] text-stone">
-              Revenue · last {commercial.windowDays} {commercial.windowDays === 1 ? 'day' : 'days'} by recording date
-            </p>
-            <V4StatStrip
-              columns={3}
-              items={[
-                {
-                  key: 'agreed',
-                  label: 'Agreed',
-                  value: commercial.available ? formatMoney(commercial.agreed, commercial.currency) : '—',
-                  hint: commercial.available ? 'contract value' : 'Unavailable',
-                  href: '/reports/revenue',
-                  definition: 'Sum of client_contracts.budget_earned for the managed team in the window. Never merged with collected.',
-                },
-                {
-                  key: 'invoiced',
-                  label: 'Invoiced',
-                  value: commercial.available ? formatMoney(commercial.invoiced, commercial.currency) : '—',
-                  hint: commercial.available ? 'invoiced amount' : 'Unavailable',
-                  href: '/reports/revenue',
-                  definition: 'Sum of client_contracts.invoiced_amount for the managed team in the window.',
-                },
-                {
-                  key: 'collected',
-                  label: 'Collected',
-                  value: commercial.available ? formatMoney(commercial.collected, commercial.currency) : '—',
-                  hint: commercial.available ? 'money collected' : 'Unavailable',
-                  href: '/reports/revenue',
-                  definition: 'Sum of client_contracts.collected_amount for the managed team in the window. Distinct from agreed.',
-                },
-              ]}
-            />
+          <span className="inline-flex items-center gap-1.5 text-[11px] text-ops-stone">
+            <Clock3 className="size-3.5" aria-hidden />
+            {team.workday
+              ? team.workday.isWorkingDay
+                ? isAllDayWorkday(team.workday.start, team.workday.end)
+                  ? `${Math.round(team.workday.progress * 100)}% of day elapsed`
+                  : `${team.workday.start.slice(0, 5)}–${team.workday.end.slice(0, 5)} · ${Math.round(team.workday.progress * 100)}% elapsed`
+                : 'Non-working day'
+              : 'Calendar unavailable'}
+          </span>
+        </div>
+        <div className="px-4 py-4 sm:px-5">
+          <OpsStatStrip
+            columns={6}
+            items={[
+              {
+                key: 'completion',
+                label: 'Daily completion',
+                value: `${pct}%`,
+                hint: `${overview.targetCompleted} of ${overview.targetTotal} assigned`,
+                href: '/tasks?source=ASSIGNED&view=all',
+                definition: 'Completed daily-target units versus personal allocations across the managed team.',
+              },
+              {
+                key: 'activity',
+                label: 'Recent activity',
+                value: recent.last60,
+                delta: recentDelta,
+                hint: 'operations, last hour',
+                href: '/team?tab=people',
+                tone: recent.last60 > 0 ? 'success' : 'neutral',
+                definition: 'Recorded operations in the last 60 minutes versus the hour before.',
+              },
+              {
+                key: 'coverage',
+                label: 'Profile coverage',
+                value: `${overview.covered} / ${overview.profileCount}`,
+                hint: `${overview.missingCoverage} missing`,
+                href: '/team?tab=profiles',
+                tone: overview.missingCoverage > 0 ? 'danger' : 'success',
+                definition: 'Profiles in the coverage plan with a seated primary operator.',
+              },
+              {
+                key: 'replies',
+                label: 'Client replies',
+                value: overview.rows.reduce((sum, row) => sum + row.repliesWaiting, 0),
+                hint: `${overview.commitments} follow-ups due`,
+                href: '/chats?view=waiting_all',
+                tone: overview.rows.reduce((sum, row) => sum + row.repliesWaiting, 0) > 0 ? 'warning' : 'neutral',
+                definition: 'Inbound client messages awaiting a reply across the managed team.',
+              },
+              {
+                key: 'overdue',
+                label: 'Overdue work',
+                value: overview.overdueTasks,
+                hint: `${overview.waitingTasks} blocked`,
+                href: '/tasks?view=overdue&source=ASSIGNED',
+                tone: overview.overdueTasks > 0 ? 'danger' : 'neutral',
+                definition: 'Open assigned tasks past due, plus tasks waiting on someone else.',
+              },
+              {
+                key: 'commercial',
+                label: 'Commercial progress',
+                value: overview.opportunities,
+                hint: `${overview.meetings} meetings · ${overview.wins} wins${replyDelta ? ` · ${replyDelta}` : ''}`,
+                href: '/opportunities',
+                definition: `Qualified open opportunities; commercial outcomes for ${periodLabel}.`,
+              },
+            ]}
+          />
+          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-ops-stone">
+            <span>
+              Organization requirement{' '}
+              <span className="font-medium tabular-nums text-ops-ink">
+                {organization.available ? `${organization.completed} / ${organization.requirement}` : '—'}
+              </span>
+              {organization.available && <span> · {organization.remaining} remaining</span>}
+            </span>
+            {commercial.available && (
+              <span>
+                Agreed <span className="font-medium tabular-nums text-ops-ink">{formatMoney(commercial.agreed, commercial.currency)}</span>
+                {' · '}Collected <span className="font-medium tabular-nums text-ops-ink">{formatMoney(commercial.collected, commercial.currency)}</span>
+              </span>
+            )}
           </div>
         </div>
-      </V4Panel>
+      </OpsPanel>
     </section>
   )
 }
 
-// ── Live team operations ─────────────────────────────────────────────────────
+// ── Team roster ──────────────────────────────────────────────────────────────
 
-function TeamOperations({
+function TeamRoster({
   rows,
   isWorkingDay,
   now,
-  timeZone,
 }: {
   rows: ManagerRepOverviewRow[]
   isWorkingDay: boolean
   now: number
-  timeZone: string
 }) {
+  const [filter, setFilter] = useState<'all' | 'attention' | 'inactive'>('all')
+  const visible = useMemo(() => {
+    if (filter === 'attention') return rows.filter((row) => row.overdue > 0 || row.repliesWaiting > 0 || row.commitments > 0)
+    if (filter === 'inactive') return rows.filter((row) => presenceOf(row, now, isWorkingDay).tone === 'neutral')
+    return rows
+  }, [rows, filter, now, isWorkingDay])
+
   return (
-    <section aria-label="Live team operations">
-      <V4Panel>
-        <V4PanelHeader
+    <section aria-label="Team operations">
+      <OpsPanel>
+        <OpsPanelHeader
           eyebrow="Live operations"
           title="Who is working"
-          hint="One row per person · state from canonical records, never an open tab"
+          hint={`${rows.length} people · presence and operational state are separate dimensions`}
           action={
-            <Link
-              href="/team"
-              className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink"
-            >
-              People directory <ChevronRight className="size-3.5" aria-hidden />
-            </Link>
+            <div className="flex items-center gap-3">
+              <OpsSegmented
+                size="sm"
+                label="Roster filter"
+                value={filter}
+                onChange={setFilter}
+                options={[
+                  { value: 'all', label: 'All' },
+                  { value: 'attention', label: 'Needs attention' },
+                  { value: 'inactive', label: 'No recent activity' },
+                ]}
+              />
+              <Link
+                href="/team"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-ops-graphite transition-colors hover:text-ops-ink"
+              >
+                People directory <ChevronRight className="size-3.5" aria-hidden />
+              </Link>
+            </div>
           }
         />
         {rows.length === 0 ? (
           <div className="mt-4">
-            <V4Empty compact title="No people on this team yet" body="Add people from Team → People to start." />
+            <OpsEmpty title="No people on this team yet" body="Add people from Team → People to start.">
+              <Link href="/team" className="inline-flex items-center gap-1.5 rounded-lg bg-ops-ink px-3 py-1.5 text-[12px] font-medium text-ops-canvas">
+                Open team <ChevronRight className="size-3.5" aria-hidden />
+              </Link>
+            </OpsEmpty>
           </div>
         ) : (
-          <div className="mt-4 overflow-x-auto rounded-xl ring-1 ring-line" tabIndex={0} role="region" aria-label="Team operations, horizontally scrollable">
-            <table className="w-full min-w-[1120px] border-collapse text-left">
-              <thead>
-                <tr className="border-b border-line text-[10px] uppercase tracking-[0.14em] text-stone">
-                  <th scope="col" className="px-3 py-2 font-medium">Person</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Work status</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Check-in</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Current work</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Profile</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">Today</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">Replies</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">Overdue</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">Quality</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Last activity</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => {
-                  const state = workState(row, isWorkingDay)
-                  return (
-                    <tr key={row.repId} className="border-b border-line/60 last:border-0 hover:bg-bone-raised/50">
-                      <td className="px-3 py-2.5">
-                        <Link href={`/team/${row.repId}`} className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40">
-                          <V4Avatar name={row.repName} size="sm" />
-                          <span className="min-w-0">
-                            <span className="block truncate text-[13px] font-medium text-ink">{row.repName}</span>
-                            <span className="block text-[10px] text-stone">{row.status}</span>
+          <>
+            <ul className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+              {visible.map((row) => {
+                const presence = presenceOf(row, now, isWorkingDay)
+                const state = operationalState(row, isWorkingDay)
+                const attention: Array<{ label: string; tone: OpsTone }> = []
+                if (row.repliesWaiting > 0) attention.push({ label: `${row.repliesWaiting} replies`, tone: 'warning' })
+                if (row.commitments > 0) attention.push({ label: `${row.commitments} follow-ups`, tone: 'warning' })
+                if (row.overdue > 0) attention.push({ label: `${row.overdue} overdue`, tone: 'danger' })
+                if ((row.qualityFlags ?? 0) > 0) attention.push({ label: `${row.qualityFlags} quality`, tone: 'warning' })
+                return (
+                  <li key={row.repId}>
+                    <Link
+                      href={`/team/${row.repId}`}
+                      className="group flex h-full flex-col rounded-xl bg-ops-surface p-3 ring-1 ring-ops-line transition-all hover:-translate-y-0.5 hover:ring-ops-ink/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ops-accent/50"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <OpsAvatar name={row.repName} size="md" presence={presence.tone === 'neutral' ? null : presence.tone} />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[13px] font-medium leading-tight text-ops-ink">{row.repName}</p>
+                          <p className="mt-0.5 text-[11px] leading-tight text-ops-stone">
+                            {row.primaryProfile ?? row.activeProfile ?? 'No profile'}
+                            {row.backupProfiles.length > 0 ? ` · +${row.backupProfiles.length} backup` : ''}
+                          </p>
+                        </div>
+                        <OpsChip tone={state.tone}>{state.label}</OpsChip>
+                      </div>
+
+                      <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-ops-graphite">
+                        <OpsDot tone={presence.tone} />
+                        <span className="font-medium text-ops-ink">{presence.label}</span>
+                        <span className="truncate text-ops-stone">· {presence.detail}</span>
+                      </div>
+
+                      <div className="mt-2.5">
+                        <div className="flex items-baseline justify-between text-[11px]">
+                          <span className="text-ops-stone">Today</span>
+                          <span className="tabular-nums text-ops-graphite">
+                            {row.target > 0 ? `${row.completed} / ${row.target}` : `${row.completed} done`}
                           </span>
-                        </Link>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <span className="inline-flex items-center gap-1.5 text-[12px] text-graphite">
-                          <span className={cn('size-1.5 rounded-full', STATE_DOT[state.tone])} aria-hidden />
-                          {state.label}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 text-[12px] tabular-nums text-graphite">
-                        {row.checkInAt ? formatTimeInTimezone(row.checkInAt, timeZone) : '—'}
-                      </td>
-                      <td className="max-w-[220px] px-3 py-2.5">
-                        <span className="block truncate text-[12px] text-graphite" title={row.currentWork ?? undefined}>
-                          {row.currentWork ?? '—'}
-                        </span>
-                      </td>
-                      <td className="max-w-[220px] px-3 py-2.5">
-                        <span className="block truncate text-[12px] text-graphite">
-                          {row.primaryProfile ?? row.activeProfile ?? 'No profile assigned'}
-                        </span>
-                        {row.backupProfiles.length > 0 && (
-                          <span className="block truncate text-[10px] text-stone">
-                            Backup: {row.backupProfiles.join(', ')}
+                        </div>
+                        <OpsMeter
+                          className="mt-1"
+                          value={row.completed}
+                          max={row.target > 0 ? row.target : Math.max(1, row.completed)}
+                          tone={row.target > 0 ? (row.completed >= row.target ? 'success' : row.completed > 0 ? 'accent' : 'neutral') : 'cobalt'}
+                          label={`${row.repName} today`}
+                        />
+                      </div>
+
+                      {row.currentWork ? (
+                        <p className="mt-2 truncate text-[11px] text-ops-graphite" title={row.currentWork}>
+                          <span className="text-ops-stone">Now:</span> {row.currentWork}
+                        </p>
+                      ) : null}
+
+                      <div className="mt-auto flex items-center justify-between gap-2 pt-2.5">
+                        {attention.length > 0 ? (
+                          <span className="flex flex-wrap gap-1">
+                            {attention.slice(0, 3).map((item) => (
+                              <OpsChip key={item.label} tone={item.tone}>
+                                {item.label}
+                              </OpsChip>
+                            ))}
                           </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5 text-right text-[12px] tabular-nums text-ink">
-                        {row.target > 0 ? `${row.completed} / ${row.target}` : '—'}
-                        {(row.requiredRemaining ?? 0) > 0 && row.target === 0 && (
-                          <span className="block text-[10px] text-status-warning">{row.requiredRemaining} required</span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5 text-right text-[12px] tabular-nums text-graphite">
-                        {row.repliesWaiting || '—'}
-                      </td>
-                      <td className={cn('px-3 py-2.5 text-right text-[12px] tabular-nums', row.overdue > 0 ? 'text-status-danger' : 'text-graphite')}>
-                        {row.overdue || '—'}
-                      </td>
-                      <td className="px-3 py-2.5 text-right text-[12px] tabular-nums">
-                        {(row.qualityFlags ?? 0) > 0 ? (
-                          <Link
-                            href={`/team/${row.repId}`}
-                            className="text-status-warning hover:underline"
-                            title="Open communication-quality flags"
-                          >
-                            {row.qualityFlags}
-                          </Link>
                         ) : (
-                          <span className="text-stone">—</span>
+                          <span className="text-[11px] text-ops-stone">Nothing outstanding</span>
                         )}
-                      </td>
-                      <td className="px-3 py-2.5 text-[11px] text-stone">{freshness(row, now)}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                        <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-ops-graphite transition-colors group-hover:text-ops-ink">
+                          Manage <ChevronRight className="size-3" aria-hidden />
+                        </span>
+                      </div>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+            {visible.length === 0 ? (
+              <p className="mt-3 text-[12px] text-ops-stone">No one matches this filter.</p>
+            ) : null}
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-ops-line/70 pt-3 text-[10px] text-ops-stone">
+              <span className="inline-flex items-center gap-1.5"><OpsDot tone="success" /> Checked in</span>
+              <span className="inline-flex items-center gap-1.5"><OpsDot tone="accent" /> Active now</span>
+              <span className="inline-flex items-center gap-1.5"><OpsDot tone="cobalt" /> Recently active · leave</span>
+              <span className="inline-flex items-center gap-1.5"><OpsDot tone="neutral" /> No recorded activity</span>
+            </div>
+          </>
         )}
-      </V4Panel>
+      </OpsPanel>
     </section>
   )
 }
 
-// ── Attention grouped by person ──────────────────────────────────────────────
+// ── Activity timeline ────────────────────────────────────────────────────────
 
-export function AttentionByPerson({
+function ActivityTimelinePanel({
+  team,
+  timeline,
+  timeZone,
+  now,
+}: {
+  team: ManagerHomeTeamData
+  timeline: ManagerActivityTimeline | null
+  timeZone: string
+  now: number
+}) {
+  const [mode, setMode] = useState<'channel' | 'prep'>('channel')
+  const [repId, setRepId] = useState('all')
+  const [channel, setChannel] = useState('all')
+  const [op, setOp] = useState<'all' | 'preparation' | 'execution'>('all')
+  const [selectedHour, setSelectedHour] = useState<number | null>(null)
+
+  const reps = useMemo(
+    () => [...new Set(team.activity.map((item) => item.actorName).filter((name): name is string => Boolean(name)))].sort(),
+    [team.activity],
+  )
+
+  const data = useMemo(() => {
+    if (!timeline) return []
+    // Per-rep channel attribution is not part of the hourly aggregate; filtering
+    // by a person therefore shows their total operations, honestly labelled,
+    // rather than inventing a channel split.
+    if (repId !== 'all') {
+      return timeline.hours.map((hour) => {
+        const value = hour.byRep[repId] ?? 0
+        return { label: hourLabel(hour.hour), hour: hour.hour, operations: value, total: value }
+      })
+    }
+    return timeline.hours.map((hour) => {
+      const point: Record<string, string | number> = { label: hourLabel(hour.hour), hour: hour.hour }
+      let total = 0
+      if (mode === 'channel') {
+        const channels = channel === 'all' ? timeline.channels : [channel]
+        for (const name of channels) {
+          point[name] = hour.byChannel[name] ?? 0
+          total += hour.byChannel[name] ?? 0
+        }
+      } else {
+        const prep = op === 'execution' ? 0 : hour.preparation
+        const exec = op === 'preparation' ? 0 : hour.execution
+        point.preparation = prep
+        point.execution = exec
+        total = prep + exec
+      }
+      point.total = total
+      return point
+    })
+  }, [timeline, mode, channel, repId, op])
+
+  const series = useMemo(() => {
+    if (repId !== 'all') {
+      return [{ key: 'operations', name: 'Operations', color: 'var(--ops-accent)' }]
+    }
+    if (mode === 'channel') {
+      const channels = channel === 'all' ? timeline?.channels ?? [] : [channel]
+      return channels.map((name) => ({
+        key: name,
+        name: channelLabel(name),
+        color: CHANNEL_COLORS[name] ?? 'var(--ops-stone)',
+      }))
+    }
+    return [
+      { key: 'preparation', name: 'Preparation', color: 'var(--ops-cobalt)' },
+      { key: 'execution', name: 'Human execution', color: 'var(--ops-accent)' },
+    ]
+  }, [mode, channel, timeline, repId])
+
+  const records = useMemo(() => {
+    if (selectedHour === null) return []
+    return team.activity.filter((item) => {
+      if (localHourOf(item.occurredAt, timeZone) !== selectedHour) return false
+      if (repId !== 'all' && item.actorName !== repId) return false
+      if (channel !== 'all' && item.channel !== channel) return false
+      return true
+    })
+  }, [team.activity, selectedHour, repId, channel, timeZone])
+
+  const total = data.reduce((sum, point) => sum + (Number(point.total) || 0), 0)
+
+  return (
+    <section aria-label="Activity throughout the day">
+      <OpsPanel>
+        <OpsPanelHeader
+          eyebrow="Activity"
+          title="When work happened"
+          hint="Recorded operations by hour · real event timestamps, never inferred working time"
+          action={
+            <OpsSegmented
+              size="sm"
+              label="Group activity by"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: 'channel', label: 'Channel' },
+                { value: 'prep', label: 'Preparation vs execution' },
+              ]}
+            />
+          }
+        />
+        {!timeline ? (
+          <div className="mt-4">
+            <OpsEmpty title="Activity timeline unavailable" body="The hourly aggregate could not be loaded. Nothing is shown as zero." />
+          </div>
+        ) : (
+          <>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <label className="sr-only" htmlFor="tl-employee">Filter by employee</label>
+              <select
+                id="tl-employee"
+                value={repId}
+                onChange={(event) => setRepId(event.target.value)}
+                className="h-8 rounded-lg bg-ops-surface px-2 text-[12px] text-ops-ink ring-1 ring-ops-line"
+              >
+                <option value="all">All employees</option>
+                {reps.map((name) => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+              </select>
+              <label className="sr-only" htmlFor="tl-channel">Filter by channel</label>
+              <select
+                id="tl-channel"
+                value={channel}
+                onChange={(event) => setChannel(event.target.value)}
+                className="h-8 rounded-lg bg-ops-surface px-2 text-[12px] text-ops-ink ring-1 ring-ops-line"
+              >
+                <option value="all">All channels</option>
+                {(timeline.channels.length ? timeline.channels : ['linkedin', 'upwork', 'email', 'other']).map((name) => (
+                  <option key={name} value={name}>{channelLabel(name)}</option>
+                ))}
+              </select>
+              {mode === 'prep' ? (
+                <label className="sr-only" htmlFor="tl-op">Filter by operation type</label>
+              ) : null}
+              {mode === 'prep' ? (
+                <select
+                  id="tl-op"
+                  value={op}
+                  onChange={(event) => setOp(event.target.value as 'all' | 'preparation' | 'execution')}
+                  className="h-8 rounded-lg bg-ops-surface px-2 text-[12px] text-ops-ink ring-1 ring-ops-line"
+                >
+                  <option value="all">All operation types</option>
+                  <option value="preparation">Preparation</option>
+                  <option value="execution">Human execution</option>
+                </select>
+              ) : null}
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-ops-stone">
+                Inspect hour
+                <select
+                  aria-label="Inspect records for an hour"
+                  value={selectedHour === null ? '' : String(selectedHour)}
+                  onChange={(event) => setSelectedHour(event.target.value === '' ? null : Number(event.target.value))}
+                  className="h-8 rounded-lg bg-ops-surface px-2 text-[12px] text-ops-ink ring-1 ring-ops-line"
+                >
+                  <option value="">None</option>
+                  {timeline.hours.map((hour) => (
+                    <option key={hour.hour} value={hour.hour}>
+                      {hourLabel(hour.hour)}–{hourLabel((hour.hour + 1) % 24)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span className="ml-auto text-[11px] tabular-nums text-ops-stone">
+                {total} operation{total === 1 ? '' : 's'} recorded
+              </span>
+            </div>
+
+            <div className="mt-4">
+              <OpsActivityChart
+                data={data}
+                series={series}
+                height={200}
+                yLabel="Operations"
+                empty="No operations match these filters for this business day."
+                onSelect={(hour) => setSelectedHour(hour)}
+              />
+            </div>
+            <p className="mt-2 text-[11px] text-ops-stone">
+              Select an hour to inspect the records behind it.{' '}
+              {timeline.recent.lastActivityAt
+                ? `Last recorded ${relativeWait(timeline.recent.lastActivityAt, now)}.`
+                : 'No operations recorded yet.'}
+            </p>
+
+            {selectedHour !== null ? (
+              <div className="mt-3 rounded-xl bg-ops-surface p-3 ring-1 ring-ops-line">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[12px] font-medium text-ops-ink">
+                    {hourLabel(selectedHour)}–{hourLabel((selectedHour + 1) % 24)} · {records.length} record{records.length === 1 ? '' : 's'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedHour(null)}
+                    className="text-[11px] font-medium text-ops-stone transition-colors hover:text-ops-ink"
+                  >
+                    Clear
+                  </button>
+                </div>
+                {records.length === 0 ? (
+                  <p className="mt-2 text-[12px] text-ops-stone">No individual records retained for this hour.</p>
+                ) : (
+                  <ul className="mt-2 space-y-1.5">
+                    {records.slice(0, 6).map((item) => (
+                      <li key={item.id} className="flex items-center gap-2 text-[12px]">
+                        <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-md', CATEGORY_ICON[item.category ?? 'note'])}>
+                          <Inbox className="size-3" aria-hidden />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-ops-graphite">
+                          <span className="font-medium text-ops-ink">{item.actorName ?? 'System'}</span> {item.label.toLowerCase()}
+                          {[item.company, item.profileName].filter(Boolean).join(' · ')}
+                        </span>
+                        <span className="shrink-0 text-[11px] tabular-nums text-ops-stone">
+                          {formatTimeInTimezone(item.occurredAt, timeZone)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : null}
+          </>
+        )}
+      </OpsPanel>
+    </section>
+  )
+}
+
+// ── Attention center ─────────────────────────────────────────────────────────
+
+const ATTENTION_BUCKETS: Array<{ key: string; label: string; categories: string[] }> = [
+  { key: 'client', label: 'Client replies', categories: ['REPLIES_WAITING'] },
+  { key: 'overdue', label: 'Overdue work', categories: ['TASKS_OVERDUE', 'FOLLOWUPS_OVERDUE'] },
+  { key: 'coverage', label: 'Profile coverage', categories: ['NO_PROFILE_ASSIGNMENT', 'PROFILE_BEHIND', 'PROFILE_NOT_STARTED'] },
+  { key: 'commercial', label: 'Commercial opportunities', categories: ['HIGH_PRIORITY_UNTOUCHED'] },
+  { key: 'pace', label: 'Pace & activity', categories: ['TARGET_AT_RISK', 'NO_ACTIVITY', 'UNASSIGNED_TASKS'] },
+]
+
+function AttentionCenter({
   team,
   reps = [],
   onCreated,
@@ -496,258 +710,282 @@ export function AttentionByPerson({
   reps?: Array<{ id: string; name: string }>
   onCreated?: () => void
 }) {
-  const grouped = useMemo(() => {
-    const byRep = new Map<string, AttentionSignal[]>()
-    for (const signal of team.attention) {
-      const list = byRep.get(signal.repId) ?? []
-      list.push(signal)
-      byRep.set(signal.repId, list)
-    }
-    return [...byRep.entries()]
-      .map(([repId, signals]) => ({
-        repId,
-        repName: signals[0]?.repName ?? 'Unknown',
-        signals: [...signals].sort((a, b) => {
-          const rank = { critical: 0, attention: 1, normal: 2 }
-          return rank[a.severity] - rank[b.severity]
-        }),
-      }))
-      .sort((a, b) => {
-        const rank = (group: { signals: AttentionSignal[] }) =>
-          Math.min(...group.signals.map((s) => (s.severity === 'critical' ? 0 : s.severity === 'attention' ? 1 : 2)))
-        return rank(a) - rank(b) || b.signals.length - a.signals.length || a.repName.localeCompare(b.repName)
-      })
+  const [expanded, setExpanded] = useState(false)
+  const buckets = useMemo(() => {
+    return ATTENTION_BUCKETS.map((bucket) => ({
+      ...bucket,
+      signals: team.attention.filter((signal) => bucket.categories.includes(signal.category)),
+    })).filter((bucket) => bucket.signals.length > 0)
   }, [team.attention])
-
-  const overdue = useMemo(
-    () => (team.metrics.followUpsOverdue ?? 0),
-    [team.metrics.followUpsOverdue],
-  )
+  const total = buckets.reduce((sum, bucket) => sum + bucket.signals.length, 0)
+  const shown = expanded ? buckets : buckets.slice(0, 4)
+  const hidden = total - shown.reduce((sum, bucket) => sum + bucket.signals.length, 0)
 
   return (
-    <section aria-label="Who needs attention">
-      <V4Panel>
-        <V4PanelHeader
+    <section aria-label="Attention center">
+      <OpsPanel>
+        <OpsPanelHeader
           eyebrow="Attention"
           title="What needs my attention"
-          hint={`${grouped.length} ${grouped.length === 1 ? 'person' : 'people'} · one row per person, not per signal`}
+          hint={`${total} issue${total === 1 ? '' : 's'} grouped by business consequence`}
           action={
-            reps.length > 0 ? (
-              <TeamFollowUp reps={reps} label="Add follow-up" onCreated={onCreated} />
-            ) : undefined
+            reps.length > 0 ? <TeamFollowUp reps={reps} label="Add follow-up" onCreated={onCreated} /> : undefined
           }
         />
-        {grouped.length === 0 ? (
+        {total === 0 ? (
           <div className="mt-4">
-            <V4Empty compact title="Team is on track" body="No overdue replies, follow-ups, tasks or coverage gaps need attention." />
+            <OpsEmpty title="Team is on track" body="No overdue replies, follow-ups, tasks, coverage gaps or stalled opportunities." />
           </div>
         ) : (
-          <ul className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
-            {grouped.map((group) => {
-              const primary = group.signals[0]
-              return (
-                <li key={group.repId} className="flex items-start gap-3 px-4 py-3">
-                  <V4Avatar name={group.repName} size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <Link
-                        href={`/team/${group.repId}`}
-                        className="text-[13px] font-medium text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-                      >
-                        {group.repName}
-                      </Link>
-                      <V4Chip tone={primary.severity === 'critical' ? 'danger' : 'warning'}>{primary.severity}</V4Chip>
+          <>
+            <ul className="mt-4 space-y-2.5">
+              {shown.map((bucket) => {
+                const worst = bucket.signals.some((signal) => signal.severity === 'critical') ? 'danger' : 'warning'
+                return (
+                  <li key={bucket.key} className="rounded-xl bg-ops-surface p-3 ring-1 ring-ops-line">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="inline-flex items-center gap-2 text-[12px] font-medium text-ops-ink">
+                        <OpsDot tone={worst} />
+                        {bucket.label}
+                      </p>
+                      <span className="text-[11px] tabular-nums text-ops-stone">
+                        {bucket.signals.length} item{bucket.signals.length === 1 ? '' : 's'}
+                      </span>
                     </div>
-                    <ul className="mt-1 space-y-0.5">
-                      {group.signals.map((signal) => (
-                        <li key={`${signal.category}-${signal.repId}`} className="text-[12px] text-graphite">
-                          {signal.reason}
+                    <ul className="mt-2 space-y-1">
+                      {bucket.signals.slice(0, expanded ? undefined : 2).map((signal) => (
+                        <li key={`${signal.category}-${signal.repId}`}>
+                          <Link
+                            href={signal.href}
+                            className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-[12px] transition-colors hover:bg-ops-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ops-accent/40"
+                          >
+                            <span className="min-w-0">
+                              <span className="font-medium text-ops-ink">{signal.repName}</span>
+                              <span className="text-ops-graphite"> · {signal.reason}</span>
+                            </span>
+                            <ChevronRight className="size-3.5 shrink-0 text-ops-stone" aria-hidden />
+                          </Link>
                         </li>
                       ))}
                     </ul>
-                  </div>
-                  <Link
-                    href={primary.href}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-bone px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
-                  >
-                    {primary.category === 'FOLLOWUPS_OVERDUE' ? 'Follow up' : 'Open'}
-                    <ChevronRight className="size-3" aria-hidden />
-                  </Link>
-                </li>
-              )
-            })}
-          </ul>
+                    {bucket.signals.length > 2 && !expanded ? (
+                      <p className="mt-1 px-2 text-[11px] text-ops-stone">
+                        +{bucket.signals.length - 2} more in this group
+                      </p>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>
+            {total > 2 ? (
+              <button
+                type="button"
+                onClick={() => setExpanded((value) => !value)}
+                className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-ops-graphite transition-colors hover:text-ops-ink"
+              >
+                {expanded ? 'Show less' : `Show all ${total} issues`}
+                <ChevronRight className={cn('size-3.5 transition-transform', expanded && 'rotate-90')} aria-hidden />
+              </button>
+            ) : null}
+            {hidden > 0 && !expanded ? null : null}
+          </>
         )}
-        {overdue > 0 && (
-          <p className="mt-3 text-[11px] text-stone">
-            {overdue} overdue follow-up{overdue === 1 ? '' : 's'} across the team. Follow-ups are client commitments, not raw volume.
-          </p>
-        )}
-      </V4Panel>
+      </OpsPanel>
     </section>
   )
 }
 
-// ── Commercial health ────────────────────────────────────────────────────────
+// ── Commercial ───────────────────────────────────────────────────────────────
 
-function CommercialHealth({
+function CommercialPanel({
   overview,
-  trend,
-  rangeTotals,
   range,
+  rangeTotals,
+  commercial,
 }: {
   overview: ManagerOverview
-  trend?: TeamTrendPoint[] | null
-  rangeTotals: { replies: number; meetings: number; tasks: number }
   range: OwnerTodayRange
+  rangeTotals: { replies: number; meetings: number; tasks: number }
+  commercial: {
+    proposals: number
+    agreed: number
+    invoiced: number
+    collected: number
+    currency: string | null
+    windowDays: number
+    available: boolean
+  }
 }) {
-  const rangeLabel = range === 'week' ? 'this week' : range === 'month' ? 'this month' : 'last 14 days'
+  const periodLabel = range === 'week' ? 'this week' : range === 'month' ? 'this month' : range === 'yesterday' ? 'yesterday' : 'today'
+  const hasOutcome =
+    overview.opportunities > 0 || overview.meetings > 0 || overview.wins > 0 || (commercial.available && commercial.proposals > 0)
   return (
-    <section aria-label="Commercial health">
-      <V4Panel>
-        <V4PanelHeader
+    <section aria-label="Commercial progress">
+      <OpsPanel>
+        <OpsPanelHeader
           eyebrow="Commercial"
-          title="Commercial health"
-          hint="Qualified opportunities, meetings and wins"
+          title="Commercial progress"
+          hint={`Qualified opportunities and outcomes · ${periodLabel}`}
           action={
-            <Link
-              href="/opportunities"
-              className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink"
-            >
+            <Link href="/opportunities" className="inline-flex items-center gap-1 text-[12px] font-medium text-ops-graphite transition-colors hover:text-ops-ink">
               Opportunities <ChevronRight className="size-3.5" aria-hidden />
             </Link>
           }
         />
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          {[
-            { label: 'Opportunities', value: overview.opportunities, href: '/opportunities' },
-            { label: 'Meetings', value: overview.meetings, href: '/reports/sales' },
-            { label: 'Wins', value: overview.wins, href: '/reports/revenue' },
-          ].map((item) => (
-            <Link
-              key={item.label}
-              href={item.href}
-              className="rounded-lg bg-bone-raised px-3 py-2 ring-1 ring-line transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-            >
-              <span className="block text-[11px] text-graphite">{item.label}</span>
-              <span className="mt-0.5 block text-[18px] font-light tabular-nums text-ink">{item.value}</span>
-            </Link>
-          ))}
-        </div>
-        <div className="mt-4 border-t border-line/70 pt-4">
-          <p className="mb-2 text-[11px] text-stone">Events per day · replies, meetings and completed tasks</p>
-          {trend && trend.length > 0 ? (
-            <TeamTrendChart data={trend} />
-          ) : (
-            <p className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-[13px] text-graphite">
-              No team activity recorded in this period.
+        {hasOutcome ? (
+          <>
+            <div className="mt-4">
+              <OpsStages
+                label="Commercial stages"
+                stages={[
+                  { label: 'Opportunities', value: overview.opportunities, tone: 'cobalt' },
+                  { label: 'Proposals', value: commercial.available ? commercial.proposals : 0, tone: 'accent' },
+                  { label: 'Meetings', value: overview.meetings, tone: 'cobalt' },
+                  { label: 'Wins', value: overview.wins, tone: 'success' },
+                ]}
+              />
+            </div>
+            {commercial.available ? (
+              <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-ops-line/70 pt-4">
+                {[
+                  { label: 'Agreed', value: formatMoney(commercial.agreed, commercial.currency) },
+                  { label: 'Invoiced', value: formatMoney(commercial.invoiced, commercial.currency) },
+                  { label: 'Collected', value: formatMoney(commercial.collected, commercial.currency) },
+                ].map((item) => (
+                  <div key={item.label}>
+                    <dt className="text-[11px] text-ops-stone">{item.label}</dt>
+                    <dd className="mt-0.5 text-[15px] font-medium tabular-nums text-ops-ink">{item.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
+            <p className="mt-3 text-[11px] text-ops-stone">
+              {periodLabel}: {rangeTotals.replies} replies · {rangeTotals.meetings} meetings · {rangeTotals.tasks} tasks completed.
             </p>
-          )}
-        </div>
-        <p className="mt-3 text-[11px] text-stone">
-          {rangeLabel}: {rangeTotals.replies} replies · {rangeTotals.meetings} meetings · {rangeTotals.tasks} tasks completed.
-          Agreed and collected revenue are not tracked here — see Revenue.
-        </p>
-      </V4Panel>
+          </>
+        ) : (
+          <div className="mt-4">
+            <OpsEmpty
+              title="No commercial outcomes in this period"
+              body="Qualified opportunities, submitted proposals, booked meetings and wins will appear here as they are recorded."
+            >
+              <Link href="/opportunities" className="inline-flex items-center gap-1 rounded-lg bg-ops-ink px-2.5 py-1.5 text-[11px] font-medium text-ops-canvas">
+                Review opportunities <ChevronRight className="size-3" aria-hidden />
+              </Link>
+            </OpsEmpty>
+          </div>
+        )}
+      </OpsPanel>
     </section>
   )
 }
 
-// ── Activity stream ──────────────────────────────────────────────────────────
+// ── Activity feed ────────────────────────────────────────────────────────────
 
-function ActivityStream({ team, now }: { team: ManagerHomeTeamData; now: number }) {
+function ActivityFeed({ team, now }: { team: ManagerHomeTeamData; now: number }) {
   const [actor, setActor] = useState('all')
+  const [channel, setChannel] = useState('all')
   const [category, setCategory] = useState('all')
+  const actors = useMemo(() => [...new Set(team.activity.map((item) => item.actorName).filter((name): name is string => Boolean(name)))].sort(), [team.activity])
+  const channels = useMemo(() => [...new Set(team.activity.map((item) => item.channel).filter((value): value is string => Boolean(value)))].sort(), [team.activity])
+  const categories = useMemo(() => [...new Set(team.activity.map((item) => item.category).filter((value): value is string => Boolean(value)))].sort(), [team.activity])
 
-  const actors = useMemo(
-    () => [...new Set(team.activity.map((item) => item.actorName).filter((name): name is string => Boolean(name)))].sort(),
-    [team.activity],
-  )
-  const categories = useMemo(
-    () => [...new Set(team.activity.map((item) => item.category).filter((value): value is string => Boolean(value)))].sort(),
-    [team.activity],
-  )
-  const items = useMemo(
-    () =>
-      team.activity.filter((item) => {
-        if (actor !== 'all' && item.actorName !== actor) return false
-        if (category !== 'all' && item.category !== category) return false
-        return true
-      }),
-    [team.activity, actor, category],
-  )
+  const items = useMemo(() => team.activity.filter((item) => {
+    if (actor !== 'all' && item.actorName !== actor) return false
+    if (channel !== 'all' && item.channel !== channel) return false
+    if (category !== 'all' && item.category !== category) return false
+    return true
+  }), [team.activity, actor, channel, category])
 
-  const select =
-    'h-8 rounded-lg border border-line bg-bone px-2 text-[12px] text-ink disabled:opacity-50'
+  const grouped = useMemo(() => {
+    // Related sequence: same actor and same company within 10 minutes.
+    const out: Array<{ key: string; items: typeof items }> = []
+    for (const item of items) {
+      const last = out[out.length - 1]
+      const prev = last?.items[last.items.length - 1]
+      if (
+        prev &&
+        prev.actorId && prev.actorId === item.actorId &&
+        prev.company && prev.company === item.company &&
+        Math.abs(Date.parse(prev.occurredAt) - Date.parse(item.occurredAt)) <= 10 * 60_000
+      ) {
+        last.items.push(item)
+      } else {
+        out.push({ key: item.id, items: [item] })
+      }
+    }
+    return out.slice(0, 8)
+  }, [items])
+
+  const select = 'h-8 rounded-lg bg-ops-surface px-2 text-[12px] text-ops-ink ring-1 ring-ops-line'
 
   return (
-    <section aria-label="Organization activity">
-      <V4Panel>
-        <V4PanelHeader
+    <section aria-label="Recent activity">
+      <OpsPanel>
+        <OpsPanelHeader
           eyebrow="Activity"
           title="What happened recently"
           hint="Canonical operational events · AI preparation and human execution are labelled by the record"
           action={
-            <span className="text-[11px] text-stone">
-              {items.length} of {team.activity.length} events
-            </span>
+            <Link href="/team?tab=people" className="inline-flex items-center gap-1 text-[12px] font-medium text-ops-graphite transition-colors hover:text-ops-ink">
+              Full history <ChevronRight className="size-3.5" aria-hidden />
+            </Link>
           }
         />
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <label className="sr-only" htmlFor="activity-actor">Filter by employee</label>
-          <select id="activity-actor" className={select} value={actor} onChange={(event) => setActor(event.target.value)}>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <label className="sr-only" htmlFor="feed-actor">Filter by employee</label>
+          <select id="feed-actor" className={select} value={actor} onChange={(event) => setActor(event.target.value)}>
             <option value="all">All employees</option>
-            {actors.map((name) => (
-              <option key={name} value={name}>{name}</option>
-            ))}
+            {actors.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
-          <label className="sr-only" htmlFor="activity-category">Filter by event type</label>
-          <select id="activity-category" className={select} value={category} onChange={(event) => setCategory(event.target.value)}>
-            <option value="all">All event types</option>
-            {categories.map((name) => (
-              <option key={name} value={name}>{name}</option>
-            ))}
+          <label className="sr-only" htmlFor="feed-channel">Filter by channel</label>
+          <select id="feed-channel" className={select} value={channel} onChange={(event) => setChannel(event.target.value)}>
+            <option value="all">All channels</option>
+            {channels.map((name) => <option key={name} value={name}>{channelLabel(name)}</option>)}
           </select>
+          <label className="sr-only" htmlFor="feed-category">Filter by operation</label>
+          <select id="feed-category" className={select} value={category} onChange={(event) => setCategory(event.target.value)}>
+            <option value="all">All operations</option>
+            {categories.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+          <span className="ml-auto text-[11px] tabular-nums text-ops-stone">{items.length} events</span>
         </div>
-        {items.length === 0 ? (
+        {grouped.length === 0 ? (
           <div className="mt-4">
-            <V4Empty compact title="No events match" body="Broaden the filters, or the team has not recorded operational activity yet." />
+            <OpsEmpty title="No events match" body="Broaden the filters, or the team has not recorded operational activity yet." />
           </div>
         ) : (
-          <ul className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
-            {items.map((item) => {
+          <ul className="mt-4 divide-y divide-ops-line/70 overflow-hidden rounded-xl bg-ops-surface ring-1 ring-ops-line">
+            {grouped.map((group) => {
+              const primary = group.items[0]
               const body = (
                 <>
-                  <V4Avatar name={item.actorName ?? 'System'} size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[13px] text-ink">
-                      <span className="font-medium">{item.actorName ?? 'System'}</span>
-                      <span className="text-graphite"> {item.label.toLowerCase()}</span>
-                    </p>
-                    <p className="mt-0.5 truncate text-[12px] text-graphite">
-                      {[item.company, item.profileName, item.channel].filter(Boolean).join(' · ') || item.detail}
-                    </p>
-                  </div>
-                  <span suppressHydrationWarning className="shrink-0 text-[11px] tabular-nums text-stone">
-                    {relativeWait(item.occurredAt, now)}
+                  <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', CATEGORY_ICON[primary.category ?? 'note'])}>
+                    <Inbox className="size-3.5" aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] text-ops-ink">
+                      <span className="font-medium">{primary.actorName ?? 'System'}</span>{' '}
+                      <span className="text-ops-graphite">{primary.label.toLowerCase()}</span>
+                      {group.items.length > 1 ? (
+                        <OpsChip tone="accent" className="ml-2">{group.items.length} related</OpsChip>
+                      ) : null}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[12px] text-ops-graphite">
+                      {[primary.company, primary.profileName, primary.channel ? channelLabel(primary.channel) : null].filter(Boolean).join(' · ') || primary.detail}
+                    </span>
+                  </span>
+                  <span suppressHydrationWarning className="shrink-0 text-[11px] tabular-nums text-ops-stone">
+                    {relativeWait(primary.occurredAt, now)}
                   </span>
                 </>
               )
-              // A row with no record link is still an honest event, but it is not
-              // a dead control: render it as text rather than a link to '#'.
-              if (!item.href) {
-                return (
-                  <li key={item.id} className="flex items-start gap-3 px-4 py-3">
-                    {body}
-                  </li>
-                )
+              if (!primary.href) {
+                return <li key={group.key} className="flex items-start gap-3 px-4 py-3">{body}</li>
               }
               return (
-                <li key={item.id}>
-                  <Link
-                    href={item.href}
-                    className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-bone-raised/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-                  >
+                <li key={group.key}>
+                  <Link href={primary.href} className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-ops-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ops-accent/40">
                     {body}
                   </Link>
                 </li>
@@ -755,82 +993,53 @@ function ActivityStream({ team, now }: { team: ManagerHomeTeamData; now: number 
             })}
           </ul>
         )}
-      </V4Panel>
+      </OpsPanel>
     </section>
   )
 }
 
-// ── Personal next actions ────────────────────────────────────────────────────
+// ── Personal next actions (compact) ──────────────────────────────────────────
 
-function PersonalNextActions({ personal, now }: { personal: RepWorkspaceData; now: number }) {
+function PersonalNextActions({ personal }: { personal: RepWorkspaceData }) {
   const ranked = useMemo(() => rankActions(personal.allActions ?? []), [personal.allActions])
   const doNext = ranked.slice(0, 3)
   return (
     <section aria-label="My next actions">
-      <V4Panel>
-        <V4PanelHeader
+      <OpsPanel>
+        <OpsPanelHeader
           eyebrow="My work"
           title="Your next actions"
-          hint="Across your active profiles"
+          hint="Secondary to the organization"
           action={
-            <Link
-              href="/chats?scope=me"
-              className="inline-flex items-center gap-1 text-[12px] font-medium text-graphite transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-            >
+            <Link href="/chats?scope=me" className="inline-flex items-center gap-1 text-[12px] font-medium text-ops-graphite transition-colors hover:text-ops-ink">
               My inbox <ChevronRight className="size-3.5" aria-hidden />
             </Link>
           }
         />
-        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {[
-            { label: 'Replies waiting', value: personal.day?.repliesWaiting ?? 0, href: '/chats?view=waiting_me&scope=me' },
-            { label: 'Waiting on clients', value: personal.day?.waitingOnClient ?? 0, href: '/chats?view=waiting_them&scope=me' },
-            { label: 'Follow-ups due', value: personal.day?.followUpsDue ?? 0, href: '/chats?view=followups&scope=me' },
-          ].map((metric) => (
-            <Link
-              key={metric.label}
-              href={metric.href}
-              className="flex items-baseline justify-between gap-2 rounded-lg bg-bone-raised px-3 py-2 ring-1 ring-line transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
-            >
-              <span className="text-[11px] text-graphite">{metric.label}</span>
-              <span className="text-[18px] font-light tabular-nums text-ink">{metric.value}</span>
-            </Link>
-          ))}
-        </div>
         {doNext.length > 0 ? (
-          <ol className="mt-4 divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
-            {doNext.map((task, i) => (
-              <li key={`${task.id}-${i}`}>
+          <ol className="mt-3 space-y-1.5">
+            {doNext.map((task, index) => (
+              <li key={`${task.id}-${index}`}>
                 <Link
                   href={actionDeepLink(task)}
-                  className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40"
+                  className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-ops-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ops-accent/40"
                 >
-                  <span className="w-6 shrink-0 pt-0.5 text-[11px] font-medium tabular-nums text-stone">
-                    {String(i + 1).padStart(2, '0')}
+                  <span className="w-5 shrink-0 text-[11px] font-medium tabular-nums text-ops-stone">{String(index + 1).padStart(2, '0')}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-medium text-ops-ink">{task.title}</span>
+                    <span className="block truncate text-[11px] text-ops-stone">{humanWhyNow(task)}</span>
                   </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-medium text-ink">{task.title}</p>
-                    <p className="mt-0.5 truncate text-[12px] text-graphite">{humanWhyNow(task)}</p>
-                    {task.createdAt && (
-                      <p suppressHydrationWarning className="mt-0.5 text-[11px] text-stone">
-                        {relativeWait(task.createdAt, now)}
-                      </p>
-                    )}
-                  </div>
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-solid px-2 py-1 text-[11px] font-medium text-on-solid">
-                    {primaryCtaLabel(task)}
-                    <ChevronRight className="size-3" aria-hidden />
-                  </span>
+                  <OpsChip tone="accent">{primaryCtaLabel(task)}</OpsChip>
                 </Link>
               </li>
             ))}
           </ol>
         ) : (
-          <div className="mt-4">
-            <V4Empty compact title="You're clear personally" body="Team attention above is the priority." />
+          <div className="mt-3">
+            <OpsEmpty title="You're clear personally" body="Team attention is the priority." />
           </div>
         )}
-      </V4Panel>
+      </OpsPanel>
     </section>
   )
 }
@@ -853,7 +1062,7 @@ export function V4ManagerHome({
   overview,
   reps = [],
   businessDate,
-  trend = null,
+  trend,
   range = 'today',
   rangeTotals = { replies: 0, meetings: 0, tasks: 0 },
   organization = { requirement: 0, completed: 0, remaining: 0, available: false },
@@ -866,22 +1075,17 @@ export function V4ManagerHome({
     windowDays: 1,
     available: false,
   },
+  activityTimeline = null,
   now = 0,
 }: {
   personal: RepWorkspaceData
   team: ManagerHomeTeamData
   error?: boolean
-  /** Server-computed in the viewer's timezone so SSR and hydration agree. */
   greeting: string
-  /** Org timezone — the one zone the server and client both render in. */
   timeZone?: string
-  /** The 30-second team overview. Omitted on the QA harness. */
   overview?: ManagerOverview
-  /** Assignable reps for reassign and follow-ups. */
   reps?: Array<{ id: string; name: string }>
-  /** Selected business date (YYYY-MM-DD). */
   businessDate?: string
-  /** Canonical team trend; null when the aggregate is unavailable. */
   trend?: TeamTrendPoint[] | null
   range?: OwnerTodayRange
   rangeTotals?: { replies: number; meetings: number; tasks: number }
@@ -895,16 +1099,12 @@ export function V4ManagerHome({
     windowDays: number
     available: boolean
   }
-  /** Server render instant; keeps overdue classification stable across hydration. */
+  activityTimeline?: ManagerActivityTimeline | null
   now?: number
 }) {
   const router = useRouter()
   const [lastRefresh, setLastRefresh] = useState<number | null>(null)
 
-  // Bounded polling: refresh the server-rendered dashboard every 60s so new
-  // recorded operations appear without a full page load. No websocket, no
-  // invisible surveillance — only the same canonical reads the page already
-  // performs. A failed refresh keeps the last good render.
   useEffect(() => {
     const id = setInterval(() => {
       router.refresh()
@@ -930,9 +1130,10 @@ export function V4ManagerHome({
   }
 
   const isWorkingDay = team.workday?.isWorkingDay ?? true
+  const zone = timeZone ?? 'UTC'
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="Today"
         title={`Good ${greeting}, ${personal.rep.name.split(' ')[0]}`}
@@ -943,23 +1144,23 @@ export function V4ManagerHome({
           </>
         }
         meta={
-          <span className="inline-flex items-center gap-1.5 text-[12px] text-graphite">
-            <span className="text-stone">Business date</span>
-            <span className="font-medium text-ink">{businessDate || '—'}</span>
-            {timeZone ? <span className="text-stone">· {timeZone}</span> : null}
-            <span className="text-stone">
+          <span className="inline-flex flex-wrap items-center gap-1.5 text-[12px] text-ops-graphite">
+            <span className="text-ops-stone">Business date</span>
+            <span className="font-medium text-ops-ink">{businessDate || '—'}</span>
+            <span className="text-ops-stone">· {zone}</span>
+            <span className="text-ops-stone">
               · auto-refresh 60s
-              {lastRefresh ? ` · updated ${formatTimeInTimezone(new Date(lastRefresh).toISOString(), timeZone ?? 'UTC')}` : ''}
+              {lastRefresh ? ` · updated ${formatTimeInTimezone(new Date(lastRefresh).toISOString(), zone)}` : ''}
             </span>
           </span>
         }
         action={
           <>
-            <label className="inline-flex items-center gap-1.5 text-[12px] text-graphite">
+            <label className="inline-flex items-center gap-1.5 text-[12px] text-ops-graphite">
               <span>Period</span>
               <select
                 aria-label="Period"
-                className="h-9 rounded-lg border border-line bg-bone-raised px-2 text-[12px] text-ink"
+                className="h-9 rounded-lg bg-ops-surface px-2 text-[12px] text-ops-ink ring-1 ring-ops-line"
                 value={range}
                 onChange={(event) => selectRange(event.target.value)}
               >
@@ -968,82 +1169,71 @@ export function V4ManagerHome({
                 ))}
               </select>
             </label>
-            {businessDate && (
-              <label className="inline-flex items-center gap-1.5 text-[12px] text-graphite">
+            {businessDate ? (
+              <label className="inline-flex items-center gap-1.5 text-[12px] text-ops-graphite">
                 <span>Date</span>
                 <input
                   type="date"
-                  className="h-9 rounded-lg border border-line bg-bone-raised px-2 text-[12px] text-ink"
+                  className="h-9 rounded-lg bg-ops-surface px-2 text-[12px] text-ops-ink ring-1 ring-ops-line"
                   value={businessDate}
                   max={new Date(now).toISOString().slice(0, 10)}
                   onChange={(event) => changeDate(event.target.value)}
                 />
               </label>
-            )}
-            {reps.length > 0 && <TeamFollowUp reps={reps} label="Add follow-up" onCreated={() => router.refresh()} />}
+            ) : null}
+            {reps.length > 0 ? <TeamFollowUp reps={reps} label="Add follow-up" onCreated={() => router.refresh()} /> : null}
             <Link
               href="/tasks?assign=1"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-bone-raised px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-bone"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-ops-ink px-3 py-2 text-[13px] font-medium text-ops-canvas transition-transform active:scale-[0.98]"
             >
+              <UserPlus className="size-3.5" aria-hidden />
               Assign task
-            </Link>
-            <Link
-              href="/admin/system"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-bone-raised px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-bone"
-            >
-              System health
             </Link>
           </>
         }
       />
 
-      {error && (
-        <div role="alert" className="rounded-xl border border-status-warning/30 bg-status-warning/5 px-4 py-3 text-[12px] text-graphite">
-          Could not load some team data. The sections below that depend on it are omitted rather than shown as zero.
+      {error ? (
+        <div role="alert" className="flex items-center gap-2 rounded-xl bg-ops-warning/10 px-4 py-3 text-[12px] text-ops-ink ring-1 ring-ops-warning/25">
+          <AlertTriangle className="size-4 shrink-0 text-ops-warning" aria-hidden />
+          Could not load some team data. Sections that depend on it are omitted rather than shown as zero.
         </div>
-      )}
+      ) : null}
 
       {overview ? (
         <>
-          <ExecutiveOverview
+          <ExecutiveStrip
             overview={overview}
             team={team}
+            timeline={activityTimeline}
+            trend={trend}
             range={range}
-            rangeTotals={rangeTotals}
             organization={organization}
             commercial={commercial}
           />
-          <TeamOperations
-            rows={overview.rows}
-            isWorkingDay={isWorkingDay}
-            now={now}
-            timeZone={timeZone ?? 'UTC'}
-          />
-          <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,1fr)] xl:items-start">
-            <div className="min-w-0 space-y-8">
-              <AttentionByPerson
-                team={team}
-                reps={reps}
-                onCreated={() => router.refresh()}
-              />
-              <PersonalNextActions personal={personal} now={now} />
+          <TeamRoster rows={overview.rows} isWorkingDay={isWorkingDay} now={now} />
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,1fr)] xl:items-start">
+            <div className="min-w-0 space-y-5">
+              <AttentionCenter team={team} reps={reps} onCreated={() => router.refresh()} />
+              <ActivityFeed team={team} now={now} />
             </div>
-            <div className="min-w-0 space-y-8">
-              <CommercialHealth overview={overview} trend={trend} rangeTotals={rangeTotals} range={range} />
+            <div className="min-w-0 space-y-5">
+              <ActivityTimelinePanel team={team} timeline={activityTimeline} timeZone={zone} now={now} />
+              <CommercialPanel overview={overview} range={range} rangeTotals={rangeTotals} commercial={commercial} />
+              <PersonalNextActions personal={personal} />
             </div>
           </div>
-          <ActivityStream team={team} now={now} />
         </>
       ) : (
-        <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,1fr)] xl:items-start">
-          <PersonalNextActions personal={personal} now={now} />
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,1fr)] xl:items-start">
+          <PersonalNextActions personal={personal} />
           <div className="min-w-0">
-            <V4Panel>
-              <V4PanelHeader eyebrow="Team" title="Team data unavailable" hint="Your personal work is still available." />
+            <OpsPanel>
+              <OpsPanelHeader eyebrow="Team" title="Team data unavailable" hint="Your personal work is still available." />
               <div className="mt-4">
-                <V4Empty compact title="Team overview could not be loaded" body="Nothing is shown as zero. Retry from the browser, or open Admin → System." />
+                <OpsEmpty title="Team overview could not be loaded" body="Nothing is shown as zero. Retry from the browser, or open Admin → System." />
               </div>
-            </V4Panel>
+            </OpsPanel>
           </div>
         </div>
       )}

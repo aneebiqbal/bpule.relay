@@ -21,6 +21,7 @@ import {
   type TeamOverview,
 } from './command-center'
 import type { CoverageStatus } from '@/lib/coverage/engine'
+import { loadQualityWorkspace, parseQualityFilters } from '@/lib/quality/directory'
 
 /**
  * Load the Team Command Center in bounded, batched reads.
@@ -154,11 +155,31 @@ export interface TeamTaskRow {
   createdAt: string
 }
 
+/**
+ * Message-quality summary for the Team workspace — the same authority as
+ * `/team/quality`, reduced to the facts a manager scans. No second feedback
+ * system and no invented quality score.
+ */
+export interface TeamQualitySummary {
+  openFlags: number
+  totalFlags: number
+  reviewedCount: number
+  /** Messages in the reviewable set (bounded fetch), not a total mailbox. */
+  total: number
+  /** Share of the most recent fetched messages that carry a review decision. */
+  reviewedCoveragePct: number | null
+  weekly: Array<{ week: string; flagged: number; reviewed: number }>
+  /** Most recent reviewable messages, for "review now" drill-downs. */
+  rows: Array<{ id: string; repId: string | null; repName: string | null; company: string; channel: string; flagged: boolean; reviewed: boolean; href: string }>
+  unavailable: boolean
+}
+
 export interface TeamWorkspaceData {
   center: CommandCenterData
   profiles: TeamProfileRow[]
   tasks: TeamTaskRow[]
   overview: TeamOverview
+  quality: TeamQualitySummary | null
   options: {
     reps: Array<{ id: string; name: string }>
     profiles: Array<{ id: string; name: string }>
@@ -366,11 +387,42 @@ export async function loadTeamWorkspace(ctx: OpsPageContext): Promise<TeamWorksp
     capabilities: ctx.auth.capabilities,
   }
 
+  // Message quality is the canonical `/team/quality` authority, reduced to a
+  // bounded summary. A failed read degrades to null; nothing is shown as zero.
+  const quality = await loadQualityWorkspace(ctx.client, ctx.auth, ctx.scope, {
+    ...parseQualityFilters({}),
+    limit: 30,
+  })
+    .then((payload) => {
+      const reviewed = payload.rows.length
+      return {
+        openFlags: payload.intelligence.openCount,
+        totalFlags: payload.intelligence.flagsTotal,
+        reviewedCount: payload.intelligence.reviewedCount,
+        total: payload.total,
+        reviewedCoveragePct: reviewed > 0 ? Math.round((payload.rows.filter((row) => row.reviewed).length / reviewed) * 100) : null,
+        weekly: payload.intelligence.weekly,
+        rows: payload.rows.slice(0, 5).map((row) => ({
+          id: row.id,
+          repId: row.repId,
+          repName: row.repName,
+          company: row.leadCompany,
+          channel: row.channel,
+          flagged: row.flagged,
+          reviewed: row.reviewed,
+          href: row.href,
+        })),
+        unavailable: payload.unavailable,
+      }
+    })
+    .catch(() => null)
+
   return {
     center,
     profiles,
     tasks,
     overview,
+    quality,
     options: {
       reps: (reps ?? []).map((row) => ({ id: row.id, name: row.name })),
       profiles: profiles.map((profile) => ({ id: profile.id, name: profile.name })),

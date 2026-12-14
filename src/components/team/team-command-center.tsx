@@ -15,13 +15,13 @@ import { useRouter } from 'next/navigation'
 import { CalendarClock, ChevronRight, MoreHorizontal, Plus, UserPlus } from 'lucide-react'
 import { cn } from 'cn'
 import { PageHeader } from '@/components/ui/page-header'
-import { V4Panel, V4PanelHeader, V4StatStrip, V4Chip, V4Empty, V4Drawer } from '@/components/v4/primitives'
+import { V4Panel, V4PanelHeader, V4Chip, V4Empty, V4Drawer } from '@/components/v4/primitives'
 import { TimelineTable, InlineError } from '@/components/operations/ops-primitives'
 import { ChannelBadge } from '@/components/ui/channel-badge'
 import { channelLabel } from '@/lib/profiles/channel'
 import type { AvailabilityState } from '@/lib/coverage/engine'
 import type { PeopleRow } from '@/lib/operations/people'
-import { PeopleTable, type ProfileCoverage } from '@/components/operations/people-table'
+import type { ProfileCoverage } from '@/components/operations/people-table'
 import { AssignmentDrawer } from './assignment-drawer'
 import { ChannelTargetEditor } from './channel-target-editor'
 import { PersonAccessDialog } from './rep-360-schedule-access'
@@ -29,6 +29,9 @@ import { RepAvailabilityControl } from './rep-availability-control'
 import { AssignTaskDialog } from '@/components/tasks/assign-task-dialog'
 import type { AssignedTaskKind } from '@/lib/tasks/types'
 import type { CommandCenterData, CommandTargetRow, TeamOverview } from '@/lib/team/command-center'
+import type { TeamQualitySummary } from '@/lib/team/load-command-center'
+import { PeopleDirectory, ProfileCoverageMap, QualityPanel, WorkloadComparison } from './team-people-directory'
+import { OpsChip, OpsPanel, OpsPanelHeader, OpsStatStrip } from '@/components/ops/kit'
 import {
   COMMAND_ACTION_LIMIT,
   EMPTY_TASK_PATCH,
@@ -81,6 +84,7 @@ export interface TeamCommandCenterProps {
     activeByRep: Record<string, boolean>
   }
   overview: TeamOverview
+  quality?: TeamQualitySummary | null
   permissions: {
     isOwner: boolean
     canManagePeople: boolean
@@ -108,6 +112,7 @@ export function TeamCommandCenter({
   tasks,
   options,
   overview,
+  quality = null,
   permissions,
   canManageTargets = permissions.canManageTargets,
   initialTab = 'people',
@@ -135,6 +140,11 @@ export function TeamCommandCenter({
 
   const summary = data.summary
   const openTaskRepIds = useMemo(() => new Set(tasks.map((task) => task.assignee.repId)), [tasks])
+  const now = Date.now()
+  const activeLastHour = data.directory.rows.filter(
+    (row) => row.lastActivityAt && now - Date.parse(row.lastActivityAt) < 60 * 60_000,
+  ).length
+  const outstanding = overview.overdueTasks + overview.commitments
   const headerDescription = data.isWorkingDay
     ? `${data.businessDate} · ${data.timezone} · ${summary.people} people · ${overview.coverageCovered} of ${overview.coverageTotal} profiles covered`
     : `${data.businessDate} · Not a working day · ${data.timezone}`
@@ -151,7 +161,7 @@ export function TeamCommandCenter({
               <button
                 type="button"
                 onClick={() => setPersonOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-solid px-3 py-2 text-[13px] font-medium text-on-solid transition-transform active:scale-[0.98]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-ops-ink px-3 py-2 text-[13px] font-medium text-ops-canvas transition-transform active:scale-[0.98]"
               >
                 <UserPlus className="size-3.5" aria-hidden />
                 Add person
@@ -161,16 +171,16 @@ export function TeamCommandCenter({
               <button
                 type="button"
                 onClick={() => setTab('profiles')}
-                className="rounded-lg border border-line bg-bone px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-bone-raised"
+                className="rounded-lg bg-ops-surface px-3 py-2 text-[13px] font-medium text-ops-ink ring-1 ring-ops-line transition-colors hover:bg-ops-surface-2"
               >
-                Profiles
+                Manage profiles
               </button>
             ) : null}
             {permissions.canManageTasks ? (
               <button
                 type="button"
                 onClick={() => setComposer({ assigneeIds: [], kind: 'REVIEW', title: '' })}
-                className="rounded-lg border border-line bg-bone px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-bone-raised"
+                className="rounded-lg bg-ops-surface px-3 py-2 text-[13px] font-medium text-ops-ink ring-1 ring-ops-line transition-colors hover:bg-ops-surface-2"
               >
                 Quick task
               </button>
@@ -179,76 +189,89 @@ export function TeamCommandCenter({
         }
       />
 
-      <V4StatStrip
+      <OpsStatStrip
         label="Team overview"
+        columns={5}
         items={[
           {
+            key: 'people',
+            label: 'People',
+            value: summary.people,
+            hint: `${activeLastHour} active in the last hour`,
+            href: '/team?tab=people',
+          },
+          {
             key: 'coverage',
-            label: 'Profiles covered',
+            label: 'Profile coverage',
             value: `${overview.coverageCovered} / ${overview.coverageTotal}`,
             hint: `${overview.coverageAtRisk} missing`,
-            tone: overview.coverageAtRisk ? 'danger' : 'neutral',
+            tone: overview.coverageAtRisk ? 'danger' : 'success',
           },
-          { key: 'operators', label: 'Operators', value: overview.operators, hint: `${profiles.length} profiles` },
           {
-            key: 'target',
-            label: 'Target today',
+            key: 'completion',
+            label: 'Completed today',
             value: `${overview.completed} / ${overview.target}`,
             hint: `${overview.remaining} remaining`,
+            href: '/team?tab=work',
             tone: overview.remaining > 0 ? 'warning' : 'success',
+          },
+          {
+            key: 'outstanding',
+            label: 'Outstanding issues',
+            value: outstanding,
+            hint: `${overview.overdueTasks} overdue · ${overview.commitments} commitments`,
+            href: '/team?tab=work',
+            tone: outstanding > 0 ? 'danger' : 'neutral',
           },
           {
             key: 'unassigned',
             label: 'Unassigned profiles',
             value: overview.unassignedProfiles,
+            hint: `${profiles.length} profiles total`,
             tone: overview.unassignedProfiles ? 'warning' : 'neutral',
-          },
-          {
-            key: 'overdue',
-            label: 'Overdue tasks',
-            value: overview.overdueTasks,
-            tone: overview.overdueTasks ? 'danger' : 'neutral',
-          },
-          {
-            key: 'commitments',
-            label: 'Commitments due',
-            value: overview.commitments,
-            hint: `${data.directory.rows.reduce((sum, row) => sum + row.followUpsOverdue, 0)} follow-ups · ${overview.blocked} blocked`,
-            tone: overview.commitments ? 'warning' : 'neutral',
-          },
-          { key: 'opportunities', label: 'Opportunities', value: overview.opportunities, hint: 'open dossiers' },
-          {
-            key: 'missing',
-            label: 'Missing coverage',
-            value: overview.coverageAtRisk,
-            tone: overview.coverageAtRisk ? 'danger' : 'neutral',
           },
         ]}
       />
 
-      <div className="flex rounded-lg border border-line bg-bone p-0.5" role="tablist" aria-label="Team workspace">
-        {(
-          [
-            { key: 'people', label: 'People', count: summary.people },
-            { key: 'profiles', label: 'Profiles', count: profiles.length },
-            { key: 'work', label: 'Work', count: tasks.length },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.key}
-            onClick={() => setTab(item.key)}
-            className={cn(
-              'flex-1 rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors',
-              tab === item.key ? 'bg-bone text-ink shadow-sm' : 'text-graphite hover:text-ink',
-            )}
-          >
-            {item.label}
-            <span className="ml-1.5 text-[11px] tabular-nums text-stone">{item.count}</span>
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-lg bg-ops-muted p-0.5 ring-1 ring-ops-line" role="tablist" aria-label="Team workspace">
+          {(
+            [
+              { key: 'people', label: 'People', count: summary.people },
+              { key: 'profiles', label: 'Profiles', count: profiles.length },
+              { key: 'work', label: 'Work', count: tasks.length },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.key}
+              onClick={() => setTab(item.key)}
+              className={cn(
+                'rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors',
+                tab === item.key ? 'bg-ops-surface text-ops-ink shadow-sm ring-1 ring-ops-line' : 'text-ops-stone hover:text-ops-ink',
+              )}
+            >
+              {item.label}
+              <span className="ml-1.5 text-[11px] tabular-nums text-ops-stone">{item.count}</span>
+            </button>
+          ))}
+        </div>
+        <nav className="flex items-center gap-1 text-[12px]" aria-label="Related team workspaces">
+          {[
+            { href: '/team/performance', label: 'Performance' },
+            { href: '/team/quality', label: 'Quality' },
+          ].map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 font-medium text-ops-graphite transition-colors hover:bg-ops-surface hover:text-ops-ink"
+            >
+              {link.label} <ChevronRight className="size-3.5" aria-hidden />
+            </Link>
+          ))}
+        </nav>
       </div>
 
       {tab === 'people' ? (
@@ -257,8 +280,10 @@ export function TeamCommandCenter({
           options={options}
           permissions={permissions}
           currentRepId={currentRepId}
+          quality={quality ?? null}
           onAssign={(repIds, seat) => setAssign({ profileIds: [], repIds, seat })}
           onTask={(assigneeIds, kind, title) => setComposer({ assigneeIds, kind, title: title ?? '' })}
+          onManageProfiles={() => setTab('profiles')}
           refresh={refresh}
           openTaskRepIds={openTaskRepIds}
         />
@@ -430,8 +455,10 @@ function PeopleTab({
   options,
   permissions,
   currentRepId,
+  quality,
   onAssign,
   onTask,
+  onManageProfiles,
   refresh,
   openTaskRepIds,
 }: {
@@ -439,12 +466,13 @@ function PeopleTab({
   options: TeamCommandCenterProps['options']
   permissions: TeamCommandCenterProps['permissions']
   currentRepId?: string
+  quality?: TeamQualitySummary | null
   onAssign: (repIds: string[], seat?: 'OPERATOR' | 'BACKUP') => void
   onTask: (assigneeIds: string[], kind: string, title?: string) => void
+  onManageProfiles: () => void
   refresh: () => void
   openTaskRepIds: Set<string>
 }) {
-  const [query, setQuery] = useState('')
   const [availabilityFor, setAvailabilityFor] = useState<PeopleRow | null>(null)
   const [accessFor, setAccessFor] = useState<{
     repId: string
@@ -454,17 +482,6 @@ function PeopleTab({
     mode: 'edit' | 'access'
   } | null>(null)
   const [transferFor, setTransferFor] = useState<string | null>(null)
-
-  const rows = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return data.directory.rows
-    return data.directory.rows.filter((row) => {
-      const haystack = [row.repName, row.roleLabel, ...row.profiles, ...row.responsibilities.flatMap((r) => r.channels)]
-        .join(' ')
-        .toLowerCase()
-      return haystack.includes(q)
-    })
-  }, [data.directory.rows, query])
 
   /** Canonical coverage-plan status per profile id; never an invented state. */
   const coverageByProfileId = useMemo<Record<string, ProfileCoverage>>(() => {
@@ -598,65 +615,58 @@ function PeopleTab({
 
   return (
     <div className="space-y-5">
-      <V4Panel>
-        <V4PanelHeader
-          eyebrow="People"
-          title="Member directory"
-          hint="One row per person. Open a workspace for the detail behind every number."
-          action={
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search people or profiles…"
-              aria-label="Search people"
-              className="h-9 w-52 rounded-lg border border-line bg-bone px-3 text-[13px] text-ink placeholder:text-stone"
-            />
-          }
-        />
-        <div className="mt-3">
-          <PeopleTable rows={rows} businessDate={data.businessDate} coverageByProfileId={coverageByProfileId} renderActions={(row) => (
-            <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-              <Link
-                href={`/team/${row.repId}`}
-                className="rounded-md border border-line px-2 py-1 text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
-              >
-                Open
-              </Link>
-              <RosterOverflow row={row} renderMenu={(close) => menuFor(row, close)} />
-            </div>
-          )} />
-        </div>
-      </V4Panel>
+      <PeopleDirectory
+        rows={data.directory.rows}
+        businessDate={data.businessDate}
+        coverageByProfileId={coverageByProfileId}
+        renderActions={(row) => (
+          <span className="flex items-center justify-end gap-1 whitespace-nowrap">
+            <Link
+              href={`/team/${row.repId}`}
+              className="rounded-md bg-ops-surface px-2 py-1 text-[11px] font-medium text-ops-graphite ring-1 ring-ops-line transition-colors hover:text-ops-ink"
+            >
+              Open
+            </Link>
+            <RosterOverflow row={row} renderMenu={(close) => menuFor(row, close)} />
+          </span>
+        )}
+      />
+
+      <ProfileCoverageMap data={data} onManage={onManageProfiles} />
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2 xl:items-start">
+        <WorkloadComparison data={data} />
+        <QualityPanel quality={quality ?? null} />
+      </div>
 
       {data.actions.length > 0 ? (
-        <V4Panel>
-          <V4PanelHeader
+        <OpsPanel>
+          <OpsPanelHeader
             eyebrow="Attention"
             title="Action queue"
             hint="Ranked by urgency — coverage first, then assignments, acknowledgements, targets and overdue work."
-            action={<span className="text-[12px] text-stone">{data.actions.length} open</span>}
+            action={<span className="text-[12px] text-ops-stone">{data.actions.length} open</span>}
           />
-          <ul className="mt-3 divide-y divide-line/70">
+          <ul className="mt-3 divide-y divide-ops-line/70">
             {data.actions.slice(0, COMMAND_ACTION_LIMIT).map((action) => (
               <li key={action.id}>
-                <Link href={action.href} className="flex items-center justify-between gap-3 py-2.5 text-[13px] transition-colors hover:bg-bone">
+                <Link href={action.href} className="flex items-center justify-between gap-3 py-2.5 text-[13px] transition-colors hover:bg-ops-surface">
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate font-medium text-ink">{action.title}</span>
-                    <span className="truncate text-graphite">· {action.detail}</span>
+                    <span className="truncate font-medium text-ops-ink">{action.title}</span>
+                    <span className="truncate text-ops-graphite">· {action.detail}</span>
                   </span>
-                  <V4Chip tone={action.severity === 'critical' ? 'danger' : 'warning'}>
+                  <OpsChip tone={action.severity === 'critical' ? 'danger' : 'warning'}>
                     {action.severity === 'critical' ? 'Critical' : 'Attention'}
-                  </V4Chip>
+                  </OpsChip>
                 </Link>
               </li>
             ))}
           </ul>
-        </V4Panel>
+        </OpsPanel>
       ) : null}
 
-      <V4Panel>
-        <V4PanelHeader eyebrow="Activity" title="Recent changes" hint="Operational events across the team today." />
+      <OpsPanel>
+        <OpsPanelHeader eyebrow="Activity" title="Recent changes" hint="Operational events across the team today." />
         <div className="mt-3">
           {data.timeline === null ? (
             <InlineError>Activity could not be loaded. Refresh to try again.</InlineError>
@@ -664,7 +674,7 @@ function PeopleTab({
             <TimelineTable rows={data.timeline} now={Date.parse(`${data.businessDate}T12:00:00Z`)} empty="No operational activity today." />
           )}
         </div>
-      </V4Panel>
+      </OpsPanel>
 
       <V4Drawer
         open={availabilityFor !== null}

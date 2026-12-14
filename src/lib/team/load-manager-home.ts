@@ -1,3 +1,4 @@
+import type { DbClient } from '@/lib/db/types'
 import { getAuthContext } from '@/lib/auth/organization'
 import { createScoutStore } from '@/lib/store'
 import { loadTeamDay } from '@/lib/rep-day/team'
@@ -59,7 +60,114 @@ export interface ManagerHomePayload {
     windowDays: number
     available: boolean
   }
+  /** Recorded operations for the business day, bucketed by local hour. Real
+   *  event timestamps only — never inferred working time. Null when the read
+   *  is unavailable, so the panel says so instead of drawing an empty chart. */
+  activityTimeline: ManagerActivityTimeline | null
   error?: boolean
+}
+
+export interface ManagerActivityHour {
+  hour: number
+  total: number
+  /** Proposal preparation — the only AI-preparation event in the registry. */
+  preparation: number
+  execution: number
+  byChannel: Record<string, number>
+  byRep: Record<string, number>
+}
+
+export interface ManagerActivityTimeline {
+  businessDate: string
+  timezone: string
+  hours: ManagerActivityHour[]
+  channels: string[]
+  max: number
+  recent: { last60: number; prev60: number; lastActivityAt: string | null }
+}
+
+const PREPARATION_ACTIONS = new Set(['UPWORK_PROPOSAL_PREPARED'])
+
+/**
+ * Hourly recorded operations for the business day, plus a 60-minute recency
+ * comparison. One bounded canonical read over `action_events`; failures and
+ * the PostgREST rollback path degrade to null, never to a fabricated zero.
+ */
+async function loadActivityTimeline(params: {
+  client: DbClient
+  orgId: string
+  repIds: string[]
+  start: string
+  end: string
+  timezone: string
+}): Promise<ManagerActivityTimeline | null> {
+  const { client, orgId, repIds, start, end, timezone } = params
+  try {
+    const { data, error } = await client
+      .from('action_events')
+      .select('actor_id, action_type, channel, occurred_at')
+      .eq('organization_id', orgId)
+      .in('actor_id', repIds)
+      .gte('occurred_at', start)
+      .lt('occurred_at', end)
+      .limit(2000)
+    if (error) return null
+    const rows = (data ?? []) as Array<{ actor_id: string | null; action_type: string; channel: string | null; occurred_at: string }>
+
+    const hours: ManagerActivityHour[] = Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      total: 0,
+      preparation: 0,
+      execution: 0,
+      byChannel: {},
+      byRep: {},
+    }))
+    const channels = new Set<string>()
+    let lastActivityAt: string | null = null
+    for (const row of rows) {
+      const hour = localHourOf(row.occurred_at, timezone)
+      const bucket = hours[hour]
+      const weight = 1
+      bucket.total += weight
+      if (PREPARATION_ACTIONS.has(row.action_type)) bucket.preparation += 1
+      else bucket.execution += 1
+      const channel = row.channel ?? 'other'
+      channels.add(channel)
+      bucket.byChannel[channel] = (bucket.byChannel[channel] ?? 0) + 1
+      if (row.actor_id) bucket.byRep[row.actor_id] = (bucket.byRep[row.actor_id] ?? 0) + 1
+      if (!lastActivityAt || row.occurred_at > lastActivityAt) lastActivityAt = row.occurred_at
+    }
+
+    const now = Date.now()
+    let last60 = 0
+    let prev60 = 0
+    for (const row of rows) {
+      const age = now - Date.parse(row.occurred_at)
+      if (!Number.isFinite(age)) continue
+      if (age <= 60 * 60_000) last60 += 1
+      else if (age <= 120 * 60_000) prev60 += 1
+    }
+
+    return {
+      businessDate: '',
+      timezone,
+      hours,
+      channels: [...channels].sort(),
+      max: Math.max(1, ...hours.map((hour) => hour.total)),
+      recent: { last60, prev60, lastActivityAt },
+    }
+  } catch {
+    return null
+  }
+}
+
+function localHourOf(iso: string, timezone: string): number {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(iso))
+    return Number(parts.find((part) => part.type === 'hour')?.value ?? 0) % 24
+  } catch {
+    return 0
+  }
 }
 
 function emptyManagerData(teamName: string): ManagerHomeTeamData {
@@ -140,6 +248,7 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
       rangeTotals: { replies: 0, meetings: 0, tasks: 0 },
       organization: { requirement: 0, completed: 0, remaining: 0, available: false },
       commercial: { proposals: 0, agreed: 0, invoiced: 0, collected: 0, currency: null, windowDays: 1, available: false },
+      activityTimeline: null,
     }
   }
 
@@ -368,6 +477,15 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
       },
     })
 
+    const activityTimeline = await loadActivityTimeline({
+      client,
+      orgId: ctx.orgId,
+      repIds: [...allowed],
+      start: today.start,
+      end: today.end,
+      timezone: teamDay.timezone,
+    })
+
     return {
       data,
       overview,
@@ -380,6 +498,9 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
       rangeTotals,
       organization,
       commercial,
+      activityTimeline: activityTimeline
+        ? { ...activityTimeline, businessDate: teamDay.businessDate }
+        : null,
     }
   } catch (err) {
     console.error('loadManagerHomeTeam failed:', err)
@@ -395,6 +516,7 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
       rangeTotals: { replies: 0, meetings: 0, tasks: 0 },
       organization: { requirement: 0, completed: 0, remaining: 0, available: false },
       commercial: { proposals: 0, agreed: 0, invoiced: 0, collected: 0, currency: null, windowDays: 1, available: false },
+      activityTimeline: null,
       error: true,
     }
   }
