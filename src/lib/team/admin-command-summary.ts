@@ -390,7 +390,7 @@ export function assembleAdminCommandCenter(input: {
   /** Canonical org-wide Inbox counts — the one truth for reply/follow-up metrics. */
   inboxCounts?: { needsReply: number; followups: number }
   /** Canonical per-rep Inbox counts over each rep's executable profiles. */
-  inboxCountsByRep?: Map<string, { needsReply: number; followups: number }>
+  inboxCountsByRep?: Map<string, { needsReply: number; waitingOnClient: number; followups: number; staleFollowups: number }>
 }): AdminCommandCenterData {
   const team = assembleManagerHomeTeamData({
     teamName: input.orgName,

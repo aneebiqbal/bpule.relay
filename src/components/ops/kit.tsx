@@ -129,6 +129,7 @@ export function OpsStatStrip({
     hint?: ReactNode
     delta?: ReactNode
     href?: string
+    onClick?: () => void
     tone?: OpsTone
     definition?: string
   }>
@@ -175,7 +176,7 @@ export function OpsStatStrip({
           )
           const shell = cn(
             'min-w-[150px] flex-1 bg-ops-surface px-4 py-3 text-left transition-colors',
-            item.href && 'hover:bg-ops-surface-2 cursor-pointer',
+            (item.href || item.onClick) && 'hover:bg-ops-surface-2 cursor-pointer',
           )
           if (item.href) {
             return (
@@ -189,6 +190,20 @@ export function OpsStatStrip({
               >
                 {body}
               </Link>
+            )
+          }
+          if (item.onClick) {
+            return (
+              <div key={item.key} role="listitem" className="min-w-[150px] flex-1 bg-ops-surface">
+                <button
+                  type="button"
+                  onClick={item.onClick}
+                  title={item.definition}
+                  className="block w-full px-4 py-3 text-left transition-colors hover:bg-ops-surface-2"
+                >
+                  {body}
+                </button>
+              </div>
             )
           }
           return (

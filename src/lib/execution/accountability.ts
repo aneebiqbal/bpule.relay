@@ -401,6 +401,30 @@ export async function getOrganizationDailySummary(
   }
 }
 
+/**
+ * Completed target units per rep over a date range. The range aggregate behind
+ * the Team period selector — the same `daily_accountability` ledger as the day
+ * summary, summed, never a second projection.
+ */
+export async function getRepProgressForRange(
+  client: DbClient,
+  input: { orgId: string; start: string; end: string },
+): Promise<Record<string, number>> {
+  const { data, error } = await client
+    .from('daily_accountability')
+    .select('rep_id, completed_count')
+    .eq('organization_id', input.orgId)
+    .gte('target_date', input.start)
+    .lte('target_date', input.end)
+    .limit(5000)
+  if (error) return {}
+  const out: Record<string, number> = {}
+  for (const row of (data ?? []) as Array<{ rep_id: string; completed_count: number | null }>) {
+    out[row.rep_id] = (out[row.rep_id] ?? 0) + (row.completed_count ?? 0)
+  }
+  return out
+}
+
 /** One rep's canonical day. */
 export async function getRepDailySummary(
   client: DbClient,

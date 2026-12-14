@@ -99,6 +99,7 @@ export default async function TodayPage({
             organization={teamResult.organization}
             commercial={teamResult.commercial}
             activityTimeline={teamResult.activityTimeline}
+            commitmentRows={teamResult.commitmentRows}
             now={renderedAt}
           />
         </div>
@@ -421,7 +422,7 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
       coveredIdentityIds: workspace.identities
         .filter((identity) => identity.access === 'coverage')
         .map((identity) => identity.revenueIdentityId),
-    }).catch(() => ({ needsReply: 0, waitingOnClient: 0, followups: 0, all: 0 })),
+    }).catch(() => ({ needsReply: 0, waitingOnClient: 0, followups: 0, all: 0, staleFollowups: 0 })),
   )
 
   const authCtx = await perfTrace('rep:getAuthContext', () => getAuthContext())

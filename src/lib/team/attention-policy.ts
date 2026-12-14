@@ -35,6 +35,10 @@ export interface ManagerRepSnapshot {
   completedToday: number
   repliesWaiting: number
   followUpsOverdue: number
+  /** Follow-ups older than the staleness window (historical backlog). */
+  staleFollowups: number
+  /** Leads waiting on the client — not yet actionable. */
+  waitingOnClient: number
   highPriorityUntouched: number
   /** Open assigned tasks past dueAt. */
   overdueTasks: number
@@ -310,6 +314,8 @@ export function buildTeamAttentionFromPeople(
       completedToday: r.completedToday,
       repliesWaiting: r.repliesWaiting,
       followUpsOverdue: r.followUpsOverdue,
+      staleFollowups: 0,
+      waitingOnClient: 0,
       highPriorityUntouched: r.highPriority,
       overdueTasks: r.overdueTasks,
       meetings: r.meetings,

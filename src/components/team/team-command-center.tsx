@@ -32,6 +32,7 @@ import type { CommandCenterData, CommandTargetRow, TeamOverview } from '@/lib/te
 import type { TeamQualitySummary } from '@/lib/team/load-command-center'
 import { PeopleDirectory, ProfileCoverageMap, QualityPanel, WorkloadComparison } from './team-people-directory'
 import { OpsChip, OpsPanel, OpsPanelHeader, OpsStatStrip } from '@/components/ops/kit'
+import { TEAM_PERIOD_OPTIONS, type TeamPeriod } from '@/lib/team/team-period'
 import {
   COMMAND_ACTION_LIMIT,
   EMPTY_TASK_PATCH,
@@ -85,6 +86,9 @@ export interface TeamCommandCenterProps {
   }
   overview: TeamOverview
   quality?: TeamQualitySummary | null
+  period?: TeamPeriod
+  /** Completed target units per rep over the selected period. */
+  progressByRep?: Record<string, number>
   permissions: {
     isOwner: boolean
     canManagePeople: boolean
@@ -113,6 +117,15 @@ export function TeamCommandCenter({
   options,
   overview,
   quality = null,
+  period = {
+    key: 'today',
+    label: 'Today',
+    start: data.businessDate,
+    end: data.businessDate,
+    businessDate: data.businessDate,
+    isCurrent: true,
+  },
+  progressByRep = {},
   permissions,
   canManageTargets = permissions.canManageTargets,
   initialTab = 'people',
@@ -149,6 +162,13 @@ export function TeamCommandCenter({
     ? `${data.businessDate} · ${data.timezone} · ${summary.people} people · ${overview.coverageCovered} of ${overview.coverageTotal} profiles covered`
     : `${data.businessDate} · Not a working day · ${data.timezone}`
 
+  function pushPeriod(key: string) {
+    const params = new URLSearchParams()
+    params.set('period', key)
+    if (tab !== 'people') params.set('tab', tab)
+    router.push(`/team?${params.toString()}`)
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -157,6 +177,19 @@ export function TeamCommandCenter({
         description={headerDescription}
         action={
           <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 text-[12px] text-ops-graphite">
+              <span>Period</span>
+              <select
+                aria-label="Reporting period"
+                value={period.key}
+                onChange={(event) => pushPeriod(event.target.value)}
+                className="h-9 rounded-lg bg-ops-surface px-2 text-[12px] text-ops-ink ring-1 ring-ops-line"
+              >
+                {TEAM_PERIOD_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </label>
             {permissions.canManagePeople ? (
               <button
                 type="button"
@@ -216,9 +249,13 @@ export function TeamCommandCenter({
           },
           {
             key: 'completion',
-            label: 'Completed today',
-            value: `${overview.completed} / ${overview.target}`,
-            hint: `${overview.remaining} remaining`,
+            label: period.start === period.end ? 'Completed today' : `Completed · ${period.label}`,
+            value: period.start === period.end
+              ? `${overview.completed} / ${overview.target}`
+              : Object.values(progressByRep).reduce((sum, value) => sum + value, 0),
+            hint: period.start === period.end
+              ? `${overview.remaining} remaining`
+              : `target shown for ${data.businessDate}`,
             href: '/team?tab=work',
             tone: overview.remaining > 0 ? 'warning' : 'success',
           },
@@ -292,6 +329,8 @@ export function TeamCommandCenter({
           permissions={permissions}
           currentRepId={currentRepId}
           quality={quality ?? null}
+          period={period}
+          progressByRep={progressByRep}
           onAssign={(repIds, seat) => setAssign({ profileIds: [], repIds, seat })}
           onTask={(assigneeIds, kind, title) => setComposer({ assigneeIds, kind, title: title ?? '' })}
           onManageProfiles={() => setTab('profiles')}
@@ -467,6 +506,8 @@ function PeopleTab({
   permissions,
   currentRepId,
   quality,
+  period,
+  progressByRep,
   onAssign,
   onTask,
   onManageProfiles,
@@ -478,6 +519,8 @@ function PeopleTab({
   permissions: TeamCommandCenterProps['permissions']
   currentRepId?: string
   quality?: TeamQualitySummary | null
+  period: TeamPeriod
+  progressByRep: Record<string, number>
   onAssign: (repIds: string[], seat?: 'OPERATOR' | 'BACKUP') => void
   onTask: (assigneeIds: string[], kind: string, title?: string) => void
   onManageProfiles: () => void
@@ -630,6 +673,8 @@ function PeopleTab({
         rows={data.directory.rows}
         businessDate={data.businessDate}
         coverageByProfileId={coverageByProfileId}
+        period={period}
+        progressByRep={progressByRep}
         renderActions={(row) => (
           <span className="flex items-center justify-end gap-1 whitespace-nowrap">
             <Link
@@ -646,7 +691,7 @@ function PeopleTab({
       <ProfileCoverageMap data={data} onManage={onManageProfiles} />
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2 xl:items-start">
-        <WorkloadComparison data={data} />
+        <WorkloadComparison data={data} period={period} progressByRep={progressByRep} />
         <QualityPanel quality={quality ?? null} />
       </div>
 

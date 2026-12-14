@@ -1,6 +1,8 @@
 import { requireTeamContext } from '@/lib/operations/page-context'
 import { loadTeamWorkspace } from '@/lib/team/load-command-center'
 import { TeamCommandCenter } from '@/components/team/team-command-center'
+import { resolveTeamPeriod } from '@/lib/team/team-period'
+import { loadOperatingPolicy } from '@/lib/org-clock/load'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,11 +16,13 @@ export const dynamic = 'force-dynamic'
 export default async function TeamPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; rep?: string; profile?: string }>
+  searchParams: Promise<{ tab?: string; rep?: string; profile?: string; period?: string; from?: string; to?: string }>
 }) {
-  const { tab, rep, profile } = await searchParams
+  const { tab, rep, profile, period, from, to } = await searchParams
   const ctx = await requireTeamContext()
-  const data = await loadTeamWorkspace(ctx)
+  const policy = await loadOperatingPolicy(ctx.auth.orgId)
+  const resolvedPeriod = resolveTeamPeriod({ period, from, to }, policy)
+  const data = await loadTeamWorkspace(ctx, resolvedPeriod)
   const initialTab = tab === 'profiles' || tab === 'work' ? tab : 'people'
 
   return (
@@ -29,6 +33,8 @@ export default async function TeamPage({
       options={data.options}
       overview={data.overview}
       quality={data.quality}
+      period={data.period}
+      progressByRep={data.progressByRep}
       permissions={data.permissions}
       currentRepId={data.currentRepId}
       templates={data.templates}

@@ -2,7 +2,7 @@ import { assignableReps, getPeopleDirectory, type OpsPageContext } from '@/lib/o
 import { loadTeamDay } from '@/lib/rep-day/team'
 import { loadCoverageFacts, loadCoveragePlan } from '@/lib/coverage/load'
 import { loadDailyPlanProgress } from '@/lib/targets/load-plan-progress'
-import { getOrganizationDailySummary } from '@/lib/execution/accountability'
+import { getOrganizationDailySummary, getRepProgressForRange } from '@/lib/execution/accountability'
 import { loadCanonicalProfileAssignments } from '@/lib/profiles/canonical'
 import { loadTimeline } from '@/lib/operations/activity'
 import { effectiveRepIds } from '@/lib/operations/scope'
@@ -22,6 +22,7 @@ import {
 } from './command-center'
 import type { CoverageStatus } from '@/lib/coverage/engine'
 import { loadQualityWorkspace, parseQualityFilters } from '@/lib/quality/directory'
+import type { TeamPeriod } from '@/lib/team/team-period'
 
 /**
  * Load the Team Command Center in bounded, batched reads.
@@ -31,10 +32,10 @@ import { loadQualityWorkspace, parseQualityFilters } from '@/lib/quality/directo
  * Unassigned profiles and pending acknowledgements are read directly instead of
  * re-running the whole profile directory (which would repeat `loadTeamLive`).
  */
-export async function loadTeamCommandCenter(ctx: OpsPageContext): Promise<CommandCenterData> {
+export async function loadTeamCommandCenter(ctx: OpsPageContext, period?: TeamPeriod): Promise<CommandCenterData> {
   const [directory, team, facts, canonical, acknowledgementRows] = await Promise.all([
     getPeopleDirectory(),
-    loadTeamDay(),
+    loadTeamDay(period ? { date: period.businessDate } : {}),
     loadCoverageFacts(ctx.auth.orgId, { client: ctx.client }),
     loadCanonicalProfileAssignments(ctx.auth.orgId, { client: ctx.client }),
     ctx.client
@@ -71,9 +72,9 @@ export async function loadTeamCommandCenter(ctx: OpsPageContext): Promise<Comman
     loadTimeline(ctx.client, {
       orgId: ctx.auth.orgId,
       repIds: effectiveRepIds(ctx.scope, {}),
-      start: businessDateRange(team.businessDate, team.timezone, team.dailyResetTime).start,
-      end: businessDateRange(team.businessDate, team.timezone, team.dailyResetTime).end,
-      limit: 20,
+      start: businessDateRange(period?.start ?? team.businessDate, team.timezone, team.dailyResetTime).start,
+      end: businessDateRange(period?.end ?? team.businessDate, team.timezone, team.dailyResetTime).end,
+      limit: 50,
     }).catch(() => null),
     getOrganizationDailySummary(ctx.client, {
       orgId: ctx.auth.orgId,
@@ -180,6 +181,10 @@ export interface TeamWorkspaceData {
   tasks: TeamTaskRow[]
   overview: TeamOverview
   quality: TeamQualitySummary | null
+  /** Selected reporting period. */
+  period: TeamPeriod
+  /** Completed target units per rep over the selected period (range aggregate). */
+  progressByRep: Record<string, number>
   options: {
     reps: Array<{ id: string; name: string }>
     profiles: Array<{ id: string; name: string }>
@@ -208,8 +213,8 @@ export interface TeamWorkspaceData {
  * Every figure is a canonical contract already used elsewhere — the workspace
  * never recomputes a number the rest of the product would disagree with.
  */
-export async function loadTeamWorkspace(ctx: OpsPageContext): Promise<TeamWorkspaceData> {
-  const center = await loadTeamCommandCenter(ctx)
+export async function loadTeamWorkspace(ctx: OpsPageContext, period?: TeamPeriod): Promise<TeamWorkspaceData> {
+  const center = await loadTeamCommandCenter(ctx, period)
   const canonical = center.canonical ?? null
   const progress = center.progress ?? []
 
@@ -391,6 +396,8 @@ export async function loadTeamWorkspace(ctx: OpsPageContext): Promise<TeamWorksp
   // bounded summary. A failed read degrades to null; nothing is shown as zero.
   const quality = await loadQualityWorkspace(ctx.client, ctx.auth, ctx.scope, {
     ...parseQualityFilters({}),
+    from: period?.start ?? null,
+    to: period?.end ?? null,
     limit: 30,
   })
     .then((payload) => {
@@ -417,11 +424,26 @@ export async function loadTeamWorkspace(ctx: OpsPageContext): Promise<TeamWorksp
     })
     .catch(() => null)
 
+  // Completed target units per rep over the selected period. Same canonical
+  // ledger as Today's completion; a range sum, never a day snapshot.
+  const progressByRep = period && period.start !== period.end
+    ? await getRepProgressForRange(ctx.client, { orgId: ctx.auth.orgId, start: period.start, end: period.end }).catch(() => ({}))
+    : {}
+
   return {
     center,
     profiles,
     tasks,
     overview,
+    period: period ?? {
+      key: 'today',
+      label: 'Today',
+      start: center.businessDate,
+      end: center.businessDate,
+      businessDate: center.businessDate,
+      isCurrent: true,
+    },
+    progressByRep,
     quality,
     options: {
       reps: (reps ?? []).map((row) => ({ id: row.id, name: row.name })),

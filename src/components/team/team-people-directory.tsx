@@ -33,6 +33,7 @@ import { formatRelativeTime } from '@/lib/ui/time'
 import type { PeopleRow } from '@/lib/operations/people'
 import type { CommandCenterData } from '@/lib/team/command-center'
 import type { TeamQualitySummary } from '@/lib/team/load-command-center'
+import type { TeamPeriod } from '@/lib/team/team-period'
 
 type DirectoryView = 'cards' | 'list'
 
@@ -66,11 +67,15 @@ function PeopleCards({
   coverageByProfileId,
   renderActions,
   now,
+  period,
+  progressByRep,
 }: {
   rows: PeopleRow[]
   coverageByProfileId: Record<string, ProfileCoverage>
   renderActions?: (row: PeopleRow) => ReactNode
   now: number
+  period: TeamPeriod
+  progressByRep: Record<string, number>
 }) {
   return (
     <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
@@ -138,6 +143,12 @@ function PeopleCards({
                   tone={row.totalTarget ? (row.completedToday >= row.totalTarget ? 'success' : row.completedToday > 0 ? 'accent' : 'neutral') : 'cobalt'}
                   label={`${row.repName} today`}
                 />
+                {period.start !== period.end ? (
+                  <p className="mt-1.5 text-[11px] text-ops-stone">
+                    <span className="text-ops-graphite">{period.label}:</span>{' '}
+                    <span className="font-medium tabular-nums text-ops-ink">{progressByRep[row.repId] ?? 0}</span> completed
+                  </p>
+                ) : null}
               </div>
 
               <div className="mt-2 flex items-center gap-1.5 text-[11px] text-ops-stone">
@@ -177,11 +188,15 @@ export function PeopleDirectory({
   rows,
   businessDate,
   coverageByProfileId,
+  period,
+  progressByRep,
   renderActions,
 }: {
   rows: PeopleRow[]
   businessDate: string
   coverageByProfileId: Record<string, ProfileCoverage>
+  period: TeamPeriod
+  progressByRep: Record<string, number>
   renderActions?: (row: PeopleRow) => ReactNode
 }) {
   const [view, setView] = useDirectoryView()
@@ -252,6 +267,8 @@ export function PeopleDirectory({
             coverageByProfileId={coverageByProfileId}
             renderActions={renderActions}
             now={now}
+            period={period}
+            progressByRep={progressByRep}
           />
         ) : (
           <PeopleTable rows={filtered} businessDate={businessDate} coverageByProfileId={coverageByProfileId} renderActions={renderActions} />
@@ -292,7 +309,7 @@ export function ProfileCoverageMap({
       <OpsPanelHeader
         eyebrow="Coverage"
         title="Who operates each profile"
-        hint={`${covered.length} covered · ${uncovered.length} need attention · click a profile for its operating center`}
+        hint={`Current state · ${data.businessDate} · ${covered.length} covered · ${uncovered.length} need attention`}
         action={
           onManage ? (
             <button
@@ -439,19 +456,29 @@ export function ProfileCoverageMap({
 
 // ── Workload ─────────────────────────────────────────────────────────────────
 
-export function WorkloadComparison({ data }: { data: CommandCenterData }) {
+export function WorkloadComparison({
+  data,
+  period,
+  progressByRep,
+}: {
+  data: CommandCenterData
+  period: TeamPeriod
+  progressByRep: Record<string, number>
+}) {
   const rows = useMemo(() => {
+    const rangeCompleted = period.start !== period.end
     return data.directory.rows
       .map((row) => {
         const assignments = data.matrix.find((entry) => entry.repId === row.repId)?.assignments ?? []
         const allocation = assignments.reduce((sum, item) => sum + (item.allocation ?? 0), 0)
         const contribution = assignments.reduce((sum, item) => sum + item.contribution, 0)
         const capacity = row.capacity ?? null
+        const completed = rangeCompleted ? (progressByRep[row.repId] ?? 0) : row.completedToday
         return {
           repId: row.repId,
           repName: row.repName,
           roleLabel: row.roleLabel,
-          completed: row.completedToday,
+          completed,
           contribution,
           allocation,
           remaining: Math.max(0, allocation - contribution),
@@ -462,7 +489,7 @@ export function WorkloadComparison({ data }: { data: CommandCenterData }) {
         }
       })
       .sort((a, b) => b.completed - a.completed || a.repName.localeCompare(b.repName))
-  }, [data.directory.rows, data.matrix])
+  }, [data.directory.rows, data.matrix, period.start, period.end, progressByRep])
 
   const max = Math.max(1, ...rows.flatMap((row) => [row.completed, row.allocation, row.capacityUnits ?? 0]))
 
@@ -471,7 +498,7 @@ export function WorkloadComparison({ data }: { data: CommandCenterData }) {
       <OpsPanelHeader
         eyebrow="Workload"
         title="Workload comparison"
-        hint="Completed activity versus personal allocations · the tick is the allocation, not a target"
+        hint={`${period.label} completed activity versus personal allocations · the tick is the allocation, not a target`}
       />
       {rows.length === 0 ? (
         <div className="mt-4">

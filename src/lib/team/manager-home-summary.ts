@@ -24,10 +24,14 @@ export interface ManagerTeamRow {
   completedToday: number
   repliesWaiting: number
   followUpsOverdue: number
+  /** Leads waiting on the client — not yet actionable. */
+  waitingOnClient?: number
   highPriority: number
   overdueTasks: number
   meetings: number
   wins: number
+  /** Follow-ups older than the staleness window (historical backlog). */
+  staleFollowups?: number
   targetPct: number
   /** Canonical daily target sum; undefined when the snapshot has no target data. */
   totalTarget?: number
@@ -53,6 +57,8 @@ export interface ManagerTeamRow {
 export interface ManagerTeamMetrics {
   repliesWaiting: number
   followUpsOverdue: number
+  /** Follow-ups older than the staleness window — historical, not today's work. */
+  staleFollowups: number
   highPriority: number
   completedToday: number
   meetings: number
@@ -138,7 +144,7 @@ export function assembleManagerRepSnapshots(input: {
    * executable profiles. When given they are the only reply/follow-up truth;
    * the lead-status fallbacks are for callers that have not loaded the queue.
    */
-  inboxCountsByRep?: Map<string, { needsReply: number; followups: number }>
+  inboxCountsByRep?: Map<string, { needsReply: number; waitingOnClient: number; followups: number; staleFollowups: number }>
 }): ManagerRepSnapshot[] {
   const liveByRep = new Map(input.teamLive.people.map((p) => [p.repId, p]))
   const overdue = input.overdueTasksByRep ?? new Map<string, number>()
@@ -165,6 +171,8 @@ export function assembleManagerRepSnapshots(input: {
       completedToday: totalCompleted,
       repliesWaiting: canonical?.needsReply ?? row.repliesWaiting,
       followUpsOverdue: canonical?.followups ?? (live ? followUpsOverdue(live) : 0),
+      staleFollowups: canonical?.staleFollowups ?? 0,
+      waitingOnClient: canonical?.waitingOnClient ?? 0,
       highPriorityUntouched: live ? highPriorityCount(live) : 0,
       overdueTasks: overdue.get(row.repId) ?? 0,
       meetings: meetingsFor(row.repId, live),
@@ -197,6 +205,8 @@ export function assembleManagerRepSnapshots(input: {
       completedToday: person.totalCompleted,
       repliesWaiting: input.inboxCountsByRep?.get(person.repId)?.needsReply ?? person.openLeads.filter((l) => l.status === 'replied').length,
       followUpsOverdue: input.inboxCountsByRep?.get(person.repId)?.followups ?? followUpsOverdue(person),
+      staleFollowups: input.inboxCountsByRep?.get(person.repId)?.staleFollowups ?? 0,
+      waitingOnClient: input.inboxCountsByRep?.get(person.repId)?.waitingOnClient ?? 0,
       highPriorityUntouched: highPriorityCount(person),
       overdueTasks: overdue.get(person.repId) ?? 0,
       meetings: meetingsFor(person.repId, person),
@@ -225,7 +235,7 @@ export function assembleManagerHomeTeamData(input: {
   activity?: ManagerActivityItem[]
   overdueTasksByRep?: Map<string, number>
   outcomeEventsByRep?: Map<string, { meetings: number; wins: number }>
-  inboxCountsByRep?: Map<string, { needsReply: number; followups: number }>
+  inboxCountsByRep?: Map<string, { needsReply: number; waitingOnClient: number; followups: number; staleFollowups: number }>
   /** Explicit availability per rep for the business date. */
   availabilityByRep?: Map<string, 'AVAILABLE' | 'UNAVAILABLE'>
   /** Explicitly started task title per rep (status IN_PROGRESS). */
@@ -251,10 +261,12 @@ export function assembleManagerHomeTeamData(input: {
         completedToday: snap.completedToday,
         repliesWaiting: snap.repliesWaiting,
         followUpsOverdue: snap.followUpsOverdue,
+        waitingOnClient: snap.waitingOnClient ?? 0,
         highPriority: snap.highPriorityUntouched,
         overdueTasks: snap.overdueTasks,
         meetings: snap.meetings,
         wins: snap.wins,
+        staleFollowups: snap.staleFollowups ?? 0,
         targetPct: Math.round(snap.targetPct),
         totalTarget: snap.totalTarget ?? 0,
         status: deriveRepStatus(signals),
@@ -286,7 +298,7 @@ export function assembleManagerHomeTeamData(input: {
       acc.wins += snap.wins
       return acc
     },
-    { repliesWaiting: 0, followUpsOverdue: 0, highPriority: 0, completedToday: 0, meetings: 0, wins: 0 },
+    { repliesWaiting: 0, followUpsOverdue: 0, staleFollowups: 0, highPriority: 0, completedToday: 0, meetings: 0, wins: 0 },
   )
 
   return {
