@@ -329,7 +329,7 @@ describe('GET_INBOX_COUNTS_FOR_REP', () => {
       coveredIdentityIds: [],
     }, NOW)
 
-    expect(counts).toEqual({ needsReply: 0, waitingOnClient: 0, followups: 0, all: 0 })
+    expect(counts).toEqual({ needsReply: 0, waitingOnClient: 0, followups: 0, all: 0, staleFollowups: 0 })
   })
 })
 

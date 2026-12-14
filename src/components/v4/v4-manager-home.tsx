@@ -38,6 +38,8 @@ import { channelLabel } from '@/lib/profiles/channel'
 import { PageHeader } from '@/components/ui/page-header'
 import { TeamFollowUp } from '@/components/team/team-follow-up'
 import type { TeamTrendPoint } from '@/lib/operations/team-trend'
+import type { InboxCommitmentRow } from '@/lib/operations/inbox-counts'
+import { V4Drawer } from '@/components/v4/primitives'
 import {
   OpsActivityChart,
   OpsAvatar,
@@ -171,12 +173,14 @@ function ExecutiveStrip({
   range,
   organization,
   commercial,
+  onOpenCommitments,
 }: {
   overview: ManagerOverview
   team: ManagerHomeTeamData
   timeline: ManagerActivityTimeline | null
   trend?: TeamTrendPoint[] | null
   range: OwnerTodayRange
+  onOpenCommitments: () => void
   organization: { requirement: number; completed: number; remaining: number; available: boolean }
   commercial: {
     proposals: number
@@ -264,10 +268,20 @@ function ExecutiveStrip({
                 key: 'replies',
                 label: 'Client replies',
                 value: overview.rows.reduce((sum, row) => sum + row.repliesWaiting, 0),
-                hint: `${overview.commitments} follow-ups due`,
+                hint: `${overview.waitingOnClient} waiting on clients`,
                 href: '/chats?view=waiting_all',
                 tone: overview.rows.reduce((sum, row) => sum + row.repliesWaiting, 0) > 0 ? 'warning' : 'neutral',
                 definition: 'Inbound client messages awaiting a reply across the managed team.',
+              },
+              {
+                key: 'followups',
+                label: 'Follow-ups due',
+                value: overview.commitments,
+                hint: `${overview.actionableFollowUps} due recently · ${overview.staleFollowUps} historical`,
+                onClick: onOpenCommitments,
+                tone: overview.commitments > 0 ? 'warning' : 'neutral',
+                definition:
+                  'Leads whose follow-up cadence has elapsed with no client reply. Historical means the last outbound is older than 14 days; those are a backlog, not same-day work.',
               },
               {
                 key: 'overdue',
@@ -1154,6 +1168,129 @@ function PersonalNextActions({ personal }: { personal: RepWorkspaceData }) {
   )
 }
 
+// ── Commitments drill-down ───────────────────────────────────────────────────
+
+function CommitmentsDrawer({
+  open,
+  onClose,
+  rows,
+  total,
+  stale,
+  actionable,
+}: {
+  open: boolean
+  onClose: () => void
+  rows: InboxCommitmentRow[] | null
+  total: number
+  stale: number
+  actionable: number
+}) {
+  const [filter, setFilter] = useState<'all' | 'recent' | 'historical'>('all')
+  const [repId, setRepId] = useState('all')
+
+  const reps = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const row of rows ?? []) if (row.repId && row.repName) map.set(row.repId, row.repName)
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  }, [rows])
+
+  const visible = useMemo(() => {
+    return (rows ?? []).filter((row) => {
+      if (filter === 'recent' && row.stale) return false
+      if (filter === 'historical' && !row.stale) return false
+      if (repId !== 'all' && row.repId !== repId) return false
+      return true
+    })
+  }, [rows, filter, repId])
+
+  return (
+    <V4Drawer
+      open={open}
+      onClose={onClose}
+      width="max-w-2xl"
+      title={
+        <div>
+          <p className="text-[15px] font-medium text-ink">Follow-up commitments</p>
+          <p className="mt-0.5 text-[12px] text-stone">
+            {total} due · {actionable} recently due · {stale} historical (&gt;14 days since the last outbound)
+          </p>
+        </div>
+      }
+    >
+      <div className="px-5 py-4">
+        {!rows ? (
+          <OpsEmpty title="Records unavailable" body="The follow-up records could not be loaded. The count above is unchanged." />
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <OpsSegmented
+                size="sm"
+                label="Filter commitments"
+                value={filter}
+                onChange={setFilter}
+                options={[
+                  { value: 'all', label: `All ${rows.length}` },
+                  { value: 'recent', label: 'Recently due' },
+                  { value: 'historical', label: 'Historical' },
+                ]}
+              />
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-stone">
+                Person
+                <select
+                  value={repId}
+                  onChange={(event) => setRepId(event.target.value)}
+                  className="h-8 rounded-lg border border-line bg-bone px-2 text-[12px] text-ink"
+                >
+                  <option value="all">Everyone</option>
+                  {reps.map(([id, name]) => (
+                    <option key={id} value={id}>{name}</option>
+                  ))}
+                </select>
+              </label>
+              <span className="ml-auto text-[11px] tabular-nums text-stone">
+                Showing {visible.length} of {total}
+              </span>
+            </div>
+            {visible.length === 0 ? (
+              <div className="mt-4">
+                <OpsEmpty title="No records match" body="Broaden the filter." />
+              </div>
+            ) : (
+              <ul className="mt-4 space-y-1.5">
+                {visible.map((row) => (
+                  <li key={row.leadId}>
+                    <Link
+                      href={row.href}
+                      className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-bone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ops-accent/40"
+                    >
+                      <OpsAvatar name={row.repName ?? 'Unassigned'} size="sm" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-medium text-ink">{row.company}</span>
+                        <span className="block truncate text-[11px] text-stone">
+                          {row.repName ?? 'Unassigned'}
+                          {row.followUpLabel ? ` · ${row.followUpLabel}` : ''}
+                          {row.ageDays != null ? ` · last outbound ${row.ageDays}d ago` : ' · no outbound recorded'}
+                        </span>
+                      </span>
+                      <OpsChip tone={row.stale ? 'neutral' : 'warning'}>
+                        {row.ageDays == null ? 'No outbound' : `${row.ageDays}d old`}
+                      </OpsChip>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="mt-3 text-[11px] text-stone">
+              Follow-ups are the canonical Inbox authority: a lead is due when its cadence has elapsed and the client has not
+              replied. Historical records are a backlog, not same-day work.
+            </p>
+          </>
+        )}
+      </div>
+    </V4Drawer>
+  )
+}
+
 // ── Owner home ───────────────────────────────────────────────────────────────
 
 const RANGE_LABEL: Record<OwnerTodayRange, string> = {
@@ -1186,6 +1323,7 @@ export function V4ManagerHome({
     available: false,
   },
   activityTimeline = null,
+  commitmentRows = null,
   now = 0,
 }: {
   personal: RepWorkspaceData
@@ -1210,10 +1348,12 @@ export function V4ManagerHome({
     available: boolean
   }
   activityTimeline?: ManagerActivityTimeline | null
+  commitmentRows?: InboxCommitmentRow[] | null
   now?: number
 }) {
   const router = useRouter()
   const [lastRefresh, setLastRefresh] = useState<number | null>(null)
+  const [commitmentsOpen, setCommitmentsOpen] = useState(false)
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -1320,6 +1460,7 @@ export function V4ManagerHome({
             range={range}
             organization={organization}
             commercial={commercial}
+            onOpenCommitments={() => setCommitmentsOpen(true)}
           />
           <TeamRoster rows={overview.rows} isWorkingDay={isWorkingDay} now={now} />
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,1fr)] xl:items-start">
@@ -1333,6 +1474,14 @@ export function V4ManagerHome({
               <PersonalNextActions personal={personal} />
             </div>
           </div>
+          <CommitmentsDrawer
+            open={commitmentsOpen}
+            onClose={() => setCommitmentsOpen(false)}
+            rows={commitmentRows}
+            total={overview.commitments}
+            stale={overview.staleFollowUps}
+            actionable={overview.actionableFollowUps}
+          />
         </>
       ) : (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,1fr)] xl:items-start">

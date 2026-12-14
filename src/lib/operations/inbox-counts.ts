@@ -1,6 +1,6 @@
 import type { DbClient } from '@/lib/db/types'
 import { loadChatQueue } from './chat-queue'
-import { deriveConversationRow } from './conversations'
+import { deriveConversationRow, loadConversationStateFallback } from './conversations'
 import { isCoverageActiveOn } from '@/lib/coverage/access'
 import { chunkedIn } from '@/lib/supabase/chunked-in'
 
@@ -16,7 +16,17 @@ export interface InboxCounts {
   waitingOnClient: number
   followups: number
   all: number
+  /**
+   * Follow-ups whose last outbound is older than `STALE_FOLLOWUP_DAYS`.
+   * Reported separately so a historical backlog is never presented as work
+   * that is actionable today. 0 when the caller does not request the split.
+   */
+  staleFollowups: number
 }
+
+/** A follow-up older than this many days since the last outbound is historical. */
+export const STALE_FOLLOWUP_DAYS = 14
+const DAY_MS = 1000 * 60 * 60 * 24
 
 export async function getInboxCountsForRep(
   client: DbClient,
@@ -47,6 +57,7 @@ export async function getInboxCountsForRep(
     waitingOnClient: queue.counts.waiting_them ?? 0,
     followups: queue.counts.followups ?? 0,
     all: queue.counts.all ?? 0,
+    staleFollowups: 0,
   }
 }
 
@@ -59,11 +70,11 @@ export async function getInboxCountsForRep(
  */
 export async function getInboxCountsForRepIds(
   client: DbClient,
-  input: { orgId: string; repIds: string[]; businessDate: string; now?: number },
+  input: { orgId: string; repIds: string[]; businessDate: string; now?: number; recoverStates?: boolean },
 ): Promise<Map<string, InboxCounts>> {
   const nowMs = input.now ?? Date.now()
   const repIdSet = new Set(input.repIds)
-  const empty = (): InboxCounts => ({ needsReply: 0, waitingOnClient: 0, followups: 0, all: 0 })
+  const empty = (): InboxCounts => ({ needsReply: 0, waitingOnClient: 0, followups: 0, all: 0, staleFollowups: 0 })
   const counts = new Map<string, InboxCounts>()
   for (const repId of input.repIds) counts.set(repId, empty())
   if (input.repIds.length === 0) return counts
@@ -97,6 +108,20 @@ export async function getInboxCountsForRepIds(
         .in('lead_id', chunk),
   )
   const stateBy = new Map(stateRows.map((row) => [row.lead_id, row]))
+
+  // Same recovery as `loadChatQueue`: a real conversation with a missing or
+  // unusable projection row is still visible. Without this the batched Team
+  // authority undercounted real follow-ups against `/chats`.
+  let fallback: Map<string, { lastSentAt: string | null; lastReplyAt: string | null; followupCount: number }> | null = null
+  if (input.recoverStates) {
+    const unusable = (leads ?? [])
+      .filter((lead) => {
+        const row = stateBy.get(lead.id as string)
+        return !row || (row.last_sent_at == null && row.last_reply_at == null)
+      })
+      .map((lead) => lead.id as string)
+    fallback = await loadConversationStateFallback(client, input.orgId, unusable)
+  }
 
   // Active, non-expired coverage for these reps.
   const { data: coverageRows } = await client
@@ -133,6 +158,11 @@ export async function getInboxCountsForRepIds(
 
   for (const lead of leads ?? []) {
     const state = stateBy.get(lead.id as string)
+    const recovered = !state || (state.last_sent_at == null && state.last_reply_at == null)
+    const fb = recovered && fallback ? fallback.get(lead.id as string) : undefined
+    const lastSentAt = fb?.lastSentAt ?? state?.last_sent_at ?? null
+    const lastReplyAt = fb?.lastReplyAt ?? state?.last_reply_at ?? null
+    const followupCount = fb?.followupCount ?? state?.followup_count ?? 0
     const derived = deriveConversationRow(
       {
         id: lead.id as string,
@@ -143,17 +173,15 @@ export async function getInboxCountsForRepIds(
         profileName: null,
         status: lead.status as string | null,
       },
-      state
-        ? {
-            stage: state.stage,
-            lastSentAt: state.last_sent_at,
-            lastReplyAt: state.last_reply_at,
-            nextFollowupAt: state.next_followup_at,
-            followupCount: state.followup_count,
-            wonAt: state.won_at,
-            lostAt: state.lost_at,
-          }
-        : null,
+      {
+        stage: state?.stage ?? null,
+        lastSentAt,
+        lastReplyAt,
+        nextFollowupAt: state?.next_followup_at ?? null,
+        followupCount,
+        wonAt: state?.won_at ?? null,
+        lostAt: state?.lost_at ?? null,
+      },
       null,
       nowMs,
     )
@@ -167,17 +195,93 @@ export async function getInboxCountsForRepIds(
     }
     if (viewers.size === 0) continue
 
+    const stale = derived.state === 'follow_up_due' && (
+      lastSentAt ? nowMs - Date.parse(lastSentAt) > STALE_FOLLOWUP_DAYS * DAY_MS : true
+    )
     for (const repId of viewers) {
       const entry = counts.get(repId) ?? empty()
       if (derived.state === 'waiting_on_rep') entry.needsReply += 1
       else if (derived.state === 'waiting_on_prospect' || derived.state === 'meeting') entry.waitingOnClient += 1
-      else if (derived.state === 'follow_up_due') entry.followups += 1
+      else if (derived.state === 'follow_up_due') {
+        entry.followups += 1
+        if (stale) entry.staleFollowups += 1
+      }
       if (derived.state !== 'closed') entry.all += 1
       counts.set(repId, entry)
     }
   }
 
   return counts
+}
+
+export interface InboxCommitmentRow {
+  leadId: string
+  company: string
+  repId: string | null
+  repName: string | null
+  lastSentAt: string | null
+  /** Canonical follow-up label, e.g. "Overdue by 5d". */
+  followUpLabel: string | null
+  ageDays: number | null
+  stale: boolean
+  href: string
+}
+
+/**
+ * Drill-down rows behind the follow-up count. Same predicate and recovery as
+ * `getInboxCountsForRepIds`; this is the record reader for that metric, not a
+ * second authority. Bounded and capped.
+ */
+export interface InboxCommitmentScope {
+  repId: string
+  repName: string
+  executableIdentities: ReadonlyArray<{ id: string; profileId?: string | null }>
+  coveredIdentityIds: readonly string[]
+}
+
+/**
+ * Drill-down rows behind the follow-up count. Reads the same canonical
+ * `loadChatQueue` authority as `getInboxCountsForRep`, so the drawer can never
+ * disagree with the metric. Bounded and capped.
+ */
+export async function getInboxCommitmentRows(
+  client: DbClient,
+  input: { orgId: string; scopes: InboxCommitmentScope[]; now?: number; limit?: number },
+): Promise<{ rows: InboxCommitmentRow[]; total: number; stale: number }> {
+  const nowMs = input.now ?? Date.now()
+  const limit = Math.min(Math.max(input.limit ?? 100, 1), 300)
+  const rows: InboxCommitmentRow[] = []
+  for (const scope of input.scopes) {
+    const queue = await loadChatQueue(
+      client,
+      {
+        orgId: input.orgId,
+        repIds: [scope.repId],
+        executableIdentities: scope.executableIdentities,
+        coveredIdentityIds: scope.coveredIdentityIds,
+        view: 'followups',
+        managerViews: false,
+        limit: 1000,
+      },
+      nowMs,
+    )
+    for (const row of queue.rows) {
+      const ageDays = row.ageHours != null ? Math.floor(row.ageHours / 24) : null
+      rows.push({
+        leadId: row.leadId,
+        company: row.company ?? row.person ?? 'Untitled company',
+        repId: scope.repId,
+        repName: scope.repName,
+        lastSentAt: row.lastOutboundAt ?? null,
+        followUpLabel: row.followUpLabel ?? null,
+        ageDays,
+        stale: (row.ageHours ?? 0) > STALE_FOLLOWUP_DAYS * 24,
+        href: row.href,
+      })
+    }
+  }
+  rows.sort((a, b) => (b.ageDays ?? 0) - (a.ageDays ?? 0))
+  return { rows: rows.slice(0, limit), total: rows.length, stale: rows.filter((row) => row.stale).length }
 }
 
 /**
@@ -208,5 +312,6 @@ export async function getInboxCountsForOrg(
     waitingOnClient: queue.counts.waiting_them ?? 0,
     followups: queue.counts.followups ?? 0,
     all: queue.counts.all ?? 0,
+    staleFollowups: 0,
   }
 }

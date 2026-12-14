@@ -16,9 +16,9 @@ import { countOverdueAssignedByRep, countUnassignedOpenTasks, listAssignedTaskRo
 import { toUnifiedTaskFromAssigned } from '@/lib/tasks/map-unified-task'
 import type { UnifiedTask } from '@/lib/tasks/types'
 import { loadOutcomeEventCounts } from '@/lib/operations/outcome-events'
-import { listExecutableIdentityScope } from '@/lib/coverage/access'
 import { loadCoveragePlan } from '@/lib/coverage/load'
-import { getInboxCountsForRep } from '@/lib/operations/inbox-counts'
+import { getInboxCountsForRep, getInboxCommitmentRows, type InboxCommitmentRow } from '@/lib/operations/inbox-counts'
+import { listExecutableIdentityScope } from '@/lib/coverage/access'
 import { getAccountabilityLedger } from '@/lib/execution/accountability'
 import { revenueSummary } from '@/lib/revenue/service'
 import { perfTrace } from '@/lib/perf-trace'
@@ -64,6 +64,8 @@ export interface ManagerHomePayload {
    *  event timestamps only — never inferred working time. Null when the read
    *  is unavailable, so the panel says so instead of drawing an empty chart. */
   activityTimeline: ManagerActivityTimeline | null
+  /** Drill-down records behind the follow-up count. Null when unavailable. */
+  commitmentRows: InboxCommitmentRow[] | null
   error?: boolean
 }
 
@@ -178,6 +180,7 @@ function emptyManagerData(teamName: string): ManagerHomeTeamData {
     metrics: {
       repliesWaiting: 0,
       followUpsOverdue: 0,
+      staleFollowups: 0,
       highPriority: 0,
       completedToday: 0,
       meetings: 0,
@@ -214,6 +217,9 @@ function emptyOverview(businessDate: string): ManagerOverview {
     overdueTasks: 0,
     waitingTasks: 0,
     commitments: 0,
+    staleFollowUps: 0,
+    actionableFollowUps: 0,
+    waitingOnClient: 0,
     opportunities: 0,
     meetings: 0,
     wins: 0,
@@ -249,6 +255,7 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
       organization: { requirement: 0, completed: 0, remaining: 0, available: false },
       commercial: { proposals: 0, agreed: 0, invoiced: 0, collected: 0, currency: null, windowDays: 1, available: false },
       activityTimeline: null,
+      commitmentRows: null,
     }
   }
 
@@ -344,18 +351,28 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
 
     // Canonical Inbox counts per managed rep over each rep's executable
     // profiles (primary + active coverage). Team scope never uses the
-    // manager's personal identity.
-    const inboxCountsByRep = await perfTrace('manager:inboxCounts', () =>
+    // manager's personal identity. The same scopes feed the drill-down rows.
+    const repScopes = await perfTrace('manager:inboxScopes', () =>
       Promise.all([...allowed].map(async (repId) => {
         const scope = await listExecutableIdentityScope(client, ctx.orgId, repId, teamDay.businessDate)
+        return {
+          repId,
+          repName: teamDay.reps.find((rep) => rep.repId === repId)?.repName ?? repId,
+          executableIdentities: scope.executableIdentities,
+          coveredIdentityIds: scope.coveredIdentityIds,
+        }
+      })),
+    )
+    const inboxCountsByRep = await perfTrace('manager:inboxCounts', () =>
+      Promise.all(repScopes.map(async (scope) => {
         const counts = await getInboxCountsForRep(client, {
           orgId: ctx.orgId,
-          repId,
+          repId: scope.repId,
           executableIdentities: scope.executableIdentities,
           coveredIdentityIds: scope.coveredIdentityIds,
         }).catch(() => null)
-        return [repId, counts ? { needsReply: counts.needsReply, followups: counts.followups } : null] as const
-      })).then((entries) => new Map(entries.filter((entry): entry is [string, { needsReply: number; followups: number }] => entry[1] !== null))),
+        return [scope.repId, counts] as const
+      })).then((entries) => new Map(entries.filter((entry): entry is [string, NonNullable<typeof entry[1]>] => entry[1] !== null))),
     )
 
     // Open communication-quality flags per rep — one bounded read. A failure
@@ -486,6 +503,21 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
       timezone: teamDay.timezone,
     })
 
+    // Drill-down records behind the follow-up metric. A failure degrades to
+    // null; the count stays, the drawer says it could not load.
+    const commitments = await getInboxCommitmentRows(client, {
+      orgId: ctx.orgId,
+      scopes: repScopes,
+      limit: 120,
+    }).catch(() => null)
+    const commitmentRows = commitments?.rows ?? null
+    // Staleness comes from the same canonical rows, so the drawer and the metric
+    // can never disagree.
+    if (commitments) {
+      overview.staleFollowUps = commitments.stale
+      overview.actionableFollowUps = Math.max(0, overview.commitments - commitments.stale)
+    }
+
     return {
       data,
       overview,
@@ -501,6 +533,7 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
       activityTimeline: activityTimeline
         ? { ...activityTimeline, businessDate: teamDay.businessDate }
         : null,
+      commitmentRows,
     }
   } catch (err) {
     console.error('loadManagerHomeTeam failed:', err)
@@ -517,6 +550,7 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
       organization: { requirement: 0, completed: 0, remaining: 0, available: false },
       commercial: { proposals: 0, agreed: 0, invoiced: 0, collected: 0, currency: null, windowDays: 1, available: false },
       activityTimeline: null,
+      commitmentRows: null,
       error: true,
     }
   }

@@ -76,6 +76,10 @@ export interface ManagerRepOverviewRow {
   repliesWaiting: number
   /** Canonical follow-ups due — outstanding client commitments. */
   commitments: number
+  /** Follow-ups older than the staleness window (historical backlog). */
+  staleFollowups: number
+  /** Leads waiting on the client — not yet actionable. */
+  waitingOnClient: number
   /** WAITING tasks — blocked activities. */
   blocked: number
   overdue: number
@@ -116,6 +120,12 @@ export interface ManagerOverview {
   overdueTasks: number
   waitingTasks: number
   commitments: number
+  /** Follow-ups older than the staleness window (historical backlog). */
+  staleFollowUps: number
+  /** Commitments a rep can act on now: due, not historical. */
+  actionableFollowUps: number
+  /** Leads waiting on the client — future, not yet actionable. */
+  waitingOnClient: number
   opportunities: number
   meetings: number
   wins: number
@@ -201,6 +211,8 @@ export function deriveManagerOverview(input: {
       channelTargets,
       repliesWaiting: row.repliesWaiting,
       commitments: row.followUpsOverdue,
+      staleFollowups: row.staleFollowups ?? 0,
+      waitingOnClient: row.waitingOnClient ?? 0,
       blocked: waiting.get(row.repId) ?? 0,
       overdue: row.overdueTasks,
       opportunities: row.highPriority,
@@ -253,6 +265,9 @@ export function deriveManagerOverview(input: {
     overdueTasks: rows.reduce((sum, row) => sum + row.overdue, 0),
     waitingTasks: rows.reduce((sum, row) => sum + row.blocked, 0),
     commitments: input.data.metrics.followUpsOverdue,
+    staleFollowUps: rows.reduce((sum, row) => sum + (row.staleFollowups ?? 0), 0),
+    actionableFollowUps: Math.max(0, rows.reduce((sum, row) => sum + row.commitments, 0) - rows.reduce((sum, row) => sum + (row.staleFollowups ?? 0), 0)),
+    waitingOnClient: rows.reduce((sum, row) => sum + (row.waitingOnClient ?? 0), 0),
     opportunities: input.data.metrics.highPriority,
     meetings: input.data.metrics.meetings,
     wins: input.data.metrics.wins,

@@ -70,6 +70,7 @@ function emptyAdmin(orgName: string, isOwner: boolean): AdminCommandCenterData {
       metrics: {
         repliesWaiting: 0,
         followUpsOverdue: 0,
+        staleFollowups: 0,
         highPriority: 0,
         completedToday: 0,
         meetings: 0,

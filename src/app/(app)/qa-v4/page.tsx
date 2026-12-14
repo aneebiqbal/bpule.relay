@@ -146,6 +146,7 @@ const team: ManagerHomeTeamData = {
   metrics: {
     repliesWaiting: 6,
     followUpsOverdue: 3,
+    staleFollowups: 1,
     highPriority: 4,
     completedToday: 11,
     meetings: 1,
