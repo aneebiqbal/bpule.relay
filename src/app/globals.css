@@ -439,6 +439,21 @@
   --color-stone: #6e6d68;
   --color-stone-light: #b0afa9;
   --color-line: #e0ddd6;
+  /* Ops surfaces are forced-light on the public canvas too. */
+  --ops-canvas: #f3f3f0;
+  --ops-surface: #ffffff;
+  --ops-surface-2: #f8f8f6;
+  --ops-line: #e6e5e0;
+  --ops-ink: #17181a;
+  --ops-graphite: #53565a;
+  --ops-stone: #66696c;
+  --ops-accent: #d4652f;
+  --ops-accent-ink: #a84a1f;
+  --ops-cobalt: #3b5bdb;
+  --ops-success: #1f6b45;
+  --ops-warning: #7a4e0e;
+  --ops-danger: #a93428;
+  --ops-muted: #ececea;
   --color-orange: #d4652f;
   --color-orange-light: #e8844e;
   --color-orange-dark: #b8531f;

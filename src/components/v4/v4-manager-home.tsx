@@ -795,6 +795,100 @@ function AttentionCenter({
   )
 }
 
+// ── Attention grouped by person (canonical person-first brief) ───────────────
+
+/**
+ * Person-first attention brief. The owner dashboard uses the consequence-grouped
+ * `AttentionCenter`; this export keeps the canonical per-person view available
+ * for callers that need one row per person with a single direct action.
+ */
+export function AttentionByPerson({
+  team,
+  reps = [],
+  onCreated,
+}: {
+  team: ManagerHomeTeamData
+  reps?: Array<{ id: string; name: string }>
+  onCreated?: () => void
+}) {
+  const grouped = useMemo(() => {
+    const byRep = new Map<string, typeof team.attention>()
+    for (const signal of team.attention) {
+      const list = byRep.get(signal.repId) ?? []
+      list.push(signal)
+      byRep.set(signal.repId, list)
+    }
+    return [...byRep.entries()]
+      .map(([repId, signals]) => ({
+        repId,
+        repName: signals[0]?.repName ?? 'Unknown',
+        signals: [...signals].sort((a, b) => {
+          const rank = { critical: 0, attention: 1, normal: 2 }
+          return rank[a.severity] - rank[b.severity]
+        }),
+      }))
+      .sort((a, b) => {
+        const rank = (group: { signals: typeof team.attention }) =>
+          Math.min(...group.signals.map((s) => (s.severity === 'critical' ? 0 : s.severity === 'attention' ? 1 : 2)))
+        return rank(a) - rank(b) || b.signals.length - a.signals.length || a.repName.localeCompare(b.repName)
+      })
+  }, [team.attention])
+
+  return (
+    <section aria-label="Who needs attention">
+      <OpsPanel>
+        <OpsPanelHeader
+          eyebrow="Attention"
+          title="What needs my attention"
+          hint={`${grouped.length} ${grouped.length === 1 ? 'person' : 'people'} · one row per person, not per signal`}
+          action={reps.length > 0 ? <TeamFollowUp reps={reps} label="Add follow-up" onCreated={onCreated} /> : undefined}
+        />
+        {grouped.length === 0 ? (
+          <div className="mt-4">
+            <OpsEmpty title="Team is on track" body="No overdue replies, follow-ups, tasks or coverage gaps need attention." />
+          </div>
+        ) : (
+          <ul className="mt-4 divide-y divide-ops-line/70 overflow-hidden rounded-xl bg-ops-surface ring-1 ring-ops-line">
+            {grouped.map((group) => {
+              const primary = group.signals[0]
+              return (
+                <li key={group.repId} className="flex items-start gap-3 px-4 py-3">
+                  <OpsAvatar name={group.repName} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <Link
+                        href={`/team/${group.repId}`}
+                        className="text-[13px] font-medium text-ops-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ops-accent/40"
+                      >
+                        {group.repName}
+                      </Link>
+                      <OpsChip tone={primary.severity === 'critical' ? 'danger' : 'warning'}>{primary.severity}</OpsChip>
+                    </div>
+                    <ul className="mt-1 space-y-0.5">
+                      {group.signals.map((signal) => (
+                        <li key={`${signal.category}-${signal.repId}`} className="text-[12px] text-ops-graphite">
+                          {signal.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <Link
+                    href={primary.href}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md bg-ops-surface px-2 py-1 text-[11px] font-medium text-ops-graphite ring-1 ring-ops-line transition-colors hover:text-ops-ink"
+                  >
+                    {primary.category === 'FOLLOWUPS_OVERDUE' ? 'Follow up' : 'Open'}
+                    <ChevronRight className="size-3" aria-hidden />
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </OpsPanel>
+    </section>
+  )
+}
+
 // ── Commercial ───────────────────────────────────────────────────────────────
 
 function CommercialPanel({
@@ -1016,6 +1110,22 @@ function PersonalNextActions({ personal }: { personal: RepWorkspaceData }) {
             </Link>
           }
         />
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {[
+            { label: 'Replies waiting', value: personal.day?.repliesWaiting ?? 0, href: '/chats?view=waiting_me&scope=me' },
+            { label: 'Waiting on clients', value: personal.day?.waitingOnClient ?? 0, href: '/chats?view=waiting_them&scope=me' },
+            { label: 'Follow-ups due', value: personal.day?.followUpsDue ?? 0, href: '/chats?view=followups&scope=me' },
+          ].map((metric) => (
+            <Link
+              key={metric.label}
+              href={metric.href}
+              className="flex items-baseline justify-between gap-2 rounded-lg bg-ops-surface px-3 py-2 ring-1 ring-ops-line transition-colors hover:bg-ops-muted"
+            >
+              <span className="truncate text-[11px] text-ops-graphite">{metric.label}</span>
+              <span className="text-[16px] font-medium tabular-nums text-ops-ink">{metric.value}</span>
+            </Link>
+          ))}
+        </div>
         {doNext.length > 0 ? (
           <ol className="mt-3 space-y-1.5">
             {doNext.map((task, index) => (
