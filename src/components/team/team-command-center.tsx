@@ -204,8 +204,15 @@ export function TeamCommandCenter({
             key: 'coverage',
             label: 'Profile coverage',
             value: `${overview.coverageCovered} / ${overview.coverageTotal}`,
-            hint: `${overview.coverageAtRisk} missing`,
-            tone: overview.coverageAtRisk ? 'danger' : 'success',
+            hint: `${overview.coverageTotal} profiles in the plan`,
+            tone: overview.coverageAtRisk ? 'warning' : 'success',
+          },
+          {
+            key: 'missing',
+            label: 'Missing coverage',
+            value: overview.coverageAtRisk,
+            hint: 'uncovered or at risk',
+            tone: overview.coverageAtRisk ? 'danger' : 'neutral',
           },
           {
             key: 'completion',
@@ -219,7 +226,7 @@ export function TeamCommandCenter({
             key: 'outstanding',
             label: 'Outstanding issues',
             value: outstanding,
-            hint: `${overview.overdueTasks} overdue · ${overview.commitments} commitments`,
+            hint: `${overview.overdueTasks} overdue · ${overview.commitments} commitments · ${overview.blocked} blocked`,
             href: '/team?tab=work',
             tone: outstanding > 0 ? 'danger' : 'neutral',
           },
@@ -232,6 +239,10 @@ export function TeamCommandCenter({
           },
         ]}
       />
+      <p className="text-[11px] text-ops-stone">
+        {overview.opportunities} open {overview.opportunities === 1 ? 'opportunity' : 'opportunities'} ·{' '}
+        {overview.blocked} blocked {overview.blocked === 1 ? 'activity' : 'activities'}
+      </p>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-lg bg-ops-muted p-0.5 ring-1 ring-ops-line" role="tablist" aria-label="Team workspace">
