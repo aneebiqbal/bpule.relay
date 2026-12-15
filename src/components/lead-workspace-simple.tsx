@@ -608,7 +608,7 @@ export function LeadWorkspace({
           is present on every tab and returns to the list the lead came from. */}
       {/* Contact Header */}
       <div className="rounded-2xl border border-line bg-bone-raised/20 p-5">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-3">
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-cobalt/10 text-lg font-semibold text-cobalt-ink">
@@ -649,7 +649,7 @@ export function LeadWorkspace({
               </div>
             </div>
           </div>
-          <div className="shrink-0 text-right">
+          <div className="shrink-0 sm:text-right">
             <StatusPill label={displayLabel} />
             <p className="mt-1 text-[11px] text-graphite">{operatingState.summary}</p>
             {lead.url && <a href={lead.url} target="_blank" rel="noopener" className="mt-1 inline-block text-[10px] text-cobalt-ink hover:underline">LinkedIn ↗</a>}
