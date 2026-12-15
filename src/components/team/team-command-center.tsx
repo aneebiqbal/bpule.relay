@@ -169,6 +169,15 @@ export function TeamCommandCenter({
     router.push(`/team?${params.toString()}`)
   }
 
+  function pushCustom(from: string, to: string) {
+    const params = new URLSearchParams()
+    params.set('period', 'custom')
+    if (from) params.set('from', from)
+    if (to) params.set('to', to)
+    if (tab !== 'people') params.set('tab', tab)
+    router.push(`/team?${params.toString()}`)
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -190,6 +199,32 @@ export function TeamCommandCenter({
                 ))}
               </select>
             </label>
+            {period.key === 'custom' && (
+              <>
+                <label className="inline-flex items-center gap-1.5 text-[12px] text-ops-graphite">
+                  <span>From</span>
+                  <input
+                    type="date"
+                    aria-label="Custom period start"
+                    value={period.start}
+                    max={period.end}
+                    onChange={(event) => pushCustom(event.target.value, period.end)}
+                    className="h-9 rounded-lg bg-ops-surface px-2 text-[12px] text-ops-ink ring-1 ring-ops-line"
+                  />
+                </label>
+                <label className="inline-flex items-center gap-1.5 text-[12px] text-ops-graphite">
+                  <span>To</span>
+                  <input
+                    type="date"
+                    aria-label="Custom period end"
+                    value={period.end}
+                    min={period.start}
+                    onChange={(event) => pushCustom(period.start, event.target.value)}
+                    className="h-9 rounded-lg bg-ops-surface px-2 text-[12px] text-ops-ink ring-1 ring-ops-line"
+                  />
+                </label>
+              </>
+            )}
             {permissions.canManagePeople ? (
               <button
                 type="button"

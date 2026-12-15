@@ -185,6 +185,38 @@ describe('CHAT_QUEUE', () => {
     expect(none.calls).toHaveLength(0)
   })
 
+  it('CHAT_FOLLOWUP_STALE_COUNT: staleness is counted over the full population, not the capped page', async () => {
+    // 200 historical (20d since outbound) + 50 recently due (4d). The page asks
+    // for 20 rows, so a page-derived count would report 20 stale / 0 recent and
+    // the drill-down header would invent 230 "recently due" records.
+    const total = 250
+    const staleCount = 200
+    const leads = Array.from({ length: total }, (_, i) => ({
+      id: `l${i}`, contact_name: `C${i}`, contact_title: null, company: `Co${i}`, company_key: `co${i}`,
+      owner_rep_id: 'r1', revenue_identity_id: 'ws1', sender_profile_id: null, status: 'contacted', source: 'linkedin',
+    }))
+    const states = Array.from({ length: total }, (_, i) => ({
+      lead_id: `l${i}`, stage: 'contacted',
+      last_sent_at: hoursAgo(i < staleCount ? 20 * 24 : 4 * 24),
+      last_reply_at: null, next_followup_at: null, won_at: null, lost_at: null, intent: null,
+    }))
+    const responder: Responder = (call) => {
+      if (call.table === 'leads') return { data: leads }
+      if (call.table === 'conversation_states') return { data: states }
+      if (call.table === 'revenue_identities') return { data: [{ id: 'ws1', identity_name: 'WS1', profile_id: null }] }
+      return { data: [] }
+    }
+    const { client } = fakeClient(responder)
+    const queue = await loadChatQueue(
+      client,
+      { orgId: 'org', repIds: ['r1'], executableIdentities: [{ id: 'ws1', profileId: null }], view: 'followups', managerViews: false, limit: 20 },
+      NOW,
+    )
+    expect(queue.total).toBe(total)
+    expect(queue.rows).toHaveLength(20)
+    expect(queue.staleFollowups).toBe(staleCount)
+  })
+
   it('CHAT_THREAD_PARITY: queue row and Rep 360 / Account row agree on every parity field', async () => {
     const { client } = fakeClient(respond)
     const queue = await loadChatQueue(client, { orgId: 'org', repIds: ['r1'], view: 'all', managerViews: false }, NOW)

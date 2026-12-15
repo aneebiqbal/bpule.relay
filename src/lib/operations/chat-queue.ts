@@ -19,6 +19,7 @@ import { loadProfileChains } from '@/lib/profiles/chain'
 import { leadBelongsToAnyWorkspace } from '@/lib/workspace/active-identity'
 import {
   deriveConversationRow,
+  isStaleFollowUpAge,
   loadConversationStateFallback,
   type ConversationRow,
 } from '@/lib/operations/conversations'
@@ -197,6 +198,13 @@ export interface ChatQueue {
   counts: Record<string, number>
   total: number
   truncated: boolean
+  /**
+   * Follow-ups in the view's full population whose last outbound is older than
+   * `STALE_FOLLOWUP_DAYS`. Computed over the whole filtered set, never the
+   * capped page, so a drill-down header cannot mislabel a truncated backlog as
+   * "recently due".
+   */
+  staleFollowups: number
 }
 
 const LEAD_CAP = 1500
@@ -326,7 +334,7 @@ export async function loadChatQueue(
   now = Date.now(),
 ): Promise<ChatQueue> {
   const includeManager = query.managerViews
-  if (query.repIds && query.repIds.length === 0) return { rows: [], counts: countChatViews([], includeManager), total: 0, truncated: false }
+  if (query.repIds && query.repIds.length === 0) return { rows: [], counts: countChatViews([], includeManager), total: 0, truncated: false, staleFollowups: 0 }
 
   let leadsQ = client
     .from('leads')
@@ -360,7 +368,7 @@ export async function loadChatQueue(
     )
   }
   if (query.source) leads = leads.filter((l) => sourceBucket(l.source) === query.source)
-  if (leads.length === 0) return { rows: [], counts: countChatViews([], includeManager), total: 0, truncated: false }
+  if (leads.length === 0) return { rows: [], counts: countChatViews([], includeManager), total: 0, truncated: false, staleFollowups: 0 }
 
   const identityIds = [...new Set(leads.map((l) => l.revenue_identity_id).filter(Boolean))] as string[]
   const ownerIds = [...new Set(leads.map((l) => l.owner_rep_id).filter(Boolean))] as string[]
@@ -519,5 +527,6 @@ export async function loadChatQueue(
   // Thread review is counted on the scanned page, so the reported total must be
   // the same population rather than every open conversation.
   const total = query.view === 'review' ? counts.review : filtered.length
-  return { rows, counts, total, truncated: leads.length >= LEAD_CAP }
+  const staleFollowups = filtered.filter((row) => row.state === 'follow_up_due' && isStaleFollowUpAge(row.ageHours)).length
+  return { rows, counts, total, truncated: leads.length >= LEAD_CAP, staleFollowups }
 }
