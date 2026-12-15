@@ -1,4 +1,3 @@
-import { PageHeader } from '@/components/ui/page-header'
 import { requireTeamContext } from '@/lib/operations/page-context'
 import { loadQualityWorkspace, parseQualityFilters } from '@/lib/quality/directory'
 import { QualityWorkspace } from '@/components/quality/quality-workspace'
@@ -22,14 +21,5 @@ export default async function TeamQualityPage({
   const filters = parseQualityFilters(await searchParams)
   const data = await loadQualityWorkspace(ctx.client, ctx.auth, ctx.scope, filters)
 
-  return (
-    <div className="space-y-5">
-      <PageHeader
-        eyebrow="Team / Message quality"
-        title="Message Quality Review"
-        description="The actual outbound messages and drafts across your scope, with the canonical weak-message flags and coaching reviews. A flag is a human preference; the won/lost outcome is shown separately. No quality score is computed for unreviewed messages."
-      />
-      <QualityWorkspace initial={data} />
-    </div>
-  )
+  return <QualityWorkspace initial={data} />
 }
