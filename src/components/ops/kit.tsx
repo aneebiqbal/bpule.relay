@@ -57,6 +57,71 @@ export function OpsEyebrow({ children, className }: { children: ReactNode; class
   )
 }
 
+/** Page header — one identity block and one action row, never a button wall. */
+export function OpsPageHeader({
+  eyebrow,
+  title,
+  description,
+  meta,
+  actions,
+  className,
+}: {
+  eyebrow?: ReactNode
+  title: ReactNode
+  description?: ReactNode
+  meta?: ReactNode
+  actions?: ReactNode
+  className?: string
+}) {
+  return (
+    <header className={cn('flex flex-wrap items-start justify-between gap-4', className)}>
+      <div className="min-w-0">
+        {eyebrow && <OpsEyebrow>{eyebrow}</OpsEyebrow>}
+        <h1 className="mt-1.5 text-[26px] font-medium leading-tight tracking-[-0.02em] text-ops-ink">{title}</h1>
+        {description && <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-ops-graphite">{description}</p>}
+        {meta && <div className="mt-2 flex flex-wrap items-center gap-1.5">{meta}</div>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </header>
+  )
+}
+
+/** Link tabs on the ops palette. `tabs` carry their own hrefs. */
+export function OpsTabs({
+  tabs,
+  active,
+  label,
+  className,
+}: {
+  tabs: Array<{ value: string; label: string; href: string }>
+  active: string
+  label: string
+  className?: string
+}) {
+  return (
+    <nav aria-label={label} className={cn('-mx-1 overflow-x-auto', className)}>
+      <div className="flex min-w-max gap-0.5 rounded-lg bg-ops-muted p-0.5 ring-1 ring-ops-line">
+        {tabs.map((tab) => {
+          const isActive = tab.value === active
+          return (
+            <Link
+              key={tab.value}
+              href={tab.href}
+              aria-current={isActive ? 'page' : undefined}
+              className={cn(
+                'rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ops-accent/40',
+                isActive ? 'bg-ops-surface text-ops-ink shadow-sm ring-1 ring-ops-line' : 'text-ops-stone hover:text-ops-ink',
+              )}
+            >
+              {tab.label}
+            </Link>
+          )
+        })}
+      </div>
+    </nav>
+  )
+}
+
 /** Double-bezel panel: outer shell + inner core, hairline ring, ambient depth. */
 export function OpsPanel({
   children,

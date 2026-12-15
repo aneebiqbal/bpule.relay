@@ -11,7 +11,8 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Flag } from 'lucide-react'
-import { V4Chip, V4Drawer } from '@/components/v4/primitives'
+import { V4Drawer } from '@/components/v4/primitives'
+import { OpsChip } from '@/components/ops/kit'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { FEEDBACK_CATEGORIES, FEEDBACK_CATEGORY_LABELS } from '@/lib/relay/feedback-categories'
@@ -19,7 +20,7 @@ import { CHANNEL_LABELS, provenanceLabel } from '@/lib/quality/provenance'
 import type { QualityMessageRow } from '@/lib/quality/directory'
 
 const CONTROL =
-  'w-full rounded-md border border-line bg-bone-raised px-2 py-1.5 text-[12px] text-ink outline-none transition-colors placeholder:text-stone/70 focus-visible:border-orange/40 focus-visible:ring-2 focus-visible:ring-orange/15'
+  'w-full rounded-md border border-ops-line bg-ops-surface-2 px-2 py-1.5 text-[12px] text-ops-ink outline-none transition-colors placeholder:text-ops-stone/70 focus-visible:border-orange/40 focus-visible:ring-2 focus-visible:ring-orange/15'
 
 const OUTCOME_LABEL: Record<string, string> = { won: 'Won', lost: 'Lost', replied: 'Replied', open: 'Open' }
 const STATUS_TONE: Record<string, 'warning' | 'success' | 'neutral'> = {
@@ -44,14 +45,41 @@ export function MessageReviewDrawer({
       onClose={onClose}
       title={
         <span className="min-w-0">
-          <span className="block truncate text-[15px] font-medium text-ink">{row.leadCompany}</span>
-          <span className="mt-0.5 block text-[12px] text-stone">
+          <span className="block truncate text-[15px] font-medium text-ops-ink">{row.leadCompany}</span>
+          <span className="mt-0.5 block text-[12px] text-ops-stone">
             {row.leadContact ?? 'Unknown recipient'} · {CHANNEL_LABELS[row.channel]}
           </span>
         </span>
       }
     >
-      <div className="space-y-5 px-5 py-4">
+      <MessageReviewPanel row={row} onChanged={onChanged} />
+    </V4Drawer>
+  )
+}
+
+/** The review surface without the drawer chrome — used inline on desktop. */
+export function MessageReviewPanel({
+  row,
+  onChanged,
+  bare = false,
+}: {
+  row: QualityMessageRow
+  onChanged: () => void
+  bare?: boolean
+}) {
+  return (
+    <div className={bare ? 'space-y-5' : 'space-y-5 px-5 py-4'}>
+      {bare ? (
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-[15px] font-medium text-ops-ink">{row.leadCompany}</p>
+            <p className="mt-0.5 text-[12px] text-ops-stone">
+              {row.leadContact ?? 'Unknown recipient'} · {CHANNEL_LABELS[row.channel]}
+            </p>
+          </div>
+          <OpsChip tone={row.state === 'sent' ? 'success' : 'neutral'}>{row.state === 'sent' ? 'Logged sent' : 'Draft'}</OpsChip>
+        </div>
+      ) : null}
         <div className="grid grid-cols-2 gap-3 text-[12px] sm:grid-cols-3">
           <Field label="Actor">{row.repName ?? 'Unknown rep'}</Field>
           <Field label="Sending profile">{row.profileName ?? 'Not recorded'}</Field>
@@ -61,19 +89,19 @@ export function MessageReviewDrawer({
           <Field label="Commercial outcome">{OUTCOME_LABEL[row.outcome]}</Field>
         </div>
 
-        <div className="rounded-xl bg-bone-raised/60 px-4 py-3 ring-1 ring-line/70">
-          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Provenance · recorded only</p>
-          <p className="mt-1 text-[13px] text-graphite">{provenanceLabel(row.provenance) ?? 'Not recorded'}</p>
+        <div className="rounded-xl bg-ops-surface-2/60 px-4 py-3 ring-1 ring-ops-line/70">
+          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-ops-stone">Provenance · recorded only</p>
+          <p className="mt-1 text-[13px] text-ops-graphite">{provenanceLabel(row.provenance) ?? 'Not recorded'}</p>
         </div>
 
         <div>
-          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Message</p>
-          <blockquote className="mt-2 max-h-72 overflow-y-auto rounded-xl bg-bone-raised px-4 py-3 text-[13px] whitespace-pre-wrap text-ink ring-1 ring-line/70">
+          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-ops-stone">Message</p>
+          <blockquote className="mt-2 max-h-72 overflow-y-auto rounded-xl bg-ops-surface-2 px-4 py-3 text-[13px] whitespace-pre-wrap text-ops-ink ring-1 ring-ops-line/70">
             {row.body || '—'}
           </blockquote>
           <Link
             href={row.href}
-            className="mt-2 inline-flex items-center gap-1 text-[12px] font-medium text-cobalt-ink transition-colors hover:text-ink"
+            className="mt-2 inline-flex items-center gap-1 text-[12px] font-medium text-ops-cobalt transition-colors hover:text-ops-ink"
           >
             Open the full conversation
             <ArrowRight className="size-3.5" aria-hidden />
@@ -82,31 +110,31 @@ export function MessageReviewDrawer({
 
         {row.feedback.length > 0 && (
           <div>
-            <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Review history</p>
+            <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-ops-stone">Review history</p>
             <ul className="mt-2 space-y-2">
               {row.feedback.map((item) => (
-                <li key={item.id} className="rounded-xl bg-bone-raised/60 px-4 py-3 ring-1 ring-line/70">
+                <li key={item.id} className="rounded-xl bg-ops-surface-2/60 px-4 py-3 ring-1 ring-ops-line/70">
                   <div className="flex flex-wrap items-center gap-2">
-                    {item.categoryLabel && <V4Chip tone="info">{item.categoryLabel}</V4Chip>}
-                    <V4Chip tone={STATUS_TONE[item.status]}>{item.status}</V4Chip>
-                    <span className="ml-auto text-[11px] text-stone">
+                    {item.categoryLabel && <OpsChip tone="cobalt">{item.categoryLabel}</OpsChip>}
+                    <OpsChip tone={STATUS_TONE[item.status]}>{item.status}</OpsChip>
+                    <span className="ml-auto text-[11px] text-ops-stone">
                       {item.reviewedAt ? `Reviewed ${new Date(item.reviewedAt).toLocaleString()}` : 'Awaiting review'}
                     </span>
                   </div>
-                  <p className="mt-2 text-[13px] text-graphite">
-                    <span className="font-medium text-ink">Reason:</span> {item.reason}
+                  <p className="mt-2 text-[13px] text-ops-graphite">
+                    <span className="font-medium text-ops-ink">Reason:</span> {item.reason}
                   </p>
                   {item.approvedText && (
-                    <p className="mt-2 text-[13px] text-graphite">
-                      <span className="font-medium text-status-success">Approved alternative:</span> {item.approvedText}
+                    <p className="mt-2 text-[13px] text-ops-graphite">
+                      <span className="font-medium text-ops-success">Approved alternative:</span> {item.approvedText}
                     </p>
                   )}
                   {item.coachingNote && (
-                    <p className="mt-2 text-[13px] text-graphite">
-                      <span className="font-medium text-ink">Coaching:</span> {item.coachingNote}
+                    <p className="mt-2 text-[13px] text-ops-graphite">
+                      <span className="font-medium text-ops-ink">Coaching:</span> {item.coachingNote}
                     </p>
                   )}
-                  {item.reviewedBy && <p className="mt-2 text-[11px] text-stone">Reviewed by {item.reviewedBy}</p>}
+                  {item.reviewedBy && <p className="mt-2 text-[11px] text-ops-stone">Reviewed by {item.reviewedBy}</p>}
                 </li>
               ))}
             </ul>
@@ -115,8 +143,7 @@ export function MessageReviewDrawer({
 
         {/* Keyed by message id so each message starts with a clean form. */}
         <ReviewActions key={row.id} row={row} onChanged={onChanged} />
-      </div>
-    </V4Drawer>
+    </div>
   )
 }
 
@@ -186,15 +213,15 @@ function ReviewActions({ row, onChanged }: { row: QualityMessageRow; onChanged: 
   return (
     <>
       {error && (
-        <p role="alert" className="rounded-lg bg-status-danger/10 px-3 py-2 text-[13px] text-status-danger">
+        <p role="alert" className="rounded-lg bg-status-danger/10 px-3 py-2 text-[13px] text-ops-danger">
           {error}
         </p>
       )}
 
       {!feedback && (
-        <div className="space-y-2 border-t border-line/70 pt-4">
-          <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
-            <Flag className="size-3.5 text-status-warning" aria-hidden />
+        <div className="space-y-2 border-t border-ops-line/70 pt-4">
+          <p className="flex items-center gap-1.5 text-[13px] font-medium text-ops-ink">
+            <Flag className="size-3.5 text-ops-warning" aria-hidden />
             Flag this message
           </p>
           <Textarea
@@ -220,8 +247,8 @@ function ReviewActions({ row, onChanged }: { row: QualityMessageRow; onChanged: 
       )}
 
       {feedback?.status === 'OPEN' && (
-        <div className="space-y-2 border-t border-line/70 pt-4">
-          <p className="text-[13px] font-medium text-ink">Review this flag</p>
+        <div className="space-y-2 border-t border-ops-line/70 pt-4">
+          <p className="text-[13px] font-medium text-ops-ink">Review this flag</p>
           <Textarea
             aria-label="Approved alternative"
             placeholder="The better version you approve…"
@@ -248,15 +275,15 @@ function ReviewActions({ row, onChanged }: { row: QualityMessageRow; onChanged: 
               Mark reviewed
             </Button>
           </div>
-          <p className="text-[11px] text-stone">
+          <p className="text-[11px] text-ops-stone">
             Approving records the alternative, notifies the rep, and opens one coaching task when a note is added.
           </p>
         </div>
       )}
 
       {feedback?.status === 'APPROVED' && (
-        <div className="space-y-2 border-t border-line/70 pt-4">
-          <p className="text-[13px] text-graphite">
+        <div className="space-y-2 border-t border-ops-line/70 pt-4">
+          <p className="text-[13px] text-ops-graphite">
             This flag was approved. The approved alternative becomes a bounded communication preference automatically; record it
             again here if the learning module was unavailable at review time.
           </p>
@@ -272,8 +299,8 @@ function ReviewActions({ row, onChanged }: { row: QualityMessageRow; onChanged: 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">{label}</p>
-      <p className="mt-0.5 truncate text-ink">{children}</p>
+      <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-ops-stone">{label}</p>
+      <p className="mt-0.5 truncate text-ops-ink">{children}</p>
     </div>
   )
 }

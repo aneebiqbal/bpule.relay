@@ -14,17 +14,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, RotateCw, Search, SlidersHorizontal } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { V4Drawer, V4Error } from '@/components/v4/primitives'
 import {
-  V4Avatar,
-  V4Chip,
-  V4Drawer,
-  V4Empty,
-  V4Error,
-  V4Eyebrow,
-  V4Panel,
-  V4PanelHeader,
-  V4StatStrip,
-} from '@/components/v4/primitives'
+  OpsAvatar,
+  OpsChip,
+  OpsEmpty,
+  OpsPageHeader,
+  OpsPanel,
+  OpsPanelHeader,
+  OpsStatStrip,
+} from '@/components/ops/kit'
 import { ChannelBadge } from '@/components/ui/channel-badge'
 import { activityLabel } from '@/lib/accountability/default-targets'
 import type { WorkSetupPayload, WorkSetupRow, WorkSetupPerson } from '@/lib/operations/work-setup'
@@ -109,10 +108,10 @@ const ISSUE_LABEL: Record<string, string> = {
 }
 
 const CAPACITY_TONE: Record<WorkSetupPerson['capacityStatus'], string> = {
-  available: 'text-status-success',
-  near_capacity: 'text-status-warning',
-  overloaded: 'text-status-danger',
-  not_configured: 'text-stone',
+  available: 'text-ops-success',
+  near_capacity: 'text-ops-warning',
+  overloaded: 'text-ops-danger',
+  not_configured: 'text-ops-stone',
 }
 
 function capacityLabel(status: WorkSetupPerson['capacityStatus']): string {
@@ -413,9 +412,9 @@ export function WorkSetupManager() {
   if (loading && !data) {
     return (
       <div className="space-y-4" role="status" aria-busy="true" aria-label="Loading work setup">
-        <div className="h-16 w-72 animate-pulse rounded-lg bg-bone" />
-        <div className="h-[120px] animate-pulse rounded-xl bg-bone-raised ring-1 ring-line" />
-        <div className="h-[320px] animate-pulse rounded-xl bg-bone-raised ring-1 ring-line" />
+        <div className="h-16 w-72 animate-pulse rounded-lg bg-ops-surface" />
+        <div className="h-[120px] animate-pulse rounded-xl bg-ops-surface-2 ring-1 ring-ops-line" />
+        <div className="h-[320px] animate-pulse rounded-xl bg-ops-surface-2 ring-1 ring-ops-line" />
       </div>
     )
   }
@@ -430,25 +429,25 @@ export function WorkSetupManager() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <V4Eyebrow>Admin · Work Setup</V4Eyebrow>
-          <h1 className="mt-1.5 text-[26px] font-medium tracking-tight text-ink">Work setup</h1>
-          <p className="mt-1 max-w-2xl text-[13px] text-graphite">
-            Choose a person, expand a profile, configure each channel they operate — responsibility, activities, targets,
-            schedule and allocation — then save once. Every dashboard reads the same numbers.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 text-[12px] text-stone">
-          <CheckCircle2 className="size-3.5 text-status-success" aria-hidden />
-          Business date {data.businessDate}
-        </div>
-      </div>
+      <OpsPageHeader
+        eyebrow="Admin · Work Setup"
+        title="Work setup"
+        description="Choose a person, expand a profile, configure each channel they operate — responsibility, activities, targets, schedule and allocation — then save once. Every dashboard reads the same numbers."
+        meta={
+          <>
+            <OpsChip tone="success">
+              <CheckCircle2 className="size-3" aria-hidden />
+              Business date {data.businessDate}
+            </OpsChip>
+            <OpsChip>Person → profile → channel → targets → save</OpsChip>
+          </>
+        }
+      />
 
-      <V4StatStrip
+      <OpsStatStrip
         label="Organization targets"
         items={[
-          { key: 'requirement', label: 'Planned requirement', value: totals.plannedRequirement, tone: 'info', definition: 'Targetable lanes only. The organization requirement.' },
+          { key: 'requirement', label: 'Planned requirement', value: totals.plannedRequirement, tone: 'cobalt', definition: 'Targetable lanes only. The organization requirement.' },
           { key: 'allocated', label: 'Allocated', value: totals.allocatedTarget, definition: 'Requirement covered by a seated operator. An unseated allocation is drift, not an expectation.' },
           { key: 'unallocated', label: 'Unallocated', value: totals.unallocatedTarget, tone: totals.unallocatedTarget > 0 ? 'warning' : 'success', definition: 'Planned requirement with no seated operator.' },
           { key: 'completed', label: 'Completed today', value: totals.completedActions, tone: 'success', definition: 'Completed units across every lane, targetable or not.' },
@@ -456,29 +455,29 @@ export function WorkSetupManager() {
           { key: 'effort', label: 'Estimated effort / day', value: `${totals.estimatedEffortMinutes}m` },
         ]}
       />
-      <V4StatStrip
+      <OpsStatStrip
         label="Team coverage"
         items={[
           { key: 'people', label: 'Active people', value: totals.activePeople },
           { key: 'accounts', label: 'Active accounts', value: totals.activeAccounts },
           { key: 'overdue', label: 'Overdue tasks', value: totals.overdueTasks, tone: totals.overdueTasks > 0 ? 'danger' : 'success' },
-          { key: 'remainingOrganization', label: 'Remaining requirement (all lanes)', value: totals.remainingOrganization, definition: 'Tracked lanes (including non-targetable) − completed. Distinct from Remaining allocated.' },
+          { key: 'remainingOrganization', label: 'Remaining (all lanes)', value: totals.remainingOrganization, definition: 'Tracked lanes (including non-targetable) − completed. Distinct from Remaining allocated.' },
           { key: 'rows', label: 'Accounts listed', value: rows.length },
           { key: 'profiles', label: 'Profiles listed', value: new Set(data.rows.map((row) => row.profileId).filter(Boolean)).size },
         ]}
       />
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
-        <V4Panel padded={false} className="overflow-hidden">
-          <div className="border-b border-line px-4 py-3">
-            <h2 className="text-sm font-medium text-ink">People</h2>
-            <p className="mt-0.5 text-[11px] text-stone">select an employee to configure their work</p>
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
+        <OpsPanel padded={false} className="overflow-hidden">
+          <div className="border-b border-ops-line px-4 py-3">
+            <h2 className="text-sm font-medium text-ops-ink">People</h2>
+            <p className="mt-0.5 text-[11px] text-ops-stone">select an employee to configure their work</p>
           </div>
           <div className="max-h-[560px] overflow-y-auto">
             {data.people.length === 0 ? (
-              <p className="px-4 py-6 text-[12px] text-stone">No assignable people.</p>
+              <p className="px-4 py-6 text-[12px] text-ops-stone">No assignable people.</p>
             ) : (
-              <ul className="divide-y divide-line/60">
+              <ul className="divide-y divide-ops-line/60">
                 {data.people.map((person) => {
                   const active = person.repId === activeRepId
                   return (
@@ -492,13 +491,13 @@ export function WorkSetupManager() {
                         aria-pressed={person.repId === activeRepId}
                         className={cn(
                           'flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors',
-                          active ? 'bg-bone' : 'hover:bg-bone-raised/60',
+                          active ? 'bg-ops-surface' : 'hover:bg-ops-surface-2/60',
                         )}
                       >
-                        <V4Avatar name={person.repName} size="sm" />
+                        <OpsAvatar name={person.repName} size="sm" />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[13px] text-ink">{person.repName}</span>
-                          <span className="block text-[11px] tabular-nums text-stone">
+                          <span className="block truncate text-[13px] text-ops-ink">{person.repName}</span>
+                          <span className="block text-[11px] tabular-nums text-ops-stone">
                             {person.assignedUnits} assigned · {person.remainingUnits} remaining
                           </span>
                         </span>
@@ -512,11 +511,11 @@ export function WorkSetupManager() {
               </ul>
             )}
           </div>
-        </V4Panel>
+        </OpsPanel>
 
         <div className="min-w-0 space-y-5">
-          <V4Panel>
-            <V4PanelHeader
+          <OpsPanel>
+            <OpsPanelHeader
               eyebrow="Workload preview"
               title={selectedPerson ? selectedPerson.repName : 'Select a person'}
               hint="personal allocations · canonical capacity projection"
@@ -525,7 +524,7 @@ export function WorkSetupManager() {
                   <button
                     type="button"
                     onClick={() => setRepFilter(selectedPerson.repId)}
-                    className="rounded-lg border border-line px-2.5 py-1 text-[11px] text-graphite transition-colors hover:text-ink"
+                    className="rounded-lg border border-ops-line px-2.5 py-1 text-[11px] text-ops-graphite transition-colors hover:text-ops-ink"
                   >
                     Filter accounts
                   </button>
@@ -534,7 +533,7 @@ export function WorkSetupManager() {
             />
             {selectedPerson ? (
               <div className="mt-3">
-                <V4StatStrip
+                <OpsStatStrip
                   columns={4}
                   items={[
                     { key: 'assigned', label: 'Assigned', value: selectedPerson.assignedUnits, definition: 'Personal expectation: explicit share, or the lane target when solo.' },
@@ -553,7 +552,7 @@ export function WorkSetupManager() {
                     { key: 'identities', label: 'Accounts', value: selectedPerson.identities, definition: 'Distinct channel accounts this person is seated on.' },
                   ]}
                 />
-                <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-stone">
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-ops-stone">
                   <span className={cn('font-medium', CAPACITY_TONE[selectedPerson.capacityStatus])}>{capacityLabel(selectedPerson.capacityStatus)}</span>
                   <span className="text-line" aria-hidden>·</span>
                   <label className="flex items-center gap-1.5">
@@ -565,35 +564,34 @@ export function WorkSetupManager() {
                       value={capacityDraft[selectedPerson.repId] ?? (selectedPerson.availableMinutes ?? '')}
                       onChange={(event) => setCapacityDraft({ ...capacityDraft, [selectedPerson.repId]: event.target.value })}
                       onBlur={() => void saveCapacity(selectedPerson.repId)}
-                      className="h-6 w-16 rounded border border-line bg-bone px-1 text-right text-[11px] tabular-nums text-ink focus:border-orange/50 focus:outline-none"
+                      className="h-6 w-16 rounded border border-ops-line bg-ops-surface px-1 text-right text-[11px] tabular-nums text-ops-ink focus:border-orange/50 focus:outline-none"
                       aria-label={`Available minutes for ${selectedPerson.repName}`}
                     />
                   </label>
                 </div>
               </div>
             ) : (
-              <p className="mt-3 text-[12px] text-stone">Select an employee to see their assigned profiles and workload.</p>
+              <p className="mt-3 text-[12px] text-ops-stone">Select an employee to see their assigned profiles and workload.</p>
             )}
-          </V4Panel>
+          </OpsPanel>
 
-          <V4Panel padded={false}>
-            <div className="flex items-center justify-between border-b border-line px-4 py-3">
+          <OpsPanel padded={false}>
+            <div className="flex items-center justify-between border-b border-ops-line px-4 py-3">
               <div>
-                <h2 className="text-sm font-medium text-ink">Assigned profiles</h2>
-                <p className="mt-0.5 text-[11px] text-stone">expand a profile to configure each channel</p>
+                <h2 className="text-sm font-medium text-ops-ink">Assigned profiles</h2>
+                <p className="mt-0.5 text-[11px] text-ops-stone">expand a profile to configure each channel</p>
               </div>
-              <span className="text-[11px] tabular-nums text-stone">{assignedGroups.length} profile{assignedGroups.length === 1 ? '' : 's'}</span>
+              <span className="text-[11px] tabular-nums text-ops-stone">{assignedGroups.length} profile{assignedGroups.length === 1 ? '' : 's'}</span>
             </div>
             {assignedGroups.length === 0 ? (
               <div className="p-4">
-                <V4Empty
-                  compact
+                <OpsEmpty
                   title="No profiles assigned"
                   body={selectedPerson ? `Assign ${selectedPerson.repName} to a profile from the all-accounts table below.` : 'Select an employee to see their profiles.'}
                 />
               </div>
             ) : (
-              <ul className="divide-y divide-line/60">
+              <ul className="divide-y divide-ops-line/60">
                 {assignedGroups.map((group) => {
                   const open = expandedProfiles.has(group.key)
                   const requirement = group.rows.reduce((sum, row) => sum + row.requirement, 0)
@@ -605,46 +603,46 @@ export function WorkSetupManager() {
                         type="button"
                         onClick={() => toggleProfile(group.key)}
                         aria-expanded={open}
-                        className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-bone-raised/50"
+                        className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-ops-surface-2/50"
                       >
-                        {open ? <ChevronDown className="size-4 shrink-0 text-stone" aria-hidden /> : <ChevronRight className="size-4 shrink-0 text-stone" aria-hidden />}
+                        {open ? <ChevronDown className="size-4 shrink-0 text-ops-stone" aria-hidden /> : <ChevronRight className="size-4 shrink-0 text-ops-stone" aria-hidden />}
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[13px] font-medium text-ink">{group.profileName}</span>
-                          <span className="block text-[11px] tabular-nums text-stone">
+                          <span className="block truncate text-[13px] font-medium text-ops-ink">{group.profileName}</span>
+                          <span className="block text-[11px] tabular-nums text-ops-stone">
                             {group.rows.length} channel{group.rows.length === 1 ? '' : 's'} · {completed}/{requirement} today · {group.rows.reduce((sum, row) => sum + seatAllocated(row), 0)} allocated
                           </span>
                         </span>
                         {issues.length > 0 && (
                           <span className="flex flex-wrap gap-1">
                             {issues.map((issue) => (
-                              <V4Chip key={issue} tone="warning">{ISSUE_LABEL[issue] ?? issue}</V4Chip>
+                              <OpsChip key={issue} tone="warning">{ISSUE_LABEL[issue] ?? issue}</OpsChip>
                             ))}
                           </span>
                         )}
                       </button>
                       {open && (
-                        <ul className="space-y-2 border-t border-line/60 px-4 py-3">
+                        <ul className="space-y-2 border-t border-ops-line/60 px-4 py-3">
                           {group.rows.map((row) => (
-                            <li key={row.identityId} className="rounded-xl bg-bone-raised px-3 py-2.5 ring-1 ring-line/70">
+                            <li key={row.identityId} className="rounded-xl bg-ops-surface-2 px-3 py-2.5 ring-1 ring-ops-line/70">
                               <div className="flex flex-wrap items-center gap-2">
                                 <ChannelBadge channel={row.channel} />
-                                <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{row.identityName}</span>
-                                <span className="text-[11px] tabular-nums text-stone">
+                                <span className="min-w-0 flex-1 truncate text-[13px] text-ops-ink">{row.identityName}</span>
+                                <span className="text-[11px] tabular-nums text-ops-stone">
                                   {row.completed}/{row.requirement} · {row.estimatedEffortMinutes}m
                                 </span>
                                 <button
                                   type="button"
                                   onClick={() => openRow(row)}
-                                  className="rounded-lg bg-ink px-2.5 py-1 text-[11px] font-medium text-bone transition-transform active:scale-[0.98]"
+                                  className="rounded-lg bg-ops-ink px-2.5 py-1 text-[11px] font-medium text-ops-surface transition-transform active:scale-[0.98]"
                                 >
                                   Configure
                                 </button>
                               </div>
-                              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-stone">
+                              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ops-stone">
                                 <span>Primary {row.primaryRepName ?? 'unassigned'}</span>
                                 {row.operators.length > 0 && <span>Operators {row.operators.map((seat) => seat.repName).join(', ')}</span>}
                                 {row.backups.length > 0 && <span>Backups {row.backups.map((seat) => seat.repName).join(', ')}</span>}
-                                {seatUnallocated(row) > 0 && <span className="text-status-warning">{seatUnallocated(row)} unallocated</span>}
+                                {seatUnallocated(row) > 0 && <span className="text-ops-warning">{seatUnallocated(row)} unallocated</span>}
                               </div>
                             </li>
                           ))}
@@ -655,27 +653,27 @@ export function WorkSetupManager() {
                 })}
               </ul>
             )}
-          </V4Panel>
+          </OpsPanel>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-stone" aria-hidden />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ops-stone" aria-hidden />
           <input
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search account or person"
             aria-label="Search account or person"
-            className="h-9 w-56 rounded-lg border border-line bg-bone-raised pl-8 pr-2 text-[12px] text-ink placeholder:text-stone focus:border-orange/50 focus:outline-none"
+            className="h-9 w-56 rounded-lg border border-ops-line bg-ops-surface-2 pl-8 pr-2 text-[12px] text-ops-ink placeholder:text-ops-stone focus:border-orange/50 focus:outline-none"
           />
         </div>
         <select
           value={repFilter}
           onChange={(event) => setRepFilter(event.target.value)}
           aria-label="Filter by rep"
-          className="h-9 rounded-lg border border-line bg-bone-raised px-2 text-[12px] text-ink"
+          className="h-9 rounded-lg border border-ops-line bg-ops-surface-2 px-2 text-[12px] text-ops-ink"
         >
           <option value="">Everyone</option>
           {data.reps.map((rep) => (
@@ -686,14 +684,14 @@ export function WorkSetupManager() {
           value={channelFilter}
           onChange={(event) => setChannelFilter(event.target.value)}
           aria-label="Filter by channel"
-          className="h-9 rounded-lg border border-line bg-bone-raised px-2 text-[12px] text-ink"
+          className="h-9 rounded-lg border border-ops-line bg-ops-surface-2 px-2 text-[12px] text-ops-ink"
         >
           <option value="">All channels</option>
           {channels.map((channel) => (
             <option key={channel} value={channel}>{channel}</option>
           ))}
         </select>
-        <label className="flex items-center gap-2 rounded-lg border border-line bg-bone-raised px-2.5 py-1.5 text-[12px] text-graphite">
+        <label className="flex items-center gap-2 rounded-lg border border-ops-line bg-ops-surface-2 px-2.5 py-1.5 text-[12px] text-ops-graphite">
           <input
             type="checkbox"
             checked={onlyProblems}
@@ -704,10 +702,10 @@ export function WorkSetupManager() {
         </label>
       </div>
 
-      <V4Panel padded={false}>
+      <OpsPanel padded={false}>
         {rows.length === 0 ? (
           <div className="p-6">
-            <V4Empty
+            <OpsEmpty
               title="No accounts match"
               body="Adjust the filters, or assign a rep to an unassigned account to bring it into the plan."
             />
@@ -716,7 +714,7 @@ export function WorkSetupManager() {
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Accounts, horizontally scrollable">
             <table className="w-full min-w-[860px] border-collapse text-left">
               <thead>
-                <tr className="border-b border-line text-[10px] uppercase tracking-[0.14em] text-stone">
+                <tr className="border-b border-ops-line text-[10px] uppercase tracking-[0.14em] text-ops-stone">
                   <th scope="col" className="px-4 py-2.5 font-medium">Account</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Channel</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Primary rep</th>
@@ -734,57 +732,57 @@ export function WorkSetupManager() {
                   <tr
                     key={row.identityId}
                     onClick={() => openRow(row)}
-                    className="cursor-pointer border-b border-line/60 transition-colors last:border-0 hover:bg-bone"
+                    className="cursor-pointer border-b border-ops-line/60 transition-colors last:border-0 hover:bg-ops-surface"
                   >
                     <td className="px-4 py-3">
-                      <p className="truncate text-[13px] font-medium text-ink">{row.identityName}</p>
+                      <p className="truncate text-[13px] font-medium text-ops-ink">{row.identityName}</p>
                       {row.profileName && row.profileName !== row.identityName && (
-                        <p className="truncate text-[11px] text-stone">{row.profileName}</p>
+                        <p className="truncate text-[11px] text-ops-stone">{row.profileName}</p>
                       )}
                     </td>
                     <td className="px-3 py-3"><ChannelBadge channel={row.channel} /></td>
                     <td className="px-3 py-3">
                       {row.primaryRepName ? (
-                        <span className="flex items-center gap-2 text-[12px] text-ink">
-                          <V4Avatar name={row.primaryRepName} size="sm" />
+                        <span className="flex items-center gap-2 text-[12px] text-ops-ink">
+                          <OpsAvatar name={row.primaryRepName} size="sm" />
                           <span className="truncate">{row.primaryRepName}</span>
                         </span>
                       ) : (
-                        <span className="text-[12px] text-status-warning">Unassigned</span>
+                        <span className="text-[12px] text-ops-warning">Unassigned</span>
                       )}
                     </td>
                     <td className="px-3 py-3">
                       {row.operators.length === 0 ? (
-                        <span className="text-[12px] text-stone">—</span>
+                        <span className="text-[12px] text-ops-stone">—</span>
                       ) : (
                         <span className="flex flex-wrap gap-1">
                           {row.operators.map((operator) => (
-                            <V4Chip key={operator.repId} tone="neutral">{operator.repName}</V4Chip>
+                            <OpsChip key={operator.repId} tone="neutral">{operator.repName}</OpsChip>
                           ))}
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-3 text-right text-[13px] tabular-nums text-ink">{row.requirement}</td>
-                    <td className="px-3 py-3 text-right text-[12px] tabular-nums text-stone">{row.estimatedEffortMinutes}</td>
-                    <td className="px-3 py-3 text-right text-[13px] tabular-nums text-graphite">
+                    <td className="px-3 py-3 text-right text-[13px] tabular-nums text-ops-ink">{row.requirement}</td>
+                    <td className="px-3 py-3 text-right text-[12px] tabular-nums text-ops-stone">{row.estimatedEffortMinutes}</td>
+                    <td className="px-3 py-3 text-right text-[13px] tabular-nums text-ops-graphite">
                       {seatAllocated(row)}
-                      {seatUnallocated(row) > 0 && <span className="ml-1 text-[10px] text-status-warning">+{seatUnallocated(row)}</span>}
+                      {seatUnallocated(row) > 0 && <span className="ml-1 text-[10px] text-ops-warning">+{seatUnallocated(row)}</span>}
                     </td>
-                    <td className="px-3 py-3 text-right text-[12px] tabular-nums text-graphite">
-                      {row.completed}<span className="text-stone">/{row.remaining}</span>
+                    <td className="px-3 py-3 text-right text-[12px] tabular-nums text-ops-graphite">
+                      {row.completed}<span className="text-ops-stone">/{row.remaining}</span>
                     </td>
                     <td className="px-3 py-3">
-                      <span className={cn('text-[12px]', row.status === 'active' ? 'text-status-success' : 'text-stone')}>
+                      <span className={cn('text-[12px]', row.status === 'active' ? 'text-ops-success' : 'text-ops-stone')}>
                         {row.status === 'active' ? 'Active' : row.status}
                       </span>
                     </td>
                     <td className="px-3 py-3">
                       {row.issues.length === 0 ? (
-                        <span className="text-[12px] text-stone">—</span>
+                        <span className="text-[12px] text-ops-stone">—</span>
                       ) : (
                         <span className="flex flex-wrap gap-1">
                           {row.issues.map((issue) => (
-                            <V4Chip key={issue} tone="warning">{ISSUE_LABEL[issue] ?? issue}</V4Chip>
+                            <OpsChip key={issue} tone="warning">{ISSUE_LABEL[issue] ?? issue}</OpsChip>
                           ))}
                         </span>
                       )}
@@ -795,15 +793,15 @@ export function WorkSetupManager() {
             </table>
           </div>
         )}
-      </V4Panel>
+      </OpsPanel>
 
       <V4Drawer
         open={selected !== null && draft !== null}
         onClose={closeDrawer}
         title={
           <div className="min-w-0">
-            <p className="truncate text-[15px] font-medium text-ink">{selected?.identityName}</p>
-            <p className="mt-0.5 flex items-center gap-2 text-[11px] text-stone">
+            <p className="truncate text-[15px] font-medium text-ops-ink">{selected?.identityName}</p>
+            <p className="mt-0.5 flex items-center gap-2 text-[11px] text-ops-stone">
               {selected && <ChannelBadge channel={selected.channel} />}
               <span>{selected?.profileName}</span>
             </p>
@@ -819,19 +817,19 @@ export function WorkSetupManager() {
                 { label: 'Completed', value: selected.completed },
                 { label: 'Est. effort', value: `${selected.estimatedEffortMinutes}m` },
               ].map((item) => (
-                <div key={item.label} className="rounded-lg bg-bone-raised px-3 py-2 ring-1 ring-line/70">
-                  <p className="text-[10px] uppercase tracking-[0.12em] text-stone">{item.label}</p>
-                  <p className="mt-0.5 tabular-nums text-ink">{item.value}</p>
+                <div key={item.label} className="rounded-lg bg-ops-surface-2 px-3 py-2 ring-1 ring-ops-line/70">
+                  <p className="text-[10px] uppercase tracking-[0.12em] text-ops-stone">{item.label}</p>
+                  <p className="mt-0.5 tabular-nums text-ops-ink">{item.value}</p>
                 </div>
               ))}
             </div>
 
             <div>
-              <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Primary rep</p>
+              <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-ops-stone">Primary rep</p>
               <select
                 value={draft.primaryRepId}
                 onChange={(event) => setDraft({ ...draft, primaryRepId: event.target.value })}
-                className="mt-2 h-9 w-full rounded-lg border border-line bg-bone-raised px-2 text-[13px] text-ink"
+                className="mt-2 h-9 w-full rounded-lg border border-ops-line bg-ops-surface-2 px-2 text-[13px] text-ops-ink"
               >
                 <option value="">Select primary rep…</option>
                 {data.reps.map((rep) => (
@@ -841,7 +839,7 @@ export function WorkSetupManager() {
             </div>
 
             <div>
-              <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Additional operators</p>
+              <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-ops-stone">Additional operators</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {data.reps
                   .filter((rep) => rep.id !== draft.primaryRepId)
@@ -856,8 +854,8 @@ export function WorkSetupManager() {
                         className={cn(
                           'rounded-full px-2.5 py-1 text-[12px] ring-1 transition-colors',
                           active
-                            ? 'bg-cobalt/10 text-cobalt-ink ring-cobalt/30'
-                            : 'bg-bone-raised text-graphite ring-line hover:text-ink',
+                            ? 'bg-cobalt/10 text-ops-cobalt ring-cobalt/30'
+                            : 'bg-ops-surface-2 text-ops-graphite ring-ops-line hover:text-ops-ink',
                         )}
                       >
                         {rep.name}
@@ -868,7 +866,7 @@ export function WorkSetupManager() {
             </div>
 
             <div>
-              <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Backups</p>
+              <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-ops-stone">Backups</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {data.reps
                   .filter((rep) => rep.id !== draft.primaryRepId)
@@ -883,8 +881,8 @@ export function WorkSetupManager() {
                         className={cn(
                           'rounded-full px-2.5 py-1 text-[12px] ring-1 transition-colors',
                           active
-                            ? 'bg-status-warning/10 text-status-warning ring-status-warning/30'
-                            : 'bg-bone-raised text-graphite ring-line hover:text-ink',
+                            ? 'bg-status-warning/10 text-ops-warning ring-status-warning/30'
+                            : 'bg-ops-surface-2 text-ops-graphite ring-ops-line hover:text-ops-ink',
                         )}
                       >
                         {rep.name}
@@ -896,19 +894,19 @@ export function WorkSetupManager() {
 
             <div>
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Supported activities &amp; daily targets</p>
-                <span className="text-[11px] text-stone">per day</span>
+                <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-ops-stone">Supported activities &amp; daily targets</p>
+                <span className="text-[11px] text-ops-stone">per day</span>
               </div>
               <div className="mt-2 space-y-1.5">
                 {draft.targets.map((lane) => (
-                  <label key={lane.activityType} className="flex items-center justify-between gap-3 rounded-lg border border-line bg-bone-raised px-3 py-2">
-                    <span className="text-[12px] text-ink">{labelFor(lane.activityType)}</span>
+                  <label key={lane.activityType} className="flex items-center justify-between gap-3 rounded-lg border border-ops-line bg-ops-surface-2 px-3 py-2">
+                    <span className="text-[12px] text-ops-ink">{labelFor(lane.activityType)}</span>
                     <input
                       type="number"
                       min={0}
                       value={lane.targetCount}
                       onChange={(event) => setTarget(lane.activityType, Number.parseInt(event.target.value, 10) || 0)}
-                      className="h-7 w-16 rounded border border-line bg-bone px-1.5 text-right text-[12px] tabular-nums text-ink focus:border-orange/50 focus:outline-none"
+                      className="h-7 w-16 rounded border border-ops-line bg-ops-surface px-1.5 text-right text-[12px] tabular-nums text-ops-ink focus:border-orange/50 focus:outline-none"
                     />
                   </label>
                 ))}
@@ -927,14 +925,14 @@ export function WorkSetupManager() {
                 )
                 if (!available.length) return null
                 return (
-                  <label className="mt-2 flex items-center gap-2 text-[11px] text-stone">
+                  <label className="mt-2 flex items-center gap-2 text-[11px] text-ops-stone">
                     Add activity
                     <select
                       value=""
                       onChange={(event) => {
                         if (event.target.value) addTarget(event.target.value)
                       }}
-                      className="h-7 flex-1 rounded border border-line bg-bone px-1.5 text-[12px] text-ink focus:border-orange/50 focus:outline-none"
+                      className="h-7 flex-1 rounded border border-ops-line bg-ops-surface px-1.5 text-[12px] text-ops-ink focus:border-orange/50 focus:outline-none"
                     >
                       <option value="">Choose…</option>
                       {available.map((definition) => (
@@ -944,31 +942,31 @@ export function WorkSetupManager() {
                   </label>
                 )
               })()}
-              <p className="mt-2 text-[11px] text-stone">
+              <p className="mt-2 text-[11px] text-ops-stone">
                 Presets fill the fields; nothing is written until you save.
               </p>
             </div>
 
-            <div className="rounded-lg border border-line bg-bone-raised">
+            <div className="rounded-lg border border-ops-line bg-ops-surface-2">
               <button
                 type="button"
                 onClick={() => setShowAllocation((value) => !value)}
                 aria-expanded={showAllocation}
                 className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left"
               >
-                <span className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.14em] text-stone">
+                <span className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.14em] text-ops-stone">
                   <SlidersHorizontal className="size-3.5" aria-hidden />
                   Advanced allocation
                 </span>
-                <ChevronDown className={cn('size-4 text-stone transition-transform', showAllocation && 'rotate-180')} aria-hidden />
+                <ChevronDown className={cn('size-4 text-ops-stone transition-transform', showAllocation && 'rotate-180')} aria-hidden />
               </button>
               {showAllocation && (
-                <div className="border-t border-line/70 px-3 py-3">
+                <div className="border-t border-ops-line/70 px-3 py-3">
                   {draft.operatorIds.length === 0 ? (
-                    <p className="text-[12px] text-stone">Add an operator to split this channel&apos;s target into shares.</p>
+                    <p className="text-[12px] text-ops-stone">Add an operator to split this channel&apos;s target into shares.</p>
                   ) : (
                     <div className="space-y-2">
-                      <p className="text-[11px] text-graphite">
+                      <p className="text-[11px] text-ops-graphite">
                         Optional. Blank means the operators share the lane. A lane&apos;s shares may not exceed its target.
                       </p>
                       {draft.targets
@@ -977,10 +975,10 @@ export function WorkSetupManager() {
                           const shares = draft.allocations.filter((row) => row.activityType === lane.activityType)
                           const total = shares.reduce((sum, row) => sum + row.targetCount, 0)
                           return (
-                            <div key={lane.activityType} className="rounded-lg border border-line bg-bone px-3 py-2">
+                            <div key={lane.activityType} className="rounded-lg border border-ops-line bg-ops-surface px-3 py-2">
                               <div className="flex items-center justify-between text-[12px]">
-                                <span className="text-ink">{labelFor(lane.activityType)}</span>
-                                <span className={cn('tabular-nums', total > lane.targetCount ? 'text-status-danger' : 'text-stone')}>
+                                <span className="text-ops-ink">{labelFor(lane.activityType)}</span>
+                                <span className={cn('tabular-nums', total > lane.targetCount ? 'text-ops-danger' : 'text-ops-stone')}>
                                   {total}/{lane.targetCount}
                                 </span>
                               </div>
@@ -992,7 +990,7 @@ export function WorkSetupManager() {
                                     (row) => row.activityType === lane.activityType && row.repId === repId,
                                   )?.targetCount
                                   return (
-                                    <label key={repId} className="flex items-center gap-2 text-[11px] text-graphite">
+                                    <label key={repId} className="flex items-center gap-2 text-[11px] text-ops-graphite">
                                       <span className="min-w-0 flex-1 truncate">{rep.name}</span>
                                       <input
                                         type="number"
@@ -1002,7 +1000,7 @@ export function WorkSetupManager() {
                                         onChange={(event) =>
                                           setAllocation(lane.activityType, repId, Number.parseInt(event.target.value, 10) || 0)
                                         }
-                                        className="h-7 w-16 rounded border border-line bg-bone-raised px-1.5 text-right text-[12px] tabular-nums text-ink focus:border-orange/50 focus:outline-none"
+                                        className="h-7 w-16 rounded border border-ops-line bg-ops-surface-2 px-1.5 text-right text-[12px] tabular-nums text-ops-ink focus:border-orange/50 focus:outline-none"
                                       />
                                     </label>
                                   )
@@ -1017,21 +1015,21 @@ export function WorkSetupManager() {
               )}
             </div>
 
-            <div className="rounded-lg border border-line bg-bone-raised">
+            <div className="rounded-lg border border-ops-line bg-ops-surface-2">
               <button
                 type="button"
                 onClick={() => setShowOverrides((value) => !value)}
                 aria-expanded={showOverrides}
                 className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left"
               >
-                <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">
+                <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-ops-stone">
                   Working days &amp; effective dates
                 </span>
-                <ChevronDown className={cn('size-4 text-stone transition-transform', showOverrides && 'rotate-180')} aria-hidden />
+                <ChevronDown className={cn('size-4 text-ops-stone transition-transform', showOverrides && 'rotate-180')} aria-hidden />
               </button>
               {showOverrides && (
-                <div className="border-t border-line/70 px-3 py-3">
-                  <p className="text-[11px] text-graphite">
+                <div className="border-t border-ops-line/70 px-3 py-3">
+                  <p className="text-[11px] text-ops-graphite">
                     Dated pauses or one-day exceptions for this channel. An override never changes the base plan.
                   </p>
                   <div className="mt-2 space-y-2">
@@ -1041,7 +1039,7 @@ export function WorkSetupManager() {
                           value={row.activityType}
                           onChange={(event) => setOverride(index, { activityType: event.target.value })}
                           aria-label="Override activity"
-                          className="h-7 rounded border border-line bg-bone px-1.5 text-[11px] text-ink"
+                          className="h-7 rounded border border-ops-line bg-ops-surface px-1.5 text-[11px] text-ops-ink"
                         >
                           {draft.targets.map((lane) => (
                             <option key={lane.activityType} value={lane.activityType}>{labelFor(lane.activityType)}</option>
@@ -1052,7 +1050,7 @@ export function WorkSetupManager() {
                           value={row.date}
                           onChange={(event) => setOverride(index, { date: event.target.value })}
                           aria-label="Override date"
-                          className="h-7 rounded border border-line bg-bone px-1.5 text-[11px] tabular-nums text-ink"
+                          className="h-7 rounded border border-ops-line bg-ops-surface px-1.5 text-[11px] tabular-nums text-ops-ink"
                         />
                         <input
                           type="number"
@@ -1065,13 +1063,13 @@ export function WorkSetupManager() {
                             })
                           }
                           aria-label="Override target (blank pauses)"
-                          className="h-7 rounded border border-line bg-bone px-1.5 text-right text-[11px] tabular-nums text-ink"
+                          className="h-7 rounded border border-ops-line bg-ops-surface px-1.5 text-right text-[11px] tabular-nums text-ops-ink"
                         />
                         <button
                           type="button"
                           onClick={() => removeOverride(index)}
                           aria-label="Remove override"
-                          className="flex size-7 items-center justify-center rounded-full text-stone hover:text-status-danger"
+                          className="flex size-7 items-center justify-center rounded-full text-ops-stone hover:text-ops-danger"
                         >
                           ×
                         </button>
@@ -1080,7 +1078,7 @@ export function WorkSetupManager() {
                     <button
                       type="button"
                       onClick={addOverride}
-                      className="rounded-lg border border-line px-2.5 py-1 text-[11px] text-graphite transition-colors hover:text-ink"
+                      className="rounded-lg border border-ops-line px-2.5 py-1 text-[11px] text-ops-graphite transition-colors hover:text-ops-ink"
                     >
                       Add override
                     </button>
@@ -1091,11 +1089,11 @@ export function WorkSetupManager() {
 
             {conflict && (
               <div role="alert" className="rounded-lg border border-status-warning/40 bg-status-warning/5 px-3 py-2.5">
-                <p className="flex items-start gap-2 text-[12px] font-medium text-status-warning">
+                <p className="flex items-start gap-2 text-[12px] font-medium text-ops-warning">
                   <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                   This account was changed by another admin while you were editing. Your changes were not applied.
                 </p>
-                <ul className="mt-1.5 space-y-0.5 text-[12px] text-graphite">
+                <ul className="mt-1.5 space-y-0.5 text-[12px] text-ops-graphite">
                   {workSetupConflictLines(conflict.current, draft, data.reps).map((line) => (
                     <li key={line}>{line}</li>
                   ))}
@@ -1105,7 +1103,7 @@ export function WorkSetupManager() {
                     type="button"
                     onClick={() => void loadLatest()}
                     disabled={saving}
-                    className="rounded-lg bg-ink px-2.5 py-1 text-[12px] font-medium text-bone transition-opacity hover:opacity-90 disabled:opacity-50"
+                    className="rounded-lg bg-ops-ink px-2.5 py-1 text-[12px] font-medium text-ops-surface transition-opacity hover:opacity-90 disabled:opacity-50"
                   >
                     Load latest and re-edit
                   </button>
@@ -1113,7 +1111,7 @@ export function WorkSetupManager() {
                     type="button"
                     onClick={closeDrawer}
                     disabled={saving}
-                    className="rounded-lg border border-line px-2.5 py-1 text-[12px] text-graphite disabled:opacity-50"
+                    className="rounded-lg border border-ops-line px-2.5 py-1 text-[12px] text-ops-graphite disabled:opacity-50"
                   >
                     Discard my changes
                   </button>
@@ -1122,17 +1120,17 @@ export function WorkSetupManager() {
             )}
 
             {saveError && (
-              <div role="alert" className="flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/5 px-3 py-2 text-[12px] text-status-danger">
+              <div role="alert" className="flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/5 px-3 py-2 text-[12px] text-ops-danger">
                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                 {saveError}
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
+            <div className="flex items-center justify-end gap-2 border-t border-ops-line pt-4">
               <button
                 type="button"
                 onClick={closeDrawer}
-                className="rounded-lg border border-line px-3 py-1.5 text-[12px] text-graphite"
+                className="rounded-lg border border-ops-line px-3 py-1.5 text-[12px] text-ops-graphite"
               >
                 Cancel
               </button>
@@ -1141,7 +1139,7 @@ export function WorkSetupManager() {
                 onClick={() => void save()}
                 disabled={saving || !draft.primaryRepId || conflict !== null}
                 title={conflict ? 'Load the latest version before saving again' : undefined}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[12px] font-medium text-bone transition-transform active:scale-[0.98] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-ops-ink px-3 py-1.5 text-[12px] font-medium text-ops-surface transition-transform active:scale-[0.98] disabled:opacity-50"
               >
                 {saving ? <RotateCw className="size-3.5 animate-spin" aria-hidden /> : <CheckCircle2 className="size-3.5" aria-hidden />}
                 {saving ? 'Saving…' : 'Save assignment'}

@@ -16,16 +16,19 @@ import { ArrowUpRight, MessageSquareText, Plus } from 'lucide-react'
 import { cn } from 'cn'
 import { Dialog, DialogActions } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { V4Reveal } from '@/components/v4/primitives'
 import {
-  V4Avatar,
-  V4Chip,
-  V4Empty,
-  V4Eyebrow,
-  V4Panel,
-  V4PanelHeader,
-  V4Reveal,
-  V4StatStrip,
-} from '@/components/v4/primitives'
+  OpsAvatar,
+  OpsBarRow,
+  OpsChip,
+  OpsEmpty,
+  OpsPageHeader,
+  OpsPanel,
+  OpsPanelHeader,
+  OpsRing,
+  OpsStatStrip,
+  type OpsTone,
+} from '@/components/ops/kit'
 import { ChannelBadge } from '@/components/ui/channel-badge'
 import { ResponsibilityStatus } from '@/components/ui/responsibility-status'
 import { ChannelTargetEditor } from '@/components/team/channel-target-editor'
@@ -90,9 +93,9 @@ function pct(done: number, target: number): number {
   return target > 0 ? Math.min(100, Math.round((done / target) * 100)) : 0
 }
 
-function conversationTone(state: ChatRow['state']): 'warning' | 'info' | 'success' | 'neutral' {
+function conversationTone(state: ChatRow['state']): OpsTone {
   if (state === 'waiting_on_rep') return 'warning'
-  if (state === 'follow_up_due') return 'info'
+  if (state === 'follow_up_due') return 'cobalt'
   if (state === 'closed') return 'success'
   return 'neutral'
 }
@@ -158,35 +161,45 @@ export function ProfileOperatingCenter({
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <V4Eyebrow>Team / Profiles</V4Eyebrow>
-          <h1 className="mt-1.5 text-[26px] font-medium tracking-tight text-ink">{model.personName}</h1>
-          {model.headline && <p className="mt-1 max-w-2xl text-[13px] text-graphite">{model.headline}</p>}
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+      <OpsPageHeader
+        eyebrow="Team / Profiles"
+        title={
+          <span className="flex items-center gap-3">
+            <OpsAvatar name={model.personName} size="lg" presence="success" />
+            <span>{model.personName}</span>
+          </span>
+        }
+        description={model.headline}
+        meta={
+          <>
             {model.channels.map((channel) => (
               <ChannelBadge key={channel.identityId} channel={channel.channel} />
             ))}
-            <span className="text-[12px] tabular-nums text-stone">{model.businessDate}</span>
-          </div>
-        </div>
-        {canManage && (
-          <div className="flex flex-wrap gap-2">
-            <AssignTaskButton reps={reps} defaultProfileId={model.personId} />
-            <RequestUpdateButton reps={reps} label="Request readiness" title="Confirm access" />
-            <button
-              type="button"
-              onClick={() => setAddChannelOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-[12px] font-medium text-graphite transition-colors hover:text-ink"
-            >
-              <Plus className="size-3.5" aria-hidden />
-              Add channel
-            </button>
-          </div>
-        )}
-      </header>
+            <span className="text-[12px] tabular-nums text-ops-stone">{model.businessDate}</span>
+            <span className="text-[12px] text-ops-stone">
+              {model.channels.length} channel{model.channels.length === 1 ? '' : 's'} · one professional identity
+            </span>
+          </>
+        }
+        actions={
+          canManage ? (
+            <>
+              <AssignTaskButton reps={reps} defaultProfileId={model.personId} />
+              <RequestUpdateButton reps={reps} label="Request readiness" title="Confirm access" />
+              <button
+                type="button"
+                onClick={() => setAddChannelOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-ops-surface px-3 py-2 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line transition-colors hover:bg-ops-surface-2"
+              >
+                <Plus className="size-3.5" aria-hidden />
+                Add channel
+              </button>
+            </>
+          ) : undefined
+        }
+      />
 
-      <V4StatStrip
+      <OpsStatStrip
         label="Profile today"
         items={[
           { key: 'today', label: 'Today', value: `${totalDone} / ${totalTarget}`, hint: `${pct(totalDone, totalTarget)}% of target`, definition: 'Completed targetable lanes today across every channel.' },
@@ -199,13 +212,13 @@ export function ProfileOperatingCenter({
       />
 
       <nav aria-label="Profile sections" className="-mx-1 overflow-x-auto">
-        <div className="flex min-w-max gap-0.5 rounded-lg border border-line bg-bone-raised p-0.5">
+        <div className="flex min-w-max gap-0.5 rounded-lg border border-ops-line bg-ops-surface-2 p-0.5">
           {ANCHORS.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => nav(item.id)}
-              className="rounded-md px-3 py-1.5 text-[12px] text-graphite transition-colors hover:text-ink"
+              className="rounded-md px-3 py-1.5 text-[12px] text-ops-graphite transition-colors hover:text-ops-ink"
             >
               {item.label}
             </button>
@@ -217,16 +230,16 @@ export function ProfileOperatingCenter({
         <div className="min-w-0 space-y-5">
           <div id="profile-channels" className="scroll-mt-6 space-y-5">
             <div className="flex items-center justify-between">
-              <h2 className="text-[15px] font-medium text-ink">Channels &amp; responsibility</h2>
-              <span className="text-[11px] text-stone">one channel, one plan</span>
+              <h2 className="text-[15px] font-medium text-ops-ink">Channels &amp; responsibility</h2>
+              <span className="text-[11px] text-ops-stone">one channel, one plan</span>
             </div>
             {model.channels.length === 0 ? (
-              <V4Panel>
-                <V4Empty
+              <OpsPanel>
+                <OpsEmpty
                   title="No channels yet"
                   body="Add LinkedIn, Upwork or Email to begin executing. Knowledge is shared across every channel."
                 />
-              </V4Panel>
+              </OpsPanel>
             ) : (
               model.channels.map((channel) => (
                 <ChannelBlock
@@ -248,19 +261,19 @@ export function ProfileOperatingCenter({
 
           <section id="profile-conversations" className="scroll-mt-6">
             <V4Reveal>
-              <V4Panel>
-                <V4PanelHeader
+              <OpsPanel>
+                <OpsPanelHeader
                   eyebrow="Conversations"
                   title="Recent conversations"
                   hint="from the canonical inbox queue"
                   action={
-                    <Link href="/chats?view=all" className="inline-flex items-center gap-1 text-[12px] text-cobalt-ink hover:underline">
+                    <Link href="/chats?view=all" className="inline-flex items-center gap-1 text-[12px] text-ops-cobalt hover:underline">
                       Open inbox <ArrowUpRight className="size-3.5" aria-hidden />
                     </Link>
                   }
                 />
                 <ConversationList conversations={Object.values(conversationsByIdentity).flat()} />
-              </V4Panel>
+              </OpsPanel>
             </V4Reveal>
           </section>
 
@@ -269,141 +282,141 @@ export function ProfileOperatingCenter({
               {canManage ? (
                 <KnowledgeWorkspace model={model} canManage={canManage} />
               ) : (
-                <V4Panel>
-                  <V4PanelHeader eyebrow="Knowledge" title="Shared across every channel" />
-                  <p className="mt-3 text-[13px] text-graphite">{model.knowledge.summary || model.knowledge.currentRole || 'No knowledge recorded yet.'}</p>
+                <OpsPanel>
+                  <OpsPanelHeader eyebrow="Knowledge" title="Shared across every channel" />
+                  <p className="mt-3 text-[13px] text-ops-graphite">{model.knowledge.summary || model.knowledge.currentRole || 'No knowledge recorded yet.'}</p>
                   {model.knowledge.skills.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-1.5">
                       {model.knowledge.skills.map((skill) => (
-                        <span key={skill} className="rounded-full bg-bone px-2 py-0.5 text-[11px] text-graphite ring-1 ring-line">
+                        <span key={skill} className="rounded-full bg-ops-surface px-2 py-0.5 text-[11px] text-ops-graphite ring-1 ring-ops-line">
                           {skill}
                         </span>
                       ))}
                     </div>
                   )}
-                </V4Panel>
+                </OpsPanel>
               )}
             </V4Reveal>
           </section>
 
           <section id="profile-history" className="scroll-mt-6">
             <V4Reveal>
-              <V4Panel>
-                <V4PanelHeader eyebrow="Work history" title="Assignment, coverage and enrichment activity" />
+              <OpsPanel>
+                <OpsPanelHeader eyebrow="Work history" title="Assignment, coverage and enrichment activity" />
                 <HistoryTimeline profileId={model.personId} />
-              </V4Panel>
+              </OpsPanel>
             </V4Reveal>
           </section>
         </div>
 
         <aside className="min-w-0 space-y-5">
           <section id="profile-overview" className="scroll-mt-6">
-            <V4Panel>
-              <V4PanelHeader eyebrow="Professional identity" title="Person" />
+            <OpsPanel>
+              <OpsPanelHeader eyebrow="Professional identity" title="Person" />
               <div className="mt-3 flex items-start gap-3">
-                <V4Avatar name={model.personName} size="lg" />
+                <OpsAvatar name={model.personName} size="lg" />
                 <div className="min-w-0">
-                  <p className="truncate text-[14px] font-medium text-ink">{model.personName}</p>
-                  {model.knowledge.currentRole && <p className="truncate text-[12px] text-graphite">{model.knowledge.currentRole}</p>}
-                  <p className="mt-0.5 text-[11px] text-stone">{model.channels.length} channel{model.channels.length === 1 ? '' : 's'}</p>
+                  <p className="truncate text-[14px] font-medium text-ops-ink">{model.personName}</p>
+                  {model.knowledge.currentRole && <p className="truncate text-[12px] text-ops-graphite">{model.knowledge.currentRole}</p>}
+                  <p className="mt-0.5 text-[11px] text-ops-stone">{model.channels.length} channel{model.channels.length === 1 ? '' : 's'}</p>
                 </div>
               </div>
-              {model.summary && <p className="mt-3 text-[12px] leading-relaxed text-graphite">{model.summary}</p>}
+              {model.summary && <p className="mt-3 text-[12px] leading-relaxed text-ops-graphite">{model.summary}</p>}
               {model.knowledge.skills.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {model.knowledge.skills.slice(0, 8).map((skill) => (
-                    <V4Chip key={skill}>{skill}</V4Chip>
+                    <OpsChip key={skill}>{skill}</OpsChip>
                   ))}
                 </div>
               )}
-            </V4Panel>
+            </OpsPanel>
           </section>
 
           <section className="scroll-mt-6">
-            <V4Panel>
-              <V4PanelHeader eyebrow="Recent activity" title="Latest changes" hint="assignments, coverage and enrichment" />
+            <OpsPanel>
+              <OpsPanelHeader eyebrow="Recent activity" title="Latest changes" hint="assignments, coverage and enrichment" />
               <RecentActivity model={model} />
-            </V4Panel>
+            </OpsPanel>
           </section>
 
           <section id="profile-execution" className="scroll-mt-6">
-            <V4Panel>
-              <V4PanelHeader eyebrow="Activity targets" title="Today by activity" />
+            <OpsPanel>
+              <OpsPanelHeader eyebrow="Activity targets" title="Today by activity" />
               <TargetSummary model={model} />
-            </V4Panel>
+            </OpsPanel>
           </section>
 
           <section id="profile-schedule" className="scroll-mt-6">
-            <V4Panel>
-              <V4PanelHeader eyebrow="Schedule" title="Operator shifts" />
+            <OpsPanel>
+              <OpsPanelHeader eyebrow="Schedule" title="Operator shifts" />
               <div className="mt-3">
                 <ScheduleTab model={model} canManage={canManage} reps={reps} schedules={schedules} operatorStatus={operatorStatus} />
               </div>
-            </V4Panel>
+            </OpsPanel>
           </section>
 
           <section id="profile-quality" className="scroll-mt-6">
-            <V4Panel>
-              <V4PanelHeader
+            <OpsPanel>
+              <OpsPanelHeader
                 eyebrow="Message quality"
                 title="Weak-message flags"
                 hint="human preference, not an outcome"
                 action={
-                  <Link href="/manager/feedback" className="inline-flex items-center gap-1 text-[12px] text-cobalt-ink hover:underline">
+                  <Link href="/manager/feedback" className="inline-flex items-center gap-1 text-[12px] text-ops-cobalt hover:underline">
                     Review <ArrowUpRight className="size-3.5" aria-hidden />
                   </Link>
                 }
               />
               <FeedbackSummary items={feedback} />
-            </V4Panel>
+            </OpsPanel>
           </section>
 
           <section id="profile-commercial" className="scroll-mt-6">
-            <V4Panel>
-              <V4PanelHeader eyebrow="Commercial" title="Outcome events" hint="business date" />
+            <OpsPanel>
+              <OpsPanelHeader eyebrow="Commercial" title="Outcome events" hint="business date" />
               <dl className="mt-3 space-y-1.5 text-[13px]">
-                <div className="flex items-baseline justify-between gap-2 border-b border-line/50 pb-1">
-                  <dt className="text-graphite">Meetings</dt>
-                  <dd className="tabular-nums text-ink">{outcomes?.meetings ?? 0}</dd>
+                <div className="flex items-baseline justify-between gap-2 border-b border-ops-line/50 pb-1">
+                  <dt className="text-ops-graphite">Meetings</dt>
+                  <dd className="tabular-nums text-ops-ink">{outcomes?.meetings ?? 0}</dd>
                 </div>
-                <div className="flex items-baseline justify-between gap-2 border-b border-line/50 pb-1">
-                  <dt className="text-graphite">Wins</dt>
-                  <dd className="tabular-nums text-ink">{outcomes?.wins ?? 0}</dd>
+                <div className="flex items-baseline justify-between gap-2 border-b border-ops-line/50 pb-1">
+                  <dt className="text-ops-graphite">Wins</dt>
+                  <dd className="tabular-nums text-ops-ink">{outcomes?.wins ?? 0}</dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-graphite">Proposals / agreed / collected</dt>
-                  <dd className="text-stone">—</dd>
+                  <dt className="text-ops-graphite">Proposals / agreed / collected</dt>
+                  <dd className="text-ops-stone">—</dd>
                 </div>
               </dl>
-              <p className="mt-2 text-[11px] leading-relaxed text-stone">
+              <p className="mt-2 text-[11px] leading-relaxed text-ops-stone">
                 Proposals, agreed value and collected revenue are not tracked yet — shown as an honest dash.
               </p>
-            </V4Panel>
+            </OpsPanel>
           </section>
 
           <section className="scroll-mt-6">
-            <V4Panel>
-              <V4PanelHeader eyebrow="Communication" title="Preferences" hint="advisory writing guidance" />
+            <OpsPanel>
+              <OpsPanelHeader eyebrow="Communication" title="Preferences" hint="advisory writing guidance" />
               {preferences.length === 0 ? (
-                <p className="mt-3 text-[12px] text-stone">No preferences recorded for this person.</p>
+                <p className="mt-3 text-[12px] text-ops-stone">No preferences recorded for this person.</p>
               ) : (
                 <ul className="mt-3 space-y-2">
                   {preferences.map((row) => (
                     <li key={row.id} className="text-[12px]">
-                      <span className="font-medium text-ink">{row.category}</span>
-                      <span className="text-graphite"> · {row.preference}</span>
+                      <span className="font-medium text-ops-ink">{row.category}</span>
+                      <span className="text-ops-graphite"> · {row.preference}</span>
                     </li>
                   ))}
                 </ul>
               )}
-            </V4Panel>
+            </OpsPanel>
           </section>
 
           <section className="scroll-mt-6">
-            <V4Panel>
-              <V4PanelHeader eyebrow="Outstanding" title="Issues & open work" />
+            <OpsPanel>
+              <OpsPanelHeader eyebrow="Outstanding" title="Issues & open work" />
               <Issues model={model} />
-            </V4Panel>
+            </OpsPanel>
           </section>
         </aside>
       </div>
@@ -469,114 +482,158 @@ function ChannelBlock({
   onSaved: () => void
 }) {
   const primary = channel.primaryRepName
+  const [editing, setEditing] = useState(false)
   return (
-    <V4Panel>
-      <V4PanelHeader
+    <OpsPanel>
+      <OpsPanelHeader
         eyebrow="Channel"
         title={<ChannelBadge channel={channel.channel} />}
         hint={channel.identityName}
         action={
           <Link
             href={`/workspace/${channel.identityId}`}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[12px] font-medium text-bone transition-transform active:scale-[0.98]"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-ops-ink px-3 py-1.5 text-[12px] font-medium text-ops-surface transition-transform active:scale-[0.98]"
           >
             Open workspace <ArrowUpRight className="size-3.5" aria-hidden />
           </Link>
         }
       />
 
-      <dl className="mt-4 grid grid-cols-[110px_1fr] gap-x-3 gap-y-1.5 text-[12px] sm:grid-cols-2 sm:gap-x-6">
-        <div className="contents">
-          <dt className="text-stone">Primary</dt>
-          <dd className="min-w-0 text-ink">{primary ?? <span className="text-status-warning">Unassigned</span>}</dd>
-        </div>
-        <div className="contents">
-          <dt className="text-stone">Backups</dt>
-          <dd className="min-w-0 text-ink">
-            {channel.backups.length > 0 ? channel.backups.map((row) => row.repName).join(', ') : <span className="text-stone">None</span>}
-          </dd>
-        </div>
-        <div className="contents">
-          <dt className="text-stone">Operators</dt>
-          <dd className="min-w-0 text-ink">
-            {channel.operators.length > 0 ? channel.operators.map((row) => row.repName).join(', ') : <span className="text-stone">None</span>}
-          </dd>
-        </div>
-        <div className="contents">
-          <dt className="text-stone">Access</dt>
-          <dd className="min-w-0 text-ink">
-            {channel.readiness.length === 0 ? (
-              <span className="text-stone">No operators</span>
-            ) : channel.readiness.every((row) => row.ready) ? (
-              <span className="text-status-success">Confirmed</span>
-            ) : (
-              <span className="text-status-warning">
-                {channel.readiness.filter((row) => row.ready).length} of {channel.readiness.length} confirmed
-              </span>
-            )}
-          </dd>
-        </div>
-        <div className="contents">
-          <dt className="text-stone">Today</dt>
-          <dd className="tabular-nums text-ink">
-            {channel.today.completed} / {channel.today.target}
-            {channel.today.target > 0 && <span className="ml-1.5 text-stone">{pct(channel.today.completed, channel.today.target)}%</span>}
-          </dd>
-        </div>
-        <div className="contents">
-          <dt className="text-stone">Coverage</dt>
-          <dd className="min-w-0 text-ink">
-            {channel.activeCoverage.length > 0
-              ? `Covered by ${channel.activeCoverage.map((row) => row.coveringRepName).join(', ')}`
-              : 'None'}
-          </dd>
-        </div>
-      </dl>
-
-      {channel.url && (
-        <a href={channel.url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[11px] text-cobalt-ink hover:underline">
-          {channel.url}
-        </a>
-      )}
-
-      {channel.targets.length > 0 && (
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {channel.targets.map((target) => (
-            <div key={target.activityType} className="rounded-lg bg-bone px-3 py-2 ring-1 ring-line/70">
-              <p className="truncate text-[10px] uppercase tracking-[0.12em] text-stone">{activityLabel(target.activityType as ActivityType)}</p>
-              <p className="mt-0.5 tabular-nums text-ink">
-                {target.completedCount} <span className="text-stone">/ {target.targetCount}</span>
-              </p>
+      <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
+        <div className="flex items-center gap-3">
+          <OpsRing
+            value={pct(channel.today.completed, channel.today.target)}
+            size={72}
+            stroke={7}
+            tone={channel.today.target === 0 ? 'cobalt' : channel.today.completed >= channel.today.target ? 'success' : 'accent'}
+            label={`${pct(channel.today.completed, channel.today.target)} percent of today's channel target`}
+          >
+            <span className="text-[14px] font-medium leading-none tabular-nums text-ops-ink">
+              {channel.today.completed}/{channel.today.target}
+            </span>
+          </OpsRing>
+          <div className="min-w-0">
+            <p className="text-[10px] uppercase tracking-[0.12em] text-ops-stone">Today</p>
+            <p className="mt-0.5 truncate text-[13px] text-ops-ink">
+              {primary ?? <span className="text-ops-warning">Unassigned</span>}
+            </p>
+            <div className="mt-1 flex flex-wrap gap-1">
+              <OpsChip tone="accent">Primary</OpsChip>
+              {channel.operators.map((row) => (
+                <OpsChip key={`op-${row.repId}`} tone="cobalt">{row.repName}</OpsChip>
+              ))}
+              {channel.backups.map((row) => (
+                <OpsChip key={`bk-${row.repId}`}>{row.repName}</OpsChip>
+              ))}
             </div>
-          ))}
+          </div>
         </div>
-      )}
+        <div className="min-w-0 flex-1 space-y-0.5 sm:border-l sm:border-ops-line sm:pl-4">
+          {channel.targets.length === 0 ? (
+            <p className="text-[12px] text-ops-stone">No activity target configured for this channel.</p>
+          ) : (
+            channel.targets.map((target) => (
+              <OpsBarRow
+                key={target.activityType}
+                label={activityLabel(target.activityType as ActivityType)}
+                value={target.completedCount}
+                max={Math.max(1, target.targetCount)}
+                tone={target.targetCount === 0 ? 'cobalt' : target.completedCount >= target.targetCount ? 'success' : 'accent'}
+                valueLabel={`${target.completedCount} / ${target.targetCount}`}
+              />
+            ))
+          )}
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-ops-stone">
+        <span>
+          Access{' '}
+          {channel.readiness.length === 0 ? (
+            'No operators'
+          ) : channel.readiness.every((row) => row.ready) ? (
+            <span className="text-ops-success">Confirmed</span>
+          ) : (
+            <span className="text-ops-warning">
+              {channel.readiness.filter((row) => row.ready).length} of {channel.readiness.length} confirmed
+            </span>
+          )}
+        </span>
+        <span>
+          Coverage{' '}
+          {channel.activeCoverage.length > 0
+            ? `Covered by ${channel.activeCoverage.map((row) => row.coveringRepName).join(', ')}`
+            : 'None'}
+        </span>
+        {channel.url && (
+          <a href={channel.url} target="_blank" rel="noreferrer" className="truncate text-ops-cobalt hover:underline">
+            {channel.url}
+          </a>
+        )}
+      </div>
 
       {channel.contributions.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-stone">
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ops-stone">
           <span className="uppercase tracking-[0.12em]">Working now</span>
           {channel.contributions.map((row) => (
             <span key={row.repId}>
-              {row.repName} <span className="tabular-nums text-ink">{row.completedCount}</span>
+              {row.repName} <span className="tabular-nums text-ops-ink">{row.completedCount}</span>
             </span>
           ))}
         </div>
       )}
 
       {conversations.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-stone">
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ops-stone">
           <MessageSquareText className="size-3.5" aria-hidden />
           {conversations.length} open conversation{conversations.length === 1 ? '' : 's'}
           {conversations.filter((row) => row.state === 'waiting_on_rep').length > 0 && (
-            <span className="text-status-warning">
+            <span className="text-ops-warning">
               {conversations.filter((row) => row.state === 'waiting_on_rep').length} need reply
             </span>
           )}
         </div>
       )}
 
-      {canManageTargets && (
-        <div className="mt-4 border-t border-line/70 pt-4">
+      {canManageTargets || canManage ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-ops-line/70 pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {canManageTargets ? (
+              <button
+                type="button"
+                aria-expanded={editing}
+                onClick={() => setEditing((value) => !value)}
+                className="inline-flex items-center gap-1 rounded-lg bg-ops-surface px-2.5 py-1.5 text-[11px] font-medium text-ops-ink ring-1 ring-ops-line transition-colors hover:bg-ops-surface-2"
+              >
+                {editing ? 'Close targets' : 'Edit targets'}
+              </button>
+            ) : null}
+            {canManage ? (
+              <button
+                type="button"
+                onClick={() =>
+                  onManage({
+                    profileId: channel.profileId,
+                    identityId: channel.identityId,
+                    identityName: channel.identityName,
+                    channel: channel.channel,
+                    primaryRepId: channel.primaryRepId,
+                    operators: channel.operators,
+                    backups: channel.backups,
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded-lg bg-ops-surface px-2.5 py-1.5 text-[11px] font-medium text-ops-ink ring-1 ring-ops-line transition-colors hover:bg-ops-surface-2"
+              >
+                Manage people
+              </button>
+            ) : null}
+          </div>
+          <span className="text-[11px] text-ops-stone">Primary, operators and backups</span>
+        </div>
+      ) : null}
+
+      {editing && canManageTargets ? (
+        <div className="mt-3 rounded-xl bg-ops-surface-2 p-3 ring-1 ring-ops-line/70">
           <ChannelTargetEditor
             identityId={channel.identityId}
             reps={reps}
@@ -587,33 +644,10 @@ function ChannelBlock({
             account={{ label: channel.identityName, url: channel.url, identifier: channel.identityName }}
           />
         </div>
-      )}
-
-      {canManage && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line/70 pt-4">
-          <p className="text-[11px] text-stone">Primary, operators and backups.</p>
-          <button
-            type="button"
-            onClick={() =>
-              onManage({
-                profileId: channel.profileId,
-                identityId: channel.identityId,
-                identityName: channel.identityName,
-                channel: channel.channel,
-                primaryRepId: channel.primaryRepId,
-                operators: channel.operators,
-                backups: channel.backups,
-              })
-            }
-            className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-medium text-graphite transition-colors hover:text-ink"
-          >
-            Manage people
-          </button>
-        </div>
-      )}
+      ) : null}
 
       {canManage && <CoverageActions profileId={channel.profileId} pending={pending} active={active} />}
-    </V4Panel>
+    </OpsPanel>
   )
 }
 
@@ -621,7 +655,7 @@ function ConversationList({ conversations }: { conversations: ChatRow[] }) {
   if (conversations.length === 0) {
     return (
       <div className="mt-3">
-        <V4Empty compact title="No recent conversations" body="Conversations on this person's channels appear here." />
+        <OpsEmpty title="No recent conversations" body="Conversations on this person's channels appear here." />
       </div>
     )
   }
@@ -629,17 +663,17 @@ function ConversationList({ conversations }: { conversations: ChatRow[] }) {
     .sort((a, b) => (b.ageHours ?? -1) - (a.ageHours ?? -1))
     .slice(0, 8)
   return (
-    <ul className="mt-3 divide-y divide-line/70">
+    <ul className="mt-3 divide-y divide-ops-line/70">
       {rows.map((row) => (
         <li key={row.leadId}>
           <Link href={row.href} className="flex items-center justify-between gap-3 py-2.5 text-[13px] hover:underline">
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-ink">{row.person || row.company || 'Conversation'}</span>
-              <span className="block truncate text-[11px] text-stone">
+              <span className="block truncate text-ops-ink">{row.person || row.company || 'Conversation'}</span>
+              <span className="block truncate text-[11px] text-ops-stone">
                 {row.profileName ?? '—'} · {relativeTime(row.lastInboundAt ?? row.lastOutboundAt)}
               </span>
             </span>
-            <V4Chip tone={conversationTone(row.state)}>{conversationLabel(row.state)}</V4Chip>
+            <OpsChip tone={conversationTone(row.state)}>{conversationLabel(row.state)}</OpsChip>
           </Link>
         </li>
       ))}
@@ -649,14 +683,14 @@ function ConversationList({ conversations }: { conversations: ChatRow[] }) {
 
 function RecentActivity({ model }: { model: ProfileOperatingModel }) {
   if (model.history.length === 0) {
-    return <p className="mt-3 text-[12px] text-stone">No recorded activity yet.</p>
+    return <p className="mt-3 text-[12px] text-ops-stone">No recorded activity yet.</p>
   }
   return (
     <ul className="mt-3 space-y-2">
       {model.history.slice(0, 6).map((entry, index) => (
         <li key={`${entry.kind}-${entry.at}-${index}`} className="flex items-baseline justify-between gap-3 text-[12px]">
-          <span className="min-w-0 flex-1 truncate text-graphite">{entry.detail}</span>
-          <span className="shrink-0 text-[11px] tabular-nums text-stone">{relativeTime(entry.at)}</span>
+          <span className="min-w-0 flex-1 truncate text-ops-graphite">{entry.detail}</span>
+          <span className="shrink-0 text-[11px] tabular-nums text-ops-stone">{relativeTime(entry.at)}</span>
         </li>
       ))}
     </ul>
@@ -678,15 +712,15 @@ function TargetSummary({ model }: { model: ProfileOperatingModel }) {
   }, [model.channels])
 
   if (byActivity.length === 0) {
-    return <p className="mt-3 text-[12px] text-stone">No activity targets configured for this person.</p>
+    return <p className="mt-3 text-[12px] text-ops-stone">No activity targets configured for this person.</p>
   }
   return (
     <ul className="mt-3 space-y-1.5">
       {byActivity.map(([activity, value]) => (
         <li key={activity} className="flex items-baseline justify-between gap-2 text-[12px]">
-          <span className="truncate text-graphite">{activityLabel(activity as ActivityType)}</span>
-          <span className="tabular-nums text-ink">
-            {value.completed} <span className="text-stone">/ {value.target}</span>
+          <span className="truncate text-ops-graphite">{activityLabel(activity as ActivityType)}</span>
+          <span className="tabular-nums text-ops-ink">
+            {value.completed} <span className="text-ops-stone">/ {value.target}</span>
           </span>
         </li>
       ))}
@@ -697,19 +731,19 @@ function TargetSummary({ model }: { model: ProfileOperatingModel }) {
 function FeedbackSummary({ items }: { items: ManagerFeedbackItem[] }) {
   const open = items.filter((item) => item.status === 'OPEN').length
   if (items.length === 0) {
-    return <p className="mt-3 text-[12px] text-stone">No weak-message flags on this person&apos;s conversations.</p>
+    return <p className="mt-3 text-[12px] text-ops-stone">No weak-message flags on this person&apos;s conversations.</p>
   }
   return (
     <div className="mt-3 space-y-2">
-      <p className="text-[12px] text-graphite">
-        <span className="tabular-nums text-ink">{items.length}</span> flag{items.length === 1 ? '' : 's'} ·{' '}
-        <span className={cn('tabular-nums', open > 0 ? 'text-status-warning' : 'text-status-success')}>{open} open</span>
+      <p className="text-[12px] text-ops-graphite">
+        <span className="tabular-nums text-ops-ink">{items.length}</span> flag{items.length === 1 ? '' : 's'} ·{' '}
+        <span className={cn('tabular-nums', open > 0 ? 'text-ops-warning' : 'text-ops-success')}>{open} open</span>
       </p>
       <ul className="space-y-2">
         {items.slice(0, 4).map((item) => (
-          <li key={item.id} className="rounded-lg bg-bone px-3 py-2 ring-1 ring-line/70">
-            <p className="truncate text-[12px] text-ink">{item.messageSnippet || 'Flagged message'}</p>
-            <p className="mt-0.5 text-[11px] text-stone">
+          <li key={item.id} className="rounded-lg bg-ops-surface px-3 py-2 ring-1 ring-ops-line/70">
+            <p className="truncate text-[12px] text-ops-ink">{item.messageSnippet || 'Flagged message'}</p>
+            <p className="mt-0.5 text-[11px] text-ops-stone">
               {item.repName} · {item.category ?? item.signalType} · {item.status.toLowerCase()}
             </p>
           </li>
@@ -789,11 +823,11 @@ function AddChannelDialog({
     >
       <div className="space-y-3">
         <label className="block space-y-1">
-          <span className="text-[12px] font-medium text-graphite">Channel</span>
+          <span className="text-[12px] font-medium text-ops-graphite">Channel</span>
           <select
             value={selected}
             onChange={(event) => setChannel(event.target.value)}
-            className="w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+            className="w-full rounded-lg border border-ops-line bg-ops-surface px-3 py-2 text-[13px] text-ops-ink"
           >
             {available.length === 0 ? (
               <option value="" disabled>Every channel already exists</option>
@@ -805,25 +839,25 @@ function AddChannelDialog({
           </select>
         </label>
         <label className="block space-y-1">
-          <span className="text-[12px] font-medium text-graphite">Identity name</span>
+          <span className="text-[12px] font-medium text-ops-graphite">Identity name</span>
           <input
             value={identityName}
             onChange={(event) => setIdentityName(event.target.value)}
             placeholder={model.personName}
-            className="w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+            className="w-full rounded-lg border border-ops-line bg-ops-surface px-3 py-2 text-[13px] text-ops-ink"
           />
         </label>
         <label className="block space-y-1">
-          <span className="text-[12px] font-medium text-graphite">Profile URL (optional)</span>
+          <span className="text-[12px] font-medium text-ops-graphite">Profile URL (optional)</span>
           <input
             value={url}
             onChange={(event) => setUrl(event.target.value)}
             placeholder="https://…"
-            className="w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+            className="w-full rounded-lg border border-ops-line bg-ops-surface px-3 py-2 text-[13px] text-ops-ink"
           />
         </label>
         {error && (
-          <p role="alert" className="text-[12px] text-status-danger">{error}</p>
+          <p role="alert" className="text-[12px] text-ops-danger">{error}</p>
         )}
       </div>
       <DialogActions className="mt-5">
@@ -842,7 +876,7 @@ function Issues({ model }: { model: ProfileOperatingModel }) {
   if (model.readinessExceptions.length === 0 && model.coverageExceptions.length === 0 && model.tasks.length === 0) {
     return (
       <div className="mt-3">
-        <V4Empty compact title="Nothing outstanding" body="Readiness, coverage and open work are all clear." />
+        <OpsEmpty title="Nothing outstanding" body="Readiness, coverage and open work are all clear." />
       </div>
     )
   }
@@ -850,25 +884,25 @@ function Issues({ model }: { model: ProfileOperatingModel }) {
     <ul className="mt-3 space-y-2 text-[12px]">
       {model.coverageExceptions.map((row) => (
         <li key={`coverage-${row.identityId}`} className="flex items-center justify-between gap-2">
-          <span className="min-w-0 truncate text-ink">{row.channel}</span>
-          <V4Chip tone="warning">{row.reason}</V4Chip>
+          <span className="min-w-0 truncate text-ops-ink">{row.channel}</span>
+          <OpsChip tone="warning">{row.reason}</OpsChip>
         </li>
       ))}
       {model.readinessExceptions.map((row) => (
         <li key={`readiness-${row.repId}`} className="flex items-center justify-between gap-2">
-          <span className="min-w-0 truncate text-ink">{row.repName}</span>
+          <span className="min-w-0 truncate text-ops-ink">{row.repName}</span>
           <ResponsibilityStatus status="ACCESS_NEEDED" />
         </li>
       ))}
       {model.tasks.slice(0, 5).map((task) => (
         <li key={task.id}>
-          <Link href={`/tasks?task=assigned:${task.id}`} className="flex items-center justify-between gap-2 text-ink hover:underline">
+          <Link href={`/tasks?task=assigned:${task.id}`} className="flex items-center justify-between gap-2 text-ops-ink hover:underline">
             <span className="min-w-0 flex-1 truncate">{task.title}</span>
-            <span className={cn('shrink-0 text-[11px]', task.status === 'WAITING' ? 'text-status-warning' : 'text-stone')}>{task.status}</span>
+            <span className={cn('shrink-0 text-[11px]', task.status === 'WAITING' ? 'text-ops-warning' : 'text-ops-stone')}>{task.status}</span>
           </Link>
         </li>
       ))}
-      {model.tasks.length > 5 && <li className="text-stone">+{model.tasks.length - 5} more open tasks</li>}
+      {model.tasks.length > 5 && <li className="text-ops-stone">+{model.tasks.length - 5} more open tasks</li>}
     </ul>
   )
 }
