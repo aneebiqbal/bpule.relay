@@ -122,13 +122,28 @@ the unified palette, composition pass pending; **Pending** = not yet started.
 ## Remaining confirmed defects
 
 1. `release-manifest.json` is stale (`7e2dc40d`, `deploymentSha: null`) and cannot
-   certify production. Production SHA must be read from the deployment itself.
-2. Local dev database required a manual grant on `neon_auth` for `relay_service`
-   after bootstrap; the bootstrap should grant runtime-role privileges itself.
-3. `/dashboard` has a dead gray block under "Commercial progress" at 1440.
-4. `/leads` renders a bright primary button in every row.
-5. `/admin` defaults to raw reconciliation instead of an operational overview.
-6. `/opportunities` shows duplicate dossiers ("Rebuild checkout and payments" ×4).
+   certify production. Production SHA is read from `/api/version` instead.
+2. Chats still shows "No sending profile" when neither the lead nor the viewer has
+   an executable profile; the fallback resolves the rep's profile, but a manager
+   viewing the org with an unassigned lead has nothing to fall back to. A profile
+   selector in the composer is the remaining fix.
+3. `/opportunities` still lists four distinct "Acme Checkout …" companies with the
+   same discovery title. The company is now the primary line, so they are
+   distinguishable; the underlying discovery title is not deduplicated.
+4. `/tasks` duplicate-looking rows are distinct tasks; the profile context is now
+   shown so they are distinguishable.
+
+## Resolved this cycle
+
+- `/dashboard` dead gray block under "Commercial progress" — `OpsStatStrip` now
+  spans the last item across the wrapped row.
+- `/leads` bright primary button in every row — next action is a quiet link.
+- `/admin` defaults to raw reconciliation — `/admin` now lands on the
+  Organization overview.
+- Local bootstrap missing `neon_auth` runtime-role grants — the bootstrap now
+  grants `relay_app` / `relay_service` on the auth schema.
+- Employee metric contradictions — one Inbox authority, target-only attainment,
+  grouped professional identities.
 
 ## Next batches
 
