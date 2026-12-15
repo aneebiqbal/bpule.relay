@@ -107,6 +107,7 @@ export function ChatIntelligencePanel({
               <span className="text-stone">Unknown</span>
             )}
           </Fact>
+          <Fact label="Channel identity">{intel.profileName ?? <span className="text-stone">Not set</span>}</Fact>
         </dl>
         <p className="mt-3 rounded-md bg-bone-raised px-2.5 py-2 text-[12px] ring-1 ring-line/70">
           <span className="text-stone">Next action: </span>

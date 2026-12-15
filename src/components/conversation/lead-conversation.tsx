@@ -95,6 +95,103 @@ function toLocalInput(date: Date): string {
 }
 
 /**
+ * The sending identity for this thread, chosen from the profiles the rep can
+ * actually operate. The lead's stored sender is the preselect; the rep may
+ * switch, and the choice is persisted so attribution stays correct.
+ */
+function SendingProfileControl({
+  leadId,
+  sendingProfile,
+}: {
+  leadId: string
+  sendingProfile?: string | null
+}) {
+  const [options, setOptions] = useState<Array<{ id: string; name: string }>>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [loaded, setLoaded] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    fetch(`/api/leads/${leadId}/sender-profiles`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return
+        setOptions(data?.options ?? [])
+        setSelectedId(data?.selectedId ?? null)
+        setLoaded(true)
+      })
+      .catch(() => {
+        if (!cancelled) setLoaded(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [leadId])
+
+  async function change(event: React.ChangeEvent<HTMLSelectElement>) {
+    const next = event.target.value || null
+    const previous = selectedId
+    setSelectedId(next)
+    setError(null)
+    setBusy(true)
+    try {
+      const res = await fetch(`/api/leads/${leadId}/sender-profiles`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ senderProfileId: next }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error ?? 'Could not update the sending profile.')
+    } catch (err) {
+      setSelectedId(previous)
+      setError(err instanceof Error ? err.message : 'Could not update the sending profile.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (options.length === 0) {
+    // No operable profile: keep the honest state and the canonical assign path.
+    if (!loaded || sendingProfile) {
+      return (
+        <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-stone">
+          Sending as{' '}
+          <span className="truncate font-medium text-graphite">{sendingProfile ?? 'No sending profile'}</span>
+        </span>
+      )
+    }
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-stone">
+        Sending as{' '}
+        <span className="text-status-warning">No sending profile</span>
+        <Link href="/team/profiles" className="text-cobalt-ink hover:underline">Assign profile</Link>
+      </span>
+    )
+  }
+
+  return (
+    <label className="inline-flex min-w-0 items-center gap-1 text-[11px] text-stone">
+      Sending as
+      <select
+        value={selectedId ?? ''}
+        onChange={(event) => void change(event)}
+        disabled={busy}
+        className="max-w-[180px] truncate rounded-md border border-line bg-bone px-1.5 py-0.5 text-[11px] font-medium text-ink transition-colors hover:bg-bone-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40 disabled:opacity-60"
+      >
+        {selectedId === null && <option value="">Choose a profile</option>}
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>{option.name}</option>
+        ))}
+      </select>
+      {busy && <span className="text-[11px] text-stone">Saving…</span>}
+      {error && <span role="alert" className="text-[11px] text-status-danger">{error}</span>}
+    </label>
+  )
+}
+
+/**
  * Chat-style conversation for one lead: the thread, the AI composer under it,
  * and (full variant) what Relay knows about the deal on the right.
  * Sending stays manual (LinkedIn): copy the message, send it there, log it.
@@ -418,17 +515,7 @@ export function LeadConversation({
             {/* The full variant is the lead workspace's Conversation tab. It
                 owns no page header, so it must state the sending identity —
                 otherwise a draft can be written under an unintended profile. */}
-            <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-stone">
-              Sending as{' '}
-              {sendingProfile ? (
-                <span className="truncate font-medium text-graphite">{sendingProfile}</span>
-              ) : (
-                <>
-                  <span className="text-status-warning">No sending profile</span>
-                  <Link href="/team/profiles" className="text-cobalt-ink hover:underline">Assign profile</Link>
-                </>
-              )}
-            </span>
+            <SendingProfileControl leadId={leadId} sendingProfile={sendingProfile} />
             {view.url && (
               <a href={view.url} target="_blank" rel="noopener" className="ml-auto inline-flex items-center gap-1 text-[11px] text-cobalt-ink hover:underline">
                 Open on LinkedIn <ExternalLink className="size-3" aria-hidden="true" />
@@ -552,17 +639,7 @@ export function LeadConversation({
                 {INTENT_LABEL[intent]}
                 {intent === view.suggestedIntent && <span className="text-[10px] font-normal text-orange-ink">suggested</span>}
               </span>
-              <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-stone">
-                Sending as{' '}
-                {sendingProfile ? (
-                  <span className="truncate font-medium text-graphite">{sendingProfile}</span>
-                ) : (
-                  <>
-                    <span className="text-status-warning">No sending profile</span>
-                    <Link href="/team/profiles" className="text-cobalt-ink hover:underline">Assign profile</Link>
-                  </>
-                )}
-              </span>
+              <SendingProfileControl leadId={leadId} sendingProfile={sendingProfile} />
               <div className="ml-auto flex items-center gap-1.5">
                 {view.nextAction.requiresAction && (
                   <button

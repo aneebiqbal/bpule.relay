@@ -117,7 +117,11 @@ describe('INBOX_STATE_PARITY', () => {
 describe('INBOX_SENDER_PROFILE_PARITY', () => {
   it('the composer, header and intelligence read the same profile name', () => {
     const page = read('src/app/(app)/chats/page.tsx')
-    expect(page).toContain('sendingProfile={intel?.profileName ?? headerRow.profileName}')
+    expect(page).toContain('sendingProfile={intel?.profileName ?? headerRow.profileName ?? defaultSendingProfile}')
+    // The composer owns sending identity: it offers the rep's operable profiles
+    // and persists the choice, so a lead with no sender is chosen, not assumed.
+    const composer = read('src/components/conversation/lead-conversation.tsx')
+    expect(composer).toContain('/api/leads/${leadId}/sender-profiles')
     const header = renderToStaticMarkup(
       createElement(ThreadHeader, { row: ROW, reps: [], canIntervene: false, tasksAvailable: false }),
     )
