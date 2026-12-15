@@ -1,0 +1,469 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import Link from 'next/link'
+import {
+  ArrowLeft,
+  Wand2,
+  Scissors,
+  Target,
+  UserCheck,
+  ClipboardCheck,
+  Save,
+  Copy,
+  Check,
+  Undo2,
+  AlertTriangle,
+  ChevronRight,
+  ShieldCheck,
+} from 'lucide-react'
+import { cn } from 'cn'
+import { FreshnessBadge, ThreeConceptMatch, ScoreBar } from '@/components/upwork-os/display'
+
+interface Candidate {
+  profileId: string
+  name: string
+  suitability: number
+  attractiveness: number
+  confidence: number
+  recommendation: string
+  eligible: boolean
+  keywordOnly: boolean
+  reasons: string[]
+  missing: string[]
+}
+
+interface Props {
+  jobId: string
+  jobTitle: string
+  jobDescription: string
+  requiredSkills: string[]
+  screeningQuestions: string[]
+  applicationRequirements: string[]
+  freshness: { state: string; reason: string; ageMinutes: number | null } | null
+  candidates: Candidate[]
+  profileOptions: Array<{ profileId: string; name: string }>
+  savedDraft: string | null
+  savedScreeningAnswers: Array<{ question: string; answer: string }>
+  versionCount: number
+  application: { submittedAt: string | null; connectsSpent: number | null } | null
+  bestProfileId: string | null
+}
+
+const APPROACHES = [
+  { key: 'concise', label: 'Concise and direct' },
+  { key: 'technical', label: 'Technical expert' },
+  { key: 'consultative', label: 'Consultative' },
+  { key: 'leadership', label: 'Leadership-oriented' },
+  { key: 'problem', label: 'Problem-solving' },
+  { key: 'portfolio', label: 'Portfolio-led' },
+  { key: 'longterm', label: 'Long-term collaboration' },
+]
+
+export function ProposalStudio(props: Props) {
+  const { jobId, screeningQuestions } = props
+  const [text, setText] = useState(props.savedDraft ?? '')
+  const [answers, setAnswers] = useState<Array<{ question: string; answer: string }>>(
+    props.savedScreeningAnswers.length > 0
+      ? props.savedScreeningAnswers
+      : screeningQuestions.map((question) => ({ question, answer: '' })),
+  )
+  const [profileId, setProfileId] = useState(props.bestProfileId ?? props.profileOptions[0]?.profileId ?? '')
+  const [approach, setApproach] = useState('concise')
+  const [instruction, setInstruction] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const [pendingDraft, setPendingDraft] = useState<string | null>(null)
+  const [history, setHistory] = useState<string[]>([])
+  const [review, setReview] = useState<{ scores: Record<string, number>; issues: Array<{ code: string; message: string; action: string; severity: string }>; blocking: boolean; summary: string } | null>(null)
+  const [activeTab, setActiveTab] = useState<'write' | 'screening'>('write')
+
+  const selectedCandidate = props.candidates.find((c) => c.profileId === profileId) ?? null
+  const wordCount = useMemo(() => text.trim().split(/\s+/).filter(Boolean).length, [text])
+
+  function pushHistory(next: string) {
+    setHistory((list) => [...list.slice(-19), text])
+    setText(next)
+  }
+
+  async function generate(direction?: string) {
+    if (busy) return
+    setBusy('generate')
+    setMessage(null)
+    try {
+      const res = await fetch(`/api/upwork/jobs/${jobId}/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          profileId: profileId || undefined,
+          approach,
+          instruction: direction ?? instruction,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? 'Generation failed.')
+      setPendingDraft(data.draft.text)
+      if (data.draft.questionAnswers?.length) {
+        setAnswers((current) => {
+          const byQuestion = new Map<string, string>(
+            data.draft.questionAnswers.map((a: { question: string; answer: string }): [string, string] => [a.question.trim().toLowerCase(), a.answer]),
+          )
+          return current.map((row) => byQuestion.has(row.question.trim().toLowerCase()) ? { ...row, answer: byQuestion.get(row.question.trim().toLowerCase())! } : row)
+        })
+      }
+      setMessage('A new draft is ready. Apply it to replace the editor, or discard it — your edits are never overwritten silently.')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Generation failed.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  function applyPending() {
+    if (pendingDraft == null) return
+    pushHistory(pendingDraft)
+    setPendingDraft(null)
+  }
+
+  function undo() {
+    setHistory((list) => {
+      if (list.length === 0) return list
+      const previous = list[list.length - 1]
+      setText(previous)
+      return list.slice(0, -1)
+    })
+  }
+
+  async function reviewQuality() {
+    if (busy) return
+    setBusy('review')
+    setMessage(null)
+    try {
+      const res = await fetch('/api/upwork-os/proposals/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId, text, profileId: profileId || undefined, screeningAnswers: answers }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? 'Review failed.')
+      setReview(data.review)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Review failed.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function saveDraft() {
+    if (busy) return
+    setBusy('save')
+    setMessage(null)
+    try {
+      const res = await fetch(`/api/upwork/jobs/${jobId}/draft`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ proposalText: text, screeningAnswers: answers, profileId: profileId || undefined }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? 'Could not save the draft.')
+      setMessage('Draft version saved. It is not an application.')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not save the draft.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function markApplied() {
+    if (busy) return
+    const connects = window.prompt('Connects actually spent on this submission (integer)', '0')
+    if (connects == null) return
+    const spent = Math.max(0, Math.min(10_000, Math.round(Number(connects) || 0)))
+    setBusy('apply')
+    setMessage(null)
+    try {
+      const res = await fetch(`/api/upwork/jobs/${jobId}/apply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ proposalText: text, screeningAnswers: answers, connectsSpent: spent, profileId: profileId || undefined }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? 'Could not record the application.')
+      setMessage(data.alreadyApplied ? 'This job already has a recorded application.' : 'Submission recorded. Connects are now counted from this confirmed row.')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not record the application.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const quickDirections = [
+    { key: 'opening', label: 'Improve opening', icon: Target, prompt: 'Rewrite only the opening so it proves I read this specific job. Keep the rest unchanged.' },
+    { key: 'shorter', label: 'Make shorter', icon: Scissors, prompt: 'Cut this to under 140 words without losing the specific proof or the client’s problem.' },
+    { key: 'specific', label: 'Make more specific', icon: ShieldCheck, prompt: 'Replace generalities with specific, verifiable details from the profile and proof. Keep every fact grounded.' },
+    { key: 'experience', label: 'Add relevant experience', icon: UserCheck, prompt: 'Add one relevant, attributable example from the approved proof that matches this job’s core requirement.' },
+  ]
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <Link href={`/upwork/${jobId}`} className="inline-flex items-center gap-1 text-[12px] text-ops-graphite hover:text-ops-ink">
+            <ArrowLeft className="size-3.5" aria-hidden /> Back to job
+          </Link>
+          <h1 className="mt-1 truncate text-[22px] font-medium tracking-[-0.02em] text-ops-ink">Proposal Studio</h1>
+          <p className="mt-0.5 truncate text-[12px] text-ops-graphite">{props.jobTitle}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {props.freshness ? <FreshnessBadge freshness={props.freshness} /> : null}
+          <span className="rounded-full bg-ops-surface px-3 py-1 text-[11px] text-ops-graphite ring-1 ring-ops-line">{props.versionCount} saved version(s)</span>
+        </div>
+      </div>
+
+      {message ? (
+        <div role="status" className="rounded-xl bg-ops-cobalt/5 px-4 py-3 text-[13px] text-ops-cobalt ring-1 ring-ops-cobalt/20">{message}</div>
+      ) : null}
+
+      {pendingDraft != null ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-ops-warning/5 px-4 py-3 ring-1 ring-ops-warning/20">
+          <p className="text-[13px] text-ops-warning">A generated draft is waiting. Applying it will replace the editor contents.</p>
+          <div className="flex gap-2">
+            <button type="button" onClick={applyPending} className="rounded-full bg-ops-ink px-3.5 py-1.5 text-[12px] font-medium text-ops-surface">Apply draft</button>
+            <button type="button" onClick={() => setPendingDraft(null)} className="rounded-full bg-ops-surface px-3.5 py-1.5 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line">Discard</button>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="grid gap-4 xl:grid-cols-12">
+        {/* Left: job context */}
+        <aside className="space-y-4 xl:col-span-3">
+          <section className="rounded-2xl bg-ops-surface p-1.5 ring-1 ring-ops-line">
+            <div className="rounded-[calc(1rem-0.375rem)] bg-ops-surface-2 p-4">
+              <h2 className="text-[12px] font-medium text-ops-ink">The job</h2>
+              <p className="mt-2 line-clamp-6 text-[12px] leading-relaxed text-ops-graphite">{props.jobDescription}</p>
+              {props.requiredSkills.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {props.requiredSkills.map((skill) => (
+                    <span key={skill} className="rounded-full bg-ops-surface px-2 py-0.5 text-[10px] text-ops-graphite ring-1 ring-ops-line">{skill}</span>
+                  ))}
+                </div>
+              )}
+              {props.applicationRequirements.length > 0 && (
+                <div className="mt-3 border-t border-ops-line pt-3">
+                  <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-ops-stone">Client instructions</p>
+                  <ul className="mt-1.5 space-y-1 text-[11px] text-ops-graphite">
+                    {props.applicationRequirements.map((req) => <li key={req}>· {req}</li>)}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section className="rounded-2xl bg-ops-surface p-1.5 ring-1 ring-ops-line">
+            <div className="rounded-[calc(1rem-0.375rem)] bg-ops-surface-2 p-4">
+              <h2 className="text-[12px] font-medium text-ops-ink">Organization match</h2>
+              {selectedCandidate ? (
+                <div className="mt-3">
+                  <ThreeConceptMatch candidate={selectedCandidate} />
+                  {selectedCandidate.keywordOnly && (
+                    <p className="mt-2 rounded-lg bg-ops-warning/10 px-2.5 py-2 text-[11px] text-ops-warning ring-1 ring-ops-warning/20">
+                      Keyword overlap only — role evidence is missing. Choose a stronger candidate or acknowledge the gap.
+                    </p>
+                  )}
+                  {selectedCandidate.missing.length > 0 && (
+                    <ul className="mt-2 space-y-0.5">
+                      {selectedCandidate.missing.slice(0, 3).map((item) => <li key={item} className="text-[11px] text-ops-graphite">· {item}</li>)}
+                    </ul>
+                  )}
+                </div>
+              ) : (
+                <p className="mt-2 text-[12px] text-ops-graphite">Select a profile to see its independent fit.</p>
+              )}
+            </div>
+          </section>
+        </aside>
+
+        {/* Center: the proposal */}
+        <section className="xl:col-span-6">
+          <div className="rounded-2xl bg-ops-surface p-1.5 ring-1 ring-ops-line">
+            <div className="rounded-[calc(1rem-0.375rem)] bg-ops-surface-2 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex gap-1 rounded-full bg-ops-surface p-0.5 ring-1 ring-ops-line" role="tablist" aria-label="Proposal editor">
+                  <button type="button" role="tab" aria-selected={activeTab === 'write'} onClick={() => setActiveTab('write')} className={cn('rounded-full px-3 py-1 text-[12px] font-medium', activeTab === 'write' ? 'bg-ops-ink text-ops-surface' : 'text-ops-graphite')}>Proposal</button>
+                  <button type="button" role="tab" aria-selected={activeTab === 'screening'} onClick={() => setActiveTab('screening')} className={cn('rounded-full px-3 py-1 text-[12px] font-medium', activeTab === 'screening' ? 'bg-ops-ink text-ops-surface' : 'text-ops-graphite')}>
+                    Screening {screeningQuestions.length > 0 ? `(${screeningQuestions.length})` : ''}
+                  </button>
+                </div>
+                <span className="text-[11px] tabular-nums text-ops-stone">{wordCount} words</span>
+              </div>
+
+              {activeTab === 'write' ? (
+                <>
+                  <textarea
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    rows={16}
+                    placeholder="Generate a proposal, or write your own. Every claim must be grounded in the profile or approved proof."
+                    className="mt-3 w-full resize-y rounded-xl bg-ops-surface px-4 py-3 text-[13px] leading-relaxed text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt"
+                  />
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => void generate()} disabled={busy != null} className="inline-flex items-center gap-1.5 rounded-full bg-ops-ink px-4 py-2 text-[12px] font-medium text-ops-surface transition-transform active:scale-[0.98] disabled:opacity-60">
+                      <Wand2 className="size-3.5" aria-hidden /> {busy === 'generate' ? 'Generating…' : 'Generate'}
+                    </button>
+                    <button type="button" onClick={undo} disabled={history.length === 0} className="inline-flex items-center gap-1.5 rounded-full bg-ops-surface px-3 py-2 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line hover:bg-ops-surface-2 disabled:opacity-50">
+                      <Undo2 className="size-3.5" aria-hidden /> Undo
+                    </button>
+                    <button type="button" onClick={() => void navigator.clipboard?.writeText(text).catch(() => {})} className="inline-flex items-center gap-1.5 rounded-full bg-ops-surface px-3 py-2 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line hover:bg-ops-surface-2">
+                      <Copy className="size-3.5" aria-hidden /> Copy
+                    </button>
+                    <button type="button" onClick={() => void saveDraft()} disabled={busy != null} className="inline-flex items-center gap-1.5 rounded-full bg-ops-surface px-3 py-2 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line hover:bg-ops-surface-2 disabled:opacity-60">
+                      <Save className="size-3.5" aria-hidden /> Save draft
+                    </button>
+                    <button type="button" onClick={() => void reviewQuality()} disabled={busy != null} className="inline-flex items-center gap-1.5 rounded-full bg-ops-surface px-3 py-2 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line hover:bg-ops-surface-2 disabled:opacity-60">
+                      <ClipboardCheck className="size-3.5" aria-hidden /> Review quality
+                    </button>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {quickDirections.map((direction) => {
+                      const Icon = direction.icon
+                      return (
+                        <button
+                          key={direction.key}
+                          type="button"
+                          onClick={() => void generate(direction.prompt)}
+                          disabled={busy != null}
+                          className="inline-flex items-center gap-1 rounded-full bg-ops-surface px-2.5 py-1 text-[11px] font-medium text-ops-graphite ring-1 ring-ops-line hover:text-ops-ink disabled:opacity-60"
+                        >
+                          <Icon className="size-3" aria-hidden /> {direction.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-ops-stone">Approach</span>
+                      <select
+                        value={approach}
+                        onChange={(e) => setApproach(e.target.value)}
+                        className="mt-1 w-full rounded-xl bg-ops-surface px-3 py-2 text-[12px] text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt"
+                      >
+                        {APPROACHES.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
+                      </select>
+                    </label>
+                    <label className="block">
+                      <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-ops-stone">Edit direction (optional)</span>
+                      <input
+                        value={instruction}
+                        onChange={(e) => setInstruction(e.target.value)}
+                        placeholder="e.g. shorter, warmer, more technical"
+                        className="mt-1 w-full rounded-xl bg-ops-surface px-3 py-2 text-[12px] text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt"
+                      />
+                    </label>
+                  </div>
+                </>
+              ) : (
+                <div className="mt-3 space-y-3">
+                  {answers.length === 0 ? (
+                    <p className="text-[12px] text-ops-graphite">This job has no screening questions.</p>
+                  ) : (
+                    answers.map((row, index) => (
+                      <label key={row.question} className="block">
+                        <span className="text-[11px] font-medium text-ops-ink">Q{index + 1}. {row.question}</span>
+                        <textarea
+                          value={row.answer}
+                          onChange={(e) => setAnswers((list) => list.map((item) => (item.question === row.question ? { ...item, answer: e.target.value } : item)))}
+                          rows={3}
+                          className="mt-1 w-full resize-y rounded-xl bg-ops-surface px-3 py-2 text-[12px] text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt"
+                        />
+                      </label>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {review ? (
+                <div className="mt-4 rounded-xl bg-ops-surface px-4 py-3 ring-1 ring-ops-line">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-[12px] font-medium text-ops-ink">Quality review</h3>
+                    <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-medium ring-1', review.blocking ? 'bg-ops-danger/10 text-ops-danger ring-ops-danger/20' : 'bg-ops-success/10 text-ops-success ring-ops-success/20')}>
+                      {review.blocking ? 'Blocked' : 'Passes with notes'}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-[12px] text-ops-graphite">{review.summary}</p>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    {Object.entries(review.scores).slice(0, 6).map(([key, value]) => (
+                      <ScoreBar key={key} label={key.replace(/([A-Z])/g, ' $1').toLowerCase()} value={value} hint="/100" />
+                    ))}
+                  </div>
+                  {review.issues.length > 0 && (
+                    <ul className="mt-3 space-y-2 border-t border-ops-line pt-3">
+                      {review.issues.map((issue, index) => (
+                        <li key={`${issue.code}-${index}`} className="flex items-start gap-2 text-[12px]">
+                          <AlertTriangle className={cn('mt-0.5 size-3.5 shrink-0', issue.severity === 'block' ? 'text-ops-danger' : 'text-ops-warning')} aria-hidden />
+                          <div>
+                            <p className="text-ops-ink">{issue.message}</p>
+                            <p className="text-ops-graphite">{issue.action}</p>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </section>
+
+        {/* Right: profile, proof, risks, submission */}
+        <aside className="space-y-4 xl:col-span-3">
+          <section className="rounded-2xl bg-ops-surface p-1.5 ring-1 ring-ops-line">
+            <div className="rounded-[calc(1rem-0.375rem)] bg-ops-surface-2 p-4">
+              <label className="block">
+                <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-ops-stone">Applying profile</span>
+                <select
+                  value={profileId}
+                  onChange={(e) => setProfileId(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl bg-ops-surface px-3 py-2 text-[12px] text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt"
+                >
+                  {props.profileOptions.map((option) => <option key={option.profileId} value={option.profileId}>{option.name}</option>)}
+                </select>
+              </label>
+              <div className="mt-3">
+                <ScoreBar label="Suitability" value={selectedCandidate?.suitability ?? 0} hint="/100" tone={selectedCandidate && selectedCandidate.suitability >= 70 ? 'success' : selectedCandidate && selectedCandidate.suitability >= 45 ? 'warning' : 'neutral'} />
+                <div className="mt-2">
+                  <ScoreBar label="Evidence confidence" value={Math.round((selectedCandidate?.confidence ?? 0) * 100)} hint="%" />
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="rounded-2xl bg-ops-surface p-1.5 ring-1 ring-ops-line">
+            <div className="rounded-[calc(1rem-0.375rem)] bg-ops-surface-2 p-4">
+              <h2 className="text-[12px] font-medium text-ops-ink">Submission</h2>
+              {props.application?.submittedAt ? (
+                <p className="mt-2 text-[12px] text-ops-success">Submitted {new Date(props.application.submittedAt).toLocaleDateString()}.</p>
+              ) : (
+                <>
+                  <p className="mt-2 text-[11px] text-ops-graphite">A saved draft is not a submission. Confirm on Upwork, then record it here.</p>
+                  <button
+                    type="button"
+                    onClick={() => void markApplied()}
+                    disabled={busy != null || !text.trim()}
+                    className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-ops-ink px-4 py-2 text-[12px] font-medium text-ops-surface transition-transform active:scale-[0.98] disabled:opacity-60"
+                  >
+                    <Check className="size-3.5" aria-hidden /> Record submission
+                  </button>
+                </>
+              )}
+              <Link href={`/upwork/${jobId}`} className="mt-2 inline-flex items-center gap-1 text-[11px] text-ops-cobalt hover:underline">
+                Open job workspace <ChevronRight className="size-3" aria-hidden />
+              </Link>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </div>
+  )
+}
