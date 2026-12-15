@@ -320,6 +320,7 @@ export default async function ChatsPage({
                   reps={reps}
                   repIds={repIds}
                   authorizedIdentityIds={authorizedIdentityIds}
+                  defaultSendingProfile={executableIdentities?.[0]?.identityName ?? null}
                   backHref={opsHref('/chats', linkState, { lead: null })}
                   backLabel={view === 'followups' ? 'Back to follow-ups' : 'All conversations'}
                   tasksAvailable={capabilities.assignedTasks}
@@ -366,6 +367,7 @@ async function SelectedThread({
   reps,
   repIds,
   authorizedIdentityIds,
+  defaultSendingProfile,
   backHref,
   backLabel,
   tasksAvailable,
@@ -376,6 +378,8 @@ async function SelectedThread({
   reps: Array<{ id: string; name: string }>
   repIds: readonly string[] | null
   authorizedIdentityIds: readonly string[] | null
+  /** The rep's executable profile, used when the lead has no sender profile. */
+  defaultSendingProfile: string | null
   backHref: string
   backLabel: string
   tasksAvailable: boolean
@@ -437,7 +441,7 @@ async function SelectedThread({
           </div>
         }
       />
-      <LeadConversation key={leadId} leadId={leadId} variant="thread" sendingProfile={intel?.profileName ?? headerRow.profileName} />
+      <LeadConversation key={leadId} leadId={leadId} variant="thread" sendingProfile={intel?.profileName ?? headerRow.profileName ?? defaultSendingProfile} />
     </div>
   )
 }

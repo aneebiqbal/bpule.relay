@@ -58,9 +58,9 @@ export function ShortlistPanel() {
               className="flex items-center gap-3 py-2 text-ink transition-colors hover:text-orange-ink"
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium">{item.dossier.title}</span>
+                <span className="block truncate text-[13px] font-medium">{item.dossier.company_name ?? 'Unknown company'}</span>
                 <span className="block truncate text-[11px] text-stone">
-                  {item.dossier.company_name ?? 'Unknown company'} · {item.intent.replace(/_/g, ' ')}
+                  {item.dossier.title ?? 'No title'} · {item.intent.replace(/_/g, ' ')}
                 </span>
               </span>
               <span className="shrink-0 text-[11px] text-graphite">{Math.round(item.score * 100)}%</span>
