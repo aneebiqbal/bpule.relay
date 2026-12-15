@@ -81,7 +81,7 @@ describe('SIDEBAR_BADGE_LOADS_BOUNDED', () => {
     }
   }
 
-  it('returns counts from one bounded sweep without message bodies', async () => {
+  it('returns counts from one bounded sweep with a scoped inbound-intent read', async () => {
     const client = fakeClient({
       leads: [{ id: 'l1' }, { id: 'l2' }],
       conversation_states: [
@@ -93,8 +93,8 @@ describe('SIDEBAR_BADGE_LOADS_BOUNDED', () => {
     const counts = await loadSidebarCounts(client as never, { orgId: 'o1', repId: 'r1' })
     expect(counts.inboxNeedsReply).toBe(1)
     expect(counts.actionableTasks).toBe(0)
-    // No message-body table is touched.
-    expect(client.calls).not.toContain('messages')
+    // Eligibility reads inbound text in chunks, never one query per lead.
+    expect(client.calls.filter((table) => table === 'messages')).toHaveLength(1)
   })
 
   it('reports null instead of zero when a read fails', async () => {
