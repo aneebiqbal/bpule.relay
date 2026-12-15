@@ -306,7 +306,9 @@ export function TaskAssignmentTable({
                     >
                       {task.title}
                     </button>
-                    <p className="text-[11px] text-graphite">{task.reason}</p>
+                    <p className="text-[11px] text-graphite">
+                      {[task.profileName, task.companyName, task.reason].filter(Boolean).join(' · ')}
+                    </p>
                     {task.reminderAt && (
                       <p className="text-[11px] text-stone">
                         Reminder {new Date(task.reminderAt).toLocaleString('en-US', { timeZone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
