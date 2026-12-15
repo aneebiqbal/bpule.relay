@@ -1,9 +1,9 @@
 # Relay Ultra — completion matrix
 
-Baseline: `main` `20e27e68ddd1918b61a8c437de649280b724927a` (2026-12-15).
-Production `https://relay.bpulse.dev` — **SHA not verifiable from this environment**
-(Cloudflare edge, no commit header; `release-manifest.json` is stale at
-`7e2dc40d` with `deploymentSha: null`). Deployment remains gated by the owner.
+Baseline: `main` `be1d8e65` (2026-12-15).
+Production `https://relay.bpulse.dev` — **`7126a30694e694e408403398c97c72b075811b29`**
+from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-15T13:16:01Z`).
+Local `main` is ahead by the Ultra batches; deployment remains owner-gated.
 
 Local acceptance environment: disposable `relay_staging_local` schema +
 `relay_local_mac` dev database, canonical live fixtures
@@ -46,12 +46,21 @@ before sign-in.
 - `OpsStatStrip` now honours its `columns` prop with a real grid (2×2 instead of
   3+1), so every metric band is consistent.
 
-## Batch 1 companions (present, not fully recomposed)
+## Batch 1 companions (complete)
 
-| Route | State |
-|---|---|
-| `/team/profiles/[id]` | Operating center exists (Overview, Channels, Conversations, Knowledge, Execution, Message quality, Commercial, History) but still uses the previous palette and a large channel card. Needs the ops-kit pass. |
-| `/team/profiles` (Work Setup) | Person-first configuration exists from `99cf4093`; not re-verified in this pass. |
+| Route | State | Evidence |
+|---|---|---|
+| `/team/profiles/[id]` | Ops-kit identity header, stat strip, channel progress rings + target bars, collapsed contextual target/people editors | `artifacts/ultra-batch1/profile360-new2.png` |
+| `/admin/targets` (Work Setup) | Ops-kit header, stat strips, person → profile → channel → save flow, advanced allocation behind disclosure | `artifacts/ultra-batch1/worksetup-new.png` |
+
+## Batch 2 — Communication and Sales (in progress)
+
+| Route | State | Notes |
+|---|---|---|
+| `/team/quality` | **Done** — master-detail review workspace | compact filter toolbar, message queue, inline review panel on desktop, intelligence below the queue; `artifacts/ultra-batch1/quality-selected2.png` |
+| `/chats` | Present — unified palette | master-detail exists; composer still shows "No sending profile" until a workspace identity is chosen |
+| `/leads` | **Done** — quiet next-action links, unified palette | `artifacts/ultra-batch1/leads-new.png` |
+| `/leads/[id]` | Present — unified palette, stage strip, ownership rail, tabs | `artifacts/ultra-batch2/unified-lead-detail.png` |
 
 ## Route inventory
 
