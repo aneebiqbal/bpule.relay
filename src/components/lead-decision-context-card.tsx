@@ -266,23 +266,28 @@ function SenderMatchCard({ context }: { context: DecisionContext }) {
             )}
           </p>
         )}
-        <ul className="space-y-1.5 border-t border-line/40 px-4 py-3">
-          {routing.rankings.slice(0, 4).map((r) => {
-            const isBest = r.senderId === routing.bestSenderId
-            const isCurrent = r.senderId === routing.currentSenderId
-            return (
-              <li key={r.senderId} className="flex items-center gap-2 text-[12px]">
-                <span className="w-8 shrink-0 text-right tabular-nums font-medium text-ink">{r.profileMatch}%</span>
-                <span className="min-w-0 flex-1 truncate text-ink">{r.name ?? 'Unknown'}{r.role ? ` · ${r.role}` : ''}</span>
-                {isCurrent && <span className="rounded-full bg-bone-raised px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-graphite">current</span>}
-                {isBest && <span className="rounded-full bg-cobalt/10 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-cobalt-ink">best</span>}
-                {!r.accessibleToRep && (
-                  <span className="rounded-full bg-orange/10 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-orange-ink">held by {r.holders.join(', ') || 'another rep'}</span>
-                )}
-              </li>
-            )
-          })}
-        </ul>
+        <details className="border-t border-line/40 px-4 py-3">
+          <summary className="cursor-pointer text-[11px] font-medium text-graphite">
+            Ranked senders · {routing.rankings.length}
+          </summary>
+          <ul className="mt-2 space-y-1.5">
+            {routing.rankings.slice(0, 4).map((r) => {
+              const isBest = r.senderId === routing.bestSenderId
+              const isCurrent = r.senderId === routing.currentSenderId
+              return (
+                <li key={r.senderId} className="flex items-center gap-2 text-[12px]">
+                  <span className="w-8 shrink-0 text-right tabular-nums font-medium text-ink">{r.profileMatch}%</span>
+                  <span className="min-w-0 flex-1 truncate text-ink">{r.name ?? 'Unknown'}{r.role ? ` · ${r.role}` : ''}</span>
+                  {isCurrent && <span className="rounded-full bg-bone-raised px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-graphite">current</span>}
+                  {isBest && <span className="rounded-full bg-cobalt/10 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-cobalt-ink">best</span>}
+                  {!r.accessibleToRep && (
+                    <span className="rounded-full bg-orange/10 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-orange-ink">held by {r.holders.join(', ') || 'another rep'}</span>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </details>
       </div>
 
       {mismatch && best && (

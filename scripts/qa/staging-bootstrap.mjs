@@ -175,6 +175,13 @@ async function main() {
     grant select, insert, update, delete on all tables in schema public to relay_app;
     alter default privileges for role current_user in schema public
       grant select, insert, update, delete on tables to relay_app;
+    -- Better Auth reads/writes the neon_auth schema as the runtime roles. The
+    -- schema is created by the bootstrap user, so without these grants the
+    -- adapter reports "missing tables" even though they exist.
+    grant usage, create on schema neon_auth to relay_app, relay_service;
+    grant select, insert, update, delete on all tables in schema neon_auth to relay_app, relay_service;
+    alter default privileges for role current_user in schema neon_auth
+      grant select, insert, update, delete on tables to relay_app, relay_service;
   `)
 
   const count = async (table) => (await db.query(`select count(*)::int n from ${table}`)).rows[0].n
