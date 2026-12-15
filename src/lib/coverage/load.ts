@@ -11,7 +11,7 @@ import { listAcknowledgementsForRep, type ResponsibilityAcknowledgementView } fr
 import { emitDueAcknowledgementNotifications, listAdminRepIds } from '@/lib/responsibility/notify'
 import { personNameFromProfile } from '@/lib/profiles/person-name'
 import type { ScheduleInput } from '@/lib/schedules/model'
-import { deriveConversationRow } from '@/lib/operations/conversations'
+import { deriveConversationRow, loadConversationIntents } from '@/lib/operations/conversations'
 import {
   buildCoverageStatusSummary,
   DEFAULT_MAX_PROFILES_PER_REP,
@@ -324,6 +324,7 @@ export async function loadCoverageFacts(
     }>).map((row) => [row.lead_id, row]),
   )
 
+  const intents = await loadConversationIntents(supabase, orgId, leadRows.map((row) => row.id))
   const openByRep = new Map<string, number>()
   const repliesByRep = new Map<string, number>()
   const followUpsByRep = new Map<string, number>()
@@ -356,6 +357,7 @@ export async function loadCoverageFacts(
         : null,
       null,
       now.getTime(),
+      intents.get(row.id),
     )
     if (derived?.state === 'waiting_on_rep') {
       if (row.owner_rep_id) repliesByRep.set(row.owner_rep_id, (repliesByRep.get(row.owner_rep_id) ?? 0) + 1)

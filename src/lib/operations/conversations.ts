@@ -10,6 +10,7 @@ import { chunkedIn } from '@/lib/supabase/chunked-in'
 import { leadLabel } from '@/lib/operations/labels'
 import { MEETING_OR_LATER_STAGES } from '@/lib/sales/stage-vocabulary'
 import { evaluateFollowUpPolicy, followupDueInDays } from '@/lib/conversation/follow-up-policy'
+import { resolveConversationIntent, type ConversationIntent } from '@/lib/conversation/intent'
 import { ageLabel } from '@/components/operations/ops-primitives'
 
 export type ConversationState = 'waiting_on_rep' | 'waiting_on_prospect' | 'follow_up_due' | 'meeting' | 'closed'
@@ -129,22 +130,74 @@ export function followUpWhenLabel(dueIso: string | null, now: number): string | 
   return `Due in ${Math.round(diffHours / 24)}d`
 }
 
+/**
+ * The canonical client-intent decision for many leads at once — the same
+ * `resolveConversationIntent` the send path, the follow-up engine and the
+ * recovery queue already use, over each lead's inbound messages oldest first.
+ *
+ * Read once per loader and passed into `deriveConversationRow`, so the queue
+ * presentation cannot disagree with the action boundary. A later genuine
+ * question reopens a thread, so only a confirmed negative/deferred state is
+ * returned as silent.
+ */
+export async function loadConversationIntents(
+  client: DbClient,
+  orgId: string,
+  leadIds: readonly string[],
+): Promise<Map<string, ConversationIntent>> {
+  const out = new Map<string, ConversationIntent>()
+  if (leadIds.length === 0) return out
+  const wanted = new Set(leadIds)
+  // One bounded read for the whole organization rather than one query per lead
+  // chunk: the candidate set can be thousands of leads, and only threads with
+  // an inbound message can be silent. `resolveConversationIntent` needs every
+  // inbound message oldest-first, so rows are ordered in SQL.
+  const { data, error } = await client
+    .from('messages')
+    .select('lead_id, sent_text, sent_at')
+    .eq('organization_id', orgId)
+    .eq('direction', 'inbound')
+    .not('sent_at', 'is', null)
+    .order('sent_at', { ascending: true })
+    .limit(20000)
+  if (error) throw error
+  const byLead = new Map<string, string[]>()
+  for (const row of (data ?? []) as Array<{ lead_id: string; sent_text: string | null; sent_at: string | null }>) {
+    if (!wanted.has(row.lead_id)) continue
+    const text = (row.sent_text ?? '').trim()
+    if (!text) continue
+    const list = byLead.get(row.lead_id) ?? []
+    list.push(text)
+    byLead.set(row.lead_id, list)
+  }
+  for (const [leadId, texts] of byLead) out.set(leadId, resolveConversationIntent(texts))
+  return out
+}
+
 /** Pure. Returns null when there is no conversation yet (nothing sent or received). */
 export function deriveConversationRow(
   lead: ConversationLeadInput,
   state: ConversationStateInput | null,
   ownerName: string | null,
   now: number,
+  intent?: ConversationIntent | null,
 ): ConversationRow | null {
   const lastIn = state?.lastReplyAt ?? null
   const lastOut = state?.lastSentAt ?? null
   if (!lastIn && !lastOut) return null
 
+  // A confirmed silent outcome is never an actionable sales follow-up. The
+  // authority is the same `resolveConversationIntent` the send path uses: a
+  // later genuine question reopens the thread, so only a confirmed state lands
+  // here. A decline/opt-out/closure is closed for outreach; a deferral stays
+  // visible as "waiting on prospect" — no pitch until the client reopens.
+  const silent = intent?.recommendSilence ?? false
   const closed =
     CLOSED_STATUSES.has(lead.status ?? '') ||
     state?.stage === 'won' ||
     state?.stage === 'lost' ||
-    Boolean(state?.wonAt || state?.lostAt)
+    Boolean(state?.wonAt || state?.lostAt) ||
+    (silent && !intent?.deferred)
   const inboundIsLatest = Boolean(lastIn && (!lastOut || Date.parse(lastIn) > Date.parse(lastOut)))
   let followUpDue = Boolean(
     !inboundIsLatest && state?.nextFollowupAt && Date.parse(state.nextFollowupAt) <= now,
@@ -180,8 +233,14 @@ export function deriveConversationRow(
     }
   }
 
+  if (silent) {
+    followUpDue = false
+    followUpSchedule = null
+  }
+
   let conv: ConversationState
   if (closed) conv = 'closed'
+  else if (silent) conv = 'waiting_on_prospect'
   else if (inboundIsLatest) conv = 'waiting_on_rep'
   else if (state?.stage && MEETING_STAGES.has(state.stage)) conv = 'meeting'
   else if (followUpDue) conv = 'follow_up_due'
@@ -446,6 +505,7 @@ export async function loadConversationRows(
     })
     .map((lead) => lead.id)
   const fallbackByLead = await loadConversationStateFallback(client, query.orgId, fallbackLeadIds)
+  const intents = await loadConversationIntents(client, query.orgId, leads.map((lead) => lead.id))
 
   const rows: ConversationRow[] = []
   for (const lead of leads) {
@@ -487,6 +547,7 @@ export async function loadConversationRows(
           : null,
       lead.owner_rep_id ? repName.get(lead.owner_rep_id) ?? null : null,
       now,
+      intents.get(lead.id),
     )
     if (row) rows.push(row)
   }
