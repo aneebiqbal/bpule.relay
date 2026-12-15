@@ -23,6 +23,8 @@ in other owners' files are listed as **integration notes** with the exact edit.
 | 5 | Obsolete Vercel GitHub App integrations | P3 — CI noise only | Yes (GitHub) | No |
 | 6 | Hydration warnings | P2 — production React #418 on `/dashboard` | No (code) | Yes |
 | 7 | Shared cache requirement | P3 — latent multi-instance limit | No (code) | Yes |
+| 8 | Intent classifier: question without "?" | P2 — a genuine buying cue can keep a decline | No (code) | Yes |
+| 9 | Team "follow-ups" metric semantics | P3 — status-lane count, not Inbox policy count | No (docs/UI) | Yes |
 
 ## Item 1 — five contaminated style cards
 
@@ -418,3 +420,58 @@ Known remaining critique (not fixed, not a blocker): on a 390px phone the roster
 table keeps its actions pinned but the numeric columns need a horizontal swipe;
 the Next.js dev indicator ("N · n issues") is a dev-only overlay, absent in a
 production build.
+
+## Item 8 — intent classifier: a question without "?" keeps a decline
+
+**Observed.** Production lead `0780ccda-7533-45ba-8f5b-c2a6bdcdeac4` (owner
+`aaaaaaaa-0000-0000-0000-000000000004`) thread:
+
+```
+yes sure please share
+sorry i dont need this idea
+DO you have another idea so you can tell me still
+```
+
+`classifyClientMessage('DO you have another idea so you can tell me still')`
+returns `NEUTRAL` because `BUYING_QUESTION` (`src/lib/conversation/intent.ts`)
+requires a trailing `?`. After a NEGATIVE, a NEUTRAL turn keeps the rejection, so
+`resolveConversationIntent` reports `declined: true` and the lead is excluded
+from the actionable follow-up queue. The AI analysis
+(`conversation_states.memory.lastClientAnalysis`) reads the same turn as a
+decline *and* a question ("asked if you have another suggestion"), so the two
+authorities disagree on this one turn.
+
+**Effect.** One lead (`bpulse`) moved out of the follow-up queue when the
+canonical eligibility landed (880 → 879). No data was mutated; the historical
+thread and attribution are intact.
+
+**Decision needed.** Either (a) accept the deterministic resolver as the
+authority and leave the lead closed, or (b) extend the classifier to recognise
+auxiliary-fronted questions without `?` ("do you have…", "can you send…") as a
+reopening QUESTION. (b) is a policy/classifier change with broad blast radius —
+re-run the full `bug-lead-003-negative-intent` review matrix and the golden set
+before shipping.
+
+**Owner auth:** no. **Unattended:** yes (once decided).
+
+## Item 9 — Team "follow-ups" is a status-lane count, not the Inbox policy count
+
+**Observed.** Team (`/team`) per-person "follow-ups" and the "Outstanding issues"
+hint come from `followUpsOverdue` on the people directory, which
+`src/lib/team/manager-home-summary.ts` defines as a **status-lane** count:
+`openLeads.filter(status === 'contacted' || 'followed_up').length`. Dashboard /
+Today / Chats / the commitments drawer use the canonical Inbox policy count
+(`deriveConversationRow` + `evaluateFollowUpPolicy`). The two legitimately differ
+(`bpulse`: Team 11 vs Dashboard 879); the source comment states the difference is
+intentional.
+
+**Effect.** A manager comparing Team's "commitments" to Today's "Follow-ups due"
+sees different numbers for the same word. Not a capped-page bug — a semantic
+difference.
+
+**Decision needed.** Either (a) document the difference in the UI copy ("follow-up
+lane" vs "follow-ups due"), or (b) make the Team metric read the canonical Inbox
+count (`getInboxCountsForRepIds`, already available). (b) is a metric change to a
+shipped surface — owner sign-off required.
+
+**Owner auth:** no. **Unattended:** yes (once decided).
