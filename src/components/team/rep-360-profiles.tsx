@@ -1,16 +1,28 @@
 /**
  * Employee 360 — Profiles.
  *
- * The identities and channels this person operates, their seat on each
- * responsibility (primary / operator / backup) and the canonical operating
- * plan. Assignment is edited here through `RepOperatingPlanView`, the one
- * canonical assignment writer.
+ * Channels are grouped under the professional identity they belong to. A person
+ * with LinkedIn, Email and Upwork is one person with three accounts — never six
+ * profiles. The operating plan remains the single assignment writer.
  */
 import Link from 'next/link'
-import { Section } from '@/components/operations/ops-primitives'
+import { OpsAvatar, OpsChip, OpsEmpty, OpsPanel, OpsPanelHeader } from '@/components/ops/kit'
 import { ChannelBadge } from '@/components/ui/channel-badge'
 import { RepOperatingPlanView, type AssignableIdentity } from '@/components/team/rep-operating-plan'
 import type { RepOperatingPlan } from '@/lib/operations/rep-operating-plan'
+import type { RepIdentity } from '@/lib/operations/rep-360'
+
+const ROLE_LABEL: Record<string, string> = {
+  primary: 'Primary',
+  operator: 'Operator',
+  coverage: 'Backup',
+}
+
+const ROLE_TONE: Record<string, 'accent' | 'cobalt' | 'neutral'> = {
+  primary: 'accent',
+  operator: 'cobalt',
+  coverage: 'neutral',
+}
 
 export function RepProfiles({
   repId,
@@ -20,67 +32,115 @@ export function RepProfiles({
   canManage,
 }: {
   repId: string
-  identities: Array<{ id: string; name: string; channel: string | null; profileId: string | null }>
+  identities: RepIdentity[]
   plan: RepOperatingPlan | null
   assignable: AssignableIdentity[]
   canManage: boolean
 }) {
-  return (
-    <div className="space-y-5">
-      <Section
-        title="Assigned identities"
-        description="The channels this person can send from."
-        action={
-          <Link href={`/team/${repId}?tab=work`} className="text-[12px] text-graphite hover:text-ink">
-            Open work →
-          </Link>
-        }
-      >
-        {identities.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-line px-3 py-4 text-[13px] text-graphite">
-            <p>
-              No profiles assigned yet — this person has no channel to send from, so nothing can be credited to them.
-            </p>
-            {canManage ? (
-              <Link
-                href="/team/profiles"
-                className="mt-2 inline-flex min-h-11 items-center rounded-md border border-line px-2.5 py-1.5 text-[12px] font-medium text-ink transition-colors hover:bg-bone-raised"
-              >
-                Assign a profile
-              </Link>
-            ) : null}
-          </div>
-        ) : (
-          <ul className="divide-y divide-line/70 overflow-hidden rounded-lg border border-line">
-            {identities.map((identity) => (
-              <li key={identity.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
-                <div className="min-w-0">
-                  <p className="truncate text-[13px] font-medium text-ink">{identity.name}</p>
-                  <p className="mt-0.5 text-[11px] text-stone">
-                    {identity.channel ? <ChannelBadge channel={identity.channel} /> : 'Channel unknown'}
-                  </p>
-                </div>
-                {identity.profileId ? (
-                  <Link
-                    href={`/team/profiles/${identity.profileId}`}
-                    className="inline-flex min-h-11 shrink-0 items-center rounded-md border border-line px-2.5 py-1.5 text-[12px] font-medium text-graphite transition-colors hover:text-ink"
-                  >
-                    Open profile
-                  </Link>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+  const roleByIdentity = new Map((plan?.responsibilities ?? []).map((row) => [row.identityId, row.role]))
+  const people = new Map<string, { key: string; name: string; channels: RepIdentity[] }>()
+  for (const identity of identities) {
+    const key = identity.personKey ?? identity.id
+    const entry = people.get(key) ?? { key, name: identity.personName ?? identity.name, channels: [] }
+    entry.channels.push(identity)
+    people.set(key, entry)
+  }
+  const grouped = [...people.values()].sort((a, b) => a.name.localeCompare(b.name))
 
-      <Section title="Responsibilities" description="Who this person works as, and what is expected today.">
-        {plan ? (
-          <RepOperatingPlanView repId={repId} plan={plan} identities={assignable} canManage={canManage} />
-        ) : (
-          <p className="text-[13px] text-graphite">The operating plan could not be loaded.</p>
-        )}
-      </Section>
+  return (
+    <div className="space-y-4">
+      <OpsPanel>
+        <OpsPanelHeader
+          eyebrow="Profiles"
+          title="Professional identities"
+          hint={`${grouped.length} ${grouped.length === 1 ? 'person' : 'people'} · ${identities.length} channel ${identities.length === 1 ? 'account' : 'accounts'}`}
+          action={
+            <Link
+              href={`/team/${repId}?tab=work`}
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-ops-graphite transition-colors hover:text-ops-ink"
+            >
+              Open work →
+            </Link>
+          }
+        />
+        <div className="mt-4">
+          {grouped.length === 0 ? (
+            <OpsEmpty title="No profiles assigned" body="Assign a profile before work can be credited to this person.">
+              {canManage ? (
+                <Link
+                  href="/team/profiles"
+                  className="inline-flex h-8 items-center rounded-lg bg-ops-surface px-3 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line transition-colors hover:bg-ops-surface-2"
+                >
+                  Assign a profile
+                </Link>
+              ) : null}
+            </OpsEmpty>
+          ) : (
+            <ul className="space-y-2">
+              {grouped.map((person) => {
+                const roles = person.channels.map((channel) => roleByIdentity.get(channel.id)).filter(Boolean) as string[]
+                const primary = roles.includes('primary')
+                return (
+                  <li
+                    key={person.key}
+                    className="rounded-xl bg-ops-surface p-3 ring-1 ring-ops-line"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <OpsAvatar name={person.name} size="sm" />
+                        <div className="min-w-0">
+                          <p className="truncate text-[13px] font-medium text-ops-ink">{person.name}</p>
+                          <p className="text-[11px] text-ops-stone">
+                            {person.channels.length} {person.channels.length === 1 ? 'channel' : 'channels'}
+                            {primary ? ' · primary operator' : roles.length > 0 ? ` · ${ROLE_LABEL[roles[0]] ?? roles[0]}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {roles.map((role, index) => (
+                          <OpsChip key={`${role}-${index}`} tone={ROLE_TONE[role] ?? 'neutral'}>
+                            {ROLE_LABEL[role] ?? role}
+                          </OpsChip>
+                        ))}
+                      </div>
+                    </div>
+                    <ul className="mt-2.5 flex flex-wrap gap-1.5 border-t border-ops-line/70 pt-2.5">
+                      {person.channels.map((channel) => (
+                        <li
+                          key={channel.id}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-ops-muted px-2 py-1 text-[11px] text-ops-graphite ring-1 ring-ops-line"
+                        >
+                          <ChannelBadge channel={channel.channel} />
+                          <span className="max-w-[160px] truncate">{channel.name}</span>
+                          {channel.profileId ? (
+                            <Link
+                              href={`/team/profiles/${channel.profileId}`}
+                              className="text-ops-accent-ink transition-colors hover:underline"
+                              aria-label={`Open profile ${channel.name}`}
+                            >
+                              ↗
+                            </Link>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      </OpsPanel>
+
+      <OpsPanel>
+        <div className="mt-1">
+          {plan ? (
+            <RepOperatingPlanView repId={repId} plan={plan} identities={assignable} canManage={canManage} />
+          ) : (
+            <OpsEmpty title="Operating plan unavailable" body="The assignment plan could not be loaded. Nothing is shown as assigned." />
+          )}
+        </div>
+      </OpsPanel>
     </div>
   )
 }

@@ -9,7 +9,8 @@
  */
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { V4Drawer, V4Panel, V4PanelHeader } from '@/components/v4/primitives'
+import { V4Drawer } from '@/components/v4/primitives'
+import { OpsPanel, OpsPanelHeader } from '@/components/ops/kit'
 import { RepAvailabilityControl } from '@/components/team/rep-availability-control'
 import { labelForAvailability, type AvailabilityState } from '@/lib/coverage/engine'
 import type { RepCapacityProjection } from '@/lib/execution/capacity-projection'
@@ -94,10 +95,10 @@ export function PersonAccessDialog({
       onClose={onClose}
       title={
         <div>
-          <p className="text-[15px] font-medium text-ink">
+          <p className="text-[15px] font-medium text-ops-ink">
             {mode === 'edit' ? `Edit — ${repName}` : `Manage access — ${repName}`}
           </p>
-          <p className="mt-0.5 text-[12px] text-stone">
+          <p className="mt-0.5 text-[12px] text-ops-stone">
             Role and account status are the canonical organization record. History is never lost.
           </p>
         </div>
@@ -105,20 +106,20 @@ export function PersonAccessDialog({
     >
       <div className="space-y-5 px-5 py-4">
         {!canManagePeople ? (
-          <p className="rounded-lg border border-line bg-bone px-3 py-2.5 text-[12px] text-graphite">
+          <p className="rounded-lg border border-ops-line bg-ops-surface px-3 py-2.5 text-[12px] text-ops-graphite">
             Only an owner or admin can change a person&rsquo;s role or account status. You are viewing it read-only.
           </p>
         ) : null}
 
         <section>
-          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Organization role</p>
+          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-ops-stone">Organization role</p>
           <label className="mt-2 block">
             <span className="sr-only">Organization role</span>
             <select
               value={role}
               disabled={!roleAllowed || busy !== null}
               onChange={(event) => setRole(event.target.value)}
-              className="h-9 w-full rounded-lg border border-line bg-bone px-3 text-[13px] text-ink disabled:opacity-60"
+              className="h-9 w-full rounded-lg border border-ops-line bg-ops-surface px-3 text-[13px] text-ops-ink disabled:opacity-60"
             >
               {ROLE_OPTIONS.map((option) => (
                 <option key={option} value={option}>
@@ -127,7 +128,7 @@ export function PersonAccessDialog({
               ))}
             </select>
           </label>
-          <p className="mt-1.5 text-[11px] text-stone" role="status">
+          <p className="mt-1.5 text-[11px] text-ops-stone" role="status">
             {canManagePeople
               ? ownerTarget && !isOwner
                 ? 'Only an owner can grant the Owner role.'
@@ -144,10 +145,10 @@ export function PersonAccessDialog({
           </button>
         </section>
 
-        <section className="border-t border-line pt-4">
-          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Account status</p>
-          <p className="mt-1.5 text-[13px] text-ink">{isActive ? 'Active' : 'Deactivated'}</p>
-          <p className="mt-1 text-[11px] text-stone">
+        <section className="border-t border-ops-line pt-4">
+          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-ops-stone">Account status</p>
+          <p className="mt-1.5 text-[13px] text-ops-ink">{isActive ? 'Active' : 'Deactivated'}</p>
+          <p className="mt-1 text-[11px] text-ops-stone">
             {isSelf
               ? 'You cannot change your own account status here.'
               : 'Deactivating keeps every historical record and attribution intact.'}
@@ -156,7 +157,7 @@ export function PersonAccessDialog({
             <button
               type="button"
               disabled
-              className="mt-2 rounded-lg border border-line px-3 py-1.5 text-[12px] font-medium text-graphite opacity-50"
+              className="mt-2 rounded-lg border border-ops-line px-3 py-1.5 text-[12px] font-medium text-ops-graphite opacity-50"
             >
               {isActive ? 'Deactivate' : 'Activate'}
             </button>
@@ -165,7 +166,7 @@ export function PersonAccessDialog({
               type="button"
               disabled={!canManagePeople || busy !== null}
               onClick={() => void post(isActive ? 'deactivate' : 'activate')}
-              className="mt-2 rounded-lg border border-line px-3 py-1.5 text-[12px] font-medium text-ink transition-colors hover:bg-bone-raised disabled:opacity-50"
+              className="mt-2 rounded-lg border border-ops-line px-3 py-1.5 text-[12px] font-medium text-ops-ink transition-colors hover:bg-ops-surface-2 disabled:opacity-50"
             >
               {busy === (isActive ? 'deactivate' : 'activate')
                 ? 'Saving…'
@@ -176,8 +177,8 @@ export function PersonAccessDialog({
           )}
         </section>
 
-        {error ? <p role="alert" className="text-[12px] text-status-danger">{error}</p> : null}
-        {notice ? <p role="status" className="text-[12px] text-status-success">{notice}</p> : null}
+        {error ? <p role="alert" className="text-[12px] text-ops-danger">{error}</p> : null}
+        {notice ? <p role="status" className="text-[12px] text-ops-success">{notice}</p> : null}
       </div>
     </V4Drawer>
   )
@@ -219,45 +220,45 @@ export function RepScheduleAccess({
   const days = [...policy.workingDays].sort((a, b) => a - b).map((day) => DAY_LABELS[day])
   return (
     <div className="space-y-5">
-      <V4Panel>
-        <V4PanelHeader
+      <OpsPanel>
+        <OpsPanelHeader
           eyebrow="Schedule"
           title="Working days & hours"
           hint={`Org calendar · ${policy.timezone}`}
         />
         <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-xl bg-bone p-3 ring-1 ring-line/70">
-            <dt className="text-[10px] uppercase tracking-[0.12em] text-stone">Working days</dt>
-            <dd className="mt-1 text-[13px] text-ink">{days.length > 0 ? days.join(' ') : 'Not set'}</dd>
+          <div className="rounded-xl bg-ops-surface p-3 ring-1 ring-ops-line">
+            <dt className="text-[10px] uppercase tracking-[0.12em] text-ops-stone">Working days</dt>
+            <dd className="mt-1 text-[13px] text-ops-ink">{days.length > 0 ? days.join(' ') : 'Not set'}</dd>
           </div>
-          <div className="rounded-xl bg-bone p-3 ring-1 ring-line/70">
-            <dt className="text-[10px] uppercase tracking-[0.12em] text-stone">Hours</dt>
-            <dd className="mt-1 text-[13px] tabular-nums text-ink">
+          <div className="rounded-xl bg-ops-surface p-3 ring-1 ring-ops-line">
+            <dt className="text-[10px] uppercase tracking-[0.12em] text-ops-stone">Hours</dt>
+            <dd className="mt-1 text-[13px] tabular-nums text-ops-ink">
               {policy.workdayStart}–{policy.workdayEnd}
             </dd>
           </div>
-          <div className="rounded-xl bg-bone p-3 ring-1 ring-line/70">
-            <dt className="text-[10px] uppercase tracking-[0.12em] text-stone">Day reset</dt>
-            <dd className="mt-1 text-[13px] tabular-nums text-ink">{policy.dailyResetTime}</dd>
+          <div className="rounded-xl bg-ops-surface p-3 ring-1 ring-ops-line">
+            <dt className="text-[10px] uppercase tracking-[0.12em] text-ops-stone">Day reset</dt>
+            <dd className="mt-1 text-[13px] tabular-nums text-ops-ink">{policy.dailyResetTime}</dd>
           </div>
-          <div className="rounded-xl bg-bone p-3 ring-1 ring-line/70">
-            <dt className="text-[10px] uppercase tracking-[0.12em] text-stone">Closures</dt>
-            <dd className="mt-1 text-[13px] tabular-nums text-ink">{policy.holidays.length}</dd>
+          <div className="rounded-xl bg-ops-surface p-3 ring-1 ring-ops-line">
+            <dt className="text-[10px] uppercase tracking-[0.12em] text-ops-stone">Closures</dt>
+            <dd className="mt-1 text-[13px] tabular-nums text-ops-ink">{policy.holidays.length}</dd>
           </div>
         </dl>
-      </V4Panel>
+      </OpsPanel>
 
-      <V4Panel>
-        <V4PanelHeader
+      <OpsPanel>
+        <OpsPanelHeader
           eyebrow="Capacity"
           title="Today's capacity"
           hint="One canonical projection shared with Work Setup."
         />
-        <p className="mt-2 text-[13px] text-graphite">{capacityLine(capacity)}</p>
-      </V4Panel>
+        <p className="mt-2 text-[13px] text-ops-graphite">{capacityLine(capacity)}</p>
+      </OpsPanel>
 
-      <V4Panel>
-        <V4PanelHeader
+      <OpsPanel>
+        <OpsPanelHeader
           eyebrow="Availability"
           title="Leave & availability"
           hint="Whether this person is operating today."
@@ -266,15 +267,15 @@ export function RepScheduleAccess({
           {canManage ? (
             <RepAvailabilityControl repId={repId} initial={availability} />
           ) : (
-            <p className="text-[13px] text-graphite">
+            <p className="text-[13px] text-ops-graphite">
               {availability ? labelForAvailability(availability) : 'No availability recorded'}
             </p>
           )}
         </div>
-      </V4Panel>
+      </OpsPanel>
 
-      <V4Panel>
-        <V4PanelHeader
+      <OpsPanel>
+        <OpsPanelHeader
           eyebrow="Access"
           title="Permitted roles & account"
           hint="Canonical organization role; it decides every management action."
@@ -283,28 +284,28 @@ export function RepScheduleAccess({
               type="button"
               onClick={() => setAccessOpen(true)}
               disabled={!canManage}
-              className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-medium text-ink transition-colors hover:bg-bone-raised disabled:opacity-50"
+              className="rounded-lg border border-ops-line px-3 py-1.5 text-[12px] font-medium text-ops-ink transition-colors hover:bg-ops-surface-2 disabled:opacity-50"
             >
               Manage access
             </button>
           }
         />
         <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="rounded-xl bg-bone p-3 ring-1 ring-line/70">
-            <dt className="text-[10px] uppercase tracking-[0.12em] text-stone">Organization role</dt>
-            <dd className="mt-1 text-[13px] text-ink">{orgRole ?? repRole ?? 'Rep'}</dd>
+          <div className="rounded-xl bg-ops-surface p-3 ring-1 ring-ops-line">
+            <dt className="text-[10px] uppercase tracking-[0.12em] text-ops-stone">Organization role</dt>
+            <dd className="mt-1 text-[13px] text-ops-ink">{orgRole ?? repRole ?? 'Rep'}</dd>
           </div>
-          <div className="rounded-xl bg-bone p-3 ring-1 ring-line/70">
-            <dt className="text-[10px] uppercase tracking-[0.12em] text-stone">Account status</dt>
-            <dd className={isActive ? 'mt-1 text-[13px] text-status-success' : 'mt-1 text-[13px] text-status-warning'}>
+          <div className="rounded-xl bg-ops-surface p-3 ring-1 ring-ops-line">
+            <dt className="text-[10px] uppercase tracking-[0.12em] text-ops-stone">Account status</dt>
+            <dd className={isActive ? 'mt-1 text-[13px] text-ops-success' : 'mt-1 text-[13px] text-ops-warning'}>
               {isActive ? 'Active' : 'Deactivated'}
             </dd>
           </div>
         </dl>
         {!canManage ? (
-          <p className="mt-2 text-[11px] text-stone">Only an owner or admin can change role or account status.</p>
+          <p className="mt-2 text-[11px] text-ops-stone">Only an owner or admin can change role or account status.</p>
         ) : null}
-      </V4Panel>
+      </OpsPanel>
 
       <PersonAccessDialog
         open={accessOpen}

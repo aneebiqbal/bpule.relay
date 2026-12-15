@@ -2,11 +2,9 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 import { notFound } from 'next/navigation'
 import { Skeleton } from '@/components/ui/skeleton'
-import { InlineError, LinkTabs, MetricStrip, RepStatusBadge } from '@/components/operations/ops-primitives'
-import { InterventionMenu } from '@/components/operations/intervention-menu'
-import { AssignTaskButton } from '@/components/operations/assign-task-button'
-import { RequestUpdateButton } from '@/components/operations/request-update-button'
-import { WorkflowActions } from '@/components/execution/workflow-actions'
+import { InlineError, LinkTabs, RepStatusBadge } from '@/components/operations/ops-primitives'
+import { OpsAvatar, OpsChip, OpsDot } from '@/components/ops/kit'
+import { RepHeaderActions } from '@/components/team/rep-360-header-actions'
 import { assignableReps, getPeopleDirectory, getPerformance, requireTeamContext, type OpsPageContext } from '@/lib/operations/page-context'
 import { canInterveneOnRep, repInScope } from '@/lib/operations/scope'
 import { parseOpsFilters, rangeWindow, type OpsFilters as Filters } from '@/lib/operations/filters'
@@ -21,6 +19,7 @@ import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { canPerformTeamAction } from '@/lib/team/command-center'
 import { loadRepCapacity, type RepCapacityProjection } from '@/lib/execution/capacity-projection'
 import type { AvailabilityState } from '@/lib/coverage/engine'
+import { availabilityLabel } from '@/lib/coverage/load'
 import { listManagerFeedback, FEEDBACK_CATEGORY_LABELS } from '@/lib/relay/feedback'
 import { retrieveCommunicationPreferences } from '@/lib/relay/learning'
 import { listTrainingProgress } from '@/lib/training/service'
@@ -89,73 +88,59 @@ export default async function Rep360Page({
   const canAssign = canInterveneOnRep(ctx.scope, repId)
   const reps = canAssign ? await assignableReps(ctx) : []
   const base = `/team/${repId}`
-  const activeProfile = basics.identities[0] ?? null
+  const professionalIdentities = basics.professionalIdentities
+  const workingAs = professionalIdentities[0]?.name ?? null
+  const channelCount = basics.identities.length
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <nav aria-label="Breadcrumb" className="text-[12px] text-stone">
-            <Link href="/team" className="hover:text-ink">
-              Team
-            </Link>
-            <span aria-hidden="true"> / </span>
-            <span>{basics.name}</span>
-          </nav>
-          <h1 className="mt-1 text-[24px] font-medium tracking-[-0.01em] text-ink">{basics.name}</h1>
-          <p className="mt-0.5 text-[13px] text-graphite">
-            {[activeProfile?.title, basics.teams.map((t) => t.name).join(', ') || null].filter(Boolean).join(' · ') || 'No team'}
-          </p>
-          <p className="mt-1 text-[13px] text-graphite">
-            Working as{' '}
-            {activeProfile ? (
-              <span className="text-ink">{activeProfile.name}</span>
-            ) : (
-              <span className="text-status-warning">No profile assigned</span>
-            )}
-            <Suspense fallback={null}>
-              <HeaderStatus repId={repId} />
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-start gap-3.5">
+          <Suspense fallback={<span className="size-10 rounded-full bg-ops-muted" />}>
+            <HeaderFacts repId={repId} name={basics.name} />
+          </Suspense>
+          <div className="min-w-0">
+            <nav aria-label="Breadcrumb" className="text-[11px] text-ops-stone">
+              <Link href="/team" className="transition-colors hover:text-ops-ink">
+                Team
+              </Link>
+              <span aria-hidden="true"> / </span>
+              <span>{basics.name}</span>
+            </nav>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <h1 className="text-[26px] font-medium leading-tight tracking-[-0.02em] text-ops-ink">{basics.name}</h1>
               <Suspense fallback={null}>
-                <LastActivity orgId={ctx.auth.orgId} repId={repId} />
+                <HeaderStatus repId={repId} />
               </Suspense>
+            </div>
+            <p className="mt-1 text-[13px] text-ops-graphite">
+              {[basics.repRole ? roleLabel(basics.repRole) : null, basics.teams.map((t) => t.name).join(', ') || null]
+                .filter(Boolean)
+                .join(' · ') || 'No team'}
+              <span className="mx-1.5 text-ops-line">|</span>
+              Working as{' '}
+              {workingAs ? (
+                <span className="font-medium text-ops-ink">{workingAs}</span>
+              ) : (
+                <span className="text-ops-warning">No profile assigned</span>
+              )}
+              {professionalIdentities.length > 1 ? (
+                <span className="text-ops-stone"> +{professionalIdentities.length - 1} more</span>
+              ) : null}
+              {channelCount > 1 ? <span className="text-ops-stone"> · {channelCount} channel accounts</span> : null}
+            </p>
+            <Suspense fallback={null}>
+              <HeaderActivity orgId={ctx.auth.orgId} repId={repId} />
             </Suspense>
-          </p>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {canAssign && <AssignTaskButton reps={reps} defaultAssigneeId={repId} />}
-          <Link
-            href={`${base}?tab=profiles`}
-            className="inline-flex h-8 items-center rounded-lg border border-line bg-bone px-2.5 text-[13px] text-ink transition-colors hover:bg-bone-raised"
-          >
-            Profiles
-          </Link>
-          <Link
-            href={ctx.auth.isAdmin || ctx.auth.isOwner ? '/admin/targets' : '/team/performance?view=targets'}
-            className="inline-flex h-8 items-center rounded-lg border border-line bg-bone px-2.5 text-[13px] text-ink transition-colors hover:bg-bone-raised"
-          >
-            Edit targets
-          </Link>
-          <Link
-            href={`/chats?rep=${repId}`}
-            className="inline-flex h-8 items-center rounded-lg border border-line bg-bone px-2.5 text-[13px] text-ink transition-colors hover:bg-bone-raised"
-          >
-            Open Inbox
-          </Link>
-          <Link
-            href={`${base}?tab=work`}
-            className="inline-flex h-8 items-center rounded-lg border border-line bg-bone px-2.5 text-[13px] text-ink transition-colors hover:bg-bone-raised"
-          >
-            Open work
-          </Link>
-          {canAssign && <WorkflowActions repId={repId} only={['coaching']} />}
-          {canAssign && <RequestUpdateButton reps={reps} defaultAssigneeId={repId} />}
-          <InterventionMenu repId={repId} reps={reps} canAssign={canAssign} notesAnchor={tab === 'overview' ? '#notes' : `${base}?tab=overview#notes`} />
-        </div>
+        <RepHeaderActions
+          repId={repId}
+          reps={reps}
+          canAssign={canAssign}
+          notesAnchor={tab === 'overview' ? '#notes' : `${base}?tab=overview#notes`}
+        />
       </header>
-
-      <Suspense fallback={<Skeleton className="h-[62px] w-full rounded-lg" />}>
-        <RepMetrics repId={repId} />
-      </Suspense>
 
       <LinkTabs
         label="Rep sections"
@@ -196,66 +181,83 @@ function TabSkeleton() {
   )
 }
 
+function roleLabel(role: string): string {
+  return role.charAt(0).toUpperCase() + role.slice(1).toLowerCase()
+}
+
+async function HeaderFacts({ repId, name }: { repId: string; name: string }) {
+  const directory = await getPeopleDirectory().catch(() => null)
+  const row = directory?.rows.find((r) => r.repId === repId)
+  const presence =
+    row?.availability === 'UNAVAILABLE' || row?.availability === 'CHECKED_OUT'
+      ? 'neutral'
+      : row?.status === 'Critical'
+        ? 'danger'
+        : row?.status === 'Attention'
+          ? 'warning'
+          : 'success'
+  return <OpsAvatar name={name} size="lg" presence={presence} className="mt-0.5" />
+}
+
 async function HeaderStatus({ repId }: { repId: string }) {
   const directory = await getPeopleDirectory().catch(() => null)
   const row = directory?.rows.find((r) => r.repId === repId)
   if (!row) return null
+  const availabilityTone =
+    row.availability === 'UNAVAILABLE' || row.availability === 'CHECKED_OUT' ? 'neutral' : row.availability === 'ON_LEAVE' ? 'cobalt' : 'success'
   return (
-    <span className="ml-2 inline-flex flex-wrap align-middle items-center gap-2">
-      <span className="text-[12px] text-graphite">
-        Working today · {row.completedToday} / {row.totalTarget ?? 0} completed
-        {row.totalTarget ? ` · ${Math.max(0, row.totalTarget - row.completedToday)} remaining` : ''}
-      </span>
-      <span className="sr-only">Status:</span>
+    <span className="inline-flex flex-wrap items-center gap-2">
       <RepStatusBadge status={row.status} />
+      <OpsChip tone={availabilityTone}>
+        <OpsDot tone={availabilityTone} />
+        {row.availability ? availabilityLabel(row.availability as AvailabilityState) : 'Available'}
+      </OpsChip>
+      <OpsChip tone={row.checkInAt ? 'cobalt' : 'neutral'}>{row.checkInAt ? 'Checked in' : 'No check-in'}</OpsChip>
+      <span className="text-[12px] tabular-nums text-ops-graphite">
+        {row.hasTarget ? `${row.completedToday} / ${row.totalTarget} today` : `${row.completedToday} recorded · no target`}
+      </span>
     </span>
   )
 }
 
-async function RepMetrics({ repId }: { repId: string }) {
-  const week = rangeWindow('7d')
-  const [directory, perf] = await Promise.all([
-    getPeopleDirectory().catch(() => null),
-    getPerformance(repId, week.start, week.end, null, null).catch(() => null),
-  ])
-  const row = directory?.rows.find((r) => r.repId === repId) ?? null
-  if (!row && !perf) return <InlineError>Metrics could not be loaded.</InlineError>
-  const base = `/team/${repId}`
-  return (
-    <MetricStrip
-      metrics={[
-        { label: 'Completed today', value: row?.completedToday ?? '—', href: `${base}?tab=performance&range=today` },
-        { label: 'Replies waiting', value: row?.repliesWaiting ?? '—', href: `/chats?rep=${repId}`, tone: row?.repliesWaiting ? 'attention' : 'default' },
-        { label: 'Follow-ups due', value: row?.followUpsOverdue ?? '—', href: `/chats?rep=${repId}` },
-        { label: 'Tasks overdue', value: row?.overdueTasks ?? '—', href: `${base}?tab=work&view=overdue`, tone: row?.overdueTasks ? 'critical' : 'default' },
-        { label: 'Meetings · 7d', value: perf?.totals.meetings ?? '—', href: `${base}?tab=performance&event=MEETING_BOOKED&range=7d` },
-        { label: 'Proposals · 7d', value: perf?.totals.proposals ?? '—', href: `${base}?tab=performance&event=UPWORK_PROPOSAL_PREPARED&range=7d` },
-        { label: 'Wins · 7d', value: perf?.totals.wins ?? '—', href: `${base}?tab=performance&event=CLIENT_WON&range=7d` },
-        { label: 'Target today', value: row ? `${Math.round(row.targetPct)}%` : '—', href: `/admin/command/${repId}` },
-      ]}
-    />
-  )
-}
-
-/** Last rep-attributable action, so "when did they last do something" is visible. */
-async function LastActivity({ orgId, repId }: { orgId: string; repId: string }) {
+/** Last rep-attributable action and the explicitly-started task, if any. */
+async function HeaderActivity({ orgId, repId }: { orgId: string; repId: string }) {
   const client = await createServerSupabase()
-  const { data } = await client
-    .from('action_events')
-    .select('action_type, occurred_at')
-    .eq('organization_id', orgId)
-    .eq('actor_id', repId)
-    .in('action_type', EXECUTION_EVENT_TYPES)
-    .order('occurred_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  if (!data) return null
-  const label = String(data.action_type).replace(/_/g, ' ').toLowerCase()
+  const [{ data }, directory] = await Promise.all([
+    client
+      .from('action_events')
+      .select('action_type, occurred_at')
+      .eq('organization_id', orgId)
+      .eq('actor_id', repId)
+      .in('action_type', EXECUTION_EVENT_TYPES)
+      .order('occurred_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    getPeopleDirectory().catch(() => null),
+  ])
+  const row = directory?.rows.find((r) => r.repId === repId)
+  const label = data ? String(data.action_type).replace(/_/g, ' ').toLowerCase() : null
   return (
-    <span className="ml-2 inline-flex align-middle items-center gap-1 text-[12px] text-graphite">
-      · Last activity <span className="text-ink">{label}</span>
-      <span suppressHydrationWarning>{formatRelativeTime(String(data.occurred_at), Date.now())}</span>
-    </span>
+    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ops-graphite">
+      {label && data ? (
+        <span>
+          Last activity <span className="text-ops-ink">{label}</span>{' '}
+          <span suppressHydrationWarning>{formatRelativeTime(String(data.occurred_at), Date.now())}</span>
+        </span>
+      ) : (
+        <span>No recorded activity</span>
+      )}
+      {row?.currentWork ? (
+        <span className="truncate">
+          Current work <span className="text-ops-ink">{row.currentWork}</span>
+        </span>
+      ) : null}
+      {row?.lastActivityAt && !data ? (
+        <span>
+          Last recorded <span suppressHydrationWarning>{formatRelativeTime(row.lastActivityAt, Date.now())}</span>
+        </span>
+      ) : null}
+    </p>
   )
 }
 
@@ -319,8 +321,11 @@ async function RepProfilesSection({ ctx, basics }: { ctx: OpsPageContext; basics
       : (plan?.responsibilities ?? []).map((row) => ({
           id: row.identityId,
           name: row.identityName,
+          title: null,
           channel: row.channel,
           profileId: row.profileId,
+          personKey: row.personKey,
+          personName: row.personName,
         }))
   return (
     <RepProfiles
@@ -373,14 +378,18 @@ async function RepPerformanceSection({ ctx, repId, filters }: { ctx: OpsPageCont
       repId={repId}
       filters={filters}
       today={todayPerf}
-      week={weekPerf}
       window={windowPerf}
       timeline={timeline}
       heatmap={activity}
       timezone={policy.timezone}
       target={
         row
-          ? { completedToday: row.completedToday, totalTarget: row.totalTarget ?? 0, targetPct: row.targetPct }
+          ? {
+              completedToday: row.completedToday,
+              totalTarget: row.totalTarget ?? 0,
+              targetPct: row.targetPct,
+              hasTarget: row.hasTarget ?? (row.totalTarget ?? 0) > 0,
+            }
           : null
       }
     />

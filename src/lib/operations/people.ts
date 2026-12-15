@@ -23,6 +23,7 @@ import type { AttentionSignal } from '@/lib/team/attention-policy'
 import { countOverdueAssignedByRep } from '@/lib/tasks/assigned-tasks'
 import { businessDateRange } from '@/lib/org-clock'
 import { loadOutcomeEventCounts } from '@/lib/operations/outcome-events'
+import { getInboxCountsForRepIds } from '@/lib/operations/inbox-counts'
 import { isMissingRelation } from '@/lib/operations/db-errors'
 import type { OperationalScope } from '@/lib/operations/scope'
 
@@ -107,6 +108,8 @@ export function assemblePeopleDirectory(input: {
   allowedRepIds: Set<string>
   overdueTasksByRep: Map<string, number>
   outcomeEventsByRep?: Map<string, { meetings: number; wins: number }>
+  /** Canonical Inbox counts by rep — the reply / follow-up authority. */
+  inboxCountsByRep?: Map<string, { needsReply: number; waitingOnClient: number; followups: number; staleFollowups: number }>
   teams: Array<{ id: string; name: string; description: string | null }>
   memberships: MembershipRow[]
   orgRoles: Map<string, string>
@@ -119,6 +122,7 @@ export function assemblePeopleDirectory(input: {
     allowedRepIds: input.allowedRepIds,
     overdueTasksByRep: input.overdueTasksByRep,
     outcomeEventsByRep: input.outcomeEventsByRep,
+    inboxCountsByRep: input.inboxCountsByRep,
   })
 
   const teamById = new Map(input.teams.map((t) => [t.id, t]))
@@ -238,7 +242,7 @@ export async function loadPeopleDirectory(
   const teams = teamsRes.error ? [] : ((teamsRes.data ?? []) as Array<{ id: string; name: string; description: string | null }>)
   const teamIds = teams.map((t) => t.id)
   const today = businessDateRange(teamDay.businessDate, teamDay.timezone, teamDay.dailyResetTime)
-  const [membershipRes, overdueTasksByRep, outcomeEvents] = await Promise.all([
+  const [membershipRes, overdueTasksByRep, outcomeEvents, inboxCountsByRep] = await Promise.all([
     teamIds.length
       ? client
           .from('team_memberships')
@@ -248,6 +252,15 @@ export async function loadPeopleDirectory(
       : Promise.resolve({ data: [] as MembershipRow[], error: null }),
     countOverdueAssignedByRep(client, auth.orgId, [...allowed]),
     loadOutcomeEventCounts(client, { orgId: auth.orgId, repIds: [...allowed], start: today.start, end: today.end }),
+    // Canonical Inbox counts, the same authority `/chats` and Rep Home read.
+    // Without them the directory fell back to lead-status lanes, so a person's
+    // reply/follow-up figures disagreed with the queue they link to.
+    getInboxCountsForRepIds(client, {
+      orgId: auth.orgId,
+      repIds: [...allowed],
+      businessDate: teamDay.businessDate,
+      recoverStates: true,
+    }).catch(() => new Map() as Map<string, { needsReply: number; waitingOnClient: number; followups: number; staleFollowups: number }>),
   ])
   if (membershipRes.error && !isMissingRelation(membershipRes.error)) throw membershipRes.error
 
@@ -272,6 +285,7 @@ export async function loadPeopleDirectory(
     allowedRepIds: allowed,
     overdueTasksByRep,
     outcomeEventsByRep: outcomeEvents.byActor,
+    inboxCountsByRep,
     teams: visibleTeams,
     memberships,
     orgRoles,

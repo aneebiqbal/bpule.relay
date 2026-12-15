@@ -142,7 +142,7 @@ export function OpsStatStrip({
       <div
         role="list"
         style={{ '--ops-stat-cols': Math.min(items.length, columns ?? items.length) } as CSSProperties}
-        className="flex flex-wrap gap-px overflow-hidden rounded-xl bg-ops-line ring-1 ring-ops-line"
+        className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-ops-line ring-1 ring-ops-line sm:grid-cols-[repeat(var(--ops-stat-cols),minmax(0,1fr))]"
       >
         {items.map((item) => {
           const body = (
@@ -175,7 +175,7 @@ export function OpsStatStrip({
             </>
           )
           const shell = cn(
-            'min-w-[150px] flex-1 bg-ops-surface px-4 py-3 text-left transition-colors',
+            'min-w-0 bg-ops-surface px-4 py-3 text-left transition-colors',
             (item.href || item.onClick) && 'hover:bg-ops-surface-2 cursor-pointer',
           )
           if (item.href) {
@@ -194,7 +194,7 @@ export function OpsStatStrip({
           }
           if (item.onClick) {
             return (
-              <div key={item.key} role="listitem" className="min-w-[150px] flex-1 bg-ops-surface">
+              <div key={item.key} role="listitem" className="min-w-0 bg-ops-surface">
                 <button
                   type="button"
                   onClick={item.onClick}
@@ -334,23 +334,25 @@ export function OpsRing({
     >
       <svg width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={radius} fill="none" strokeWidth={stroke} className="stroke-ops-line" />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={`${dash} ${circumference - dash}`}
-          className={cn('transition-[stroke-dasharray] duration-700', {
-            'stroke-ops-accent': tone === 'accent',
-            'stroke-ops-cobalt': tone === 'cobalt',
-            'stroke-ops-success': tone === 'success',
-            'stroke-ops-warning': tone === 'warning',
-            'stroke-ops-danger': tone === 'danger',
-            'stroke-ops-ink': tone === 'neutral',
-          })}
-        />
+        {pct > 0 ? (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={`${dash} ${circumference - dash}`}
+            className={cn('transition-[stroke-dasharray] duration-700', {
+              'stroke-ops-accent': tone === 'accent',
+              'stroke-ops-cobalt': tone === 'cobalt',
+              'stroke-ops-success': tone === 'success',
+              'stroke-ops-warning': tone === 'warning',
+              'stroke-ops-danger': tone === 'danger',
+              'stroke-ops-ink': tone === 'neutral',
+            })}
+          />
+        ) : null}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">{children}</div>
     </div>

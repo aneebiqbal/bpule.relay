@@ -33,6 +33,8 @@ export interface ManagerTeamRow {
   /** Follow-ups older than the staleness window (historical backlog). */
   staleFollowups?: number
   targetPct: number
+  /** True only when a canonical daily target exists for this person. */
+  hasTarget?: boolean
   /** Canonical daily target sum; undefined when the snapshot has no target data. */
   totalTarget?: number
   status: RepStatus
@@ -160,7 +162,10 @@ export function assembleManagerRepSnapshots(input: {
     const live = liveByRep.get(row.repId)
     const totalTarget = live?.totalTarget ?? 0
     const totalCompleted = live?.totalCompleted ?? row.actionsToday
-    const targetPct = totalTarget > 0 ? (totalCompleted / totalTarget) * 100 : row.commitmentProgress * 100
+    // Attainment is only meaningful against a canonical target. Falling back to
+    // the stored commitment percentage produced a non-zero rate for a person
+    // with no daily plan — a figure the activity breakdown could not explain.
+    const targetPct = totalTarget > 0 ? (totalCompleted / totalTarget) * 100 : 0
     const profile = row.identities[0] ?? null
     const canonical = input.inboxCountsByRep?.get(row.repId)
 
@@ -179,6 +184,7 @@ export function assembleManagerRepSnapshots(input: {
       wins: winsFor(row.repId, live),
       targetPct,
       totalTarget,
+      hasTarget: totalTarget > 0,
       // Ages only when measured; never invent hours for severity.
       oldestReplyAgeHours: null,
       oldestFollowUpAgeHours: null,
@@ -213,6 +219,7 @@ export function assembleManagerRepSnapshots(input: {
       wins: winsFor(person.repId, person),
       targetPct,
       totalTarget: person.totalTarget,
+      hasTarget: person.totalTarget > 0,
       oldestReplyAgeHours: null,
       oldestFollowUpAgeHours: null,
       oldestHighPriorityAgeHours: null,
@@ -269,6 +276,7 @@ export function assembleManagerHomeTeamData(input: {
         staleFollowups: snap.staleFollowups ?? 0,
         targetPct: Math.round(snap.targetPct),
         totalTarget: snap.totalTarget ?? 0,
+        hasTarget: snap.hasTarget ?? (snap.totalTarget ?? 0) > 0,
         status: deriveRepStatus(signals),
         dayState: snap.dayState ?? null,
         lastActivityAt: snap.lastActivityAt ?? null,
