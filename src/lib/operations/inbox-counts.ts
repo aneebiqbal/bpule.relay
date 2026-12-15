@@ -1,6 +1,7 @@
 import type { DbClient } from '@/lib/db/types'
 import { loadChatQueue } from './chat-queue'
-import { deriveConversationRow, loadConversationStateFallback } from './conversations'
+import { deriveConversationRow, isStaleFollowUpAge, loadConversationStateFallback, STALE_FOLLOWUP_DAYS } from './conversations'
+export { STALE_FOLLOWUP_DAYS }
 import { isCoverageActiveOn } from '@/lib/coverage/access'
 import { chunkedIn } from '@/lib/supabase/chunked-in'
 
@@ -24,9 +25,6 @@ export interface InboxCounts {
   staleFollowups: number
 }
 
-/** A follow-up older than this many days since the last outbound is historical. */
-export const STALE_FOLLOWUP_DAYS = 14
-const DAY_MS = 1000 * 60 * 60 * 24
 
 export async function getInboxCountsForRep(
   client: DbClient,
@@ -57,7 +55,7 @@ export async function getInboxCountsForRep(
     waitingOnClient: queue.counts.waiting_them ?? 0,
     followups: queue.counts.followups ?? 0,
     all: queue.counts.all ?? 0,
-    staleFollowups: 0,
+    staleFollowups: queue.staleFollowups,
   }
 }
 
@@ -195,9 +193,12 @@ export async function getInboxCountsForRepIds(
     }
     if (viewers.size === 0) continue
 
-    const stale = derived.state === 'follow_up_due' && (
-      lastSentAt ? nowMs - Date.parse(lastSentAt) > STALE_FOLLOWUP_DAYS * DAY_MS : true
-    )
+    // Same hour-floor boundary as `loadChatQueue`'s staleness, so the batched
+    // Team authority and the per-rep Inbox cannot differ by one row.
+    const ageHours = lastSentAt
+      ? Math.max(0, Math.floor((nowMs - Date.parse(lastSentAt)) / 3_600_000))
+      : null
+    const stale = derived.state === 'follow_up_due' && isStaleFollowUpAge(ageHours)
     for (const repId of viewers) {
       const entry = counts.get(repId) ?? empty()
       if (derived.state === 'waiting_on_rep') entry.needsReply += 1
@@ -251,6 +252,10 @@ export async function getInboxCommitmentRows(
   const nowMs = input.now ?? Date.now()
   const limit = Math.min(Math.max(input.limit ?? 100, 1), 300)
   const rows: InboxCommitmentRow[] = []
+  // Staleness is summed from each scope's full follow-up population, not the
+  // capped page: a rep with more follow-ups than the page size would otherwise
+  // have its unfetched backlog subtracted into "recently due".
+  let staleTotal = 0
   for (const scope of input.scopes) {
     const queue = await loadChatQueue(
       client,
@@ -265,6 +270,7 @@ export async function getInboxCommitmentRows(
       },
       nowMs,
     )
+    staleTotal += queue.staleFollowups
     for (const row of queue.rows) {
       const ageDays = row.ageHours != null ? Math.floor(row.ageHours / 24) : null
       rows.push({
@@ -275,13 +281,13 @@ export async function getInboxCommitmentRows(
         lastSentAt: row.lastOutboundAt ?? null,
         followUpLabel: row.followUpLabel ?? null,
         ageDays,
-        stale: (row.ageHours ?? 0) > STALE_FOLLOWUP_DAYS * 24,
+        stale: isStaleFollowUpAge(row.ageHours),
         href: row.href,
       })
     }
   }
   rows.sort((a, b) => (b.ageDays ?? 0) - (a.ageDays ?? 0))
-  return { rows: rows.slice(0, limit), total: rows.length, stale: rows.filter((row) => row.stale).length }
+  return { rows: rows.slice(0, limit), total: rows.length, stale: staleTotal }
 }
 
 /**
@@ -312,6 +318,6 @@ export async function getInboxCountsForOrg(
     waitingOnClient: queue.counts.waiting_them ?? 0,
     followups: queue.counts.followups ?? 0,
     all: queue.counts.all ?? 0,
-    staleFollowups: 0,
+    staleFollowups: queue.staleFollowups,
   }
 }

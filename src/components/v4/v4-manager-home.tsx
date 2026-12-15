@@ -277,7 +277,7 @@ function ExecutiveStrip({
                 key: 'followups',
                 label: 'Follow-ups due',
                 value: overview.commitments,
-                hint: `${overview.actionableFollowUps} due recently · ${overview.staleFollowUps} historical`,
+                hint: `${overview.actionableFollowUps} recent · ${overview.staleFollowUps} historical`,
                 onClick: onOpenCommitments,
                 tone: overview.commitments > 0 ? 'warning' : 'neutral',
                 definition:

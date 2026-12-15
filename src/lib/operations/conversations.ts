@@ -83,15 +83,29 @@ export interface ConversationRow {
 }
 
 const DAY_MS = 1000 * 60 * 60 * 24
+const HOUR_MS = 3_600_000
 
 const CLOSED_STATUSES = new Set(['won', 'lost', 'dead', 'no'])
 const MEETING_STAGES = new Set<string>(MEETING_OR_LATER_STAGES)
+
+/**
+ * A follow-up older than this many days since the last outbound is historical.
+ * Presentation threshold, not a policy change: the follow-up cadence itself is
+ * `evaluateFollowUpPolicy`. Single-sourced here so the queue, the counts and
+ * the drill-down cannot disagree.
+ */
+export const STALE_FOLLOWUP_DAYS = 14
+
+/** True when a follow-up row's age puts it in the historical backlog. */
+export function isStaleFollowUpAge(ageHours: number | null): boolean {
+  return (ageHours ?? 0) > STALE_FOLLOWUP_DAYS * 24
+}
 
 function hoursSince(iso: string | null, now: number): number | null {
   if (!iso) return null
   const t = Date.parse(iso)
   if (Number.isNaN(t)) return null
-  return Math.max(0, Math.floor((now - t) / 3_600_000))
+  return Math.max(0, Math.floor((now - t) / HOUR_MS))
 }
 
 /**
