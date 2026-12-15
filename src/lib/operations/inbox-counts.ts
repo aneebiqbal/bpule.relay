@@ -1,6 +1,6 @@
 import type { DbClient } from '@/lib/db/types'
 import { loadChatQueue } from './chat-queue'
-import { deriveConversationRow, isStaleFollowUpAge, loadConversationStateFallback, STALE_FOLLOWUP_DAYS } from './conversations'
+import { deriveConversationRow, isStaleFollowUpAge, loadConversationIntents, loadConversationStateFallback, STALE_FOLLOWUP_DAYS } from './conversations'
 export { STALE_FOLLOWUP_DAYS }
 import { isCoverageActiveOn } from '@/lib/coverage/access'
 import { chunkedIn } from '@/lib/supabase/chunked-in'
@@ -86,6 +86,10 @@ export async function getInboxCountsForRepIds(
     .eq('is_test', false)
     .limit(1500)
   if (error) throw error
+
+  // Same canonical intent decision as `/chats`, so the batched Team counts and
+  // the per-rep Inbox can never disagree about a declined/deferred thread.
+  const intents = await loadConversationIntents(client, input.orgId, (leads ?? []).map((lead) => lead.id as string))
 
   const stateRows = await chunkedIn<{
     lead_id: string
@@ -182,6 +186,7 @@ export async function getInboxCountsForRepIds(
       },
       null,
       nowMs,
+      intents.get(lead.id as string),
     )
     if (!derived) continue
 
@@ -256,6 +261,7 @@ export async function getInboxCommitmentRows(
   // capped page: a rep with more follow-ups than the page size would otherwise
   // have its unfetched backlog subtracted into "recently due".
   let staleTotal = 0
+  let totalTotal = 0
   for (const scope of input.scopes) {
     const queue = await loadChatQueue(
       client,
@@ -271,6 +277,7 @@ export async function getInboxCommitmentRows(
       nowMs,
     )
     staleTotal += queue.staleFollowups
+    totalTotal += queue.total
     for (const row of queue.rows) {
       const ageDays = row.ageHours != null ? Math.floor(row.ageHours / 24) : null
       rows.push({
@@ -287,7 +294,7 @@ export async function getInboxCommitmentRows(
     }
   }
   rows.sort((a, b) => (b.ageDays ?? 0) - (a.ageDays ?? 0))
-  return { rows: rows.slice(0, limit), total: rows.length, stale: staleTotal }
+  return { rows: rows.slice(0, limit), total: totalTotal, stale: staleTotal }
 }
 
 /**

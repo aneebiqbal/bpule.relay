@@ -217,6 +217,75 @@ describe('CHAT_QUEUE', () => {
     expect(queue.staleFollowups).toBe(staleCount)
   })
 
+  it.each([250, 750, 1200])('CHAT_FOLLOWUP_COUNT_FULL_POPULATION: %d leads, counts ignore the page cap', async (total) => {
+    const notDue = 100 // 1 day old: cadence not elapsed
+    const dueCount = total - notDue
+    const staleCount = Math.floor(dueCount * 0.7)
+    const recentCount = dueCount - staleCount
+    const leads = Array.from({ length: total }, (_, i) => ({
+      id: `l${i}`, contact_name: `C${i}`, contact_title: null, company: `Co${i}`, company_key: `co${i}`,
+      owner_rep_id: 'r1', revenue_identity_id: 'ws1', sender_profile_id: null, status: 'contacted', source: 'linkedin',
+    }))
+    const states = Array.from({ length: total }, (_, i) => ({
+      lead_id: `l${i}`, stage: 'contacted',
+      last_sent_at: i < staleCount
+        ? hoursAgo(20 * 24)
+        : i < staleCount + recentCount
+          ? hoursAgo(4 * 24)
+          : hoursAgo(24),
+      last_reply_at: null, next_followup_at: null, won_at: null, lost_at: null, intent: null,
+    }))
+    const { client } = fakeClient((call) => {
+      if (call.table === 'leads') return { data: leads }
+      if (call.table === 'conversation_states') return { data: states }
+      if (call.table === 'revenue_identities') return { data: [{ id: 'ws1', identity_name: 'WS1', profile_id: null }] }
+      return { data: [] }
+    })
+    const queue = await loadChatQueue(
+      client,
+      { orgId: 'org', repIds: ['r1'], executableIdentities: [{ id: 'ws1', profileId: null }], view: 'followups', managerViews: false, limit: 20 },
+      NOW,
+    )
+    expect(queue.total).toBe(dueCount)
+    expect(queue.counts.followups).toBe(dueCount)
+    expect(queue.staleFollowups).toBe(staleCount)
+    expect(queue.rows).toHaveLength(20)
+  })
+
+  it('CHAT_ELIGIBILITY: a confirmed decline or deferral is not an actionable follow-up row', async () => {
+    const leads = [
+      { id: 'declined', contact_name: 'A', contact_title: null, company: 'CoA', company_key: 'coa', owner_rep_id: 'r1', revenue_identity_id: 'ws1', sender_profile_id: null, status: 'contacted', source: 'linkedin' },
+      { id: 'deferred', contact_name: 'B', contact_title: null, company: 'CoB', company_key: 'cob', owner_rep_id: 'r1', revenue_identity_id: 'ws1', sender_profile_id: null, status: 'contacted', source: 'linkedin' },
+      { id: 'actionable', contact_name: 'C', contact_title: null, company: 'CoC', company_key: 'coc', owner_rep_id: 'r1', revenue_identity_id: 'ws1', sender_profile_id: null, status: 'contacted', source: 'linkedin' },
+    ]
+    const states = leads.map((lead) => ({
+      lead_id: lead.id, stage: 'contacted', last_sent_at: hoursAgo(20 * 24), last_reply_at: null,
+      next_followup_at: null, won_at: null, lost_at: null, intent: null,
+    }))
+    const inbound: Record<string, string> = {
+      declined: 'Not interested, thanks for asking',
+      deferred: 'Not now, maybe later',
+    }
+    const { client } = fakeClient((call) => {
+      if (call.table === 'leads') return { data: leads }
+      if (call.table === 'conversation_states') return { data: states }
+      if (call.table === 'revenue_identities') return { data: [{ id: 'ws1', identity_name: 'WS1', profile_id: null }] }
+      if (call.table === 'messages') {
+        const rows = Object.entries(inbound).map(([leadId, text]) => ({ lead_id: leadId, sent_text: text, sent_at: hoursAgo(30 * 24) }))
+        return { data: rows }
+      }
+      return { data: [] }
+    })
+    const queue = await loadChatQueue(
+      client,
+      { orgId: 'org', repIds: ['r1'], executableIdentities: [{ id: 'ws1', profileId: null }], view: 'followups', managerViews: false, limit: 20 },
+      NOW,
+    )
+    expect(queue.rows.map((r) => r.leadId)).toEqual(['actionable'])
+    expect(queue.counts.followups).toBe(1)
+    expect(queue.total).toBe(1)
+  })
+
   it('CHAT_THREAD_PARITY: queue row and Rep 360 / Account row agree on every parity field', async () => {
     const { client } = fakeClient(respond)
     const queue = await loadChatQueue(client, { orgId: 'org', repIds: ['r1'], view: 'all', managerViews: false }, NOW)

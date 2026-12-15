@@ -28,7 +28,7 @@ import {
 } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { deriveRepDayState, type RepDayState } from './state-machine'
-import { deriveConversationRow } from '@/lib/operations/conversations'
+import { deriveConversationRow, loadConversationIntents } from '@/lib/operations/conversations'
 import { personNameFromProfile } from '@/lib/profiles/person-name'
 import { chunkedIn } from '@/lib/supabase/chunked-in'
 
@@ -626,6 +626,7 @@ export async function loadRepDayDetail(repId: string, options: { date?: string }
       )
     : []
   const leadStateByLead = new Map(leadStateRows.map((row) => [row.lead_id, row]))
+  const intents = await loadConversationIntents(supabase, ctx.orgId, leadRows.map((row) => row.id))
   let repliesWaiting = 0
   let followUpsDue = 0
   for (const lead of leadRows) {
@@ -653,6 +654,7 @@ export async function loadRepDayDetail(repId: string, options: { date?: string }
         : null,
       null,
       asOf.getTime(),
+      intents.get(lead.id),
     )
     if (row?.state === 'waiting_on_rep') repliesWaiting += 1
     if (row?.state === 'follow_up_due') followUpsDue += 1

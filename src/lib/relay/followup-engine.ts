@@ -85,22 +85,26 @@ export function determineFollowup(context: FollowupContext): FollowupStrategy {
     }
   }
 
-  // A client who declined is never followed up, however the thread ended.
+  // A client who declined is never followed up, however the thread ended. The
+  // same canonical signal covers an explicit opt-out, a deferral ("not now")
+  // and a closure: no pitch until the client reopens with a real question.
   const conversation = resolveConversationIntent(
     priorMessages
       .filter((m) => m.direction === 'inbound' && m.sentText && m.sentAt)
       .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))
       .map((m) => m.sentText ?? ''),
   )
-  if (conversation.declined) {
+  if (conversation.recommendSilence) {
     return {
       shouldFollowUp: false,
-      reason: 'The client declined.',
+      reason: conversation.deferred ? 'The client deferred.' : 'The client declined.',
       approach: 'none',
       tone: 'none',
       ctaApproach: 'none',
       valueAdd: null,
-      waitReason: 'The client said they are not interested. Relay does not follow up after a rejection.',
+      waitReason: conversation.deferred
+        ? 'The client asked to talk later. Relay does not pitch before they reopen.'
+        : 'The client declined. Relay does not follow up after a rejection.',
     }
   }
 

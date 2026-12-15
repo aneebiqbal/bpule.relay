@@ -114,9 +114,11 @@ function lastOutboundAt(messages: ReadonlyArray<Message>): string | null {
  */
 /**
  * True when no outreach task may be built for the lead: its status is
- * terminal, or the client's own messages amount to a decline ("not
- * interested", "please don't follow up"). A later genuine buying message
- * reopens the thread, which resolveConversationIntent already handles.
+ * terminal, or the client's own messages amount to a confirmed negative
+ * commercial outcome — a decline, an explicit opt-out, a deferral, or a
+ * closure. `recommendSilence` is the canonical "no outreach now" signal; a
+ * later genuine buying message reopens the thread, which
+ * `resolveConversationIntent` already handles.
  */
 export function leadClosedForOutreach(
   lead: Pick<Lead, 'status'>,
@@ -128,7 +130,7 @@ export function leadClosedForOutreach(
     .map((m) => (m.sentText ?? m.draftText ?? '').trim())
     .filter(Boolean)
   if (clientTexts.length === 0) return false
-  return resolveConversationIntent(clientTexts).declined
+  return resolveConversationIntent(clientTexts).recommendSilence
 }
 
 export function buildRelayQueue(input: QueueInput): RelayQueue {

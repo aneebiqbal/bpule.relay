@@ -20,6 +20,7 @@ import { leadBelongsToAnyWorkspace } from '@/lib/workspace/active-identity'
 import {
   deriveConversationRow,
   isStaleFollowUpAge,
+  loadConversationIntents,
   loadConversationStateFallback,
   type ConversationRow,
 } from '@/lib/operations/conversations'
@@ -370,6 +371,11 @@ export async function loadChatQueue(
   if (query.source) leads = leads.filter((l) => sourceBucket(l.source) === query.source)
   if (leads.length === 0) return { rows: [], counts: countChatViews([], includeManager), total: 0, truncated: false, staleFollowups: 0 }
 
+  // Canonical client-intent decisions for the whole candidate set, so a
+  // confirmed decline/opt-out/deferral is never presented as an actionable
+  // follow-up. Same resolver as the send path and the follow-up engine.
+  const intents = await loadConversationIntents(client, query.orgId, leads.map((l) => l.id as string))
+
   const identityIds = [...new Set(leads.map((l) => l.revenue_identity_id).filter(Boolean))] as string[]
   const ownerIds = [...new Set(leads.map((l) => l.owner_rep_id).filter(Boolean))] as string[]
   const [states, identities, reps] = await Promise.all([
@@ -466,6 +472,7 @@ export async function loadChatQueue(
         : null,
       lead.owner_rep_id ? repName.get(lead.owner_rep_id) ?? null : null,
       now,
+      intents.get(lead.id),
     )
     if (!base) continue
     const clientIntent = s?.intent ?? null
