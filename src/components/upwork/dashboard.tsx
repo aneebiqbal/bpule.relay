@@ -9,6 +9,7 @@ import Link from 'next/link'
 import { Plus, ChevronRight, Inbox } from 'lucide-react'
 import { cn } from 'cn'
 import { V4Panel, V4PanelHeader, V4Chip, V4Empty } from '@/components/v4/primitives'
+import { OpsMeter, OpsStatStrip } from '@/components/ops/kit'
 import { useTabsKeyboard } from '@/components/ui/tabs'
 import type { UpworkJob, UpworkJobStatus } from '@/lib/domain/types'
 import type { UpworkDashboardSummary } from '@/lib/upwork/dashboard'
@@ -83,13 +84,12 @@ function nextAction(job: UpworkJob): string | null {
   return null
 }
 
-function StatTile({ label, value }: { label: string; value: number | string }) {
-  return (
-    <div className="rounded-2xl bg-bone-raised/40 px-4 py-3 ring-1 ring-line">
-      <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-stone">{label}</p>
-      <p className="mt-1 text-[22px] font-medium tabular-nums text-ink">{value}</p>
-    </div>
-  )
+/** Job fit: the canonical 0-100 score, shown as a meter. Null = not scored. */
+function fitTone(score: number | null | undefined): 'accent' | 'success' | 'warning' | 'neutral' {
+  if (score == null) return 'neutral'
+  if (score >= 70) return 'success'
+  if (score >= 45) return 'accent'
+  return 'warning'
 }
 
 export function UpworkDashboardView({
@@ -123,13 +123,16 @@ export function UpworkDashboardView({
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <StatTile label="Applications sent" value={summary.applicationsSent} />
-        <StatTile label="Client replies" value={summary.clientReplies} />
-        <StatTile label="Interviews" value={summary.interviews} />
-        <StatTile label="Connects spent" value={summary.connectsSpent} />
-        <StatTile label="Follow-ups due" value={summary.followUpsDue} />
-      </div>
+      <OpsStatStrip
+        columns={5}
+        items={[
+          { key: 'applications', label: 'Applications sent', value: summary.applicationsSent, definition: 'Canonical application records submitted this week.' },
+          { key: 'replies', label: 'Client replies', value: summary.clientReplies, tone: summary.clientReplies > 0 ? 'warning' : 'neutral', definition: 'Clients who replied to an application.' },
+          { key: 'interviews', label: 'Interviews', value: summary.interviews, tone: summary.interviews > 0 ? 'success' : 'neutral', definition: 'Applications that reached an interview.' },
+          { key: 'connects', label: 'Connects spent', value: summary.connectsSpent, definition: 'Connects used on applications this week.' },
+          { key: 'followups', label: 'Follow-ups due', value: summary.followUpsDue, tone: summary.followUpsDue > 0 ? 'warning' : 'neutral', definition: 'Applications with a follow-up due.' },
+        ]}
+      />
 
       <V4Panel>
         <V4PanelHeader
@@ -193,6 +196,12 @@ export function UpworkDashboardView({
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-3">
+                      <div className="w-20 shrink-0">
+                        <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-stone">
+                          {job.canonicalScore != null ? `${job.canonicalScore} fit` : 'Unscored'}
+                        </p>
+                        <OpsMeter value={job.canonicalScore ?? 0} max={100} tone={fitTone(job.canonicalScore)} className="mt-1" label={`Job fit ${job.canonicalScore ?? 0} of 100`} />
+                      </div>
                       <div className="text-right">
                         <p className="text-[12px] tabular-nums text-ink">
                           {job.connectsCost ? `${job.connectsCost} connects` : '—'}
