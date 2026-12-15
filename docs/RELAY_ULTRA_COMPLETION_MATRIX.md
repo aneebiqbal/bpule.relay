@@ -62,10 +62,25 @@ before sign-in.
 | `/leads` | **Done** — quiet next-action links, unified palette | `artifacts/ultra-batch1/leads-new.png` |
 | `/leads/[id]` | Present — unified palette, stage strip, ownership rail, tabs | `artifacts/ultra-batch2/unified-lead-detail.png` |
 
+## Batch 5 — Global consistency (applied)
+
+The authenticated app now shares one material language:
+
+- `.relay-app` remaps the legacy warm tokens (`bone`, `line`, `ink`, `graphite`,
+  `stone`, `orange`, `cobalt`, `status-*`) to the ops palette **inside the app
+  shell only**. The marketing site keeps its own identity.
+- `V4Panel`, `V4PanelHeader`, `V4StatStrip`, `V4Chip`, `V4Avatar`, `V4Empty` and
+  `V4Eyebrow` now delegate to the ops kit, so no page carries a competing
+  component system.
+- `OpsStatStrip` fills the last grid row, so a wrapped metric band never shows a
+  dead gray block.
+- Verified across 21 authenticated routes at 1440×900: **0 horizontal overflow,
+  0 page errors**.
+
 ## Route inventory
 
-Status: **Done** = recomposed + browser-verified in this pass; **Present** = works,
-needs the ops-kit/consistency pass; **Pending** = not yet started.
+Status: **Done** = recomposed + browser-verified; **Present** = works and is on
+the unified palette, composition pass pending; **Pending** = not yet started.
 
 | Route | Role | Purpose | State |
 |---|---|---|---|
@@ -73,28 +88,28 @@ needs the ops-kit/consistency pass; **Pending** = not yet started.
 | `/team` | Owner/Manager | Team command center | Present (transformed earlier) |
 | `/team/people` | Owner/Manager | People directory | Present (transformed earlier) |
 | `/team/[repId]` | Owner/Manager | Employee 360 | **Done** |
-| `/team/profiles` | Owner/Manager | Work Setup | Present |
-| `/team/profiles/[id]` | Owner/Manager | Profile 360 | Present |
-| `/team/quality` | Owner/Manager | Message review | Pending (filter-heavy, not master-detail) |
+| `/team/profiles` | Owner/Manager | Work Setup | **Done** |
+| `/team/profiles/[id]` | Owner/Manager | Profile 360 | **Done** |
+| `/team/quality` | Owner/Manager | Message review | **Done** |
 | `/team/performance` | Owner/Manager | Team performance | Pending |
 | `/team/tasks` | Owner/Manager | Team tasks | Pending |
 | `/team/groups` | Owner/Manager | Teams | Pending |
 | `/team/training` | Owner/Manager | Training review | Pending |
-| `/chats` | Rep/Manager | Communication workspace | Present (master-detail exists; old palette; composer lacks sending profile) |
-| `/leads` | Rep/Manager | Sales directory | Pending (bright primary button per row, filter-heavy) |
-| `/leads/[id]` | Rep/Manager | Lead detail | Pending |
+| `/chats` | Rep/Manager | Communication workspace | Present (master-detail; unified palette; composer needs a workspace identity) |
+| `/leads` | Rep/Manager | Sales directory | **Done** (quiet next actions, unified palette) |
+| `/leads/[id]` | Rep/Manager | Lead detail | Present (stage strip, ownership rail, tabs; unified palette) |
 | `/leads/new`, `/leads/import` | Rep/Manager | Lead creation | Pending |
-| `/opportunities` | Rep/Manager | Opportunity pipeline | Pending (duplicate dossiers, long list) |
+| `/opportunities` | Rep/Manager | Opportunity pipeline | Present (unified palette; duplicate dossiers remain a data issue) |
 | `/opportunities/[id]` | Rep/Manager | Opportunity detail | Pending |
 | `/prospect` | Rep/Manager | Prospect Analyzer | Pending |
 | `/upwork`, `/upwork/[id]`, `/upwork/new` | Rep/Manager | Upwork workspace | Pending |
-| `/tasks` | Rep/Manager | Execution workspace | Pending |
+| `/tasks` | Rep/Manager | Execution workspace | Present (unified palette) |
 | `/performance` | Rep | Rep performance | Pending |
 | `/reports`, `/reports/*` | Owner/Manager | Analytics | Pending |
-| `/admin` | Admin/Owner | Operational control center | Pending (defaults to Issues & Data reconciliation) |
+| `/admin` | Admin/Owner | Operational control center | **Done** (defaults to Organization overview) |
 | `/admin/*` | Admin/Owner | Admin sub-areas | Pending |
 | `/studio`, `/studio/*`, `/content*` | Rep/Manager | Studio & content | Pending |
-| `/settings`, `/account` | All | Personal settings | Pending |
+| `/settings`, `/account` | All | Personal settings | Present (unified palette) |
 | `/profile-intelligence` | Owner/Manager | Identity intelligence | Pending |
 | `/manage-profiles`, `/profiles` | Rep/Manager | Profile management | Pending |
 | `/facts`, `/archive`, `/notifications` | All | Supporting surfaces | Pending |
