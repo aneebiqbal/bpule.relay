@@ -247,7 +247,7 @@ export function QualityWorkspace({ initial }: { initial: QualityWorkspacePayload
             ) : data.rows.length === 0 ? (
               <OpsEmpty title="No messages match these filters" body="Widen the date range or clear a filter. Outbound drafts and logged sent messages appear here." />
             ) : (
-              <ul className="space-y-2">
+              <ul className="max-h-[68vh] space-y-2 overflow-y-auto pr-1">
                 {data.rows.map((row) => (
                   <li key={row.id}>
                     <button

@@ -85,26 +85,27 @@ the unified palette, composition pass pending; **Pending** = not yet started.
 
 | Route | Role | Purpose | State |
 |---|---|---|---|
-| `/dashboard` | Owner/Manager | Today execution workspace | Present (transformed earlier; dead space under Commercial progress) |
+| `/dashboard` (rep) | Rep | Daily command center | **Done** — progress ring + honest stats, filterable prioritized queue, manager-attention / coaching rail |
+| `/dashboard` (owner/manager) | Owner/Manager | Team brief | Present (transformed earlier) |
 | `/team` | Owner/Manager | Team command center | Present (transformed earlier) |
 | `/team/people` | Owner/Manager | People directory | Present (transformed earlier) |
 | `/team/[repId]` | Owner/Manager | Employee 360 | **Done** |
 | `/team/profiles` | Owner/Manager | Work Setup | **Done** |
 | `/team/profiles/[id]` | Owner/Manager | Profile 360 | **Done** |
-| `/team/quality` | Owner/Manager | Message review | **Done** |
+| `/team/quality` | Owner/Manager | Message review | **Done** — master-detail; queue bounded to an internal scroll |
 | `/team/performance` | Owner/Manager | Team performance | Pending |
 | `/team/tasks` | Owner/Manager | Team tasks | Pending |
 | `/team/groups` | Owner/Manager | Teams | Pending |
 | `/team/training` | Owner/Manager | Training review | Pending |
-| `/chats` | Rep/Manager | Communication workspace | Present (master-detail; unified palette; composer needs a workspace identity) |
+| `/chats` | Rep/Manager | Communication workspace | **Done** — three regions; composer now offers the rep's operable sending profiles and persists the choice |
 | `/leads` | Rep/Manager | Sales directory | **Done** (quiet next actions, unified palette) |
-| `/leads/[id]` | Rep/Manager | Lead detail | Present (stage strip, ownership rail, tabs; unified palette) |
+| `/leads/[id]` | Rep/Manager | Lead detail | **Done** — history behind disclosure (page 12,874px → 2,598px); empty sender recommendation removed |
 | `/leads/new`, `/leads/import` | Rep/Manager | Lead creation | Pending |
 | `/opportunities` | Rep/Manager | Opportunity pipeline | Present (unified palette; duplicate dossiers remain a data issue) |
 | `/opportunities/[id]` | Rep/Manager | Opportunity detail | Pending |
-| `/prospect` | Rep/Manager | Prospect Analyzer | Pending |
-| `/upwork`, `/upwork/[id]`, `/upwork/new` | Rep/Manager | Upwork workspace | Pending |
-| `/tasks` | Rep/Manager | Execution workspace | Present (unified palette) |
+| `/prospect` | Rep/Manager | Prospect Analyzer | Present — flow verified end to end (input → decision → evidence → sender match → action); extracted fact vs Relay interpretation distinguished |
+| `/upwork`, `/upwork/[id]`, `/upwork/new` | Rep/Manager | Upwork workspace | Present — job dashboard densified with a stat band and a canonical fit meter per row |
+| `/tasks` | Rep/Manager | Execution workspace | **Done** — filter disclosure, profile context on rows |
 | `/performance` | Rep | Rep performance | Pending |
 | `/reports`, `/reports/*` | Owner/Manager | Analytics | Pending |
 | `/admin` | Admin/Owner | Operational control center | **Done** (defaults to Organization overview) |
@@ -123,17 +124,55 @@ the unified palette, composition pass pending; **Pending** = not yet started.
 
 1. `release-manifest.json` is stale (`7e2dc40d`, `deploymentSha: null`) and cannot
    certify production. Production SHA is read from `/api/version` instead.
-2. Chats still shows "No sending profile" when neither the lead nor the viewer has
-   an executable profile; the fallback resolves the rep's profile, but a manager
-   viewing the org with an unassigned lead has nothing to fall back to. A profile
-   selector in the composer is the remaining fix.
-3. `/opportunities` still lists four distinct "Acme Checkout …" companies with the
+2. `/opportunities` still lists four distinct "Acme Checkout …" companies with the
    same discovery title. The company is now the primary line, so they are
    distinguishable; the underlying discovery title is not deduplicated.
-4. `/tasks` duplicate-looking rows are distinct tasks; the profile context is now
+3. `/tasks` duplicate-looking rows are distinct tasks; the profile context is now
    shown so they are distinguishable.
 
 ## Resolved this cycle
+
+### Rep Dashboard — recomposed as a daily command center
+
+- The first viewport now answers what to do, which profile is operating, who is
+  waiting and what is done: a target ring + a divided stat band (client replies,
+  follow-ups, overdue, recorded activity), one filterable prioritized queue, and a
+  context rail (manager attention, coaching, signals, drafts, Upwork).
+- The separate next-action banner is removed — the top recommendation is no longer
+  repeated above the queue, in "Important client replies" and in the queue itself.
+- Check-in state is reported apart from recorded activity (`Recorded today · N
+  manual · M system`).
+- Profile switching moved into the header; the "Today by profile" breakdown and the
+  access-confirmation flow remain.
+
+### Chats
+
+- The composer offers the profiles the rep can actually operate and persists the
+  choice on the lead (`/api/leads/[id]/sender-profiles`), replacing "No sending
+  profile → Assign profile" with a real selector. The honest empty state remains
+  when the rep has no operable profile.
+- The right rail states the lead's channel identity alongside stage, score and
+  intent.
+
+### Lead Detail
+
+- The Overview rendered all 104 history entries open (12,874px page). History is now
+  behind its disclosure — the page is ~2,600px and the latest conversation and next
+  action lead.
+- "Another sender is a stronger match" at 0% vs 0% is no longer shown; the banner
+  requires a genuinely higher best match.
+
+### Upwork
+
+- The five KPI cards are now one divided stat band; every job row carries a
+  canonical fit meter so the pipeline reads as a comparison.
+
+### Quality
+
+- The message queue is bounded to an internal scroll instead of growing the page to
+  ~7,900px.
+
+### Earlier in this cycle
 
 - `/dashboard` dead gray block under "Commercial progress" — `OpsStatStrip` now
   spans the last item across the wrapped row.
