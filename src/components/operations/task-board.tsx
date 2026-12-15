@@ -204,7 +204,7 @@ export function TaskBoard({
                         <span className="min-w-0">
                           <span className="block truncate text-[13px] font-medium text-ink">{task.title}</span>
                           <span className="block truncate text-[12px] text-graphite">
-                            {[group !== 'rep' ? repName.get(task.assigneeRepId) : null, task.companyName, task.reason].filter(Boolean).join(' · ')}
+                            {[group !== 'rep' ? repName.get(task.assigneeRepId) : null, task.profileName, task.companyName, task.reason].filter(Boolean).join(' · ')}
                           </span>
                         </span>
                         <span className="hidden text-[12px] text-graphite sm:block">

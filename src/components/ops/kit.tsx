@@ -211,7 +211,8 @@ export function OpsStatStrip({
         style={{ '--ops-stat-cols': cols } as CSSProperties}
         className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-ops-line ring-1 ring-ops-line sm:grid-cols-[repeat(var(--ops-stat-cols),minmax(0,1fr))]"
       >
-        {items.map((item) => {
+        {items.map((item, index) => {
+          const span = index === items.length - 1 && remainder > 0 ? remainder + 1 : 1
           const body = (
             <>
               <p className="truncate text-[11px] text-ops-graphite">{item.label}</p>
@@ -254,6 +255,7 @@ export function OpsStatStrip({
                 aria-label={`${item.label}: ${typeof item.value === 'string' || typeof item.value === 'number' ? item.value : ''}`}
                 title={item.definition}
                 className={shell}
+                style={span > 1 ? { gridColumn: `span ${span}` } : undefined}
               >
                 {body}
               </Link>
@@ -267,6 +269,7 @@ export function OpsStatStrip({
                   onClick={item.onClick}
                   title={item.definition}
                   className="block w-full px-4 py-3 text-left transition-colors hover:bg-ops-surface-2"
+                  style={span > 1 ? { gridColumn: `span ${span}` } : undefined}
                 >
                   {body}
                 </button>
@@ -274,7 +277,13 @@ export function OpsStatStrip({
             )
           }
           return (
-            <div key={item.key} role="listitem" title={item.definition} className={shell}>
+            <div
+              key={item.key}
+              role="listitem"
+              title={item.definition}
+              className={shell}
+              style={span > 1 ? { gridColumn: `span ${span}` } : undefined}
+            >
               {body}
             </div>
           )
