@@ -10,7 +10,7 @@
  */
 import Link from 'next/link'
 import { useState } from 'react'
-import { V4Chip, V4Empty, V4Panel, V4PanelHeader } from '@/components/v4/primitives'
+import { OpsChip, OpsEmpty, OpsPanel, OpsPanelHeader, OpsSegmented, type OpsTone } from '@/components/ops/kit'
 import { ManagerFeedbackReview } from '@/components/manager/feedback-review'
 import type { ManagerFeedbackItem } from '@/lib/relay/feedback'
 import type { TrainingProgressRow } from '@/lib/training/service'
@@ -29,7 +29,7 @@ const STATUS_LABEL: Record<TrainingProgressRow['status'], string> = {
   needs_coaching: 'Needs coaching',
 }
 
-const STATUS_TONE: Record<TrainingProgressRow['status'], 'neutral' | 'warning' | 'success' | 'danger'> = {
+const STATUS_TONE: Record<TrainingProgressRow['status'], OpsTone> = {
   not_started: 'neutral',
   in_progress: 'neutral',
   submitted: 'warning',
@@ -62,52 +62,33 @@ export function RepQuality({
   const summary = trainingSummary(training)
 
   return (
-    <div className="space-y-5">
-      <V4Panel>
-        <V4PanelHeader
+    <div className="space-y-4">
+      <OpsPanel>
+        <OpsPanelHeader
           eyebrow="Quality"
           title={`${repName} — flags, reviews & coaching`}
           hint="Human-preference signals and their reviews. Outcomes stay with the lead."
           action={
-            <div className="flex rounded-lg border border-line bg-bone p-0.5" role="group" aria-label="Quality section">
-              <button
-                type="button"
-                aria-pressed={tab === 'flags'}
-                onClick={() => setTab('flags')}
-                className={
-                  tab === 'flags'
-                    ? 'rounded-md bg-bone px-2.5 py-1 text-[11px] font-medium text-ink shadow-sm'
-                    : 'rounded-md px-2.5 py-1 text-[11px] font-medium text-graphite hover:text-ink'
-                }
-              >
-                Flags {feedback.length}
-              </button>
-              <button
-                type="button"
-                aria-pressed={tab === 'training'}
-                onClick={() => setTab('training')}
-                className={
-                  tab === 'training'
-                    ? 'rounded-md bg-bone px-2.5 py-1 text-[11px] font-medium text-ink shadow-sm'
-                    : 'rounded-md px-2.5 py-1 text-[11px] font-medium text-graphite hover:text-ink'
-                }
-              >
-                Training {summary.passed}/{summary.total || 0}
-              </button>
-            </div>
+            <OpsSegmented
+              size="sm"
+              label="Quality section"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: 'flags', label: `Flags ${feedback.length}` },
+                { value: 'training', label: `Training ${summary.passed}/${summary.total || 0}` },
+              ]}
+            />
           }
         />
 
         {tab === 'flags' ? (
           <div className="mt-4">
             {feedback.length === 0 ? (
-              <V4Empty
-                title="No weak-message flags"
-                body="Flags raised by this person or their manager appear here for review."
-              />
+              <OpsEmpty title="No weak-message flags" body="Flags raised by this person or their manager appear here for review." />
             ) : (
               <>
-                <p className="mb-3 text-[12px] text-stone">
+                <p className="mb-3 text-[12px] text-ops-stone">
                   {open} awaiting review · {feedback.length - open} reviewed
                 </p>
                 <ManagerFeedbackReview items={feedback} />
@@ -116,65 +97,73 @@ export function RepQuality({
           </div>
         ) : (
           <div className="mt-4 space-y-4">
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl bg-bone p-3 ring-1 ring-line/70">
-                <dt className="text-[10px] uppercase tracking-[0.12em] text-stone">Exercises</dt>
-                <dd className="mt-1 text-[18px] tabular-nums text-ink">{summary.total}</dd>
-              </div>
-              <div className="rounded-xl bg-bone p-3 ring-1 ring-line/70">
-                <dt className="text-[10px] uppercase tracking-[0.12em] text-stone">Passed</dt>
-                <dd className="mt-1 text-[18px] tabular-nums text-status-success">{summary.passed}</dd>
-              </div>
-              <div className="rounded-xl bg-bone p-3 ring-1 ring-line/70">
-                <dt className="text-[10px] uppercase tracking-[0.12em] text-stone">Awaiting review</dt>
-                <dd className="mt-1 text-[18px] tabular-nums text-status-warning">{summary.submitted}</dd>
-              </div>
-              <div className="rounded-xl bg-bone p-3 ring-1 ring-line/70">
-                <dt className="text-[10px] uppercase tracking-[0.12em] text-stone">Needs coaching</dt>
-                <dd className="mt-1 text-[18px] tabular-nums text-status-danger">{summary.needsCoaching}</dd>
-              </div>
+            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                { label: 'Exercises', value: summary.total, tone: 'neutral' as OpsTone },
+                { label: 'Passed', value: summary.passed, tone: 'success' as OpsTone },
+                { label: 'Awaiting review', value: summary.submitted, tone: 'warning' as OpsTone },
+                { label: 'Needs coaching', value: summary.needsCoaching, tone: 'danger' as OpsTone },
+              ].map((item) => (
+                <div key={item.label} className="rounded-xl bg-ops-surface px-3 py-2.5 ring-1 ring-ops-line">
+                  <dt className="text-[10px] uppercase tracking-[0.12em] text-ops-stone">{item.label}</dt>
+                  <dd
+                    className={
+                      'mt-1 text-[18px] font-medium tabular-nums ' +
+                      (item.tone === 'success'
+                        ? 'text-ops-success'
+                        : item.tone === 'warning'
+                          ? 'text-ops-warning'
+                          : item.tone === 'danger'
+                            ? 'text-ops-danger'
+                            : 'text-ops-ink')
+                    }
+                  >
+                    {item.value}
+                  </dd>
+                </div>
+              ))}
             </dl>
 
             {training.length === 0 ? (
-              <V4Empty title="No training progress" body="This person has not started the onboarding curriculum." />
+              <OpsEmpty title="No training progress" body="This person has not started the onboarding curriculum." />
             ) : (
-              <ul className="divide-y divide-line/70 overflow-hidden rounded-lg border border-line">
+              <ul className="divide-y divide-ops-line/70 overflow-hidden rounded-lg bg-ops-surface ring-1 ring-ops-line">
                 {training.map((row) => (
                   <li key={row.exerciseId} className="flex items-center justify-between gap-3 px-3 py-2 text-[12px]">
-                    <span className="truncate text-ink">{row.exerciseId}</span>
-                    <V4Chip tone={STATUS_TONE[row.status]}>{STATUS_LABEL[row.status]}</V4Chip>
+                    <span className="truncate text-ops-ink">{row.exerciseId}</span>
+                    <OpsChip tone={STATUS_TONE[row.status]}>{STATUS_LABEL[row.status]}</OpsChip>
                   </li>
                 ))}
               </ul>
             )}
-            <Link href="/team/training" className="inline-flex text-[12px] font-medium text-graphite hover:text-ink">
+            <Link href="/team/training" className="inline-flex text-[12px] font-medium text-ops-graphite hover:text-ops-ink">
               Open training review →
             </Link>
           </div>
         )}
-      </V4Panel>
+      </OpsPanel>
 
-      <V4Panel>
-        <V4PanelHeader
+      <OpsPanel>
+        <OpsPanelHeader
           eyebrow="Corrections"
           title="Learned communication preferences"
           hint="Recorded from approved alternatives. Advisory writing guidance only."
         />
         {corrections.length === 0 ? (
           <div className="mt-3">
-            <V4Empty title="No corrections recorded" body="Approved feedback with a preference becomes guidance here." />
+            <OpsEmpty title="No corrections recorded" body="Approved feedback with a preference becomes guidance here." />
           </div>
         ) : (
           <ul className="mt-3 space-y-2">
             {corrections.map((row) => (
-              <li key={row.id} className="rounded-xl border border-line/70 bg-bone p-3">
-                <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">{row.categoryLabel}</p>
-                <p className="mt-1 whitespace-pre-wrap text-[12px] text-graphite">{row.preference}</p>
+              <li key={row.id} className="rounded-xl bg-ops-surface p-3 ring-1 ring-ops-line">
+                <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-ops-stone">{row.categoryLabel}</p>
+                <p className="mt-1 whitespace-pre-wrap text-[12px] text-ops-graphite">{row.preference}</p>
               </li>
             ))}
           </ul>
         )}
-      </V4Panel>
+      </OpsPanel>
     </div>
   )
 }

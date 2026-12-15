@@ -1,4 +1,5 @@
 import type { DbClient } from '@/lib/db/types'
+import { personNameFromProfile } from '@/lib/profiles/person-name'
 /**
  * Rep 360 (Phase 8.2–8.7) — header + overview assembly. Tabs load their own
  * data (leads / tasks / conversations / activity / performance) so the page
@@ -16,6 +17,10 @@ export interface RepIdentity {
   title: string | null
   channel: string | null
   profileId: string | null
+  /** Canonical professional-identity key — one person, several channels. */
+  personKey: string | null
+  /** The professional identity's display name (never a channel label). */
+  personName: string | null
 }
 
 export interface RepBasics {
@@ -23,7 +28,14 @@ export interface RepBasics {
   name: string
   repRole: string | null
   teams: Array<{ id: string; name: string }>
+  /** One entry per channel account. */
   identities: RepIdentity[]
+  /** One entry per professional identity, with its channels grouped. */
+  professionalIdentities: Array<{
+    personKey: string
+    name: string
+    channels: RepIdentity[]
+  }>
 }
 
 export async function loadRepBasics(
@@ -65,24 +77,78 @@ export async function loadRepBasics(
   }
 
   const identityIds = (assignmentRes.data ?? []).map((a: { revenue_identity_id: string }) => a.revenue_identity_id)
-  const identities: { id: string; name: string; title: string | null; channel: string | null; profileId: string | null }[] = []
+  const identities: RepIdentity[] = []
   if (identityIds.length > 0) {
     const { data: identityRows } = await client
       .from('revenue_identities')
       .select('id, identity_name, title, channel, profile_id')
       .in('id', identityIds)
-    identities.push(
-      ...(identityRows ?? []).map((i: { id: string; identity_name: string; title: string | null; channel: string | null; profile_id: string | null }) => ({
-        id: i.id,
-        name: i.identity_name,
-        title: i.title,
-        channel: i.channel,
-        profileId: i.profile_id,
-      })),
+    const rows = (identityRows ?? []) as Array<{
+      id: string
+      identity_name: string
+      title: string | null
+      channel: string | null
+      profile_id: string | null
+    }>
+    const profileIdsNeeded = [...new Set(rows.map((row) => row.profile_id).filter((id): id is string => Boolean(id)))]
+    const { data: profileRows } = profileIdsNeeded.length
+      ? await client
+          .from('profiles')
+          .select('id, display_name, full_name, label, person_id')
+          .in('id', profileIdsNeeded)
+      : { data: [] as Array<Record<string, unknown>> }
+    const profileById = new Map(
+      ((profileRows ?? []) as Array<Record<string, unknown>>).map((row) => [
+        row.id as string,
+        {
+          name: personNameFromProfile(row),
+          personKey: (row.person_id as string | null) ?? (row.id as string),
+        },
+      ]),
     )
+    for (const row of rows) {
+      const profile = row.profile_id ? profileById.get(row.profile_id) : undefined
+      identities.push({
+        id: row.id,
+        name: row.identity_name,
+        title: row.title,
+        channel: row.channel,
+        profileId: row.profile_id,
+        personKey: profile?.personKey ?? row.profile_id,
+        personName: profile?.name ?? row.identity_name,
+      })
+    }
   }
 
-  return { id: rep.id, name: rep.name, repRole: rep.role, teams, identities }
+  // `identity_assignments` is the legacy read. When it is empty the canonical
+  // operating plan (seats + coverage) is the truth, so the header and the
+  // Profiles tab cannot disagree about who this person works as.
+  if (identities.length === 0) {
+    const { loadRepOperatingPlan } = await import('@/lib/operations/rep-operating-plan')
+    const plan = await loadRepOperatingPlan(client, { orgId: auth.orgId, repId, repName: rep.name }).catch(() => null)
+    for (const row of plan?.responsibilities ?? []) {
+      identities.push({
+        id: row.identityId,
+        name: row.identityName,
+        title: null,
+        channel: row.channel,
+        profileId: row.profileId,
+        personKey: row.personKey,
+        personName: row.personName,
+      })
+    }
+  }
+
+  const byPerson = new Map<string, { personKey: string; name: string; channels: RepIdentity[] }>()
+  for (const identity of identities) {
+    const key = identity.personKey ?? identity.id
+    const entry = byPerson.get(key) ?? { personKey: key, name: identity.personName ?? identity.name, channels: [] }
+    entry.channels.push(identity)
+    byPerson.set(key, entry)
+  }
+  const professionalIdentities = [...byPerson.values()].sort((a, b) => a.name.localeCompare(b.name))
+
+  return { id: rep.id, name: rep.name, repRole: rep.role, teams, identities, professionalIdentities }
 }
 
 export interface RepAttentionItem {

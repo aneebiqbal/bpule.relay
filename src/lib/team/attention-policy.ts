@@ -45,6 +45,8 @@ export interface ManagerRepSnapshot {
   meetings: number
   wins: number
   targetPct: number
+  /** True only when a canonical daily target exists. */
+  hasTarget?: boolean
   /** Canonical daily target sum; undefined when no target data was loaded. */
   totalTarget?: number
   /** Oldest reply age in hours when known; null if unknown / none. */
