@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { SlidersHorizontal } from 'lucide-react'
 import { cn } from 'cn'
 import { Drawer } from '@/components/ui/drawer'
 import { PageHeader } from '@/components/ui/page-header'
@@ -145,6 +146,7 @@ export function TaskWorkspaceView({
   const [assignOpen, setAssignOpen] = useState(false)
   const [assignDefaultRep, setAssignDefaultRep] = useState<string | undefined>()
   const [templatesOpen, setTemplatesOpen] = useState(false)
+  const [showFilters, setShowFilters] = useState(false)
 
   const viewParam = searchParams.get('view')
   const openTaskId = searchParams.get('task')
@@ -335,6 +337,21 @@ export function TaskWorkspaceView({
 
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-expanded={showFilters}
+            onClick={() => setShowFilters((value) => !value)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-ops-surface px-2.5 py-1.5 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line transition-colors hover:bg-ops-surface-2"
+          >
+            <SlidersHorizontal className="size-3.5" aria-hidden />
+            Filters{chips.length > 0 ? ` · ${chips.length}` : ''}
+          </button>
+          <span className="text-[12px] text-ops-stone">
+            {filtered.length} of {tasks.length} tasks
+          </span>
+        </div>
+        {showFilters ? (
+        <div className="flex flex-wrap items-center gap-2">
           {showAssignee ? (
             <FilterSelect
               label="Assignee"
@@ -414,6 +431,7 @@ export function TaskWorkspaceView({
             />
           </label>
         </div>
+        ) : null}
         {chips.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5" aria-label="Active filters">
             {chips.map((chip) => (
