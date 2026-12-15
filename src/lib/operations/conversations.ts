@@ -148,21 +148,23 @@ export async function loadConversationIntents(
   const out = new Map<string, ConversationIntent>()
   if (leadIds.length === 0) return out
   const wanted = new Set(leadIds)
-  // One bounded read for the whole organization rather than one query per lead
-  // chunk: the candidate set can be thousands of leads, and only threads with
-  // an inbound message can be silent. `resolveConversationIntent` needs every
-  // inbound message oldest-first, so rows are ordered in SQL.
-  const { data, error } = await client
-    .from('messages')
-    .select('lead_id, sent_text, sent_at')
-    .eq('organization_id', orgId)
-    .eq('direction', 'inbound')
-    .not('sent_at', 'is', null)
-    .order('sent_at', { ascending: true })
-    .limit(20000)
-  if (error) throw error
+  // Scoped to the candidate leads, in chunks (never one query per lead, never
+  // an org-wide body scan). `resolveConversationIntent` needs every inbound
+  // message oldest-first, so rows are ordered before the sticky resolution.
+  const rows = await chunkedIn<{ lead_id: string; sent_text: string | null; sent_at: string | null }>(
+    leadIds,
+    (chunk) =>
+      client
+        .from('messages')
+        .select('lead_id, sent_text, sent_at')
+        .eq('organization_id', orgId)
+        .in('lead_id', chunk)
+        .eq('direction', 'inbound')
+        .not('sent_at', 'is', null)
+        .order('sent_at', { ascending: true }),
+  )
   const byLead = new Map<string, string[]>()
-  for (const row of (data ?? []) as Array<{ lead_id: string; sent_text: string | null; sent_at: string | null }>) {
+  for (const row of rows) {
     if (!wanted.has(row.lead_id)) continue
     const text = (row.sent_text ?? '').trim()
     if (!text) continue
