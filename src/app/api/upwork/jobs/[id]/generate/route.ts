@@ -56,7 +56,7 @@ export async function POST(
     return NextResponse.json({ error: 'Job id must be a UUID.' }, { status: 400 })
   }
 
-  let body: { profileId?: string; proofId?: string; generationMode?: 'standard' | 'premium'; repId?: string }
+  let body: { profileId?: string; proofId?: string; generationMode?: 'standard' | 'premium'; repId?: string; instruction?: string; approach?: string }
   try {
     body = await request.json()
   } catch {
@@ -64,6 +64,11 @@ export async function POST(
   }
 
   const generationMode = body.generationMode === 'premium' ? 'premium' : 'standard'
+  // Revenue OS instruction: an optional, rep-authored editing direction
+  // ("shorter", "more technical", "answer screening questions"). It never
+  // overrides the ground rules; it shapes the pass.
+  const instruction = typeof body.instruction === 'string' ? body.instruction.trim().slice(0, 400) : ''
+  const approach = typeof body.approach === 'string' ? body.approach.trim().slice(0, 200) : ''
 
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
@@ -464,13 +469,20 @@ export async function POST(
     ? `\n## PREMIUM MODE\n- Reason about the client's underlying problem before writing, not just the stated requirements.\n- Choose the strongest evidence for THIS job, not the item with the most metadata.\n- Draft two candidate openings, keep the stronger one, delete the other.\n- Use the sender's canonical voice; do not flatten it toward a house style.\n`
     : ''
 
+  const instructionBrief = instruction
+    ? `\n## REP EDIT DIRECTION\n${instruction}\n- Apply this direction without weakening any ground rule above. Keep every fact grounded in the profile or the proof block.`
+    : ''
+  const approachBrief = approach
+    ? `\n## COMMUNICATION APPROACH\n${approach}\n- Write in this register while staying specific to this job and this client.`
+    : ''
+
   // Runtime V3 handles provider routing: OpenCode Go → Groq → GPT → LongCat
   let best: ProposalResult | null = null
 
   try {
     const result = await generate<ProposalResult>({
       task: 'DEEP_WRITING',
-      system: systemPrompt + premiumBrief,
+      system: systemPrompt + premiumBrief + instructionBrief + approachBrief,
       user: userPrompt,
       schema: schema as unknown as Record<string, unknown>,
       maxTokens: generationMode === 'premium' ? 2048 : 1536,
