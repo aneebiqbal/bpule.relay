@@ -13,7 +13,6 @@ import type { RelayTodayAction } from '@/lib/tasks/relay-today-action'
 import type { RelayTaskKind } from '@/lib/domain/types'
 import type { RepWorkspaceData } from '@/lib/rep-home/rep-workspace-data'
 import { V4RepHome } from '@/components/v4/v4-rep-home'
-import { NextActionBanner } from '@/components/execution/next-action-banner'
 import { V4ManagerHome } from '@/components/v4/v4-manager-home'
 import { AdminDashboard } from '@/components/admin/admin-dashboard'
 import { loadAdminDashboard } from '@/lib/admin/load-admin-dashboard'
@@ -111,8 +110,7 @@ export default async function TodayPage({
 
   return (
     <Suspense fallback={<DashboardShellSkeleton />}>
-      <div className="space-y-6">
-        <NextActionBanner />
+      <div className="space-y-5">
         <V4RepHome
           data={repData}
           role={user.rep.role}

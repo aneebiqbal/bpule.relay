@@ -350,18 +350,21 @@ describe('REP_SURFACE render', () => {
       createElement(V4RepHome, { data, role: 'rep', greeting: 'morning', now: NOW }),
     )
     for (const label of [
-      'Assigned profiles',
-      'Assigned channels',
-      'Today&#x27;s targets',
-      'Completed activities',
-      'Remaining work',
+      'Daily target',
       'Client replies',
-      'Overdue tasks',
-      'Opportunities',
+      'Follow-ups due',
+      'Overdue',
+      'Recorded today',
+      'Do this next',
+      'Needs your manager',
+      'Feedback &amp; learning',
+      'Manager-assigned work',
+      'Today by profile',
+      'Progress over time',
     ]) {
       expect(html).toContain(label)
     }
-    expect(html).toContain('Important client replies')
+    expect(html).toContain('client waiting')
     expect(html).toContain('Client replied')
     expect(html).toContain('Manager task')
     // Completed work is labelled manual vs system, never merged.
