@@ -1,9 +1,9 @@
 # Relay Ultra — completion matrix
 
-Baseline: `main` `641f93b0` (2026-12-15).
-Production `https://relay.bpulse.dev` — **`641f93b0030ef1a9b06376d8a3210023e425f518`**
-from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-15T15:53:38Z`).
-Deploy Relay run `49581337562` completed successfully; local `main` and production
+Baseline: `main` `62e9feae` (2026-12-15).
+Production `https://relay.bpulse.dev` — **`62e9feae55264b74f6238eb829159b1a7bd262c6`**
+from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-15T21:24:40Z`).
+Deploy Relay run `49650566496` completed successfully; local `main` and production
 are the same commit.
 
 Local acceptance environment: disposable `relay_staging_local` schema +
@@ -144,6 +144,14 @@ the unified palette, composition pass pending; **Pending** = not yet started.
   grants `relay_app` / `relay_service` on the auth schema.
 - Employee metric contradictions — one Inbox authority, target-only attainment,
   grouped professional identities.
+- Opportunity shortlist led with a shared title — the company is now primary.
+- Task rows showed only "Urgency: urgent" — profile/company context is shown in
+  both the board and the assignment table.
+- Tasks filter bar — six always-visible selects are now behind a Filters
+  disclosure carrying the active count.
+- Opportunities — population strip (open/urgent/qualified/converted/high
+  confidence) and a real intent distribution.
+- Lead Detail — ranked-sender technical list collapsed behind disclosure.
 
 ## Next batches
 
