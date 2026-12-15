@@ -1,9 +1,10 @@
 # Relay Ultra — completion matrix
 
-Baseline: `main` `be1d8e65` (2026-12-15).
-Production `https://relay.bpulse.dev` — **`7126a30694e694e408403398c97c72b075811b29`**
-from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-15T13:16:01Z`).
-Local `main` is ahead by the Ultra batches; deployment remains owner-gated.
+Baseline: `main` `641f93b0` (2026-12-15).
+Production `https://relay.bpulse.dev` — **`641f93b0030ef1a9b06376d8a3210023e425f518`**
+from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-15T15:53:38Z`).
+Deploy Relay run `49581337562` completed successfully; local `main` and production
+are the same commit.
 
 Local acceptance environment: disposable `relay_staging_local` schema +
 `relay_local_mac` dev database, canonical live fixtures
