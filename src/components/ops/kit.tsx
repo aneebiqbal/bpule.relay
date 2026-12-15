@@ -201,12 +201,14 @@ export function OpsStatStrip({
   columns?: number
   label?: string
 }) {
+  const cols = Math.min(items.length, columns ?? items.length)
+  const remainder = items.length % cols === 0 ? 0 : cols - (items.length % cols)
   return (
     <div>
       {label && <p className="sr-only">{label}</p>}
       <div
         role="list"
-        style={{ '--ops-stat-cols': Math.min(items.length, columns ?? items.length) } as CSSProperties}
+        style={{ '--ops-stat-cols': cols } as CSSProperties}
         className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-ops-line ring-1 ring-ops-line sm:grid-cols-[repeat(var(--ops-stat-cols),minmax(0,1fr))]"
       >
         {items.map((item) => {
@@ -277,6 +279,9 @@ export function OpsStatStrip({
             </div>
           )
         })}
+        {Array.from({ length: remainder }).map((_, index) => (
+          <div key={`ops-stat-filler-${index}`} aria-hidden className="bg-ops-surface" />
+        ))}
       </div>
     </div>
   )

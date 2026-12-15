@@ -116,7 +116,7 @@ export function PriorityBadge({ priority }: { priority: LeadPriority }) {
 export function StageText({ stage }: { stage: PipelineStage }) {
   const dot = STAGE_DOT[stage]
   return (
-    <span className="inline-flex items-center gap-1.5 text-[13px] text-ink">
+    <span className="inline-flex items-center gap-1.5 text-[13px] text-ops-ink">
       <span className={cn('size-1.5 shrink-0 rounded-full', dot)} aria-hidden />
       {STAGE_LABELS[stage]}
     </span>
@@ -127,8 +127,8 @@ const STAGE_DOT: Record<PipelineStage, string> = {
   to_contact: 'bg-stone',
   observe: 'bg-status-warning',
   waiting: 'bg-cobalt',
-  follow_up_due: 'bg-orange',
-  needs_reply: 'bg-orange',
+  follow_up_due: 'bg-ops-accent',
+  needs_reply: 'bg-ops-accent',
   done: 'bg-status-success',
   cold: 'bg-status-warning',
 }
@@ -136,7 +136,7 @@ const STAGE_DOT: Record<PipelineStage, string> = {
 export function PriorityText({ priority }: { priority: LeadPriority }) {
   const tone = PRIORITY_TEXT_TONE[priority]
   return (
-    <span className="inline-flex items-center gap-1.5 text-[13px] text-ink">
+    <span className="inline-flex items-center gap-1.5 text-[13px] text-ops-ink">
       <span className={cn('size-1.5 shrink-0 rounded-full', tone)} aria-hidden />
       {LEAD_PRIORITY_LABELS[priority]}
     </span>
@@ -152,16 +152,16 @@ const PRIORITY_TEXT_TONE: Record<LeadPriority, string> = {
 
 export function IntentBadge({ lead }: { lead: LeadRow }) {
   const level = leadIntentLevel(lead)
-  if (!level) return <span className="text-[13px] text-stone">—</span>
+  if (!level) return <span className="text-[13px] text-ops-stone">—</span>
   return <StatusBadge status={level} variant={INTENT_VARIANT[level]} />
 }
 
 /** Profile attribution is never hidden and never guessed (BUG-24/29/30). */
 export function ProfileCell({ lead }: { lead: LeadRow }) {
   if (!lead.senderProfileName) {
-    return <span className="text-[13px] font-medium text-status-warning">Not assigned</span>
+    return <span className="text-[13px] font-medium text-ops-warning">Not assigned</span>
   }
-  return <span className="block truncate text-[13px] text-ink">{lead.senderProfileName}</span>
+  return <span className="block truncate text-[13px] text-ops-ink">{lead.senderProfileName}</span>
 }
 
 function NextActionCell({ lead, from }: { lead: LeadRow; from?: string | null }) {
@@ -170,7 +170,7 @@ function NextActionCell({ lead, from }: { lead: LeadRow; from?: string | null })
     <Link
       href={action.href}
       onClick={(event) => event.stopPropagation()}
-      className="inline-flex items-center gap-1 rounded-md bg-orange px-2.5 py-1 text-[12px] font-medium text-on-orange transition-colors hover:bg-orange-dark active:scale-[0.98]"
+      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] font-medium text-ops-cobalt transition-colors hover:bg-ops-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ops-accent/40"
     >
       {action.label}
       <ArrowRight className="size-3" aria-hidden="true" />
@@ -180,9 +180,9 @@ function NextActionCell({ lead, from }: { lead: LeadRow; from?: string | null })
 
 function DueCell({ lead, now }: { lead: LeadRow; now: number }) {
   const due = leadDue(lead, now)
-  if (!due) return <span className="text-[13px] text-stone">—</span>
+  if (!due) return <span className="text-[13px] text-ops-stone">—</span>
   return (
-    <span className={cn('text-[13px]', due.overdue ? 'font-medium text-status-danger' : 'text-graphite')}>
+    <span className={cn('text-[13px]', due.overdue ? 'font-medium text-ops-danger' : 'text-ops-graphite')}>
       {due.label}
     </span>
   )
@@ -221,7 +221,7 @@ function LeadRowMenu({
   }, [open])
 
   const item =
-    'flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] text-ink transition-colors hover:bg-bone-raised'
+    'flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] text-ops-ink transition-colors hover:bg-ops-surface-2'
 
   return (
     <div className="relative" ref={ref}>
@@ -234,7 +234,7 @@ function LeadRowMenu({
           event.stopPropagation()
           setOpen((value) => !value)
         }}
-        className="rounded-md p-1.5 text-stone transition-colors hover:bg-bone-raised hover:text-ink"
+        className="rounded-md p-1.5 text-ops-stone transition-colors hover:bg-ops-surface-2 hover:text-ops-ink"
       >
         <Ellipsis className="size-4" aria-hidden="true" />
       </button>
@@ -242,7 +242,7 @@ function LeadRowMenu({
       {open ? (
         <div
           role="menu"
-          className="absolute right-0 top-full z-30 mt-1 w-48 overflow-hidden rounded-lg border border-line bg-bone py-1 shadow-lg"
+          className="absolute right-0 top-full z-30 mt-1 w-48 overflow-hidden rounded-lg border border-ops-line bg-ops-surface py-1 shadow-lg"
         >
           <Link href={`/leads/${lead.id}`} role="menuitem" className={item} onClick={(event) => event.stopPropagation()}>
             Open
@@ -359,25 +359,25 @@ function AssignTaskDialog({
       aria-modal="true"
       aria-label="Assign task"
       tabIndex={-1}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ops-ink/40 p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md space-y-3 rounded-xl border border-line bg-bone p-4"
+        className="w-full max-w-md space-y-3 rounded-xl border border-ops-line bg-ops-surface p-4"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-[15px] font-medium text-ink">Assign task</h2>
+          <h2 className="text-[15px] font-medium text-ops-ink">Assign task</h2>
           <button
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="rounded-md p-1 text-stone transition-colors hover:text-ink"
+            className="rounded-md p-1 text-ops-stone transition-colors hover:text-ops-ink"
           >
             <X className="size-4" aria-hidden="true" />
           </button>
         </div>
-        <p className="text-[12px] text-graphite">
+        <p className="text-[12px] text-ops-graphite">
           {leads.length === 1
             ? `${leads[0].contactName ?? 'This lead'} · ${leads[0].company}`
             : `${leads.length} leads selected`}
@@ -388,12 +388,12 @@ function AssignTaskDialog({
           onChange={(event) => setTitle(event.target.value)}
           placeholder="What needs to happen?"
         />
-        <label className="block text-[12px] text-graphite">
+        <label className="block text-[12px] text-ops-graphite">
           Priority
           <select
             value={priority}
             onChange={(event) => setPriority(event.target.value as typeof priority)}
-            className="mt-1 w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+            className="mt-1 w-full rounded-lg border border-ops-line bg-ops-surface px-3 py-2 text-[13px] text-ops-ink"
           >
             <option value="LOW">Low</option>
             <option value="NORMAL">Normal</option>
@@ -402,7 +402,7 @@ function AssignTaskDialog({
           </select>
         </label>
         {error ? (
-          <p role="alert" className="text-[12px] text-status-danger">{error}</p>
+          <p role="alert" className="text-[12px] text-ops-danger">{error}</p>
         ) : null}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
@@ -470,31 +470,31 @@ function ReassignOwnerDialog({
       aria-modal="true"
       aria-label="Reassign lead owner"
       tabIndex={-1}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ops-ink/40 p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md space-y-3 rounded-xl border border-line bg-bone p-4"
+        className="w-full max-w-md space-y-3 rounded-xl border border-ops-line bg-ops-surface p-4"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-[15px] font-medium text-ink">Reassign owner</h2>
+          <h2 className="text-[15px] font-medium text-ops-ink">Reassign owner</h2>
           <button
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="rounded-md p-1 text-stone transition-colors hover:text-ink"
+            className="rounded-md p-1 text-ops-stone transition-colors hover:text-ops-ink"
           >
             <X className="size-4" aria-hidden="true" />
           </button>
         </div>
-        <p className="text-[12px] text-graphite">{leads.length} lead{leads.length === 1 ? '' : 's'} selected</p>
-        <label className="block text-[12px] text-graphite">
+        <p className="text-[12px] text-ops-graphite">{leads.length} lead{leads.length === 1 ? '' : 's'} selected</p>
+        <label className="block text-[12px] text-ops-graphite">
           New owner
           <select
             value={toRepId}
             onChange={(event) => { setToRepId(event.target.value); setPreview(null) }}
-            className="mt-1 w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+            className="mt-1 w-full rounded-lg border border-ops-line bg-ops-surface px-3 py-2 text-[13px] text-ops-ink"
           >
             <option value="">Unassign</option>
             {reps.map((rep) => (
@@ -502,28 +502,28 @@ function ReassignOwnerDialog({
             ))}
           </select>
         </label>
-        <label className="block text-[12px] text-graphite">
+        <label className="block text-[12px] text-ops-graphite">
           Reason (optional)
           <input
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+            className="mt-1 w-full rounded-lg border border-ops-line bg-ops-surface px-3 py-2 text-[13px] text-ops-ink"
             placeholder="Why is ownership moving?"
           />
         </label>
         {preview ? (
-          <div className="rounded-lg border border-line bg-bone-raised px-3 py-2">
-            <p className="text-[12px] font-medium text-ink">Preview</p>
-            <ul className="mt-1 space-y-0.5 text-[12px] text-graphite">
+          <div className="rounded-lg border border-ops-line bg-ops-surface-2 px-3 py-2">
+            <p className="text-[12px] font-medium text-ops-ink">Preview</p>
+            <ul className="mt-1 space-y-0.5 text-[12px] text-ops-graphite">
               {preview.map((row) => (
-                <li key={row.leadId} className={row.ok ? 'text-graphite' : 'text-status-danger'}>
+                <li key={row.leadId} className={row.ok ? 'text-ops-graphite' : 'text-ops-danger'}>
                   {row.ok ? 'Will move' : row.error ?? 'Blocked'} · {row.leadId.slice(0, 8)}
                 </li>
               ))}
             </ul>
           </div>
         ) : null}
-        {error ? <p role="alert" className="text-[12px] text-status-danger">{error}</p> : null}
+        {error ? <p role="alert" className="text-[12px] text-ops-danger">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button variant="outline" loading={saving} onClick={() => void run(true)}>Preview</Button>
@@ -588,34 +588,34 @@ function AssignProfileDialog({
       aria-modal="true"
       aria-label="Assign sending profile"
       tabIndex={-1}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ops-ink/40 p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md space-y-3 rounded-xl border border-line bg-bone p-4"
+        className="w-full max-w-md space-y-3 rounded-xl border border-ops-line bg-ops-surface p-4"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-[15px] font-medium text-ink">Assign profile</h2>
+          <h2 className="text-[15px] font-medium text-ops-ink">Assign profile</h2>
           <button
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="rounded-md p-1 text-stone transition-colors hover:text-ink"
+            className="rounded-md p-1 text-ops-stone transition-colors hover:text-ops-ink"
           >
             <X className="size-4" aria-hidden="true" />
           </button>
         </div>
-        <p className="text-[12px] text-graphite">
+        <p className="text-[12px] text-ops-graphite">
           {leads.length} lead{leads.length === 1 ? '' : 's'} selected. Each lead moves to the rep who
           can send as the chosen profile.
         </p>
-        <label className="block text-[12px] text-graphite">
+        <label className="block text-[12px] text-ops-graphite">
           Sending profile
           <select
             value={toProfileId}
             onChange={(event) => setToProfileId(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+            className="mt-1 w-full rounded-lg border border-ops-line bg-ops-surface px-3 py-2 text-[13px] text-ops-ink"
           >
             <option value="">Choose a profile</option>
             {profiles.map((profile) => (
@@ -623,16 +623,16 @@ function AssignProfileDialog({
             ))}
           </select>
         </label>
-        <label className="block text-[12px] text-graphite">
+        <label className="block text-[12px] text-ops-graphite">
           Reason (optional)
           <input
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-line bg-bone px-3 py-2 text-[13px] text-ink"
+            className="mt-1 w-full rounded-lg border border-ops-line bg-ops-surface px-3 py-2 text-[13px] text-ops-ink"
             placeholder="Why is the profile changing?"
           />
         </label>
-        {error ? <p role="alert" className="text-[12px] text-status-danger">{error}</p> : null}
+        {error ? <p role="alert" className="text-[12px] text-ops-danger">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button variant="orange" loading={saving} disabled={!toProfileId} onClick={() => void run()}>
@@ -764,14 +764,14 @@ export function LeadsTable({
               <Link
                 href={withFrom(`/leads/${lead.id}`, from)}
                 onClick={(event) => event.stopPropagation()}
-                className="block truncate text-[13px] font-medium text-ink transition-colors hover:text-orange-ink"
+                className="block truncate text-[13px] font-medium text-ops-ink transition-colors hover:text-orange-ink"
               >
                 {lead.contactName ?? 'Unnamed prospect'}
               </Link>
-              <p className="truncate text-[11px] text-graphite">
+              <p className="truncate text-[11px] text-ops-graphite">
                 {[formatRoleLine(lead.contactTitle, null), lead.company].filter(Boolean).join(' · ') || '—'}
               </p>
-              <p className="mt-0.5 flex items-center gap-1 text-[11px] text-graphite">
+              <p className="mt-0.5 flex items-center gap-1 text-[11px] text-ops-graphite">
                 {lead.senderProfileChannel ? <ChannelBadge channel={lead.senderProfileChannel} /> : null}
                 <span className="truncate">{lead.senderProfileName ?? 'No profile'}</span>
               </p>
@@ -787,7 +787,7 @@ export function LeadsTable({
         // stage and next-action columns stay on screen at 1440.
         hideBelow: '2xl',
         render: (lead) => (
-          <span className="block truncate text-[13px] text-graphite">{lead.company}</span>
+          <span className="block truncate text-[13px] text-ops-graphite">{lead.company}</span>
         ),
       },
       {
@@ -810,7 +810,7 @@ export function LeadsTable({
           <div className="min-w-0">
             <NextActionCell lead={lead} from={from} />
             {(lead.openAssignedTaskCount ?? 0) > 0 ? (
-              <p className="mt-0.5 text-[11px] text-graphite">
+              <p className="mt-0.5 text-[11px] text-ops-graphite">
                 {lead.openAssignedTaskCount} open task{lead.openAssignedTaskCount === 1 ? '' : 's'}
               </p>
             ) : null}
@@ -843,7 +843,7 @@ export function LeadsTable({
         sortKey: 'activity',
         hideBelow: 'lg',
         render: (lead) => (
-          <span className="text-[13px] text-graphite">
+          <span className="text-[13px] text-ops-graphite">
             {lead.lastActivityAt ? formatRelativeTime(lead.lastActivityAt, now) : '—'}
           </span>
         ),
@@ -877,7 +877,7 @@ export function LeadsTable({
         header: 'Owner',
         hideBelow: 'xl',
         render: (lead) => (
-          <span className="block truncate text-[13px] text-graphite">{lead.ownerName ?? 'Unassigned'}</span>
+          <span className="block truncate text-[13px] text-ops-graphite">{lead.ownerName ?? 'Unassigned'}</span>
         ),
       })
     }
@@ -892,20 +892,20 @@ export function LeadsTable({
           <div className="flex min-w-0 items-center gap-2.5">
             <V4Avatar name={lead.contactName ?? lead.company ?? '?'} size="sm" />
             <div className="min-w-0">
-              <p className="truncate text-[13px] font-medium text-ink">
+              <p className="truncate text-[13px] font-medium text-ops-ink">
                 {lead.contactName ?? 'Unnamed prospect'}
               </p>
-              <p className="truncate text-[11px] text-graphite">
+              <p className="truncate text-[11px] text-ops-graphite">
                 {[formatRoleLine(lead.contactTitle, null), lead.company].filter(Boolean).join(' · ') || '—'}
               </p>
-              <p className="mt-0.5 flex items-center gap-1 text-[11px] text-graphite">
+              <p className="mt-0.5 flex items-center gap-1 text-[11px] text-ops-graphite">
                 {lead.senderProfileChannel ? <ChannelBadge channel={lead.senderProfileChannel} /> : null}
                 <span className="truncate">{lead.senderProfileName ?? 'No profile'}</span>
               </p>
             </div>
           </div>
           {typeof lead.score === 'number' ? (
-            <span className="shrink-0 text-[13px] tabular-nums text-ink">{lead.score}/10</span>
+            <span className="shrink-0 text-[13px] tabular-nums text-ops-ink">{lead.score}/10</span>
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -976,7 +976,7 @@ export function LeadsTable({
       action={
         <Link
           href="/prospect"
-          className="inline-flex items-center gap-2 rounded-lg bg-orange px-4 py-2 text-[13px] font-medium text-on-orange transition-colors hover:bg-orange-dark"
+          className="inline-flex items-center gap-2 rounded-lg bg-ops-accent px-4 py-2 text-[13px] font-medium text-ops-surface transition-colors hover:bg-ops-accent-dark"
         >
           <Plus className="size-4" aria-hidden="true" />
           Check a prospect
@@ -988,17 +988,17 @@ export function LeadsTable({
   const footer = (
     <div className="flex flex-wrap items-center justify-between gap-3 px-1 pb-16 pr-20">
       <div className="flex flex-wrap items-center gap-3">
-        <p className="text-[12px] text-graphite">
+        <p className="text-[12px] text-ops-graphite">
           {total} {total === 1 ? 'lead' : 'leads'}
           {pageCount > 1 ? ` · page ${page} of ${pageCount}` : ''}
         </p>
-        <label className="flex items-center gap-1.5 text-[12px] text-graphite">
+        <label className="flex items-center gap-1.5 text-[12px] text-ops-graphite">
           Per page
           <select
             aria-label="Rows per page"
             value={pageSize}
             onChange={(event) => navigate({ pageSize: event.target.value })}
-            className="rounded-md border border-line bg-bone px-1.5 py-1 text-[12px] text-ink"
+            className="rounded-md border border-ops-line bg-ops-surface px-1.5 py-1 text-[12px] text-ops-ink"
           >
             {[25, 50, 100, 200].map((size) => (
               <option key={size} value={size}>
@@ -1052,12 +1052,12 @@ export function LeadsTable({
             searchPlaceholder="Search name, company or title…"
           >
             <div className="flex flex-wrap items-center gap-2">
-              <ListFilter className="size-3.5 text-stone" aria-hidden="true" />
+              <ListFilter className="size-3.5 text-ops-stone" aria-hidden="true" />
               <select
                 aria-label="Stage"
                 value={query.stage ?? 'all'}
                 onChange={(event) => navigate({ stage: event.target.value === 'all' ? undefined : event.target.value })}
-                className="rounded-lg border border-line bg-bone px-2 py-1.5 text-[12px] text-ink"
+                className="rounded-lg border border-ops-line bg-ops-surface px-2 py-1.5 text-[12px] text-ops-ink"
               >
                 <option value="all">All stages</option>
                 <option value="to_contact">Qualified</option>
@@ -1072,7 +1072,7 @@ export function LeadsTable({
                 aria-label="Priority"
                 value={query.priority ?? 'all'}
                 onChange={(event) => navigate({ priority: event.target.value === 'all' ? undefined : event.target.value })}
-                className="rounded-lg border border-line bg-bone px-2 py-1.5 text-[12px] text-ink"
+                className="rounded-lg border border-ops-line bg-ops-surface px-2 py-1.5 text-[12px] text-ops-ink"
               >
                 <option value="all">All priorities</option>
                 <option value="critical">Critical</option>
@@ -1085,7 +1085,7 @@ export function LeadsTable({
                   aria-label="Profile"
                   value={query.profile ?? 'all'}
                   onChange={(event) => navigate({ profile: event.target.value === 'all' ? undefined : event.target.value })}
-                  className="rounded-lg border border-line bg-bone px-2 py-1.5 text-[12px] text-ink"
+                  className="rounded-lg border border-ops-line bg-ops-surface px-2 py-1.5 text-[12px] text-ops-ink"
                 >
                   <option value="all">{orgView ? 'All profiles' : 'All my profiles'}</option>
                   <option value="unassigned">No profile</option>
@@ -1099,7 +1099,7 @@ export function LeadsTable({
                   aria-label="Owner"
                   value={query.owner ?? 'all'}
                   onChange={(event) => navigate({ owner: event.target.value === 'all' ? undefined : event.target.value })}
-                  className="rounded-lg border border-line bg-bone px-2 py-1.5 text-[12px] text-ink"
+                  className="rounded-lg border border-ops-line bg-ops-surface px-2 py-1.5 text-[12px] text-ops-ink"
                 >
                   <option value="all">All owners</option>
                   <option value="unassigned">Unassigned</option>
@@ -1125,7 +1125,7 @@ export function LeadsTable({
       />
 
       {error ? (
-        <p role="alert" className="rounded-lg border border-status-danger/30 bg-status-danger/10 px-3 py-2 text-[13px] text-status-danger">
+        <p role="alert" className="rounded-lg border border-status-danger/30 bg-status-danger/10 px-3 py-2 text-[13px] text-ops-danger">
           {error}
         </p>
       ) : null}

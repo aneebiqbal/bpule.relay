@@ -340,7 +340,7 @@ export function V4AppShell({
   }
 
   return (
-    <div className="min-h-dvh bg-bone pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+    <div className="relay-app min-h-dvh bg-ops-canvas pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
       <header className="sticky top-0 z-40 border-b border-line bg-bone/95 backdrop-blur-sm">
         <div className="flex h-12 items-center gap-2 px-4 sm:px-5">
           <button

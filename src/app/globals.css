@@ -494,6 +494,28 @@
 /* ═══════════════════════════════════════════════════════════
    Base layer
    ═══════════════════════════════════════════════════════════ */
+/* Authenticated app: one material language. The legacy warm tokens are
+   remapped to the ops palette inside the app shell only, so the marketing
+   site keeps its own identity. */
+.relay-app {
+  --color-bone: var(--ops-surface);
+  --color-bone-raised: var(--ops-surface-2);
+  --color-line: var(--ops-line);
+  --color-line-soft: color-mix(in srgb, var(--ops-line) 60%, transparent);
+  --color-ink: var(--ops-ink);
+  --color-ink-soft: var(--ops-graphite);
+  --color-graphite: var(--ops-graphite);
+  --color-stone: var(--ops-stone);
+  --color-stone-light: var(--ops-muted);
+  --color-orange: var(--ops-accent);
+  --color-orange-ink: var(--ops-accent-ink);
+  --color-cobalt: var(--ops-cobalt);
+  --color-cobalt-ink: var(--ops-cobalt);
+  --color-status-success: var(--ops-success);
+  --color-status-warning: var(--ops-warning);
+  --color-status-danger: var(--ops-danger);
+}
+
 @layer base {
   *,
   *::before,
