@@ -201,7 +201,11 @@ function SenderMatchCard({ context }: { context: DecisionContext }) {
   const best = routing.rankings.find((r) => r.senderId === routing.bestSenderId) ?? routing.rankings[0] ?? null
   const current = routing.rankings.find((r) => r.senderId === routing.currentSenderId) ?? null
   const recommendation = context.routingRecommendation?.recommendation ?? null
-  const mismatch = !dismissed && (context.hasMismatch || recommendation === 'REFER' || recommendation === 'ASK_FOR_HELP' || recommendation === 'ASSIGN')
+  // Only claim a "stronger match" when the best sender actually scores higher
+  // than the current one. Two 0% matches are not a recommendation.
+  const stronger =
+    best != null && best.profileMatch > 0 && best.profileMatch > (current?.profileMatch ?? 0)
+  const mismatch = !dismissed && stronger && (context.hasMismatch || recommendation === 'REFER' || recommendation === 'ASK_FOR_HELP' || recommendation === 'ASSIGN')
 
   const runAction = async (kind: 'refer' | 'help') => {
     if (!best || busy) return

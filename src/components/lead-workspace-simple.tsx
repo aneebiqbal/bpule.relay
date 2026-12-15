@@ -1298,8 +1298,9 @@ export function LeadWorkspace({
         </div>
       )}
 
-      {/* Timeline */}
-      <details open className="group rounded-2xl border border-line bg-bone-raised/20 overflow-hidden">
+      {/* Timeline — collapsed by default: the latest conversation and the next
+          action lead the page; the full history is one disclosure away. */}
+      <details className="group rounded-2xl border border-line bg-bone-raised/20 overflow-hidden">
         <summary className="px-5 py-3 cursor-pointer flex items-center gap-2 select-none hover:bg-bone-raised/40 transition-colors">
           <MessageSquare className="size-4 text-cobalt-ink" />
           <span className="text-sm font-medium text-ink">History</span>
