@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Loader2, Plus, RefreshCw } from 'lucide-react'
 import { V4Chip, V4Empty, V4Error, V4Panel, type V4Tone } from '@/components/v4/primitives'
+import { OpsStages, OpsStatStrip } from '@/components/ops/kit'
 import type { OpportunityDossierRow } from '@/lib/opportunities/service'
 import type { DossierStatus, DossierUrgency } from '@/lib/opportunities/dossier'
 
@@ -247,11 +248,37 @@ export function OpportunityList({ initialDossiers }: { initialDossiers: Opportun
   const counts = useMemo(() => {
     const open = dossiers.filter((d) => d.status === 'OPEN').length
     const urgent = dossiers.filter((d) => d.urgency === 'URGENT').length
-    return { open, urgent }
+    const qualified = dossiers.filter((d) => d.status === 'QUALIFIED').length
+    const converted = dossiers.filter((d) => d.status === 'CONVERTED' || d.converted_lead_id).length
+    const highConfidence = dossiers.filter((d) => d.confidence === 'HIGH').length
+    const byIntent = ['HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'].map((intent) => ({
+      label: intent === 'UNKNOWN' ? 'Unknown intent' : `${intent.charAt(0)}${intent.slice(1).toLowerCase()} intent`,
+      value: dossiers.filter((d) => (d.intent ?? 'UNKNOWN') === intent).length,
+      tone: intent === 'HIGH' ? ('success' as const) : intent === 'MEDIUM' ? ('cobalt' as const) : intent === 'LOW' ? ('warning' as const) : ('neutral' as const),
+    }))
+    return { open, urgent, qualified, converted, highConfidence, byIntent }
   }, [dossiers])
 
   return (
     <div className="flex flex-col gap-4">
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <OpsStatStrip
+          label="Opportunity population"
+          items={[
+            { key: 'open', label: 'Open', value: counts.open, definition: 'Dossiers still available to convert.' },
+            { key: 'urgent', label: 'Urgent', value: counts.urgent, tone: counts.urgent > 0 ? 'warning' : 'neutral', definition: 'Open dossiers with an urgent buying signal.' },
+            { key: 'qualified', label: 'Qualified', value: counts.qualified, tone: 'cobalt', definition: 'Dossiers marked qualified.' },
+            { key: 'converted', label: 'Converted', value: counts.converted, tone: 'success', definition: 'Dossiers converted into an assigned lead.' },
+            { key: 'confidence', label: 'High confidence', value: counts.highConfidence, tone: 'success', definition: 'Dossiers with a HIGH confidence rating.' },
+          ]}
+        />
+        <V4Panel>
+          <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-ops-stone">Intent distribution</p>
+          <div className="mt-2">
+            <OpsStages label="Dossiers by buying intent" stages={counts.byIntent} />
+          </div>
+        </V4Panel>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <label className="sr-only" htmlFor="dossier-status">Status</label>
         <select
