@@ -484,9 +484,34 @@ async function handlePost(request: Request) {
             repairImproved: false,
             reused: produced.reused === true,
           }
-        } catch {
-          emit({ type: 'error', message: 'Intelligence extraction failed.' })
-          return
+        } catch (err) {
+          // BUG-43 follow-up: the generic message hid the root cause. Log the
+          // full error server-side and surface a short reason so the rep can
+          // report it instead of a dead end.
+          console.error('[prospect/analyze] intelligence extraction failed:', err)
+          const detail = err instanceof Error ? err.message : String(err)
+          // V3's deterministic readers run before the model fallback, so a
+          // failure there escapes the bridge's own retry. V2 is the proven
+          // rollback pipeline — try it before telling the rep to retry.
+          try {
+            emit({ type: 'status', message: 'V3 extraction failed — retrying with the V2 pipeline…' })
+            const v2 = await produceCanonicalIntelligence(rawText, {
+              onStatus: (msg) => emit({ type: 'status', message: msg }),
+              forceReanalyze: body.forceReanalyze === true,
+            })
+            canonicalResult = {
+              intelligence: v2.intelligence,
+              gatePassed: true,
+              gateNotes: ['V3 extraction failed — V2 fallback.'],
+              repairAttempted: false,
+              repairImproved: false,
+              reused: v2.reused === true,
+            }
+          } catch (v2Err) {
+            console.error('[prospect/analyze] V2 fallback failed:', v2Err)
+            emit({ type: 'error', message: `Intelligence extraction failed: ${detail.slice(0, 200)}` })
+            return
+          }
         }
       }
     }
@@ -499,10 +524,19 @@ async function handlePost(request: Request) {
     // when the source actually supports a value.
     const canonicalRecord = canonical as unknown as Record<string, unknown>
     const existingProfile = canonicalRecord.profile
+    // The V3 fallback can be reached because the deterministic reader threw on
+    // this paste. Guard the second read too, or the fallback would fail here.
+    let profileFacts: ReturnType<typeof readSourceFacts>
+    try {
+      profileFacts = readSourceFacts(rawText)
+    } catch (factsErr) {
+      console.error('[prospect/analyze] source-facts read failed:', factsErr)
+      profileFacts = readSourceFacts('')
+    }
     const commercialProfile: CommercialProfile =
       existingProfile && typeof existingProfile === 'object' && (existingProfile as { version?: string }).version === COMMERCIAL_PROFILE_VERSION
         ? existingProfile as CommercialProfile
-        : buildCommercialProfile(readSourceFacts(rawText), rawText)
+        : buildCommercialProfile(profileFacts, rawText)
     canonicalRecord.profile = commercialProfile
     if (commercialProfile.businessModel.value !== 'UNKNOWN') {
       canonical.intelligence.businessModel = commercialProfile.businessModel.value
