@@ -1,9 +1,9 @@
 # Relay Ultra — completion matrix
 
-Baseline: `main` `62e9feae` (2026-12-15).
-Production `https://relay.bpulse.dev` — **`62e9feae55264b74f6238eb829159b1a7bd262c6`**
-from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-15T21:24:40Z`).
-Deploy Relay run `49650566496` completed successfully; local `main` and production
+Baseline: `main` `94fe7326` (2026-12-15).
+Production `https://relay.bpulse.dev` — **`94fe7326d11ead9906106095716a2be95601462a`**
+from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-15T22:52:13Z`).
+Deploy Relay run `49666971380` completed successfully; local `main` and production
 are the same commit.
 
 Local acceptance environment: disposable `relay_staging_local` schema +
@@ -77,6 +77,18 @@ The authenticated app now shares one material language:
   dead gray block.
 - Verified across 21 authenticated routes at 1440×900: **0 horizontal overflow,
   0 page errors**.
+
+## Acceptance evidence (this cycle)
+
+- 11 authenticated routes × 2 viewports (1440×900, 390×844): **0 horizontal
+  overflow, 0 page errors**.
+- Light + dark captured for the rep dashboard, chats and lead detail.
+- `tsc --noEmit` clean; `eslint` on changed files: 0 errors (15 pre-existing
+  `react-hooks/purity` warnings); `next build` succeeded.
+- Targeted regressions: 68 + 122 tests pass across the rep surface, inbox,
+  sender identity, lead detail, prospect and job quality.
+- Production `94fe7326` live; `/`, `/login`, `/pricing`, `/docs` 200 and the
+  authenticated routes redirect to login when signed out.
 
 ## Route inventory
 
@@ -194,7 +206,16 @@ the unified palette, composition pass pending; **Pending** = not yet started.
 
 ## Next batches
 
-- **Batch 2** — Quality, Chats, Sales, Lead Detail.
-- **Batch 3** — Prospect Analyzer, Opportunities, Upwork, Projects.
-- **Batch 4** — Rep Dashboard, Performance, Reports, Admin, Studio, Settings.
-- **Batch 5** — Global consistency + final acceptance.
+- **Rep Dashboard** — done. Remaining: the owner/manager brief at `/dashboard` is
+  still the earlier composition.
+- **Chats** — three regions and the sending-profile selector are done. Remaining:
+  richer communication-permission surfacing in the right rail.
+- **Lead Detail** — history collapsed, empty sender recommendation removed.
+  Remaining: deeper progressive disclosure of research details and historical AI
+  analysis.
+- **Prospect Analyzer** — flow verified end to end. Remaining: capability
+  requirements and profile-match presentation polish.
+- **Upwork** — dashboard densified, job workspace verified. Remaining: compact job
+  comparison and application-history surface.
+- **P1** — Tasks done; Quality queue bounded; Performance and Reports still to do.
+- **Admin, Studio, Settings, Onboarding, Training** — untouched.
