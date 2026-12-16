@@ -1,8 +1,9 @@
 # Upwork Revenue OS — mission report
 
 Branch: `mission/upwork-revenue-os` (isolated worktree `/private/tmp/upwork-revenue-os`).
-Base: `main` at `2d331f7e`. The core OS was merged to `main` in `2880fb9b`; this
-branch carries the completion pass on top.
+The core OS was merged to `main` in `2880fb9b`; this branch carries the completion
+pass on top and is merged with current `main` (`4af44e11`) so the pull request
+contains only the completion work. Pushed head: `b25f4337`.
 
 ## What shipped
 
@@ -38,10 +39,9 @@ profile variant used).
 
 - Project Catalog content preparation and agency-proposal mode.
 - File-upload capture (URL, pasted description/page and client context only).
-- Automated multi-variant generation (an approach selector, alternative
-  approach and version history exist).
 - Referral accept/decline is a service capability without a dedicated UI;
   referrals are created and queued today.
+- Connects budgets are recorded and warned on, never enforced by spending.
 - Outcome recording is separate from the canonical job lifecycle state.
 
 ## Isolation
