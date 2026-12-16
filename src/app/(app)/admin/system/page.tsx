@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
+import { createServiceSupabase } from '@/lib/supabase/service'
 import { requireProductAdmin } from '@/lib/auth/admin-page'
-import { V4Panel } from '@/components/v4/primitives'
+import { V4Panel, V4PanelHeader } from '@/components/v4/primitives'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,7 +11,13 @@ export const dynamic = 'force-dynamic'
  * quality tools, so they never sit beside the daily operating surfaces.
  */
 export default async function AdminSystemPage() {
-  await requireProductAdmin()
+  const { user, authCtx } = await requireProductAdmin()
+  const orgId = authCtx?.orgId ?? user.organization.id
+
+  // Real scheduled-job evidence: the last recorded run per business function,
+  // plus the current queue state. Empty is an honest "no runs recorded".
+  const scheduled = orgId ? await loadScheduledJobs(orgId) : []
+  const failing = scheduled.filter((row) => row.failed > 0).length
 
   const tools = [
     {
@@ -54,6 +61,11 @@ export default async function AdminSystemPage() {
       body: 'Spend, failures and latency from persisted model traces.',
     },
     {
+      href: '/admin/ai-operations',
+      name: 'AI Operations',
+      body: 'Running, queued, completed and failed operations with initiator, provider, model, duration and estimated cost.',
+    },
+    {
       href: '/admin/providers',
       name: 'Provider Discovery',
       body: 'Prospeo / Snov status, daily credit budgets and the saved searches that feed Fresh Prospects.',
@@ -69,6 +81,37 @@ export default async function AdminSystemPage() {
           Engineering and quality tooling. These are not daily operating surfaces.
         </p>
       </div>
+
+      <V4Panel>
+        <V4PanelHeader
+          eyebrow="Scheduled operations"
+          title="Last recorded run by function"
+          hint={scheduled.length === 0 ? 'No runs recorded yet' : failing > 0 ? `${failing} function${failing === 1 ? '' : 's'} with failures` : 'No failures recorded'}
+        />
+        {scheduled.length === 0 ? (
+          <p className="px-4 py-4 text-[13px] text-graphite sm:px-5">
+            No scheduled-job runs are recorded for this organization yet. This is not a health signal.
+          </p>
+        ) : (
+          <ul className="divide-y divide-line/70">
+            {scheduled.map((row) => (
+              <li key={row.jobKind} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 sm:px-5">
+                <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{row.label}</span>
+                <span className="text-[11px] text-stone">
+                  {row.lastCompletedAt
+                    ? `last ${new Date(row.lastCompletedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`
+                    : 'never run'}
+                </span>
+                <span className="flex items-center gap-2 text-[11px] tabular-nums">
+                  <span className="text-status-success">{row.done} done</span>
+                  {row.failed > 0 && <span className="text-status-danger">{row.failed} failed</span>}
+                  {row.pending > 0 && <span className="text-graphite">{row.pending} queued</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </V4Panel>
 
       <V4Panel padded={false}>
         <ul className="divide-y divide-line/70">
@@ -90,4 +133,39 @@ export default async function AdminSystemPage() {
       </V4Panel>
     </div>
   )
+}
+
+interface ScheduledJobRow {
+  jobKind: string
+  label: string
+  done: number
+  failed: number
+  pending: number
+  lastCompletedAt: string | null
+}
+
+/** Aggregate the recorded job queue by business function. Never invents a run. */
+async function loadScheduledJobs(orgId: string): Promise<ScheduledJobRow[]> {
+  const client = createServiceSupabase()
+  const { data, error } = await client
+    .from('operational_jobs')
+    .select('job_kind, state, completed_at')
+    .eq('organization_id', orgId)
+    .limit(2000)
+  if (error || !Array.isArray(data)) return []
+  const byKind = new Map<string, ScheduledJobRow>()
+  for (const row of data as Array<{ job_kind: string; state: string; completed_at: string | null }>) {
+    const jobKind = String(row.job_kind)
+    const entry =
+      byKind.get(jobKind) ??
+      { jobKind, label: jobKind.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), done: 0, failed: 0, pending: 0, lastCompletedAt: null }
+    if (row.state === 'done') entry.done += 1
+    else if (row.state === 'failed') entry.failed += 1
+    else if (row.state === 'pending') entry.pending += 1
+    if (row.completed_at && (!entry.lastCompletedAt || row.completed_at > entry.lastCompletedAt)) {
+      entry.lastCompletedAt = row.completed_at
+    }
+    byKind.set(jobKind, entry)
+  }
+  return [...byKind.values()].sort((a, b) => a.label.localeCompare(b.label))
 }
