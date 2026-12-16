@@ -12,14 +12,14 @@ import type { DbClient } from '@/lib/db/types'
  * drafts, generated copy, recommendations and failed sends never count).
  * Every number drills down to the events behind it.
  */
-import { chunkedIn } from '@/lib/supabase/chunked-in'
 import { isMissingRelation } from '@/lib/operations/db-errors'
 import { loadIdentityChains } from '@/lib/profiles/chain'
+import { isPlanEffectiveOn } from '@/lib/targets/load-plan-progress'
 import { lanePersonalTarget } from '@/lib/execution/accountability'
 import { MEETING_EVENT } from '@/lib/sales/meetings'
 import { CONNECTION_EVENTS, SENT_MESSAGE_EVENTS } from '@/lib/sales/send-truth'
 import { targetProgressSql } from '@/lib/analytics/aggregates'
-import { countWorkingDays, orgDate, type OperatingPolicy } from '@/lib/org-clock'
+import { countWorkingDays, currentInstant, orgDate, type OperatingPolicy } from '@/lib/org-clock'
 
 export type TargetType = 'CONNECTIONS' | 'MESSAGES_SENT' | 'UPWORK_APPLICATIONS' | 'MEETINGS' | 'PROPOSALS'
 export type TargetPeriod = 'DAY' | 'WEEK' | 'MONTH'
@@ -220,6 +220,12 @@ export async function loadTargets(
     elapsedShare: number
     /** Eligible working days in `window`; omit to use the hardcoded fallback. */
     workingDays?: number
+    /**
+     * Organization business date used for plan applicability. Omit only in
+     * tests: the UTC date can still be yesterday for a non-UTC organization,
+     * which would silently drop a plan that starts today.
+     */
+    businessDate?: string
   },
 ): Promise<TargetsData & { truncated: boolean }> {
   const repIds = input.reps.map((r) => r.id)
@@ -229,7 +235,9 @@ export async function loadTargets(
   const [planRead, targetRead] = await Promise.all([
     client
       .from('daily_target_plans')
-      .select('revenue_identity_id, activity_type, target_count')
+      // `id` is required: allocations are keyed by plan id. Omitting it made
+      // every allocated lane look shared, so Performance read "No target".
+      .select('id, revenue_identity_id, activity_type, target_count, targetable, effective_from, effective_until')
       .eq('organization_id', input.orgId)
       .eq('active', true),
     loadTargetEvents(client, input, repIds),
@@ -239,12 +247,28 @@ export async function loadTargets(
   // an ALLOCATED lane yields each operator's share; a SHARED lane is one
   // requirement and is attributed to the PRIMARY as the personal expectation
   // (never duplicated per operator, so team roll-ups never double-count).
-  const planRows = (planRead.data ?? []) as Array<{
+  // Only lanes effective in the window and carrying a requirement count.
+  const businessDate = input.businessDate ?? orgDate(currentInstant(), 'UTC')
+  const planRows = ((planRead.data ?? []) as Array<{
     id: string
     revenue_identity_id: string
     activity_type: string
     target_count: number
-  }>
+    targetable: boolean
+    effective_from: string
+    effective_until: string | null
+  }>).filter(
+    (row) =>
+      row.targetable &&
+      isPlanEffectiveOn(
+        {
+          effectiveFrom: row.effective_from,
+          effectiveUntil: row.effective_until,
+          active: true,
+        },
+        businessDate,
+      ),
+  )
   if (planRows.length === 0) {
     return { ...assembleTargets({ ...input, dailyTargets: [], events: [] }), available: true, truncated: false }
   }

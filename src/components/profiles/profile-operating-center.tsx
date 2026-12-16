@@ -40,6 +40,7 @@ import { HistoryTimeline } from '@/components/team/history-timeline'
 import { AssignTaskButton } from '@/components/operations/assign-task-button'
 import { RequestUpdateButton } from '@/components/operations/request-update-button'
 import { ProfileTransferDialog } from '@/components/profiles/profile-transfer-dialog'
+import { QuickAssignDrawer } from '@/components/team/quick-assign-drawer'
 import { activityLabel } from '@/lib/accountability/default-targets'
 import type { ActivityType } from '@/lib/domain/types'
 import type { ProfileOperatingModel } from '@/lib/profiles/operating-model'
@@ -145,6 +146,7 @@ export function ProfileOperatingCenter({
   const router = useRouter()
   const [addChannelOpen, setAddChannelOpen] = useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
+  const [quickAssignOpen, setQuickAssignOpen] = useState(false)
   const [manage, setManage] = useState<{ profileId: string; identityId: string; identityName: string; channel: string; primaryRepId: string | null; operators: Array<{ repId: string; repName: string; priority: number }>; backups: Array<{ repId: string; repName: string; priority: number }> } | null>(null)
 
   const totalTarget = model.channels.reduce((sum, channel) => sum + channel.today.target, 0)
@@ -186,6 +188,14 @@ export function ProfileOperatingCenter({
         actions={
           canManage ? (
             <>
+              <button
+                type="button"
+                onClick={() => setQuickAssignOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-ops-ink px-3 py-2 text-[12px] font-medium text-ops-canvas transition-transform active:scale-[0.98]"
+              >
+                <Plus className="size-3.5" aria-hidden />
+                Assign work
+              </button>
               <AssignTaskButton reps={reps} defaultProfileId={model.personId} />
               <RequestUpdateButton reps={reps} label="Request readiness" title="Confirm access" />
               {model.tasks.length > 0 ? (
@@ -453,6 +463,22 @@ export function ProfileOperatingCenter({
           reps={reps}
         />
       ) : null}
+
+      <QuickAssignDrawer
+        open={quickAssignOpen}
+        onClose={() => setQuickAssignOpen(false)}
+        reps={reps}
+        profiles={[{ id: model.personId, name: model.personName }]}
+        identities={model.channels.map((channel) => ({
+          id: channel.identityId,
+          profileId: channel.profileId,
+          channel: channel.channel,
+          name: channel.identityName,
+        }))}
+        canManageTargets={canManageTargets}
+        initialMode="requirement"
+        initialProfileId={model.personId}
+      />
 
       {canManage && manage && (
         <ManagePeopleDialog
