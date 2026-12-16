@@ -114,15 +114,14 @@ historical writes require `--approve "I APPROVE RECONCILE"`.
 
 ## 5. Open items (next executable order)
 
-1. **Employee 360 / Performance parity for eligible email lanes.** The operating
-   plan renders per-channel progress, but `/performance` “Actual versus eligible”
-   still lists only its fixed metric categories. Extend the performance target
-   set from the canonical eligible lanes.
-2. **Employee 360 / Performance parity for eligible email lanes.** `/performance`
-   “Actual versus eligible” still lists only its fixed metric categories; the
-   canonical eligible lanes should feed it. The operating plan and Employee 360
-   identities now expose per-channel progress.
-3. **Production deploy** remains blocked: `gh workflow run "Deploy Relay"` →
+1. **Employee 360 / Performance parity — resolved in `43873aa8`.** The
+   operating plan renders per-channel progress, and `/performance` now renders
+   every eligible lane dynamically (`loadRepEligibleLanes`), grouped by
+   professional identity → channel → activity, with assigned/actual/remaining/
+   over-completion/effective window/allocation type and an event drill-down.
+   The fixed `TargetAttainment` panel was removed. See
+   `docs/RELAY_WORKFORCE_FINAL_CERTIFICATION_2026-12-17.md`.
+2. **Production deploy** remains blocked: `gh workflow run "Deploy Relay"` →
    `HTTP 403 Must have admin rights to Repository`. Migrations
    `20261229010000`, `20261230010000`, `20261234000000` and `20261235000000` must
    be applied by the authorized deploy before the new surfaces are relied on.
