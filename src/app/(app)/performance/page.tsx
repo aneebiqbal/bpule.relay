@@ -7,6 +7,9 @@ import { getRepDailyActivity } from '@/lib/performance/activity-model'
 import { ContributionHeatmap } from '@/components/performance/contribution-heatmap'
 import { DayDrilldown } from '@/components/performance/day-drilldown'
 import { OpsActivityChart, OpsPanel, OpsPanelHeader } from '@/components/ops/kit'
+import { TargetAttainment } from '@/components/performance/target-attainment'
+import { rangeWindow } from '@/lib/operations/filters'
+import { loadTargets, workingDaysForWindow, TARGET_TYPES } from '@/lib/operations/targets'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 
 export const dynamic = 'force-dynamic'
@@ -24,10 +27,26 @@ export default async function PerformancePage({
 
   const { range = '12w', date } = await searchParams
   // Operating day, not the rep's personal zone — see TIMEZONE authority.
-  const timezone = (await loadOperatingPolicy(authCtx.orgId)).timezone
+  const policy = await loadOperatingPolicy(authCtx.orgId)
+  const timezone = policy.timezone
   const { start, end } = parseRange(range)
 
   const supabase = await createServerSupabase()
+
+  // Actual versus eligible targets, from the same canonical authority Team
+  // Performance uses. A rep with no target lane is never scored against a goal.
+  const targetWindow = rangeWindow('today')
+  const targets = await loadTargets(supabase, {
+    orgId: authCtx.orgId,
+    reps: [{ id: user.rep.id, name: user.rep.name }],
+    teams: [],
+    period: 'DAY',
+    window: targetWindow,
+    elapsedShare: Math.min(1, Math.max(0, (Date.now() - Date.parse(targetWindow.start)) / 86_400_000)),
+    workingDays: workingDaysForWindow(policy, targetWindow),
+  }).catch(() => null)
+  const repTargetRow = targets?.reps.find((row) => row.ownerId === user.rep.id) ?? null
+
   const result = await getRepDailyActivity({
     repId: user.rep.id,
     orgId: authCtx.orgId,
@@ -61,6 +80,16 @@ export default async function PerformancePage({
         <StatCard label="Per active day" value={result.summary.averagePerActiveDay} />
         <StatCard label="Current streak" value={result.summary.currentStreak} suffix=" days" />
       </div>
+
+      <TargetAttainment
+        row={repTargetRow}
+        drillHref={(cell) => {
+          const event = TARGET_TYPES.find((entry) => entry.type === cell.type)?.activityEvent
+          return event
+            ? `/reports/activity?range=today&rep=${encodeURIComponent(user.rep.id)}&event=${encodeURIComponent(event)}`
+            : null
+        }}
+      />
 
       {/* Heatmap */}
       <section className="rounded-lg border border-line bg-bone-raised p-4">
