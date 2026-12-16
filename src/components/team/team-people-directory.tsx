@@ -28,10 +28,10 @@ import {
   type OpsTone,
 } from '@/components/ops/kit'
 import { PeopleTable, attentionSummary, workStatusFor, type ProfileCoverage } from '@/components/operations/people-table'
-import { channelLabel } from '@/lib/profiles/channel'
+import { channelLabel, normalizeChannel } from '@/lib/profiles/channel'
 import { formatRelativeTime } from '@/lib/ui/time'
 import type { PeopleRow } from '@/lib/operations/people'
-import type { CommandCenterData } from '@/lib/team/command-center'
+import type { CommandCenterData, CommandChannelProgress } from '@/lib/team/command-center'
 import type { TeamQualitySummary } from '@/lib/team/load-command-center'
 import type { TeamPeriod } from '@/lib/team/team-period'
 
@@ -62,6 +62,98 @@ const AVAILABILITY_TONE: Record<string, OpsTone> = {
   CHECKED_OUT: 'neutral',
 }
 
+const CHANNEL_DOT: Record<string, string> = {
+  linkedin: 'bg-cobalt',
+  direct_apply: 'bg-cobalt',
+  easy_apply: 'bg-cobalt',
+  upwork: 'bg-status-success',
+  email: 'bg-orange',
+  other: 'bg-ops-stone',
+}
+
+function channelTone(channel: string): string {
+  return CHANNEL_DOT[normalizeChannel(channel)] ?? 'bg-ops-stone'
+}
+
+/**
+ * Per-channel work bar. Each segment is sized by its share of the day's
+ * requirement and filled by the employee's own contribution; the legend carries
+ * the exact denominator. Selecting a segment reveals that channel's records.
+ */
+function ChannelSegments({
+  segments,
+  expandedId,
+  onToggle,
+}: {
+  segments: CommandChannelProgress[]
+  expandedId: string | null
+  onToggle: (identityId: string) => void
+}) {
+  if (segments.length === 0) return null
+  const total = segments.reduce((sum, segment) => sum + Math.max(1, segment.target), 0)
+  const expanded = expandedId ? segments.find((segment) => segment.identityId === expandedId) : undefined
+
+  return (
+    <div className="mt-2">
+      <div className="flex h-2 w-full overflow-hidden rounded-full bg-ops-muted ring-1 ring-ops-line">
+        {segments.map((segment) => {
+          const share = Math.max(1, segment.target) / total
+          const filled = segment.target > 0 ? Math.min(1, segment.completed / segment.target) : 0
+          return (
+            <button
+              key={segment.identityId}
+              type="button"
+              onClick={() => onToggle(segment.identityId)}
+              aria-expanded={expandedId === segment.identityId}
+              aria-label={`${channelLabel(segment.channel)} ${segment.completed} of ${segment.target}`}
+              title={`${channelLabel(segment.channel)} · ${segment.completed}/${segment.target}`}
+              className="relative h-full transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ops-accent/50"
+              style={{ width: `${share * 100}%` }}
+            >
+              <span
+                className={cn('absolute inset-y-0 left-0', channelTone(segment.channel))}
+                style={{ width: `${filled * 100}%` }}
+              />
+            </button>
+          )
+        })}
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-1">
+        {segments.map((segment) => (
+          <button
+            key={segment.identityId}
+            type="button"
+            onClick={() => onToggle(segment.identityId)}
+            className="inline-flex items-center gap-1 text-[10px] text-ops-graphite transition-colors hover:text-ops-ink"
+          >
+            <span className={cn('size-1.5 rounded-full', channelTone(segment.channel))} aria-hidden />
+            {channelLabel(segment.channel)}{' '}
+            <span className="tabular-nums">
+              {segment.hasTarget ? `${segment.completed}/${segment.target}` : 'No target'}
+            </span>
+          </button>
+        ))}
+      </div>
+      {expanded ? (
+        <div className="mt-2 rounded-lg bg-ops-muted/60 p-2 text-[11px] text-ops-graphite ring-1 ring-ops-line">
+          <p className="font-medium text-ops-ink">{expanded.profileName}</p>
+          <p className="mt-0.5">
+            {channelLabel(expanded.channel)} · {expanded.completed} of {expanded.target} completed
+            {expanded.remaining > 0 ? ` · ${expanded.remaining} remaining` : ' · complete'}
+            {expanded.shared ? ' · shared lane' : ' · your allocation'}
+          </p>
+          <Link
+            href={`/team/profiles/${expanded.profileId}`}
+            className="mt-1 inline-flex items-center gap-0.5 font-medium text-ops-graphite transition-colors hover:text-ops-ink"
+          >
+            Inspect this channel <ChevronRight className="size-3" aria-hidden />
+          </Link>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 function PeopleCards({
   rows,
   coverageByProfileId,
@@ -69,6 +161,7 @@ function PeopleCards({
   now,
   period,
   progressByRep,
+  channelProgressByRep,
 }: {
   rows: PeopleRow[]
   coverageByProfileId: Record<string, ProfileCoverage>
@@ -76,22 +169,56 @@ function PeopleCards({
   now: number
   period: TeamPeriod
   progressByRep: Record<string, number>
+  channelProgressByRep: Record<string, CommandChannelProgress[]>
 }) {
   return (
     <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
-      {rows.map((row) => {
-        const status = workStatusFor(row)
-        const presenceTone: OpsTone = row.availability
-          ? AVAILABILITY_TONE[row.availability] ?? 'neutral'
-          : status.tone === 'working'
-            ? 'success'
-            : status.tone === 'leave'
-              ? 'cobalt'
-              : 'neutral'
-        const attention = attentionSummary(row)
-        return (
-          <li key={row.repId}>
-            <div className="group flex h-full flex-col rounded-xl bg-ops-surface p-3 ring-1 ring-ops-line transition-all hover:-translate-y-0.5 hover:ring-ops-ink/25">
+      {rows.map((row) => (
+        <PersonCard
+          key={row.repId}
+          row={row}
+          coverageByProfileId={coverageByProfileId}
+          renderActions={renderActions}
+          now={now}
+          period={period}
+          progressByRep={progressByRep}
+          channelProgress={channelProgressByRep[row.repId] ?? []}
+        />
+      ))}
+    </ul>
+  )
+}
+
+function PersonCard({
+  row,
+  coverageByProfileId,
+  renderActions,
+  now,
+  period,
+  progressByRep,
+  channelProgress,
+}: {
+  row: PeopleRow
+  coverageByProfileId: Record<string, ProfileCoverage>
+  renderActions?: (row: PeopleRow) => ReactNode
+  now: number
+  period: TeamPeriod
+  progressByRep: Record<string, number>
+  channelProgress: CommandChannelProgress[]
+}) {
+  const [expandedIdentityId, setExpandedIdentityId] = useState<string | null>(null)
+  const status = workStatusFor(row)
+  const presenceTone: OpsTone = row.availability
+    ? AVAILABILITY_TONE[row.availability] ?? 'neutral'
+    : status.tone === 'working'
+      ? 'success'
+      : status.tone === 'leave'
+        ? 'cobalt'
+        : 'neutral'
+  const attention = attentionSummary(row)
+  return (
+    <li>
+      <div className="group flex h-full flex-col rounded-xl bg-ops-surface p-3 ring-1 ring-ops-line transition-all hover:-translate-y-0.5 hover:ring-ops-ink/25">
               <div className="flex items-start gap-2.5">
                 <OpsAvatar name={row.repName} size="md" presence={presenceTone === 'neutral' ? null : presenceTone} />
                 <div className="min-w-0 flex-1">
@@ -136,13 +263,23 @@ function PeopleCards({
                     {row.totalTarget ? `${row.completedToday} / ${row.totalTarget}` : `${row.completedToday} done`}
                   </span>
                 </div>
-                <OpsMeter
-                  className="mt-1"
-                  value={row.completedToday}
-                  max={row.totalTarget || Math.max(1, row.completedToday)}
-                  tone={row.totalTarget ? (row.completedToday >= row.totalTarget ? 'success' : row.completedToday > 0 ? 'accent' : 'neutral') : 'cobalt'}
-                  label={`${row.repName} today`}
-                />
+                {channelProgress.length > 0 ? (
+                  <ChannelSegments
+                    segments={channelProgress}
+                    expandedId={expandedIdentityId}
+                    onToggle={(identityId) =>
+                      setExpandedIdentityId((current) => (current === identityId ? null : identityId))
+                    }
+                  />
+                ) : (
+                  <OpsMeter
+                    className="mt-1"
+                    value={row.completedToday}
+                    max={row.totalTarget || Math.max(1, row.completedToday)}
+                    tone={row.totalTarget ? (row.completedToday >= row.totalTarget ? 'success' : row.completedToday > 0 ? 'accent' : 'neutral') : 'cobalt'}
+                    label={`${row.repName} today`}
+                  />
+                )}
                 {period.start !== period.end ? (
                   <p className="mt-1.5 text-[11px] text-ops-stone">
                     <span className="text-ops-graphite">{period.label}:</span>{' '}
@@ -151,12 +288,19 @@ function PeopleCards({
                 ) : null}
               </div>
 
-              <div className="mt-2 flex items-center gap-1.5 text-[11px] text-ops-stone">
-                <OpsDot tone={presenceTone} />
-                <span className="truncate">
+              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-ops-stone">
+                <span className="inline-flex items-center gap-1.5">
+                  <OpsDot tone={presenceTone} />
                   {row.lastActivityAt ? `Active ${formatRelativeTime(row.lastActivityAt, now)}` : 'No recorded activity'}
                 </span>
+                <span className="text-ops-line">·</span>
+                <span>{row.checkInAt ? `Checked in ${formatRelativeTime(row.checkInAt, now)}` : 'Not checked in'}</span>
               </div>
+              {row.currentWork ? (
+                <p className="mt-1 truncate text-[11px] text-ops-graphite">
+                  <span className="text-ops-stone">Working:</span> {row.currentWork}
+                </p>
+              ) : null}
 
               <div className="mt-auto flex items-center justify-between gap-2 pt-2.5">
                 {attention.length > 0 ? (
@@ -176,11 +320,8 @@ function PeopleCards({
                   </span>
                 )}
               </div>
-            </div>
-          </li>
-        )
-      })}
-    </ul>
+      </div>
+    </li>
   )
 }
 
@@ -190,6 +331,7 @@ export function PeopleDirectory({
   coverageByProfileId,
   period,
   progressByRep,
+  channelProgressByRep,
   renderActions,
 }: {
   rows: PeopleRow[]
@@ -197,6 +339,7 @@ export function PeopleDirectory({
   coverageByProfileId: Record<string, ProfileCoverage>
   period: TeamPeriod
   progressByRep: Record<string, number>
+  channelProgressByRep?: Record<string, CommandChannelProgress[]>
   renderActions?: (row: PeopleRow) => ReactNode
 }) {
   const [view, setView] = useDirectoryView()
@@ -269,6 +412,7 @@ export function PeopleDirectory({
             now={now}
             period={period}
             progressByRep={progressByRep}
+            channelProgressByRep={channelProgressByRep ?? {}}
           />
         ) : (
           <PeopleTable rows={filtered} businessDate={businessDate} coverageByProfileId={coverageByProfileId} renderActions={renderActions} />

@@ -91,6 +91,24 @@ export interface CommandTargetRow {
   contributors: Array<{ repId: string; repName: string; completedCount: number; allocation: number | null }>
 }
 
+/**
+ * One channel's contribution for one employee. The denominator is the rep's
+ * allocated share when the plan is allocated, otherwise the shared lane target.
+ * `hasTarget` is false only when the canonical plan carries no requirement, so
+ * the surface can show "No target" instead of an invented 0%.
+ */
+export interface CommandChannelProgress {
+  identityId: string
+  channel: string
+  profileId: string
+  profileName: string
+  target: number
+  completed: number
+  remaining: number
+  hasTarget: boolean
+  shared: boolean
+}
+
 export interface CommandCenterData {
   businessDate: string
   timezone: string
@@ -98,6 +116,8 @@ export interface CommandCenterData {
   summary: CommandSummary
   actions: CommandAction[]
   matrix: CommandMatrixRow[]
+  /** Per-employee, per-channel progress for the execution rows. */
+  channelProgressByRep: Record<string, CommandChannelProgress[]>
   targets: CommandTargetRow[]
   coverage: CoveragePlan
   profiles: CommandProfileFact[]
@@ -249,6 +269,59 @@ export function buildCommandMatrix(input: {
   return [...rows.values()].sort(
     (a, b) => b.assignments.length - a.assignments.length || a.repName.localeCompare(b.repName),
   )
+}
+
+/**
+ * Per-employee, per-channel progress. Only seats that can execute (PRIMARY and
+ * OPERATOR) contribute; backups never execute. A shared plan carries the lane
+ * target for each operator, an allocated plan carries only that rep's share —
+ * so the same channel never double-counts a requirement.
+ */
+export function buildCommandChannelProgress(input: {
+  canonical: CanonicalAssignmentSet
+  progress: IdentityPlanProgress[]
+}): Record<string, CommandChannelProgress[]> {
+  const progressByIdentity = new Map(input.progress.map((row) => [row.identityId, row]))
+  const out = new Map<string, CommandChannelProgress[]>()
+  const ensure = (repId: string): CommandChannelProgress[] => {
+    let list = out.get(repId)
+    if (!list) {
+      list = []
+      out.set(repId, list)
+    }
+    return list
+  }
+
+  for (const profile of [...input.canonical.profiles, ...input.canonical.ambiguous]) {
+    for (const chain of profile.identityChains) {
+      const plan = progressByIdentity.get(chain.identityId)
+      if (!plan) continue
+      const seats: string[] = []
+      if (chain.primaryRepId) seats.push(chain.primaryRepId)
+      for (const operator of chain.operators) seats.push(operator.repId)
+      for (const repId of new Set(seats)) {
+        const completed = plan.contributions.find((entry) => entry.repId === repId)?.completedCount ?? 0
+        const allocation = plan.allocations.find((entry) => entry.repId === repId)?.targetCount ?? 0
+        // An allocated plan belongs only to the reps holding a share; a shared
+        // plan carries the one lane requirement for every executor.
+        if (plan.allocated && allocation === 0) continue
+        const shared = !plan.allocated
+        const target = shared ? plan.target : allocation
+        ensure(repId).push({
+          identityId: chain.identityId,
+          channel: chain.channel,
+          profileId: profile.profileId,
+          profileName: profile.profileName,
+          target,
+          completed,
+          remaining: Math.max(0, target - completed),
+          hasTarget: target > 0,
+          shared,
+        })
+      }
+    }
+  }
+  return Object.fromEntries(out)
 }
 
 /** Ranked action queue — the admin's next move, most urgent first. */
@@ -456,6 +529,10 @@ export function deriveCommandCenter(input: CommandCenterInput): CommandCenterDat
     accountability: input.accountability ?? null,
     canonical: input.canonical,
     progress: input.progress,
+    channelProgressByRep: buildCommandChannelProgress({
+      canonical: input.canonical,
+      progress: input.progress,
+    }),
   }
 }
 
