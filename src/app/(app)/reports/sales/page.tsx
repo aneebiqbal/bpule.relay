@@ -1,7 +1,8 @@
 import { PageHeader } from '@/components/ui/page-header'
 import { measureLoader } from '@/lib/operations/instrumentation'
 import { InlineError, Section } from '@/components/operations/ops-primitives'
-import { CountTable, ReportFilters } from '@/components/reports/report-views'
+import { OpsStatStrip } from '@/components/ops/kit'
+import { CountTable, ProgressionFunnel, ReportFilters, countText } from '@/components/reports/report-views'
 import { requireOpsContext, resolveReportContext } from '@/lib/operations/page-context'
 import { opsHref, parseOpsFilters, rangeWindow } from '@/lib/operations/filters'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
@@ -59,7 +60,10 @@ export default async function SalesReportPage({
             title="Progression"
             description={`Leads created in this window, counted at their furthest known stage. Qualified = canonical score ≥ ${QUALIFIED_MIN_SCORE}.`}
           >
-            <CountTable caption="Lead progression with step conversion" rows={data.cohort} />
+            <ProgressionFunnel rows={data.cohort} />
+            <div className="mt-4 border-t border-line/60 pt-4">
+              <CountTable caption="Lead progression with step conversion" rows={data.cohort} />
+            </div>
           </Section>
           <Section title="Execution in this window" description="Executed events only — drafts and failed sends are excluded.">
             <CountTable caption="Executed activity in this window" rows={data.activity} showConversion={false} />
@@ -90,20 +94,29 @@ function AtGlance({
   const replied = count('replied')
   const replyRate = contacted > 0 ? Math.round((replied / contacted) * 100) : null
 
+  const items = cohort.map((row) => ({
+    key: row.key,
+    label: row.label,
+    value: countText(row.count),
+    href: row.href ?? undefined,
+    definition: 'Leads created in this window, counted at their furthest known stage.',
+  }))
+
   return (
     <Section title="At a glance" description={`The last ${days} days, in one line.`}>
-      <p className="text-[13px] leading-relaxed text-graphite">
-        <span className="font-medium text-ink">{created}</span> leads created ·{' '}
-        <span className="font-medium text-ink">{contacted}</span> contacted ·{' '}
-        <span className="font-medium text-ink">{replied}</span> replied
-        {replyRate !== null && <span className="text-stone"> ({replyRate}% of contacted)</span>} ·{' '}
-        <span className="font-medium text-ink">{count('meeting')}</span> meetings ·{' '}
-        <span className="font-medium text-ink">{count('won')}</span> won.
-      </p>
-      <p className="mt-2 text-[13px] leading-relaxed text-graphite">
+      <OpsStatStrip items={items} columns={Math.min(items.length, 6)} label="Lead progression at a glance" />
+      <p className="mt-3 text-[13px] leading-relaxed text-graphite">
+        {replyRate !== null && (
+          <>
+            <span className="font-medium text-ink">{replyRate}%</span> of contacted leads replied ·{' '}
+          </>
+        )}
         You ran <span className="font-medium text-ink">{executed('connections')}</span> connections and{' '}
         <span className="font-medium text-ink">{executed('messages')}</span> messages, and received{' '}
         <span className="font-medium text-ink">{executed('replies')}</span> replies.
+      </p>
+      <p className="mt-1 text-[12px] text-stone">
+        {created} leads created in this window.
       </p>
     </Section>
   )

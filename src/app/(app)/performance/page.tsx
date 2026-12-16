@@ -6,6 +6,7 @@ import { createServerSupabase } from '@/lib/supabase/server'
 import { getRepDailyActivity } from '@/lib/performance/activity-model'
 import { ContributionHeatmap } from '@/components/performance/contribution-heatmap'
 import { DayDrilldown } from '@/components/performance/day-drilldown'
+import { OpsActivityChart, OpsPanel, OpsPanelHeader } from '@/components/ops/kit'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 
 export const dynamic = 'force-dynamic'
@@ -69,6 +70,36 @@ export default async function PerformancePage({
           dayHref={`/performance?range=${encodeURIComponent(range)}&date={date}`}
         />
       </section>
+
+      {/* Daily activity trend — the same canonical daily counts as the heatmap,
+          drawn as a stacked trend so volume and mix are both readable. */}
+      <OpsPanel>
+        <OpsPanelHeader
+          eyebrow="Daily activity"
+          title="Actions per day"
+          hint="Executed events only · connections, replies, follow-ups and meetings"
+        />
+        <div className="mt-3">
+          <OpsActivityChart
+            data={result.daily.map((day) => ({
+              label: new Date(`${day.date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', timeZone: 'UTC' }),
+              connections: day.breakdown.connections,
+              replies: day.breakdown.replies,
+              followups: day.breakdown.followups,
+              meetings: day.breakdown.meetings,
+            }))}
+            series={[
+              { key: 'connections', name: 'Connections', color: 'var(--ops-cobalt)' },
+              { key: 'replies', name: 'Replies', color: 'var(--ops-accent)' },
+              { key: 'followups', name: 'Follow-ups', color: 'var(--ops-success)' },
+              { key: 'meetings', name: 'Meetings', color: 'var(--ops-ink)' },
+            ]}
+            height={200}
+            yLabel="actions"
+            empty="No executed activity in this window."
+          />
+        </div>
+      </OpsPanel>
 
       {/* Action breakdown */}
       <section className="rounded-lg border border-line bg-bone-raised p-4">
