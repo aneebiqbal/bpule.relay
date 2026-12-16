@@ -18,10 +18,13 @@ Profiles + dossier/optimization/versions, Insights, Library, Admin, capture
 (`/upwork/new`), three-pane Proposal Studio, interview & closing workspace.
 
 **Additive migrations** — `20261226000000_upwork_revenue_os.sql` (10
-`upwork_os_*` tables, organization RLS, no existing table altered) and
+`upwork_os_*` tables, organization RLS, no existing table altered),
 `20261227000000_upwork_revenue_os_completion.sql` (internal Connects budgets +
 `upwork_os_submission_profiles`, tying a confirmed submission to the exact
-profile variant used).
+profile variant used), and
+`20261228000000_upwork_applications_update_policy.sql` (the missing
+`upwork_applications` UPDATE policy — without it the canonical PATCH route's
+client-reply/interview/won/lost timestamps were silently dropped by RLS).
 
 ## Verification (this branch)
 
