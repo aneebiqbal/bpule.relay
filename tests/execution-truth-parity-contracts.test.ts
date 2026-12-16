@@ -33,7 +33,7 @@ describe('REP_HOME_WAITING_ON_CLIENT_INBOX_PARITY', () => {
   it('Rep Home exposes the waiting-on-client count from the same authority', () => {
     const page = read('src/app/(app)/dashboard/page.tsx')
     expect(page).toMatch(/waitingOnClient: inboxCounts\.waitingOnClient/)
-    expect(read('src/components/v4/v4-rep-home.tsx')).toMatch(/waiting on clients/)
+    expect(read('src/components/v4/v4-rep-home.tsx')).toMatch(/waiting on clients/i)
   })
 })
 
@@ -41,16 +41,18 @@ describe('REP_HOME_FOLLOWUP_INBOX_PARITY', () => {
   it('Rep Home follow-ups come from the canonical follow-up predicate', () => {
     const page = read('src/app/(app)/dashboard/page.tsx')
     expect(page).toMatch(/followUpsDue: inboxCounts\.followups/)
-    expect(read('src/components/v4/v4-rep-home.tsx')).toMatch(/follow-ups due/)
+    expect(read('src/components/v4/v4-rep-home.tsx')).toMatch(/follow-ups due/i)
   })
 })
 
 describe('REP_HOME_INBOX_LINK_PARITY', () => {
   it('each Inbox metric deep-links to its exact dataset', () => {
     const home = read('src/components/v4/v4-rep-home.tsx')
-    expect(home).toMatch(/href="\/chats\?view=waiting_me"/)
-    expect(home).toMatch(/href="\/chats\?view=waiting_them"/)
-    expect(home).toMatch(/href="\/chats\?view=followups"/)
+    // The stat strip carries href objects, not JSX attributes; the invariant is
+    // that each Inbox metric deep-links to its exact dataset.
+    for (const view of ['waiting_me', 'waiting_them', 'followups']) {
+      expect(home).toContain(`/chats?view=${view}`)
+    }
   })
 
   it('the destination predicates equal the count predicates', () => {

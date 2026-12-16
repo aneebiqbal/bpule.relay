@@ -63,6 +63,10 @@ export const SERVICE_CLIENT_ALLOWLIST: ReadonlyArray<{ prefix: string; reason: s
   { prefix: 'src/app/api/admin/rep-performance/', reason: 'Rep performance analytics; read-only admin system' },
   { prefix: 'src/app/api/admin/scoring-', reason: 'Scoring QA/monitoring; read-only admin system' },
   { prefix: 'src/app/(app)/admin/health/', reason: 'Release-health page; read-only admin system' },
+  // operational_jobs is fail-closed (no RLS policy by design). The System
+  // surface reads scheduled-job evidence, admin-gated and org-scoped, mirroring
+  // /api/admin/jobs/.
+  { prefix: 'src/app/(app)/admin/system/', reason: 'Scheduled-job evidence from fail-closed operational_jobs; admin-gated, org-scoped read' },
 ]
 
 /** True when the file path is an allowlisted service-client call site. */

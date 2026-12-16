@@ -89,9 +89,12 @@ describe('LEAD_WORKSPACE_LIFECYCLE', () => {
 describe('COACHING_SURFACE', () => {
   it('a manager can open the coaching workflow from the rep workspace', () => {
     const page = read('src/app/(app)/team/[repId]/page.tsx')
-    expect(page).toMatch(/<WorkflowActions/)
-    expect(page).toMatch(/repId=\{repId\}/)
-    expect(page).toMatch(/only=\{\['coaching'\]\}/)
+    expect(page).toMatch(/<RepHeaderActions/)
+    // Employee 360 extracts its header actions; the workflow lives there.
+    const actions = read('src/components/team/rep-360-header-actions.tsx')
+    expect(actions).toMatch(/<WorkflowActions/)
+    expect(actions).toMatch(/repId=\{repId\}/)
+    expect(actions).toMatch(/only=\{\['coaching'\]\}/)
   })
 })
 

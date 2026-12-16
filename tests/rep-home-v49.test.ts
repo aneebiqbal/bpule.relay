@@ -18,7 +18,7 @@ describe('REP_HOME_DAY_OFF_IS_HONEST', () => {
     const home = read('src/components/v4/v4-rep-home.tsx')
     expect(home).toContain('data.isWorkingDay')
     expect(home).toContain("action.type !== 'TARGET'")
-    expect(home).toContain('Numbers are not due today')
+    expect(home).toContain('No target due today')
   })
 })
 
