@@ -1,0 +1,137 @@
+[mgmt] PASS assignChannel: {"ok":200,"operators":["aaaaaaaa-0000-0000-0000-000000000003"],"requirement":30,"tracked":30}
+[mgmt] PASS changeQuantity: {"requirement":40}
+[mgmt] PASS recurringRequirement: {"status":201,"template":true,"listed":true}
+[mgmt] PASS oneTimeTask: {"status":201,"listed":true}
+[mgmt] PASS backupOperator: {"backups":[{"repId":"aaaaaaaa-0000-0000-0000-000000000004","repName":"Ahmad","priority":1,"source":"coverage"}]}
+[mgmt] PASS transferResponsibility: {"preview":{"tasks":[{"id":"5a7bc899-5a2b-4391-a25d-8162a64dd793","title":"Daily inbox prep","status":"OPEN","kind":"CUSTOM","assigneeRepId":"aaaaaaaa-0000-0000-0000-000000000003","dueAt":"2026-12-18 17:00:00+05","profileId":"22222222-0000-4000-8000-000000000002","revenueIdentityId":"22222222-0000-4000-8000-000000002201","leadId":null},{"id":"0b6dfe51-746f-4a22-a989-b36920b2f614","title":"One-time channel audit","status":"OPEN","kind":"REVIEW","assigneeRepId":"aaaaaaaa-0000-0000-0000-000000000003","dueAt":"2026-12-19 04:02:04.774+05","profileId":"22222222-0000-4000-8000-000000000002","revenueIdentityId":"22222222-0000-4000-8000-000000002201","leadId":null}],"count":2},"status":200,"transferred":2,"backupTasks":["Work the Acme Checkout mxdtk41q opportunity","Work the Acme Checkout mxdtm899 opportunity","Work the Acme Checkout mxdtnwt0 opportunity","Daily inbox prep","One-time channel audit"]}
+[mgmt] PASS removedOperatorBlocked: {"status":403,"body":{"error":"Identity not assigned to you."}}
+[mgmt] PASS completedWorkInspectable: {"lane":{"completed":12,"target":30,"remaining":18}}
+[mgmt] PASS persistenceAndSync: {"ownerHasIbtihaj":true,"repHasTarget":true,"repToday":{"target":30,"completed":12}}
+MGMT_MATRIX {
+ "assignChannel": {
+  "expected": "operator seated, requirement 30",
+  "actual": {
+   "ok": 200,
+   "operators": [
+    "aaaaaaaa-0000-0000-0000-000000000003"
+   ],
+   "requirement": 30,
+   "tracked": 30
+  },
+  "pass": true
+ },
+ "changeQuantity": {
+  "expected": "requirement 40",
+  "actual": {
+   "requirement": 40
+  },
+  "pass": true
+ },
+ "recurringRequirement": {
+  "expected": "recurrence template accepted + occurrence visible",
+  "actual": {
+   "status": 201,
+   "template": true,
+   "listed": true
+  },
+  "pass": true
+ },
+ "oneTimeTask": {
+  "expected": "assigned and listed",
+  "actual": {
+   "status": 201,
+   "listed": true
+  },
+  "pass": true
+ },
+ "backupOperator": {
+  "expected": "backup seated",
+  "actual": {
+   "backups": [
+    {
+     "repId": "aaaaaaaa-0000-0000-0000-000000000004",
+     "repName": "Ahmad",
+     "priority": 1,
+     "source": "coverage"
+    }
+   ]
+  },
+  "pass": true
+ },
+ "transferResponsibility": {
+  "expected": "preview then apply moves open work",
+  "actual": {
+   "preview": {
+    "tasks": [
+     {
+      "id": "5a7bc899-5a2b-4391-a25d-8162a64dd793",
+      "title": "Daily inbox prep",
+      "status": "OPEN",
+      "kind": "CUSTOM",
+      "assigneeRepId": "aaaaaaaa-0000-0000-0000-000000000003",
+      "dueAt": "2026-12-18 17:00:00+05",
+      "profileId": "22222222-0000-4000-8000-000000000002",
+      "revenueIdentityId": "22222222-0000-4000-8000-000000002201",
+      "leadId": null
+     },
+     {
+      "id": "0b6dfe51-746f-4a22-a989-b36920b2f614",
+      "title": "One-time channel audit",
+      "status": "OPEN",
+      "kind": "REVIEW",
+      "assigneeRepId": "aaaaaaaa-0000-0000-0000-000000000003",
+      "dueAt": "2026-12-19 04:02:04.774+05",
+      "profileId": "22222222-0000-4000-8000-000000000002",
+      "revenueIdentityId": "22222222-0000-4000-8000-000000002201",
+      "leadId": null
+     }
+    ],
+    "count": 2
+   },
+   "status": 200,
+   "transferred": 2,
+   "backupTasks": [
+    "Work the Acme Checkout mxdtk41q opportunity",
+    "Work the Acme Checkout mxdtm899 opportunity",
+    "Work the Acme Checkout mxdtnwt0 opportunity",
+    "Daily inbox prep",
+    "One-time channel audit"
+   ]
+  },
+  "pass": true
+ },
+ "removedOperatorBlocked": {
+  "expected": "event refused with 403",
+  "actual": {
+   "status": 403,
+   "body": {
+    "error": "Identity not assigned to you."
+   }
+  },
+  "pass": true
+ },
+ "completedWorkInspectable": {
+  "expected": "email lane 12 completed / 30",
+  "actual": {
+   "lane": {
+    "completed": 12,
+    "target": 30,
+    "remaining": 18
+   }
+  },
+  "pass": true
+ },
+ "persistenceAndSync": {
+  "expected": "owner and rep surfaces persist",
+  "actual": {
+   "ownerHasIbtihaj": true,
+   "repHasTarget": true,
+   "repToday": {
+    "target": 30,
+    "completed": 12
+   }
+  },
+  "pass": true
+ }
+}
+MGMT_VERDICT PASS

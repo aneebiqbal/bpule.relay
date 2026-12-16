@@ -1,0 +1,443 @@
+Relay
+Team
+/
+Profiles
+Search Relay
+K
+Create
+6
+Hassan
+B
+
+bpulse
+
+ADMIN
+
+OPERATE
+
+Today
+Team
+Sales
+Projects
+Studio
+
+SYSTEM
+
+Settings
+Admin
+Collapse
+
+TEAM / PROFILES
+
+Muhammad Aneeb
+LinkedIn
+Upwork
+Email
+2026-12-17
+3 channels · one professional identity
+Assign task
+Request readiness
+Add channel
+
+Profile today
+
+Today
+
+12 / 30
+
+40% of target
+
+Channels
+
+3
+
+Open tasks
+
+0
+
+Needs reply
+
+0
+
+Readiness gaps
+
+2
+
+Coverage gaps
+
+2
+
+Overview
+Channels
+Conversations
+Knowledge
+Execution
+Message quality
+Commercial
+History
+Channels & responsibility
+one channel, one plan
+
+CHANNEL
+
+LinkedIn
+Aneeb · LinkedIn
+Open workspace
+0/0
+
+TODAY
+
+Unassigned
+
+Primary
+
+No activity target configured for this channel.
+
+Access No operators
+Coverage None
+Edit targets
+Manage people
+Primary, operators and backups
+
+CHANNEL
+
+Upwork
+Aneeb · Upwork
+Open workspace
+0/0
+
+TODAY
+
+Unassigned
+
+Primary
+
+No activity target configured for this channel.
+
+Access No operators
+Coverage None
+Edit targets
+Manage people
+Primary, operators and backups
+
+CHANNEL
+
+Email
+Aneeb · Email
+Open workspace
+12/30
+
+TODAY
+
+Aneeb
+
+Primary
+Ibtihaj
+Emails
+12 / 30
+Access 0 of 2 confirmed
+Coverage None
+WORKING NOW
+Ibtihaj 12
+Edit targets
+Manage people
+Primary, operators and backups
+
+CONVERSATIONS
+
+Recent conversations
+from the canonical inbox queue
+Open inbox
+
+No recent conversations
+
+Conversations on this person's channels appear here.
+
+KNOWLEDGE
+
+Match readiness
+Incomplete
+CV / source
+Missing
+Experience
+Missing
+Skills
+0
+Projects
+0
+Proof
+0
+Claims
+0
+
+KNOWLEDGE
+
+Knowledge scope
+Shared across every account
+Shared · all accounts
+Account · Aneeb · LinkedIn · linkedin
+Account · Aneeb · Upwork · upwork
+Account · Aneeb · Email · email
+
+Edits apply to the person and are the default for every account.
+
+KNOWLEDGE
+
+Profile summary
+Manual edits are human-verified.
+HEADLINE
+CURRENT ROLE
+SUMMARY
+SKILLS
+No skills
+Add
+Save profile knowledge
+Upload / replace CV
+
+KNOWLEDGE
+
+Experience
+Add, edit or remove positions
+Add position
+Save experience
+
+KNOWLEDGE
+
+Projects
+Add, edit or remove portfolio items
+Add project
+Save projects
+
+KNOWLEDGE
+
+Claims and proof
+Manually edited claims are human-verified.
+No claims yet.
+Add claim
+Save claims
+
+Manual claims are recorded as human-verified; they never become machine evidence.
+
+No proof cards.
+No source documents uploaded.
+
+WORK HISTORY
+
+Assignment, coverage and enrichment activity
+All
+Assignments
+Targets
+Schedules
+Knowledge
+Execution
+Coverage
+Acknowledgements
+
+2026-12-17
+
+BACKUP CONFIGURED · 1 operator, 0 backups
+
+coverage
+Hassan
+4:01:24 AM
+
++ 1 operator, 0 backups
+
+BACKUP CONFIGURED · 1 operator, 0 backups
+
+coverage
+Hassan
+12:54:33 AM
+
++ 1 operator, 0 backups
+
+BACKUP CONFIGURED · 1 operator, 0 backups
+
+coverage
+Hassan
+12:48:27 AM
+
++ 1 operator, 0 backups
+
+BACKUP CONFIGURED · 1 operator, 0 backups
+
+coverage
+Hassan
+12:38:34 AM
+
++ 1 operator, 0 backups
+
+work setup saved · 22222222-0000-4000-8000-000000002103
+
+assignment
+Hassan
+12:37:08 AM
+
++ {"identity_id":"22222222-0000-4000-8000-000000002103"}
+
+BACKUP CONFIGURED · 1 operator, 0 backups
+
+coverage
+Hassan
+12:37:08 AM
+
++ 1 operator, 0 backups
+
+assigned · primary
+
+acknowledgement
+Unknown
+12:37:08 AM
+
+assigned · operator
+
+acknowledgement
+Unknown
+12:37:08 AM
+
+PROFESSIONAL IDENTITY
+
+Person
+
+Muhammad Aneeb
+
+mac
+
+3 channels
+
+RECENT ACTIVITY
+
+Latest changes
+assignments, coverage and enrichment
+Assigned to Aneeb
+3h ago
+Assigned to Ibtihaj
+3h ago
+Assigned to Dawood
+1d ago
+Assigned to Dawood
+1d ago
+
+ACTIVITY TARGETS
+
+Today by activity
+Emails
+12 / 30
+18 left
+
+SCHEDULE
+
+Operator shifts
+
+One shared plan per channel. Shifts decide who is executable at a given time — they never change ownership.
+
+SCHEDULE
+
+LinkedIn
+Aneeb · LinkedIn
+Edit schedule
+
+WORKING NOW
+
+No active operator
+
+NEXT SHIFT
+
+—
+
+24H COVERAGE
+
+Gap 24h
+
+No shifts scheduled. The plan is still shared by every operator.
+
+SCHEDULE
+
+Upwork
+Aneeb · Upwork
+Edit schedule
+
+WORKING NOW
+
+No active operator
+
+NEXT SHIFT
+
+—
+
+24H COVERAGE
+
+Gap 24h
+
+No shifts scheduled. The plan is still shared by every operator.
+
+SCHEDULE
+
+Email
+Aneeb · Email
+Edit schedule
+
+WORKING NOW
+
+No active operator
+
+NEXT SHIFT
+
+—
+
+24H COVERAGE
+
+Gap 24h
+
+No shifts scheduled. The plan is still shared by every operator.
+
+ORGANIZATION
+
+Holidays & closures
+Org-wide non-working days. No work is scheduled on them.
+
+No holidays declared. Every configured working day is a working day.
+
+Add holiday
+Save holidays
+No closures
+
+MESSAGE QUALITY
+
+Weak-message flags
+human preference, not an outcome
+Review
+
+No weak-message flags on this person's conversations.
+
+COMMERCIAL
+
+Outcome events
+business date
+Meetings
+0
+Wins
+0
+Proposals / agreed / collected
+—
+
+Proposals, agreed value and collected revenue are not tracked yet — shown as an honest dash.
+
+COMMUNICATION
+
+Preferences
+advisory writing guidance
+
+No preferences recorded for this person.
+
+OUTSTANDING
+
+Issues & open work
+linkedin
+No primary rep
+upwork
+No primary rep
+Aneeb
+Access needed
+Ibtihaj
+Access needed
