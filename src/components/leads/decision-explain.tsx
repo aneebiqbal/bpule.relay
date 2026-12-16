@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import { ChevronDown, ChevronUp, HelpCircle } from 'lucide-react'
-import { cn } from 'cn'
 
 interface ExplainabilityProps {
   title: string

@@ -80,15 +80,49 @@ The authenticated app now shares one material language:
 
 ## Acceptance evidence (this cycle)
 
-- 11 authenticated routes × 2 viewports (1440×900, 390×844): **0 horizontal
-  overflow, 0 page errors**.
-- Light + dark captured for the rep dashboard, chats and lead detail.
-- `tsc --noEmit` clean; `eslint` on changed files: 0 errors (15 pre-existing
-  `react-hooks/purity` warnings); `next build` succeeded.
-- Targeted regressions: 68 + 122 tests pass across the rep surface, inbox,
+- Batch 1/2: 11 authenticated routes × 2 viewports (1440×900, 390×844):
+  **0 horizontal overflow, 0 page errors**; light + dark captured for the rep
+  dashboard, chats and lead detail.
+- Batch 3: lead detail, chats and prospect re-checked at 1440 and 390 — 0
+  overflow, 0 page errors; the lead Overview is 2,719px (was 12,874px) and the
+  Quality page 2,642px (was 7,925px).
+- `tsc --noEmit` clean; changed files lint **0 errors**; `next build` succeeded.
+- Targeted regressions: 68 + 122 + 64 tests pass across the rep surface, inbox,
   sender identity, lead detail, prospect and job quality.
 - Production `94fe7326` live; `/`, `/login`, `/pricing`, `/docs` 200 and the
   authenticated routes redirect to login when signed out.
+
+## Batch 3 — commercial intelligence (this cycle)
+
+### Lead Detail
+- The two most recent conversation turns now sit directly under the commercial
+  decision (`Latest conversation`), so the rep sees what the client last said
+  without scrolling to History.
+- The "why" explainer no longer repeats the decision title or the recommendation
+  already shown in the decision card; the recommendation moved into its expanded
+  details.
+- The identity header stacks on small screens instead of crushing the name.
+
+### Chats
+- The right rail opens with a **Client** block (person, role, company, owner,
+  channel) and states the canonical **Relationship** — waiting on prospect/rep,
+  follow-up timing and the next action — instead of only a stage label.
+
+### Prospect Analyzer
+- A ranked sender list of all-0% matches no longer renders; it is replaced by a
+  single line saying there is nothing to compare. A ranking now appears only when
+  at least one profile has a scored match.
+
+### Duplicate-record investigation (no code change)
+- Opportunities: the eight "Rebuild checkout and payments" dossiers carry eight
+  distinct `dedupe_key` values (`acmecheckout::…`) and are distinct canonical
+  records. `listDossiers` selects `*` with no join, so the list is not multiplied
+  by a projection. The local rows are manual test inputs (`source = manual`,
+  `source_ref = acme-checkout-mxdtc4yd`), and the shared discovery title is why
+  they read as duplicates. The UI now leads with the company.
+- Tasks: the "duplicate" rows are distinct tasks with distinct ids; the row now
+  carries profile/company context.
+- Conclusion: no frontend dedupe was added, and no historical rows were deleted.
 
 ## Route inventory
 
@@ -109,13 +143,13 @@ the unified palette, composition pass pending; **Pending** = not yet started.
 | `/team/tasks` | Owner/Manager | Team tasks | Pending |
 | `/team/groups` | Owner/Manager | Teams | Pending |
 | `/team/training` | Owner/Manager | Training review | Pending |
-| `/chats` | Rep/Manager | Communication workspace | **Done** — three regions; composer now offers the rep's operable sending profiles and persists the choice |
+| `/chats` | Rep/Manager | Communication workspace | **Done** — three regions; composer sending-profile selector; rail carries client + relationship |
 | `/leads` | Rep/Manager | Sales directory | **Done** (quiet next actions, unified palette) |
-| `/leads/[id]` | Rep/Manager | Lead detail | **Done** — history behind disclosure (page 12,874px → 2,598px); empty sender recommendation removed |
+| `/leads/[id]` | Rep/Manager | Lead detail | **Done** — decision leads, latest conversation under it, history behind disclosure, mobile header stacks |
 | `/leads/new`, `/leads/import` | Rep/Manager | Lead creation | Pending |
 | `/opportunities` | Rep/Manager | Opportunity pipeline | Present (unified palette; duplicate dossiers remain a data issue) |
 | `/opportunities/[id]` | Rep/Manager | Opportunity detail | Pending |
-| `/prospect` | Rep/Manager | Prospect Analyzer | Present — flow verified end to end (input → decision → evidence → sender match → action); extracted fact vs Relay interpretation distinguished |
+| `/prospect` | Rep/Manager | Prospect Analyzer | **Done** — flow verified end to end; 0% sender rankings suppressed |
 | `/upwork`, `/upwork/[id]`, `/upwork/new` | Rep/Manager | Upwork workspace | Present — job dashboard densified with a stat band and a canonical fit meter per row |
 | `/tasks` | Rep/Manager | Execution workspace | **Done** — filter disclosure, profile context on rows |
 | `/performance` | Rep | Rep performance | Pending |
@@ -206,16 +240,22 @@ the unified palette, composition pass pending; **Pending** = not yet started.
 
 ## Next batches
 
-- **Rep Dashboard** — done. Remaining: the owner/manager brief at `/dashboard` is
-  still the earlier composition.
-- **Chats** — three regions and the sending-profile selector are done. Remaining:
-  richer communication-permission surfacing in the right rail.
-- **Lead Detail** — history collapsed, empty sender recommendation removed.
-  Remaining: deeper progressive disclosure of research details and historical AI
-  analysis.
-- **Prospect Analyzer** — flow verified end to end. Remaining: capability
-  requirements and profile-match presentation polish.
-- **Upwork** — dashboard densified, job workspace verified. Remaining: compact job
-  comparison and application-history surface.
-- **P1** — Tasks done; Quality queue bounded; Performance and Reports still to do.
-- **Admin, Studio, Settings, Onboarding, Training** — untouched.
+- **Rep Dashboard** — accepted. The owner/manager brief at `/dashboard` is still
+  the earlier composition.
+- **Chats** — remaining: explicit communication-permission surfacing in the rail
+  (declines/opt-outs stay enforced at send time), richer message-preparation
+  context.
+- **Lead Detail** — remaining: deeper progressive disclosure of research details
+  and historical AI analysis; the left context rail is still the shell header
+  plus a right context panel.
+- **Prospect Analyzer** — remaining: capability requirements and relationship
+  considerations in the visual summary.
+- **Performance / Reports** — not redesigned. `/team/performance` already carries
+  trend, funnel, rep/profile/source comparisons and targets; `/performance` and
+  `/reports` are the earlier table composition.
+- **Admin / AI operations** — not redesigned. AI usage (spend, calls, failures,
+  latency, feature/model breakdowns) and provider status are already composed;
+  operation-level initiator/model/duration is not surfaced per row.
+- **Training** — not redesigned. The eight-day curriculum, exercises, manager
+  review and progress chips are present; manager-side coaching view is thin.
+- **Upwork** — owned by the separate Upwork Revenue OS mission; untouched here.
