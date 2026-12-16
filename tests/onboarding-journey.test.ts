@@ -18,7 +18,7 @@ import {
 } from '@/lib/onboarding/journey'
 
 const ROOT = process.cwd()
-const MIGRATION = path.join(ROOT, 'supabase', 'migrations', '20261229000000_onboarding_journey.sql')
+const MIGRATION = path.join(ROOT, 'supabase', 'migrations', '20261229010000_onboarding_journey.sql')
 
 describe('ONBOARDING_JOURNEY_MIGRATION_CONTRACT', () => {
   const source = readFileSync(MIGRATION, 'utf8')
