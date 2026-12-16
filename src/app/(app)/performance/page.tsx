@@ -33,19 +33,31 @@ export default async function PerformancePage({
 
   const supabase = await createServerSupabase()
 
-  // Actual versus eligible targets, from the same canonical authority Team
-  // Performance uses. A rep with no target lane is never scored against a goal.
-  const targetWindow = rangeWindow('today')
-  const targets = await loadTargets(supabase, {
-    orgId: authCtx.orgId,
-    reps: [{ id: user.rep.id, name: user.rep.name }],
-    teams: [],
-    period: 'DAY',
-    window: targetWindow,
-    elapsedShare: Math.min(1, Math.max(0, (Date.now() - Date.parse(targetWindow.start)) / 86_400_000)),
-    workingDays: workingDaysForWindow(policy, targetWindow),
-  }).catch(() => null)
-  const repTargetRow = targets?.reps.find((row) => row.ownerId === user.rep.id) ?? null
+  // Actual versus eligible targets across today / last 7 / last 30 days, from the
+  // same canonical authority Team Performance uses. A rep with no target lane is
+  // never scored against a goal.
+  const loadRow = (period: 'DAY' | 'WEEK' | 'MONTH', range: 'today' | '7d' | '30d') => {
+    const window = rangeWindow(range)
+    return loadTargets(supabase, {
+      orgId: authCtx.orgId,
+      reps: [{ id: user.rep.id, name: user.rep.name }],
+      teams: [],
+      period,
+      window,
+      elapsedShare:
+        period === 'DAY'
+          ? Math.min(1, Math.max(0, (Date.now() - Date.parse(window.start)) / 86_400_000))
+          : 1,
+      workingDays: workingDaysForWindow(policy, window),
+    })
+      .then((data) => data.reps.find((row) => row.ownerId === user.rep.id) ?? null)
+      .catch(() => null)
+  }
+  const [dayRow, weekRow, monthRow] = await Promise.all([
+    loadRow('DAY', 'today'),
+    loadRow('WEEK', '7d'),
+    loadRow('MONTH', '30d'),
+  ])
 
   const result = await getRepDailyActivity({
     repId: user.rep.id,
@@ -82,12 +94,13 @@ export default async function PerformancePage({
       </div>
 
       <TargetAttainment
-        row={repTargetRow}
-        drillHref={(cell) => {
+        rows={{ DAY: dayRow, WEEK: weekRow, MONTH: monthRow }}
+        labels={Object.fromEntries(TARGET_TYPES.map((entry) => [entry.type, entry.label]))}
+        drillHref={(cell, period) => {
           const event = TARGET_TYPES.find((entry) => entry.type === cell.type)?.activityEvent
-          return event
-            ? `/reports/activity?range=today&rep=${encodeURIComponent(user.rep.id)}&event=${encodeURIComponent(event)}`
-            : null
+          if (!event) return null
+          const range = period === 'DAY' ? 'today' : period === 'WEEK' ? '7d' : '30d'
+          return `/reports/activity?range=${range}&rep=${encodeURIComponent(user.rep.id)}&event=${encodeURIComponent(event)}`
         }}
       />
 
