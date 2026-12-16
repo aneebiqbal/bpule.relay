@@ -43,7 +43,7 @@ export function RequiredCorrections({ items }: { items: RequiredCorrection[] }) 
               )}
               <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[12px] font-medium">
                 {exercise && (
-                  <Link href="/training" className="text-cobalt-ink underline-offset-2 hover:underline">
+                  <Link href={`/training#exercise-${exercise}`} className="text-cobalt-ink underline-offset-2 hover:underline">
                     Open the {exercise} exercise →
                   </Link>
                 )}

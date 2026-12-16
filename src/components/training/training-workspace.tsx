@@ -6,17 +6,27 @@
  * trainee can never pass themselves.
  */
 import { useMemo, useState } from 'react'
-import { Loader2, Send } from 'lucide-react'
+import { CheckCircle2, Loader2, Send } from 'lucide-react'
 import { V4Panel, V4Chip, V4Eyebrow } from '@/components/v4/primitives'
 import type { TrainingDay, TrainingExercise } from '@/lib/training/curriculum'
-import type { TrainingStatus } from '@/lib/training/service'
+import type { TrainingProgressEventRow, TrainingStatus } from '@/lib/training/service'
 
 export interface TrainingWorkspaceProps {
   version: string
   days: TrainingDay[]
   progress: Array<{
     day: TrainingDay
-    exercises: Array<{ id: string; status: TrainingStatus; score: number | null; answer: string | null }>
+    exercises: Array<{
+      id: string
+      status: TrainingStatus
+      score: number | null
+      answer: string | null
+      feedback?: string | null
+      reviewedBy?: string | null
+      submissions?: number
+      verifiedAt?: string | null
+      history?: TrainingProgressEventRow[]
+    }>
   }>
 }
 
@@ -43,7 +53,7 @@ export function TrainingWorkspace({ version, days, progress }: TrainingWorkspace
   const [error, setError] = useState<string | null>(null)
 
   const progressByExercise = useMemo(() => {
-    const map = new Map<string, { status: TrainingStatus; score: number | null; answer: string | null }>()
+    const map = new Map<string, (typeof progress)[number]['exercises'][number]>()
     for (const entry of progress) {
       for (const exercise of entry.exercises) map.set(exercise.id, exercise)
     }
@@ -148,7 +158,7 @@ export function TrainingWorkspace({ version, days, progress }: TrainingWorkspace
                   const status = row?.status ?? 'not_started'
                   const value = answers[exercise.id] ?? row?.answer ?? ''
                   return (
-                    <div key={exercise.id} className="rounded-xl bg-bone px-4 py-3 ring-1 ring-line">
+                    <div key={exercise.id} id={`exercise-${exercise.id}`} className="rounded-xl bg-bone px-4 py-3 ring-1 ring-line">
                       <div className="flex items-start justify-between gap-3">
                         <p className="text-[13px] font-medium text-ink">
                           <span className="mr-1.5 font-mono text-[11px] text-stone">{exercise.id}</span>
@@ -161,18 +171,34 @@ export function TrainingWorkspace({ version, days, progress }: TrainingWorkspace
                         {exercise.expectedPoints.map((point) => <li key={point}>· {point}</li>)}
                       </ul>
 
+                      {status === 'needs_coaching' && (
+                        <p className="mt-2 rounded-md bg-status-danger/10 px-2.5 py-1.5 text-[11px] font-medium text-status-danger ring-1 ring-status-danger/20">
+                          Your manager assigned a correction here. Rewrite the answer and submit it — they will verify the improvement.
+                        </p>
+                      )}
+
+                      {row?.feedback ? (
+                        <p className="mt-2 whitespace-pre-wrap rounded-md bg-surface px-2.5 py-1.5 text-[12px] leading-relaxed text-graphite ring-1 ring-line">
+                          <span className="font-medium text-ink">Manager feedback:</span> {row.feedback}
+                        </p>
+                      ) : null}
+
                       {status !== 'passed' ? (
                         <div className="mt-3 space-y-2">
                           <textarea
                             value={value}
                             onChange={(event) => setAnswers((prev) => ({ ...prev, [exercise.id]: event.target.value }))}
                             rows={3}
-                            placeholder="Write your answer here…"
+                            placeholder={status === 'needs_coaching' ? 'Write your corrected answer here…' : 'Write your answer here…'}
                             className="w-full rounded-lg bg-surface px-3 py-2 text-[13px] text-ink ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-orange"
                           />
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[11px] text-stone">
-                              {row?.score !== null && row?.score !== undefined ? `Manager score: ${row.score}/100` : 'Awaiting manager review'}
+                              {row?.score !== null && row?.score !== undefined
+                                ? `Manager score: ${row.score}/100`
+                                : status === 'needs_coaching'
+                                  ? `Correction ${(row?.submissions ?? 0) + 1} of this exercise`
+                                  : 'Awaiting manager review'}
                             </span>
                             <button
                               type="button"
@@ -181,12 +207,15 @@ export function TrainingWorkspace({ version, days, progress }: TrainingWorkspace
                               className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-[12px] font-medium text-bone transition-opacity hover:opacity-90 disabled:opacity-40"
                             >
                               {busy === exercise.id ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
-                              Submit
+                              {status === 'needs_coaching' ? 'Submit correction' : 'Submit'}
                             </button>
                           </div>
                         </div>
                       ) : (
-                        <p className="mt-3 text-[12px] text-status-success">Passed — see manager feedback in Team → Training.</p>
+                        <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-status-success">
+                          <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                          <span>Passed{row?.verifiedAt ? ' — improvement verified by your manager' : ''}.</span>
+                        </div>
                       )}
                     </div>
                   )

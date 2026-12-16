@@ -20,6 +20,11 @@ interface ReviewExercise {
   status: TrainingStatus
   score: number | null
   answer: string | null
+  feedback?: string | null
+  reviewedBy?: string | null
+  submissions?: number
+  verifiedAt?: string | null
+  hasCoaching?: boolean
 }
 
 interface ReviewDay {
@@ -53,6 +58,9 @@ export function TeamTrainingReview({ team }: { team: Array<{ repId: string; name
 
   const load = useCallback(async (repId: string) => {
     if (!repId) return
+    // Drop the previous rep's rows first: switching reps must not keep stale
+    // review state (score/status inputs initialise from the row they mount on).
+    setData(null)
     setLoading(true)
     setError(null)
     try {
@@ -176,8 +184,21 @@ function ReviewRow({
           {STATUS_LABEL[exercise.status] ?? exercise.status}
         </V4Chip>
       </div>
+      {exercise.status === 'submitted' && exercise.hasCoaching ? (
+        <p className="mt-1.5 rounded-md bg-status-warning/10 px-2.5 py-1.5 text-[11px] font-medium text-status-warning ring-1 ring-status-warning/20">
+          Correction submitted — verify the improvement against the approved alternative, then set Passed.
+        </p>
+      ) : null}
+      {exercise.verifiedAt ? (
+        <p className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-status-success/10 px-2.5 py-1.5 text-[11px] font-medium text-status-success ring-1 ring-status-success/20">
+          Improvement verified
+        </p>
+      ) : null}
       {exercise.answer ? (
         <p className="mt-1.5 whitespace-pre-wrap text-[12px] text-graphite">{exercise.answer}</p>
+      ) : null}
+      {exercise.feedback ? (
+        <p className="mt-1.5 whitespace-pre-wrap text-[12px] text-stone">Last feedback: {exercise.feedback}</p>
       ) : null}
       <div className="mt-2 flex flex-wrap items-end gap-2">
         <label className="text-[11px] text-stone">

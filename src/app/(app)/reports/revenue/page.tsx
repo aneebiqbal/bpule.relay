@@ -6,6 +6,7 @@ import { ReportFilters, countText } from '@/components/reports/report-views'
 import { requireOpsContext, resolveReportContext } from '@/lib/operations/page-context'
 import { opsHref, parseOpsFilters, rangeWindow } from '@/lib/operations/filters'
 import { changePct, loadRevenueReport, type RevenueReport } from '@/lib/operations/reports'
+import { revenueSummary } from '@/lib/revenue/service'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,11 +26,20 @@ export default async function RevenueReportPage({
   const window = rangeWindow(filters.range)
 
   let data: RevenueReport | null = null
+  let recorded: Awaited<ReturnType<typeof revenueSummary>> | null = null
   try {
-    data = await measureLoader('reports.revenue', (c) => loadRevenueReport(c!, { orgId: ctx.auth.orgId, repIds: report.repIds, profileId: filters.profile, source: filters.source }, window), ctx.client)
+    const scope = { orgId: ctx.auth.orgId, repIds: report.repIds, profileId: filters.profile, sourceBucket: filters.source ?? undefined }
+    const [reportData, summary] = await Promise.all([
+      measureLoader('reports.revenue', (c) => loadRevenueReport(c!, { orgId: ctx.auth.orgId, repIds: report.repIds, profileId: filters.profile, source: filters.source }, window), ctx.client),
+      measureLoader('reports.revenue.recorded', (c) => revenueSummary(c!, ctx.auth.orgId, null, Date.now(), { window, ...scope }), ctx.client),
+    ])
+    data = reportData
+    recorded = summary
   } catch (err) {
     console.error('revenue report failed:', err)
   }
+  const money = (value: number | null): string =>
+    value === null ? 'Not tracked' : `$${value.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
   const wonHref = opsHref('/leads', { scope: ctx.leadScope, owner: filters.rep, profile: filters.profile, source: filters.source, view: 'won' })
   const lostHref = opsHref('/leads', { scope: ctx.leadScope, owner: filters.rep, profile: filters.profile, source: filters.source, view: 'lost' })
 
@@ -46,7 +56,9 @@ export default async function RevenueReportPage({
               { label: 'Won', value: countText(data.won), href: wonHref },
               { label: 'Lost', value: countText(data.lost), href: lostHref },
               { label: 'Win rate', value: data.winRatePct === null ? '—' : `${data.winRatePct}%`, href: wonHref, hint: 'Won ÷ (won + lost) closed in this window.' },
-              { label: 'Known revenue', value: 'Not tracked', href: null, hint: 'Relay does not store deal value yet. Nothing is estimated.' },
+              { label: 'Agreed', value: recorded ? money(recorded.contractValue) : '—', href: null, hint: 'Recorded contract value (client_contracts).' },
+              { label: 'Invoiced', value: recorded ? money(recorded.invoicedValue) : '—', href: null, hint: 'Billed value recorded on contracts.' },
+              { label: 'Collected', value: recorded ? money(recorded.collectedValue) : '—', href: null, hint: 'Cash received, recorded separately from agreed.' },
             ]}
           />
           <p className="text-[12px] text-graphite">

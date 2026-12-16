@@ -23,6 +23,19 @@ export default async function DraftWorkspacePage({
   const persona = await store.getContentPersona(draft.personaId)
   if (!persona) redirect('/content')
 
+  // Outcome recording targets the posted history row. The post route stores the
+  // caption's first line as `opening_line`, so that is the only honest join key.
+  // Only the persona owner or an admin may tag outcomes (the route enforces the
+  // same rule), so do not offer the control to a reviewer.
+  const canRecordOutcome = persona.repId === user.rep.id || user.rep.role === 'admin'
+  let outcomeHistoryId: string | null = null
+  if (draft.status === 'posted' && canRecordOutcome) {
+    const history = await store.listContentHistory(draft.personaId, 50).catch(() => [])
+    const openingLine = draft.caption.split('\n')[0]?.trim().slice(0, 220)
+    outcomeHistoryId =
+      (openingLine ? history.find((entry) => entry.openingLine.trim() === openingLine)?.id : null) ?? null
+  }
+
   const hasCaption = draft.caption.trim().length > 0
   const concept = hasCaption
     ? generateVisualConcept({
@@ -51,6 +64,7 @@ export default async function DraftWorkspacePage({
         imageUrl: draft.imageUrl,
       }}
       initialVisual={concept ? { idea: concept.visualIdea, imagePrompt: concept.imagePrompt } : null}
+      outcomeHistoryId={outcomeHistoryId}
     />
   )
 }

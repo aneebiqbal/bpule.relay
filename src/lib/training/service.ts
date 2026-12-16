@@ -35,6 +35,103 @@ export interface ProgressPatch {
   feedback?: string | null
 }
 
+export interface TrainingProgressEventRow {
+  id: string
+  exerciseId: string
+  eventType: 'submitted' | 'reviewed' | 'needs_coaching' | 'verified'
+  fromStatus: TrainingStatus | null
+  toStatus: TrainingStatus | null
+  score: number | null
+  feedback: string | null
+  actorId: string | null
+  createdAt: string
+}
+
+/** Append-only correction history, newest first. */
+export async function listTrainingProgressEvents(
+  client: DbClient,
+  orgId: string,
+  repId: string,
+  exerciseId?: string,
+): Promise<TrainingProgressEventRow[]> {
+  let query = client
+    .from('training_progress_events')
+    .select('id, exercise_id, event_type, from_status, to_status, score, feedback, actor_id, created_at')
+    .eq('organization_id', orgId)
+    .eq('rep_id', repId)
+    .order('created_at', { ascending: false })
+    .limit(200)
+  if (exerciseId) query = query.eq('exercise_id', exerciseId)
+  const { data, error } = await query
+  if (error) throw error
+  return ((data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+    id: row.id as string,
+    exerciseId: row.exercise_id as string,
+    eventType: row.event_type as TrainingProgressEventRow['eventType'],
+    fromStatus: (row.from_status as TrainingStatus | null) ?? null,
+    toStatus: (row.to_status as TrainingStatus | null) ?? null,
+    score: (row.score as number | null) ?? null,
+    feedback: (row.feedback as string | null) ?? null,
+    actorId: (row.actor_id as string | null) ?? null,
+    createdAt: row.created_at as string,
+  }))
+}
+
+/** History is write-once: every lifecycle transition appends one event. */
+async function recordTrainingEvent(
+  client: DbClient,
+  input: {
+    organizationId: string
+    repId: string
+    exerciseId: string
+    eventType: TrainingProgressEventRow['eventType']
+    fromStatus?: TrainingStatus | null
+    toStatus?: TrainingStatus | null
+    score?: number | null
+    feedback?: string | null
+    actorId: string
+  },
+): Promise<void> {
+  const { error } = await client.from('training_progress_events').insert({
+    organization_id: input.organizationId,
+    rep_id: input.repId,
+    exercise_id: input.exerciseId,
+    event_type: input.eventType,
+    from_status: input.fromStatus ?? null,
+    to_status: input.toStatus ?? null,
+    score: input.score ?? null,
+    feedback: input.feedback ?? null,
+    actor_id: input.actorId,
+  })
+  if (error) throw error
+}
+
+async function currentProgressRow(
+  client: DbClient,
+  orgId: string,
+  repId: string,
+  exerciseId: string,
+): Promise<TrainingProgressRow | null> {
+  const { data } = await client
+    .from('training_progress')
+    .select('exercise_id, status')
+    .eq('organization_id', orgId)
+    .eq('rep_id', repId)
+    .eq('exercise_id', exerciseId)
+    .maybeSingle()
+  if (!data) return null
+  const row = data as Record<string, unknown>
+  return {
+    exerciseId: row.exercise_id as string,
+    status: row.status as TrainingStatus,
+    score: null,
+    answer: null,
+    feedback: null,
+    reviewedBy: null,
+    completedAt: null,
+  }
+}
+
 /**
  * Write context for a progress row. `exerciseIds` is the published set when a
  * DB curriculum is live, so a trainee can submit an exercise a manager added
@@ -105,10 +202,25 @@ export async function upsertTrainingProgress(
   if (patch.answer !== undefined) payload.answer = patch.answer
   if (status === 'submitted' || status === 'passed') payload.completed_at = new Date().toISOString()
 
+  const previous = await currentProgressRow(client, orgId, repId, exerciseId)
   const { error } = await client
     .from('training_progress')
     .upsert(payload, { onConflict: 'organization_id,rep_id,exercise_id' })
   if (error) throw error
+
+  // A submission is a correction when the exercise was already flagged for
+  // coaching; either way the attempt is preserved in the append-only history.
+  if (status === 'submitted') {
+    await recordTrainingEvent(client, {
+      organizationId: orgId,
+      repId,
+      exerciseId,
+      eventType: 'submitted',
+      fromStatus: previous?.status ?? null,
+      toStatus: 'submitted',
+      actorId: repId,
+    })
+  }
 }
 
 /** Manager review: score, feedback and coaching status. */
@@ -143,6 +255,7 @@ export async function reviewTrainingProgress(
     payload.completed_at = new Date().toISOString()
   }
 
+  const previous = await currentProgressRow(client, orgId, repId, exerciseId)
   const { error } = await client
     .from('training_progress')
     .upsert(
@@ -156,6 +269,47 @@ export async function reviewTrainingProgress(
       { onConflict: 'organization_id,rep_id,exercise_id' },
     )
   if (error) throw error
+
+  // The review itself is history, with the manager who made it. A coaching
+  // flag gets its own event type so "assigned correction" is attributable.
+  const effectiveStatus = (patch.status ?? previous?.status ?? 'submitted') as TrainingStatus
+  await recordTrainingEvent(client, {
+    organizationId: orgId,
+    repId,
+    exerciseId,
+    eventType: patch.status === 'needs_coaching' ? 'needs_coaching' : 'reviewed',
+    fromStatus: previous?.status ?? null,
+    toStatus: effectiveStatus,
+    score: patch.score ?? null,
+    feedback: patch.feedback ?? null,
+    actorId: reviewerRepId,
+  })
+
+  // Improvement verified: the exercise was flagged for coaching and this
+  // review passed it. The verification is a distinct, attributable event.
+  if (patch.status === 'passed') {
+    const prior = await client
+      .from('training_progress_events')
+      .select('id')
+      .eq('organization_id', orgId)
+      .eq('rep_id', repId)
+      .eq('exercise_id', exerciseId)
+      .eq('event_type', 'needs_coaching')
+      .limit(1)
+    if (!prior.error && (prior.data ?? []).length > 0) {
+      await recordTrainingEvent(client, {
+        organizationId: orgId,
+        repId,
+        exerciseId,
+        eventType: 'verified',
+        fromStatus: previous?.status ?? null,
+        toStatus: 'passed',
+        score: patch.score ?? null,
+        feedback: patch.feedback ?? null,
+        actorId: reviewerRepId,
+      })
+    }
+  }
 }
 
 export interface RepReadiness {
@@ -265,17 +419,46 @@ export async function listTeamTraining(client: DbClient, orgId: string): Promise
 export function curriculumWithProgress(
   rows: ReadonlyArray<TrainingProgressRow>,
   curriculum: readonly TrainingDay[] = TRAINING_CURRICULUM,
-): Array<{ day: TrainingDay; exercises: Array<{ id: string; status: TrainingStatus; score: number | null; answer: string | null }> }> {
+  events: ReadonlyArray<TrainingProgressEventRow> = [],
+): Array<{
+  day: TrainingDay
+  exercises: Array<{
+    id: string
+    status: TrainingStatus
+    score: number | null
+    answer: string | null
+    feedback: string | null
+    reviewedBy: string | null
+    /** How many times the trainee submitted this exercise (first try + corrections). */
+    submissions: number
+    /** Latest improvement verification, when a coaching flag was passed. */
+    verifiedAt: string | null
+    /** Append-only lifecycle history, newest first. */
+    history: TrainingProgressEventRow[]
+  }>
+}> {
   const byExercise = new Map(rows.map((row) => [row.exerciseId, row]))
+  const eventsByExercise = new Map<string, TrainingProgressEventRow[]>()
+  for (const event of events) {
+    const list = eventsByExercise.get(event.exerciseId) ?? []
+    list.push(event)
+    eventsByExercise.set(event.exerciseId, list)
+  }
   return curriculum.map((day) => ({
     day,
     exercises: day.exercises.map((exercise) => {
       const row = byExercise.get(exercise.id)
+      const history = eventsByExercise.get(exercise.id) ?? []
       return {
         id: exercise.id,
         status: row?.status ?? 'not_started',
         score: row?.score ?? null,
         answer: row?.answer ?? null,
+        feedback: row?.feedback ?? null,
+        reviewedBy: row?.reviewedBy ?? null,
+        submissions: history.filter((event) => event.eventType === 'submitted').length,
+        verifiedAt: history.find((event) => event.eventType === 'verified')?.createdAt ?? null,
+        history,
       }
     }),
   }))

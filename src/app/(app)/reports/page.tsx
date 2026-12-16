@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
 
 export default function ReportsIndex() {
-  redirect('/reports/sales')
+  redirect('/reports/business')
 }

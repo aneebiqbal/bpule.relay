@@ -127,12 +127,15 @@ export default async function AdminSystemPage() {
         <div className="px-4 py-4 text-[13px] leading-relaxed text-graphite sm:px-5">
           <p>
             <span className="font-medium text-ink">Not verified.</span> Relay records no backup telemetry, so a
-            green light here would be false. The canonical integrity read lives on the Organization overview.
+            green light here would be false. What is recorded: production PostgreSQL 16.16,{' '}
+            <span className="font-medium text-ink">archive_mode=off</span>, and a host-local daily logical dump at{' '}
+            <span className="font-medium text-ink">03:17</span> with 14-day retention under{' '}
+            <code className="text-[11px]">/home/deploy/pgbackups/</code>.
           </p>
           <ul className="mt-3 list-disc space-y-1 pl-5 text-[12px]">
-            <li>Required action: confirm a scheduled backup destination and retention outside this application.</li>
-            <li>Required action: run one isolated restore and record the evidence here before treating backup as healthy.</li>
-            <li>PostgreSQL point-in-time recovery and WAL archiving are infrastructure settings — they need the separate owner approval this mission does not carry.</li>
+            <li>The restore path was rehearsed on a real PG 16.16 scratch cluster (batch A recovered, batch B excluded); no production drill is recorded yet.</li>
+            <li>Pending owner actions: enable WAL archiving (one gated restart), add the encrypted offsite copy, and run the first production restore drill.</li>
+            <li>Exact commands and evidence requirements: <code className="text-[11px]">docs/RELAY_BACKUP_AUTHORIZATION_REQUEST.md</code>.</li>
           </ul>
           <Link
             href="/admin/command"

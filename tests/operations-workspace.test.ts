@@ -275,6 +275,7 @@ describe('ROLE_VISIBILITY', () => {
       '/team/groups',
       '/tasks',
       '/team/performance',
+      '/reports/business',
       '/reports/sales',
       '/reports/pipeline',
       '/reports/revenue',

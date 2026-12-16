@@ -213,7 +213,12 @@ describe('V3 Content navigation', () => {
     expect(visibleDomains(admin).map((i) => i.id)).toContain('content')
     // The bottom bar has five slots; Content lives in the More sheet on mobile.
     expect(moreSheetSections(rep).map((s) => s.id)).toContain('content')
-    expect(secondaryItems('content', rep).map((i) => i.href)).toEqual(['/content/ideas', '/content/drafts'])
+    expect(secondaryItems('content', rep).map((i) => i.href)).toEqual([
+      '/content/ideas',
+      '/content/drafts',
+      '/content/review',
+      '/content/research',
+    ])
     expect(secondaryItems('content', admin).map((i) => i.href)).toContain('/content/growth')
   })
 })

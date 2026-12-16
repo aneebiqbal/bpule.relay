@@ -12,9 +12,17 @@ import { ThemeToggle } from '@/components/theme-toggle'
 import { SignOutButton } from '@/components/sign-out-button'
 import { DashHeader, Meter, Panel, Pill } from '@/components/dashboard/kit'
 import { OperatingHours } from '@/components/admin/operating-hours'
+import { RevenueGoal } from '@/components/admin/revenue-goal'
 import { SendLimits } from '@/components/admin/send-limits'
 import { SendingPolicy, type SendingPolicyInitial } from '@/components/admin/sending-policy'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
+
+const SETTINGS_GROUPS: Array<{ id: string; label: string; adminOnly?: boolean }> = [
+  { id: 'account-group', label: 'Account' },
+  { id: 'send-budget', label: 'Send budget' },
+  { id: 'workspace-group', label: 'Workspace', adminOnly: true },
+  { id: 'revenue-goal', label: 'Revenue goal', adminOnly: true },
+]
 
 export const dynamic = 'force-dynamic'
 
@@ -47,12 +55,25 @@ export default async function SettingsPage() {
   const sendingPolicy: SendingPolicyInitial = await loadSendingPolicy(authCtx?.orgId)
 
   const planLabel = user.organization.plan === 'active' ? 'Pro' : 'Free'
+  const goal = authCtx ? await loadRevenueGoal(authCtx.orgId) : { amount: null, currency: null }
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <DashHeader eyebrow="Account" title="Settings" subtitle="Your account, today’s send budget and how Relay looks." />
+      <DashHeader eyebrow="Account" title="Settings" subtitle="Your account, sending policy, workspace clock and the company revenue goal." />
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-5">
+      <nav aria-label="Settings sections" className="flex flex-wrap gap-2">
+        {SETTINGS_GROUPS.filter((group) => !group.adminOnly || isAdmin).map((group) => (
+          <a
+            key={group.id}
+            href={`#${group.id}`}
+            className="rounded-full border border-line bg-bone px-3 py-1.5 text-[12px] font-medium text-graphite transition-colors hover:text-ink"
+          >
+            {group.label}
+          </a>
+        ))}
+      </nav>
+
+      <div id="account-group" className="scroll-mt-6 grid grid-cols-1 gap-4 md:grid-cols-5">
         <Panel className="md:col-span-3" title="Your account" flush>
           <dl className="divide-y divide-line/70">
             <Row icon={<User className="size-4" />} label="Name" value={user.rep.name} />
@@ -105,6 +126,9 @@ export default async function SettingsPage() {
 
             {isAdmin && (
               <div className="pt-1">
+                <p className="pb-2 text-[11px] text-stone">
+                  These are LinkedIn/DM follow-up and connection limits. Email mailbox caps live under Workspace → Sending policy.
+                </p>
                 <SendLimits initial={sendLimits} />
               </div>
             )}
@@ -112,10 +136,15 @@ export default async function SettingsPage() {
         )}
       </Panel>
 
-      {isAdmin && policy && <OperatingHours initial={policy} />}
+      <div id="workspace-group" className="scroll-mt-6 space-y-4">
+        {isAdmin && policy && <OperatingHours initial={policy} />}
+        {isAdmin && <SendingPolicy initial={sendingPolicy} />}
+      </div>
 
       {isAdmin && (
-        <SendingPolicy initial={sendingPolicy} />
+        <div id="revenue-goal" className="scroll-mt-6">
+          <RevenueGoal initial={goal} />
+        </div>
       )}
 
       <Panel flush>
@@ -137,6 +166,20 @@ export default async function SettingsPage() {
  * An absent table (migration not yet applied) resolves to the safe defaults
  * rather than failing the settings page.
  */
+/** Company revenue goal from organizations.settings; absent means unconfigured. */
+async function loadRevenueGoal(orgId: string | undefined): Promise<{ amount: number | null; currency: string | null }> {
+  if (!orgId) return { amount: null, currency: null }
+  const client = await createServerSupabase()
+  const { data } = await client.from('organizations').select('settings').eq('id', orgId).maybeSingle()
+  const settings = ((data?.settings as Record<string, unknown>) ?? {}) as Record<string, unknown>
+  const raw = settings.revenueGoalAmount
+  const amount = raw === null || raw === undefined || raw === '' ? null : Number(raw)
+  return {
+    amount: Number.isFinite(amount) && (amount as number) >= 0 ? Math.round((amount as number) * 100) / 100 : null,
+    currency: typeof settings.revenueGoalCurrency === 'string' ? settings.revenueGoalCurrency : null,
+  }
+}
+
 async function loadSendingPolicy(orgId: string | undefined): Promise<SendingPolicyInitial> {
   if (!orgId) return DEFAULT_SENDING_POLICY
 
