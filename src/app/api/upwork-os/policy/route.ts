@@ -27,7 +27,10 @@ export async function PUT(request: Request) {
     freshnessFreshMinutes?: number
     freshnessPriorityMinutes?: number
     connectsDailyBudget?: number | null
+    connectsWeeklyBudget?: number | null
     connectsMonthlyBudget?: number | null
+    connectsWarningPercent?: number | null
+    connectsApprovalThreshold?: number | null
   }
   try {
     body = await request.json()
@@ -46,7 +49,10 @@ export async function PUT(request: Request) {
       freshMinutes: typeof body.freshnessFreshMinutes === 'number' ? body.freshnessFreshMinutes : current.freshMinutes,
       priorityMinutes: typeof body.freshnessPriorityMinutes === 'number' ? body.freshnessPriorityMinutes : current.priorityMinutes,
       dailyBudget: budget(body.connectsDailyBudget, current.dailyBudget),
+      weeklyBudget: budget(body.connectsWeeklyBudget, current.weeklyBudget),
       monthlyBudget: budget(body.connectsMonthlyBudget, current.monthlyBudget),
+      warningPercent: budget(body.connectsWarningPercent, current.warningPercent),
+      approvalThreshold: budget(body.connectsApprovalThreshold, current.approvalThreshold),
     }
     await saveOrgPolicy(ctx.store, ctx.authCtx.orgId, next)
     return NextResponse.json({ ok: true, policy: await loadOrgPolicy(ctx.store, ctx.authCtx.orgId) })

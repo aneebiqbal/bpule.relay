@@ -5,6 +5,7 @@ import { aggregateDemand } from '@/lib/upwork-os/market'
 import { readUpworkJobFacts } from '@/lib/upwork/facts'
 import { storeDemand, loadDemand, loadConnectsLedger, summarizeApplications, listOutcomes, listDossiers, listReferrals } from '@/lib/upwork-os/service'
 import { OsNav, OsPageHeader } from '@/components/upwork-os/os-nav'
+import { LearningPanel } from '@/components/upwork-os/learning-panel'
 import { StatTile } from '@/components/upwork-os/display'
 import { V4Panel, V4PanelHeader } from '@/components/v4/primitives'
 
@@ -166,6 +167,8 @@ export default async function InsightsPage() {
         </div>
         <p className="mt-3 text-[11px] text-ops-stone">Referrals this workspace: {referrals.length}. Dossiers with missing evidence: {dossiers.filter((d) => d.missing.length > 0).length}.</p>
       </V4Panel>
+
+      <LearningPanel />
     </div>
   )
 }

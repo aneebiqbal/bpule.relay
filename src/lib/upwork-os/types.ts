@@ -23,7 +23,30 @@ export interface FreshnessPolicy {
  */
 export interface ConnectsBudgetPolicy {
   dailyBudget: number | null
+  weeklyBudget: number | null
   monthlyBudget: number | null
+  /** Warn when confirmed spend crosses this percentage of the active budget. */
+  warningPercent: number | null
+  /** Spend above this requires an authorized exception before further work. */
+  approvalThreshold: number | null
+}
+
+export interface ProfileBudget {
+  profileId: string
+  dailyBudget: number | null
+  weeklyBudget: number | null
+  monthlyBudget: number | null
+}
+
+export interface ConnectsException {
+  id: string
+  profileId: string | null
+  repId: string | null
+  reason: string
+  amount: number | null
+  approvedBy: string | null
+  expiresAt: string | null
+  createdAt: string
 }
 
 export type OrgPolicy = FreshnessPolicy & ConnectsBudgetPolicy
@@ -35,8 +58,16 @@ export interface SubmissionProfile {
   applicationId: string | null
   profileId: string | null
   profileVariantId: string | null
+  proposalVersionId: string | null
+  proposalApproach: string | null
   connectsSpent: number | null
   submittedAt: string
+  applicantProfileId: string | null
+  preparerRepId: string | null
+  agencyName: string | null
+  agencyAuthorized: boolean
+  deliveryProfileId: string | null
+  attributionNote: string | null
 }
 
 export interface Freshness {

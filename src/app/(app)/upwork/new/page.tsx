@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react'
 import Link from 'next/link'
-import { ArrowRight, CheckCircle2, AlertTriangle, Copy } from 'lucide-react'
+import { ArrowRight, CheckCircle2, AlertTriangle, Copy, Upload } from 'lucide-react'
 import { cn } from 'cn'
 import { FreshnessBadge, CandidateRow } from '@/components/upwork-os/display'
 
@@ -22,6 +22,8 @@ export default function CaptureJobPage() {
   const [url, setUrl] = useState('')
   const [context, setContext] = useState('')
   const [loading, setLoading] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [uploadNote, setUploadNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<CaptureResponse | null>(null)
   // The score is a statement about extracted job data, so it is gated on the
@@ -54,6 +56,31 @@ export default function CaptureJobPage() {
       setAnalysisState('FAILED')
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function handleFile(file: File) {
+    if (uploading) return
+    setUploading(true)
+    setUploadNote(null)
+    setError(null)
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      const res = await fetch('/api/upwork-os/extract-upload', { method: 'POST', body: form })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? 'Could not read that file.')
+      if (data.text?.trim()) {
+        const marker = `\n\n[Uploaded document: ${data.filename}]\n`
+        setRawText((current) => `${current}${marker}${data.text}`.trimStart())
+        setUploadNote(`Extracted ${data.text.trim().split(/\s+/).length} words from ${data.filename}.`)
+      } else {
+        setUploadNote(`${data.filename} received. ${data.warning ?? 'No readable text — transcribe the screenshot into the job post.'}`)
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not read that file.')
+    } finally {
+      setUploading(false)
     }
   }
 
@@ -92,6 +119,25 @@ export default function CaptureJobPage() {
               placeholder="Paste the full Upwork job post — title, description, budget, skills, screening questions and the client section."
               className="mt-2 w-full resize-y rounded-xl bg-ops-surface px-3.5 py-3 font-mono text-[12px] leading-relaxed text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt"
             />
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-ops-surface px-3.5 py-2 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line hover:bg-ops-surface-2">
+                <Upload className="size-3.5" aria-hidden /> {uploading ? 'Reading…' : 'Upload job document'}
+                <input
+                  type="file"
+                  accept=".pdf,.docx,.doc,.txt,.md,.csv,image/png,image/jpeg,image/webp,image/gif"
+                  className="sr-only"
+                  disabled={uploading}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (file) void handleFile(file)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+              <span className="text-[11px] text-ops-stone">PDF, DOCX, text or a screenshot. Uploaded text is untrusted and parsed for content only.</span>
+            </div>
+            {uploadNote ? <p role="status" className="mt-2 text-[12px] text-ops-cobalt">{uploadNote}</p> : null}
+
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="url" className="text-[10px] font-medium uppercase tracking-[0.16em] text-ops-stone">Job URL (optional)</label>

@@ -4,6 +4,7 @@ import { createScoutStore } from '@/lib/store'
 import { getAuthContext } from '@/lib/auth/organization'
 import { loadAdminMetrics, connectsBudgetWarnings } from '@/lib/upwork-os/service'
 import { OsNav, OsPageHeader } from '@/components/upwork-os/os-nav'
+import { ConnectsControls } from '@/components/upwork-os/connects-controls'
 import { StatTile } from '@/components/upwork-os/display'
 import { V4Panel, V4PanelHeader } from '@/components/v4/primitives'
 
@@ -224,6 +225,11 @@ export default async function AdminPage({
             ))}
           </ul>
         )}
+      </V4Panel>
+
+      <V4Panel>
+        <V4PanelHeader eyebrow="Connects" title="Budget controls and exceptions" hint="internal accounting — Relay never buys Connects" />
+        <ConnectsControls profiles={profiles} />
       </V4Panel>
     </div>
   )

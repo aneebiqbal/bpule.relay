@@ -20,7 +20,20 @@ export async function POST(
   if (!ctx) return unauthorized()
   const { id } = await params
 
-  let body: { applicationId?: string; profileId?: string; profileVariantId?: string; connectsSpent?: number }
+  let body: {
+    applicationId?: string
+    profileId?: string
+    profileVariantId?: string
+    proposalVersionId?: string
+    proposalApproach?: string
+    connectsSpent?: number
+    applicantProfileId?: string
+    preparerRepId?: string
+    agencyName?: string
+    agencyAuthorized?: boolean
+    deliveryProfileId?: string
+    attributionNote?: string
+  }
   try {
     body = await request.json()
   } catch {
@@ -39,6 +52,8 @@ export async function POST(
     const applicationId = typeof body.applicationId === 'string' && body.applicationId ? body.applicationId : null
     const profileId = typeof body.profileId === 'string' && body.profileId ? body.profileId : null
     const profileVariantId = typeof body.profileVariantId === 'string' && body.profileVariantId ? body.profileVariantId : null
+    const proposalVersionId = typeof body.proposalVersionId === 'string' && body.proposalVersionId ? body.proposalVersionId : null
+    const proposalApproach = typeof body.proposalApproach === 'string' && body.proposalApproach ? body.proposalApproach.slice(0, 80) : null
     const connectsSpent = typeof body.connectsSpent === 'number' && Number.isFinite(body.connectsSpent)
       ? Math.max(0, Math.round(body.connectsSpent))
       : null
@@ -47,7 +62,15 @@ export async function POST(
       applicationId,
       profileId,
       profileVariantId,
+      proposalVersionId,
+      proposalApproach,
       connectsSpent,
+      applicantProfileId: typeof body.applicantProfileId === 'string' && body.applicantProfileId ? body.applicantProfileId : null,
+      preparerRepId: typeof body.preparerRepId === 'string' && body.preparerRepId ? body.preparerRepId : ctx.authCtx.repId,
+      agencyName: typeof body.agencyName === 'string' ? body.agencyName.trim().slice(0, 200) : null,
+      agencyAuthorized: body.agencyAuthorized === true,
+      deliveryProfileId: typeof body.deliveryProfileId === 'string' && body.deliveryProfileId ? body.deliveryProfileId : null,
+      attributionNote: typeof body.attributionNote === 'string' ? body.attributionNote.trim().slice(0, 500) : null,
     })
     return NextResponse.json({ ok: true, submissionProfile: saved })
   } catch (error) {

@@ -22,6 +22,8 @@ import { reviewProposalQuality } from '@/lib/upwork-os/quality'
 import { assembleDossier } from '@/lib/upwork-os/dossier'
 import { buildActionQueue } from '@/lib/upwork-os/action-queue'
 import { connectsBudgetWarnings } from '@/lib/upwork-os/service'
+import { analyzeApplications, compareProfileVariants, type LearningApplication } from '@/lib/upwork-os/learning'
+import { recommendCatalogProjects } from '@/lib/upwork-os/catalog'
 import { readUpworkJobFacts } from '@/lib/upwork/facts'
 import type { SenderProfile } from '@/lib/relay/sender-routing-engine'
 import type { UpworkJob } from '@/lib/domain/types'
@@ -396,5 +398,106 @@ describe('rep action queue', () => {
       now,
     })
     expect(actions[0].kind).toBe('fresh_opportunity')
+  })
+})
+
+describe('acquisition learning', () => {
+  const learningJob = job({ id: 'lj', title: 'React developer for a SaaS dashboard', description: 'Build a React and TypeScript dashboard for a SaaS team.', requiredSkills: ['react', 'typescript'], canonicalScore: 70 })
+
+  function learningApp(overrides: Partial<LearningApplication> = {}): LearningApplication {
+    return {
+      applicationId: 'a1',
+      job: learningJob,
+      profileId: 'p1',
+      profileName: 'Aneeb',
+      profileVariantId: null,
+      proposalVersionId: 'v1',
+      proposalText: 'I came across your job posting. I am thrilled to apply. I have extensive experience with React and TypeScript. I am confident that I can help.',
+      approach: 'concise',
+      proofRefs: [],
+      connectsSpent: 8,
+      submittedAt: iso(20),
+      firstReplyAt: null,
+      interviewAt: null,
+      wonAt: null,
+      lostAt: null,
+      risks: [],
+      ...overrides,
+    }
+  }
+
+  it('reports a recurring generic-language weakness only when it repeats', () => {
+    const one = analyzeApplications([learningApp()], NOW)
+    const generic = one.findings.find((finding) => finding.code === 'GENERIC_LANGUAGE' || finding.code === 'BANNED_PHRASE')
+    expect(generic?.severity).toBe('isolated')
+
+    const two = analyzeApplications([learningApp({ applicationId: 'a1' }), learningApp({ applicationId: 'a2', profileVariantId: 'var-2' })], NOW)
+    const recurring = two.findings.find((finding) => finding.code === generic?.code)
+    expect(recurring?.severity).toBe('recurring')
+    expect(recurring?.observedCount).toBe(2)
+    expect(recurring?.hypothesis).toMatch(/hypothesis|unproven|not proven/i)
+  })
+
+  it('never treats a missing reply as a proposal defect', () => {
+    const report = analyzeApplications([learningApp({ submittedAt: iso(14 * 24 * 60) })], NOW)
+    expect(report.observations.join(' ')).toMatch(/missing reply is not evidence/i)
+    expect(report.replies).toBe(0)
+  })
+
+  it('compares profile variants and flags small samples', () => {
+    const metrics = compareProfileVariants([
+      learningApp({ profileVariantId: 'var-1', submittedAt: iso(20) }),
+      learningApp({ applicationId: 'a2', profileVariantId: 'var-1', submittedAt: iso(10) }),
+      learningApp({ applicationId: 'a3', profileVariantId: 'var-2', submittedAt: iso(2) }),
+    ], NOW)
+    const v1 = metrics.find((row) => row.variantId === 'var-1')
+    const v2 = metrics.find((row) => row.variantId === 'var-2')
+    expect(v1?.applications).toBe(2)
+    expect(v1?.sampleAdequate).toBe(false)
+    expect(v2?.applications).toBe(1)
+  })
+
+  it('warns at the configured threshold and at the weekly budget', () => {
+    expect(connectsBudgetWarnings(90, { dailyBudget: 100, weeklyBudget: null, monthlyBudget: null, warningPercent: 80, approvalThreshold: null })).toHaveLength(1)
+    expect(connectsBudgetWarnings(90, { dailyBudget: null, weeklyBudget: 80, monthlyBudget: null, warningPercent: null, approvalThreshold: null })).toHaveLength(1)
+    expect(connectsBudgetWarnings(90, { dailyBudget: null, weeklyBudget: null, monthlyBudget: null, warningPercent: null, approvalThreshold: 80 })).toHaveLength(1)
+  })
+})
+
+describe('Project Catalog preparation', () => {
+  it('proposes only demanded capabilities the profile can evidence', () => {
+    const recommendations = recommendCatalogProjects({
+      title: 'Senior AI Product Engineer',
+      overview: 'I build AI products and have shipped RAG assistants for SaaS teams.',
+      skills: ['react', 'openai', 'rag'],
+      industries: ['saas'],
+      rate: 90,
+      proof: [{ capability: 'AI agent delivery', safeClaim: 'Built a RAG support agent for a SaaS client.', tags: ['rag', 'openai'], verified: true }],
+    }, {
+      skill: [{ key: 'openai', count: 4 }, { key: 'kubernetes', count: 3 }],
+      role: [{ key: 'ai_engineer', count: 2 }],
+      industry: [{ key: 'saas', count: 5 }],
+    })
+    const keys = recommendations.map((row) => row.key)
+    expect(keys).toContain('openai')
+    expect(keys).not.toContain('kubernetes')
+    const openai = recommendations.find((row) => row.key === 'openai')
+    expect(openai?.packages).toHaveLength(3)
+    expect(openai?.evidence.length).toBeGreaterThan(0)
+    expect(openai?.missing).toEqual([])
+  })
+
+  it('names missing evidence instead of inventing it', () => {
+    const recommendations = recommendCatalogProjects({
+      title: 'Engineer',
+      overview: 'Short.',
+      skills: ['rag'],
+      industries: [],
+      rate: null,
+      proof: [],
+    }, { skill: [{ key: 'rag', count: 2 }], role: [], industry: [] })
+    const rec = recommendations.find((row) => row.key === 'rag')
+    expect(rec?.missing.length).toBeGreaterThan(0)
+    expect(rec?.evidence).toEqual([])
   })
 })
