@@ -8,6 +8,7 @@ import { loadOrgPolicy, listReferrals, matchJobOrgWide } from '@/lib/upwork-os/s
 import { freshnessOf, isRapidEligible } from '@/lib/upwork-os/freshness'
 import { activeOverride } from '@/lib/upwork-os/service'
 import { OsNav, OsPageHeader } from '@/components/upwork-os/os-nav'
+import { PolicyPanel } from '@/components/upwork-os/policy-panel'
 import { OpportunityCard, EmptyState, StatTile } from '@/components/upwork-os/display'
 import { V4Panel, V4PanelHeader } from '@/components/v4/primitives'
 
@@ -106,10 +107,8 @@ export default async function OpportunitiesPage({
       )}
 
       <V4Panel>
-        <V4PanelHeader eyebrow="Policy" title="Rapid-application window" hint="configurable company policy" />
-        <p className="mt-3 text-[13px] text-ops-graphite">
-          Jobs posted within {policy.freshMinutes} minutes are fresh; {policy.freshMinutes}–{policy.priorityMinutes} minutes is priority review; past {policy.priorityMinutes} minutes leaves the rapid queue but is never deleted. A client reply or an invitation keeps a job actionable regardless of age.
-        </p>
+        <V4PanelHeader eyebrow="Policy" title="Acquisition policy" hint="rapid window and internal Connects budgets" />
+        <PolicyPanel canEdit={isAdmin} />
       </V4Panel>
     </div>
   )

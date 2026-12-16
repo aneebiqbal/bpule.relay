@@ -22,7 +22,13 @@ export async function PUT(request: Request) {
   if (!(ctx.authCtx.isAdmin || ctx.authCtx.isOwner)) {
     return NextResponse.json({ error: 'Administrators only.' }, { status: 403 })
   }
-  let body: { freshnessEnabled?: boolean; freshnessFreshMinutes?: number; freshnessPriorityMinutes?: number }
+  let body: {
+    freshnessEnabled?: boolean
+    freshnessFreshMinutes?: number
+    freshnessPriorityMinutes?: number
+    connectsDailyBudget?: number | null
+    connectsMonthlyBudget?: number | null
+  }
   try {
     body = await request.json()
   } catch {
@@ -30,10 +36,17 @@ export async function PUT(request: Request) {
   }
   try {
     const current = await loadOrgPolicy(ctx.store, ctx.authCtx.orgId)
+    const budget = (value: number | null | undefined, fallback: number | null): number | null => {
+      if (value == null) return fallback
+      if (!Number.isFinite(value) || value < 0) return fallback
+      return Math.round(value)
+    }
     const next = {
       enabled: typeof body.freshnessEnabled === 'boolean' ? body.freshnessEnabled : current.enabled,
       freshMinutes: typeof body.freshnessFreshMinutes === 'number' ? body.freshnessFreshMinutes : current.freshMinutes,
       priorityMinutes: typeof body.freshnessPriorityMinutes === 'number' ? body.freshnessPriorityMinutes : current.priorityMinutes,
+      dailyBudget: budget(body.connectsDailyBudget, current.dailyBudget),
+      monthlyBudget: budget(body.connectsMonthlyBudget, current.monthlyBudget),
     }
     await saveOrgPolicy(ctx.store, ctx.authCtx.orgId, next)
     return NextResponse.json({ ok: true, policy: await loadOrgPolicy(ctx.store, ctx.authCtx.orgId) })

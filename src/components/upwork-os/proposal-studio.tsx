@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
   ArrowLeft,
@@ -16,6 +16,8 @@ import {
   AlertTriangle,
   ChevronRight,
   ShieldCheck,
+  RefreshCw,
+  History,
 } from 'lucide-react'
 import { cn } from 'cn'
 import { FreshnessBadge, ThreeConceptMatch, ScoreBar } from '@/components/upwork-os/display'
@@ -33,6 +35,21 @@ interface Candidate {
   missing: string[]
 }
 
+interface VariantOption {
+  id: string
+  title: string | null
+  appliedAt: string | null
+  createdAt: string
+}
+
+interface HistoryVersion {
+  id: string
+  proposalText: string
+  screeningAnswers: Array<{ question: string; answer: string }>
+  profileId: string | null
+  createdAt: string
+}
+
 interface Props {
   jobId: string
   jobTitle: string
@@ -43,10 +60,11 @@ interface Props {
   freshness: { state: string; reason: string; ageMinutes: number | null } | null
   candidates: Candidate[]
   profileOptions: Array<{ profileId: string; name: string }>
+  variants: VariantOption[]
   savedDraft: string | null
   savedScreeningAnswers: Array<{ question: string; answer: string }>
   versionCount: number
-  application: { submittedAt: string | null; connectsSpent: number | null } | null
+  application: { submittedAt: string | null; connectsSpent: number | null; id?: string | null } | null
   bestProfileId: string | null
 }
 
@@ -60,6 +78,8 @@ const APPROACHES = [
   { key: 'longterm', label: 'Long-term collaboration' },
 ]
 
+const APPROACH_LABEL = new Map(APPROACHES.map((a) => [a.key, a.label]))
+
 export function ProposalStudio(props: Props) {
   const { jobId, screeningQuestions } = props
   const [text, setText] = useState(props.savedDraft ?? '')
@@ -69,25 +89,51 @@ export function ProposalStudio(props: Props) {
       : screeningQuestions.map((question) => ({ question, answer: '' })),
   )
   const [profileId, setProfileId] = useState(props.bestProfileId ?? props.profileOptions[0]?.profileId ?? '')
+  const [variantId, setVariantId] = useState('')
   const [approach, setApproach] = useState('concise')
   const [instruction, setInstruction] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [pendingDraft, setPendingDraft] = useState<string | null>(null)
-  const [history, setHistory] = useState<string[]>([])
+  const [pendingApproach, setPendingApproach] = useState<string | null>(null)
+  const [undoStack, setUndoStack] = useState<string[]>([])
+  const [versions, setVersions] = useState<HistoryVersion[]>([])
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [review, setReview] = useState<{ scores: Record<string, number>; issues: Array<{ code: string; message: string; action: string; severity: string }>; blocking: boolean; summary: string } | null>(null)
   const [activeTab, setActiveTab] = useState<'write' | 'screening'>('write')
 
   const selectedCandidate = props.candidates.find((c) => c.profileId === profileId) ?? null
   const wordCount = useMemo(() => text.trim().split(/\s+/).filter(Boolean).length, [text])
+  const profileVariants = useMemo(
+    () => props.variants.filter((variant) => !variant.appliedAt),
+    [props.variants],
+  )
+
+  // Saved versions are history, never an application. Restoring one is a
+  // deliberate rep action and pushes the current text onto the undo stack.
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const res = await fetch(`/api/upwork/jobs/${jobId}/draft`)
+        if (!res.ok) return
+        const data = await res.json()
+        if (!cancelled && Array.isArray(data.versions)) setVersions(data.versions)
+      } catch {
+        // History is a convenience; a load failure must not block writing.
+      }
+    })()
+    return () => { cancelled = true }
+  }, [jobId])
 
   function pushHistory(next: string) {
-    setHistory((list) => [...list.slice(-19), text])
+    setUndoStack((list) => [...list.slice(-19), text])
     setText(next)
   }
 
-  async function generate(direction?: string) {
+  async function generate(direction?: string, overrideApproach?: string) {
     if (busy) return
+    const usedApproach = overrideApproach ?? approach
     setBusy('generate')
     setMessage(null)
     try {
@@ -96,13 +142,14 @@ export function ProposalStudio(props: Props) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           profileId: profileId || undefined,
-          approach,
+          approach: usedApproach,
           instruction: direction ?? instruction,
         }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Generation failed.')
       setPendingDraft(data.draft.text)
+      setPendingApproach(usedApproach)
       if (data.draft.questionAnswers?.length) {
         setAnswers((current) => {
           const byQuestion = new Map<string, string>(
@@ -119,14 +166,28 @@ export function ProposalStudio(props: Props) {
     }
   }
 
+  function generateAlternative() {
+    const index = APPROACHES.findIndex((option) => option.key === approach)
+    const alternative = APPROACHES[(index + 1) % APPROACHES.length]
+    setApproach(alternative.key)
+    void generate(`Write this as an alternative ${alternative.label.toLowerCase()} proposal for the same job. Keep every fact grounded; change the positioning and opening.`)
+  }
+
   function applyPending() {
     if (pendingDraft == null) return
     pushHistory(pendingDraft)
     setPendingDraft(null)
+    setPendingApproach(null)
+  }
+
+  function restoreVersion(version: HistoryVersion) {
+    pushHistory(version.proposalText)
+    if (version.screeningAnswers?.length) setAnswers(version.screeningAnswers)
+    setMessage('Saved version restored into the editor. It is not an application until you record one.')
   }
 
   function undo() {
-    setHistory((list) => {
+    setUndoStack((list) => {
       if (list.length === 0) return list
       const previous = list[list.length - 1]
       setText(previous)
@@ -166,6 +227,9 @@ export function ProposalStudio(props: Props) {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Could not save the draft.')
+      if (data.version) {
+        setVersions((list) => [data.version, ...list.filter((item) => item.id !== data.version.id)].slice(0, 20))
+      }
       setMessage('Draft version saved. It is not an application.')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not save the draft.')
@@ -189,6 +253,25 @@ export function ProposalStudio(props: Props) {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Could not record the application.')
+      if (!data.alreadyApplied) {
+        // Tie the confirmed submission to the profile version actually used.
+        // A failure here must never undo the recorded application.
+        try {
+          await fetch(`/api/upwork-os/jobs/${jobId}/submission-profile`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              applicationId: data.application?.id ?? null,
+              profileId: profileId || null,
+              profileVariantId: variantId || null,
+              connectsSpent: spent,
+            }),
+          })
+        } catch {
+          // The canonical application is already recorded; the variant link is
+          // a secondary association and is surfaced as missing if it fails.
+        }
+      }
       setMessage(data.alreadyApplied ? 'This job already has a recorded application.' : 'Submission recorded. Connects are now counted from this confirmed row.')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not record the application.')
@@ -226,7 +309,9 @@ export function ProposalStudio(props: Props) {
 
       {pendingDraft != null ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-ops-warning/5 px-4 py-3 ring-1 ring-ops-warning/20">
-          <p className="text-[13px] text-ops-warning">A generated draft is waiting. Applying it will replace the editor contents.</p>
+          <p className="text-[13px] text-ops-warning">
+            A generated draft is waiting ({pendingApproach ? APPROACH_LABEL.get(pendingApproach) ?? pendingApproach : 'current approach'}). Applying it will replace the editor contents.
+          </p>
           <div className="flex gap-2">
             <button type="button" onClick={applyPending} className="rounded-full bg-ops-ink px-3.5 py-1.5 text-[12px] font-medium text-ops-surface">Apply draft</button>
             <button type="button" onClick={() => setPendingDraft(null)} className="rounded-full bg-ops-surface px-3.5 py-1.5 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line">Discard</button>
@@ -310,8 +395,14 @@ export function ProposalStudio(props: Props) {
                     <button type="button" onClick={() => void generate()} disabled={busy != null} className="inline-flex items-center gap-1.5 rounded-full bg-ops-ink px-4 py-2 text-[12px] font-medium text-ops-surface transition-transform active:scale-[0.98] disabled:opacity-60">
                       <Wand2 className="size-3.5" aria-hidden /> {busy === 'generate' ? 'Generating…' : 'Generate'}
                     </button>
-                    <button type="button" onClick={undo} disabled={history.length === 0} className="inline-flex items-center gap-1.5 rounded-full bg-ops-surface px-3 py-2 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line hover:bg-ops-surface-2 disabled:opacity-50">
+                    <button type="button" onClick={generateAlternative} disabled={busy != null} className="inline-flex items-center gap-1.5 rounded-full bg-ops-surface px-3 py-2 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line hover:bg-ops-surface-2 disabled:opacity-60">
+                      <RefreshCw className="size-3.5" aria-hidden /> Alternative approach
+                    </button>
+                    <button type="button" onClick={undo} disabled={undoStack.length === 0} className="inline-flex items-center gap-1.5 rounded-full bg-ops-surface px-3 py-2 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line hover:bg-ops-surface-2 disabled:opacity-50">
                       <Undo2 className="size-3.5" aria-hidden /> Undo
+                    </button>
+                    <button type="button" onClick={() => setHistoryOpen((open) => !open)} aria-expanded={historyOpen} className="inline-flex items-center gap-1.5 rounded-full bg-ops-surface px-3 py-2 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line hover:bg-ops-surface-2">
+                      <History className="size-3.5" aria-hidden /> History ({versions.length})
                     </button>
                     <button type="button" onClick={() => void navigator.clipboard?.writeText(text).catch(() => {})} className="inline-flex items-center gap-1.5 rounded-full bg-ops-surface px-3 py-2 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line hover:bg-ops-surface-2">
                       <Copy className="size-3.5" aria-hidden /> Copy
@@ -340,6 +431,33 @@ export function ProposalStudio(props: Props) {
                       )
                     })}
                   </div>
+
+                  {historyOpen && (
+                    <div className="mt-3 rounded-xl bg-ops-surface px-3.5 py-3 ring-1 ring-ops-line">
+                      <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-ops-stone">Saved versions</p>
+                      {versions.length === 0 ? (
+                        <p className="mt-2 text-[12px] text-ops-graphite">No saved versions yet. Save a draft to keep one.</p>
+                      ) : (
+                        <ul className="mt-2 space-y-2">
+                          {versions.slice(0, 8).map((version) => (
+                            <li key={version.id} className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="text-[12px] text-ops-ink">{new Date(version.createdAt).toLocaleString()} · {version.proposalText.trim().split(/\s+/).filter(Boolean).length} words</p>
+                                <p className="line-clamp-2 text-[11px] text-ops-graphite">{version.proposalText}</p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => restoreVersion(version)}
+                                className="shrink-0 rounded-full bg-ops-surface-2 px-2.5 py-1 text-[11px] font-medium text-ops-ink ring-1 ring-ops-line hover:text-ops-cobalt"
+                              >
+                                Restore
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
 
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     <label className="block">
@@ -430,6 +548,21 @@ export function ProposalStudio(props: Props) {
                   {props.profileOptions.map((option) => <option key={option.profileId} value={option.profileId}>{option.name}</option>)}
                 </select>
               </label>
+              {profileVariants.length > 0 && (
+                <label className="mt-3 block">
+                  <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-ops-stone">Profile version used</span>
+                  <select
+                    value={variantId}
+                    onChange={(e) => setVariantId(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl bg-ops-surface px-3 py-2 text-[12px] text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt"
+                  >
+                    <option value="">Current live profile</option>
+                    {profileVariants.map((variant) => (
+                      <option key={variant.id} value={variant.id}>{variant.title ?? 'Untitled variant'} · {new Date(variant.createdAt).toLocaleDateString()}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <div className="mt-3">
                 <ScoreBar label="Suitability" value={selectedCandidate?.suitability ?? 0} hint="/100" tone={selectedCandidate && selectedCandidate.suitability >= 70 ? 'success' : selectedCandidate && selectedCandidate.suitability >= 45 ? 'warning' : 'neutral'} />
                 <div className="mt-2">

@@ -208,6 +208,12 @@ export default async function UpworkJobPage({
           <div className="flex items-center gap-2">
             <V4Chip tone={verdict.tone} className="px-3 py-1.5 text-[12px]">{verdict.label}</V4Chip>
             <Link
+              href={`/upwork/${id}/interview`}
+              className="inline-flex items-center gap-1.5 rounded-full bg-ops-surface px-3.5 py-1.5 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line transition-transform active:scale-[0.98]"
+            >
+              Interview &amp; closing
+            </Link>
+            <Link
               href={`/upwork/${id}/proposal`}
               className="inline-flex items-center gap-1.5 rounded-full bg-ops-ink px-4 py-1.5 text-[12px] font-medium text-ops-surface transition-transform active:scale-[0.98]"
             >
