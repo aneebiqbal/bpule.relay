@@ -166,6 +166,14 @@ The authenticated app now shares one material language:
   needs-coaching status and manager review queue are present. Remaining: linking
   confirmed message-quality flags into coaching.
 
+## Batch 5 — deployment visibility (this cycle)
+
+- New `/admin/deployments`: the running build SHA and build time, the app /
+  scoring / buyer-intent versions, the database and auth providers, and the last
+  recorded deploy state. Read server-side from the same evidence as the public
+  version endpoint; release history is explicitly stated as not persisted.
+- Added to the System / Quality index and the Admin → System nav group.
+
 ## Route inventory
 
 Status: **Done** = recomposed + browser-verified; **Present** = works and is on
@@ -198,7 +206,7 @@ the unified palette, composition pass pending; **Pending** = not yet started.
 | `/reports`, `/reports/*` | Owner/Manager | Analytics | Partial — sales has a stat band + commercial funnel; other report routes keep their earlier compositions |
 | `/admin` | Admin/Owner | Operational control center | **Done** (defaults to Organization overview) |
 | `/admin/ai-operations` | Admin/Owner | AI operations command center | **Done** — jobs + traces, running/queued/done/failed, cost, inspect |
-| `/admin/*` | Admin/Owner | Admin sub-areas | Partial — system surface now shows real scheduled-job evidence; other sub-areas keep their earlier compositions |
+| `/admin/*` | Admin/Owner | Admin sub-areas | Partial — AI Operations, scheduled jobs and Deployment are new; backup/restore evidence and the remaining sub-areas keep their earlier compositions |
 | `/studio`, `/studio/*`, `/content*` | Rep/Manager | Studio & content | Pending |
 | `/settings`, `/account` | All | Personal settings | Present (unified palette) |
 | `/profile-intelligence` | Owner/Manager | Identity intelligence | Pending |
