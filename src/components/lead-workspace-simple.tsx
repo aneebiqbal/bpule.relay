@@ -7,7 +7,7 @@ import {
   Send, Reply, MessageSquare, X, Copy, Check, Trophy, Clock,
   Building2, ExternalLink, AlertTriangle, Sparkles,
   XCircle, Target, CalendarDays, Flame,
-  ChevronDown, ChevronUp, Mail, Archive, RefreshCw, FileText,
+  ChevronDown, ChevronUp, Mail, Archive, RefreshCw, FileText, ChevronRight,
 } from 'lucide-react'
 import type { StoredTranscriptContext, TranscriptContextKind } from '@/lib/relay/transcript-context'
 import { Button } from '@/components/ui/button'
@@ -608,7 +608,7 @@ export function LeadWorkspace({
           is present on every tab and returns to the list the lead came from. */}
       {/* Contact Header */}
       <div className="rounded-2xl border border-line bg-bone-raised/20 p-5">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-3">
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-cobalt/10 text-lg font-semibold text-cobalt-ink">
@@ -649,7 +649,7 @@ export function LeadWorkspace({
               </div>
             </div>
           </div>
-          <div className="shrink-0 text-right">
+          <div className="shrink-0 sm:text-right">
             <StatusPill label={displayLabel} />
             <p className="mt-1 text-[11px] text-graphite">{operatingState.summary}</p>
             {lead.url && <a href={lead.url} target="_blank" rel="noopener" className="mt-1 inline-block text-[10px] text-cobalt-ink hover:underline">LinkedIn ↗</a>}
@@ -791,6 +791,41 @@ export function LeadWorkspace({
       {/* Decision Context: Sender Routing + Conversation Override */}
       {!isTerminal && decisionCtx && (
         <LeadDecisionContextCard context={decisionCtx} reopenActive={Boolean(lead.commercialState?.reopen)} />
+      )}
+
+      {/* Latest conversation — the two most recent turns, up front. The full
+          history stays one disclosure below, so the rep never scrolls past the
+          decision to find out what the client last said. */}
+      {timelineEntries.length > 0 && (
+        <div className="rounded-2xl border border-line bg-bone-raised/20 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-stone">Latest conversation</p>
+            <Link
+              href={`/leads/${lead.id}?tab=conversation`}
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-cobalt-ink transition-colors hover:text-ink"
+            >
+              Open conversation <ChevronRight className="size-3.5" aria-hidden />
+            </Link>
+          </div>
+          <ul className="mt-3 space-y-2.5">
+            {timelineEntries.slice(-2).reverse().map((msg) => (
+              <li key={msg.id} className="flex items-start gap-2.5">
+                <span
+                  className={cn(
+                    'mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide',
+                    msg.direction === 'inbound' ? 'bg-orange/10 text-orange-ink' : 'bg-cobalt/10 text-cobalt-ink',
+                  )}
+                >
+                  {msg.direction === 'inbound' ? 'Client' : 'You'}
+                </span>
+                <div className="min-w-0">
+                  <p className="whitespace-pre-wrap text-[13px] text-ink">{msg.sentText || '(empty)'}</p>
+                  {msg.sentAt && <p className="mt-0.5 text-[11px] text-stone">{timeAgo(msg.sentAt, now)}</p>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {/* Thread trust, score staleness and the sales thesis */}
@@ -951,7 +986,7 @@ export function LeadWorkspace({
       {/* Decision Explainability — why this lead, why now */}
       {!isTerminal && lead.canonicalScore != null && (
         <DecisionExplainability
-          title={leadScore.qualification ? `${leadScore.label} · ${leadScore.text}` : leadScore.text}
+          title="Signals Relay weighed"
           positiveSignals={buildPositiveSignals(lead)}
           negativeSignals={buildNegativeSignals(lead, now)}
           recommendation={nextAction.reason}
