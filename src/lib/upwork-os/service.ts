@@ -28,6 +28,7 @@ import { matchOrgWide } from './matching'
 import { buildActionQueue, type ActionQueueInput } from './action-queue'
 import { summarizeConnects, type ConnectsApplication, type ConnectsLedgerRow } from './connects'
 import type { DemandSummary } from './market'
+import { isRelevantJob } from './relevance'
 
 // ── Row shapes ───────────────────────────────────────────────────────────────
 
@@ -868,7 +869,7 @@ export async function loadAdminMetrics(store: ScoutStore, organizationId: string
     pipeline,
     counts: {
       captured: jobs.length,
-      relevant: jobs.filter((j) => (j.canonicalScore ?? j.score ?? 0) >= 55).length,
+      relevant: jobs.filter((j) => isRelevantJob(j)).length,
       referred: referrals.length,
       submissions: applications.length,
       replies: applications.filter((a) => a.firstReplyAt).length,
