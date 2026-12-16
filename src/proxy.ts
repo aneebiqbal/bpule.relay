@@ -5,6 +5,7 @@ import { resolveAuthProvider } from "@/lib/auth/contract";
 
 const PROTECTED_PREFIXES = [
   "/onboarding",
+  "/onboarding-journey",
   "/leads",
   "/content",
   "/upwork",

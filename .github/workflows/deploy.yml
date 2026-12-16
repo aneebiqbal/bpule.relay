@@ -32,6 +32,7 @@ concurrency:
 # default branch — never from untrusted pull-request code.
 permissions:
   contents: read
+  checks: read
 
 jobs:
   deploy:
@@ -57,6 +58,21 @@ jobs:
       # report one SHA while serving another.
       - name: Resolve release SHA
         run: echo "RELEASE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      # Certification is separate from authorization. "I APPROVE" authorizes the
+      # operator; it does not certify the artifact. Refuse to deploy unless the
+      # exact commit being released passed the required check runs. There is no
+      # silent bypass: an authorized emergency process must be defined and
+      # approved separately.
+      - name: Release-gate certification
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/release-gate-certification.mjs \
+            --sha "$RELEASE_SHA" \
+            --repo "${{ github.repository }}" \
+            --require lint-typecheck-build,test,release-gate \
+            --timeout-minutes 20
 
       - uses: pnpm/action-setup@v4
         with:

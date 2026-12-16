@@ -17,7 +17,7 @@ const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
 describe('TRAINING_REVIEW_DATA', () => {
   it('the manager review endpoint returns progress merged into the days it renders', () => {
     const route = read('src/app/api/team/training/[repId]/route.ts')
-    expect(route).toMatch(/curriculumWithProgress\(progress, days\)/)
+    expect(route).toMatch(/curriculumWithProgress\(progress, days, events\)/)
     expect(route).toMatch(/days: withProgress\.map/)
     expect(route).toMatch(/status: row\?\.status \?\? 'not_started'/)
     expect(route).toMatch(/score: row\?\.score \?\? null/)

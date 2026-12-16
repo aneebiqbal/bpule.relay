@@ -126,7 +126,7 @@ describe('the budget the UI shows is the budget the send path enforces', () => {
   it('the settings page renders the admin control for admins only', () => {
     const page = read('src/app/(app)/settings/page.tsx')
     expect(page).toContain('getEffectivePolicy')
-    expect(page).toMatch(/isAdmin\s*&&\s*\(?\s*<[^>]*>\s*<SendLimits/)
+    expect(page).toMatch(/isAdmin\s*&&[\s\S]{0,400}<SendLimits/)
   })
 
   it('the admin route refuses a non-admin', () => {

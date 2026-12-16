@@ -66,7 +66,9 @@ describe('Today — action-first operating screen', () => {
   })
   it('has a caught-up empty state', () => {
     expect(present).toContain("You're caught up.")
-    expect(src).toContain("You&apos;re caught up on urgent work.")
+    // The ranked queue renders its own terminal state; the copy moved out of
+    // the component into the presentation mapping.
+    expect(src).toContain('Nothing in this view.')
   })
 })
 

@@ -309,6 +309,7 @@ export function V4RepHome({
   // The oldest client reply is the one decision the rep must not miss.
   const oldestReply = surface.replies[0] ?? null
   const repliesWaiting = data.day.repliesWaiting
+  const waitingOnClient = data.day.waitingOnClient
   const followUpsDue = data.day.followUpsDue
   const recordedToday = surface.completed.length
   const manualToday = surface.completed.filter((row) => row.origin === 'manual').length
@@ -450,6 +451,15 @@ export function V4RepHome({
                       hint: 'scheduled',
                       href: '/chats?view=followups',
                       definition: 'Follow-ups that are due to send today.',
+                    },
+                    {
+                      key: 'waiting',
+                      label: 'Waiting on clients',
+                      value: waitingOnClient,
+                      hint: 'awaiting reply',
+                      tone: 'neutral',
+                      href: '/chats?view=waiting_them',
+                      definition: 'Canonical Inbox authority: the latest meaningful message is outbound.',
                     },
                     {
                       key: 'overdue',
