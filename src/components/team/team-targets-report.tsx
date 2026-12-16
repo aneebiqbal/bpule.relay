@@ -5,6 +5,7 @@ import { assignableReps, getPeopleDirectory, requireTeamContext } from '@/lib/op
 import { getDatabaseCapabilities, NOT_AVAILABLE_MESSAGE } from '@/lib/operations/capabilities'
 import { filterRepIdsToScope } from '@/lib/operations/scope'
 import { opsHref, rangeWindow } from '@/lib/operations/filters'
+import { orgDate } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import {
   PERIODS,
@@ -27,16 +28,17 @@ const STATUS_CLASS = { met: 'text-status-success', on_track: 'text-graphite', at
 export async function TeamTargetsReport({ period }: { period: TargetPeriod }) {
   const ctx = await requireTeamContext()
   const periodMeta = PERIODS.find((p) => p.value === period)!
-  const window = rangeWindow(periodMeta.range)
-  const elapsedShare =
-    period === 'DAY' ? Math.min(1, (Date.now() - Date.parse(window.start)) / 86_400_000) : 1
-
   const [reps, directory, capabilities, policy] = await Promise.all([
     assignableReps(ctx),
     getPeopleDirectory().catch(() => null),
     getDatabaseCapabilities(ctx.client),
     loadOperatingPolicy(ctx.auth.orgId).catch(() => null),
   ])
+  // Policy-aware window keeps "today" on the organization's business day.
+  const window = rangeWindow(periodMeta.range, new Date(), policy ?? undefined)
+  const elapsedShare =
+    period === 'DAY' ? Math.min(1, (Date.now() - Date.parse(window.start)) / 86_400_000) : 1
+
   const teams = (directory?.teams ?? []).map((t) => ({
     id: t.id,
     name: t.name,
@@ -49,7 +51,18 @@ export async function TeamTargetsReport({ period }: { period: TargetPeriod }) {
     period === 'DAY' ? periodMeta.workingDays : policy ? workingDaysForWindow(policy, window) : periodMeta.workingDays
 
   const data = capabilities.targets
-    ? await loadTargets(ctx.client, { orgId: ctx.auth.orgId, reps, teams, period, window, elapsedShare, workingDays }).catch((err) => {
+    ? await loadTargets(ctx.client, {
+        orgId: ctx.auth.orgId,
+        reps,
+        teams,
+        period,
+        window,
+        elapsedShare,
+        workingDays,
+        // Goals are read with the organization's business date so a plan that
+        // starts today is eligible today, whatever the server zone.
+        businessDate: policy ? orgDate(new Date(), policy.timezone, policy.dailyResetTime) : undefined,
+      }).catch((err) => {
         console.error('targets failed:', err)
         return null
       })

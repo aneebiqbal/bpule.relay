@@ -32,9 +32,13 @@ import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { getRepDailyActivity } from '@/lib/performance/activity-model'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { ChannelBadge } from '@/components/ui/channel-badge'
+import { RepChannelTree, type RepChannelRow } from '@/components/team/rep-channel-tree'
 import { availabilityLabel } from '@/lib/coverage/load'
 import { formatRelativeTime } from '@/lib/ui/time'
 import type { AvailabilityState } from '@/lib/coverage/engine'
+import { currentInstant, orgDate } from '@/lib/org-clock'
+import { loadRepOperatingPlan } from '@/lib/operations/rep-operating-plan'
+import { loadDailyPlanProgress } from '@/lib/targets/load-plan-progress'
 import { cn } from 'cn'
 
 const ACTIVITY_SERIES = [
@@ -61,7 +65,7 @@ export async function RepOverview({
   activityStart.setDate(activityStart.getDate() - 6)
   activityStart.setHours(0, 0, 0, 0)
 
-  const [directory, conversations, tasks, todayPerf, weekPerf, activity, timeline] = await Promise.all([
+  const [directory, conversations, tasks, todayPerf, weekPerf, activity, timeline, plan, progress] = await Promise.all([
     getPeopleDirectory().catch(() => null),
     loadConversationRows(ctx.client, { orgId: ctx.auth.orgId, repIds: [basics.id] }, now).catch(() => []),
     loadUnifiedTasks({ auth: ctx.auth, derivedActions: [], forRepId: basics.id, includeCompleted: false }).catch(() => []),
@@ -84,6 +88,12 @@ export async function RepOverview({
       event: null,
       limit: 8,
     }).catch(() => null),
+    // Canonical per-channel expectation + the exact ledger events behind it.
+    loadRepOperatingPlan(ctx.client, { orgId: ctx.auth.orgId, repId: basics.id, repName: basics.name }).catch(() => null),
+    loadDailyPlanProgress(ctx.client, {
+      orgId: ctx.auth.orgId,
+      businessDate: orgDate(new Date(now), policy.timezone, policy.dailyResetTime),
+    }).catch(() => []),
   ])
   const row = directory?.rows.find((r) => r.repId === basics.id) ?? null
   const base = `/team/${basics.id}`
@@ -105,6 +115,79 @@ export async function RepOverview({
 
   const people = basics.professionalIdentities
   const overdueTasks = tasks.filter((task) => isOverdue(task, now)).length
+
+  // Identity → channel → records: the canonical operating plan supplies the
+  // personal expectation, the plan projection supplies the lanes and the exact
+  // ledger events behind this rep's contribution.
+  const progressByIdentity = new Map(progress.map((row) => [row.identityId, row]))
+  const sourceIds = [
+    ...new Set(
+      (plan?.responsibilities ?? []).flatMap((row) => {
+        const contribution = progressByIdentity
+          .get(row.identityId)
+          ?.contributions.find((entry) => entry.repId === basics.id)
+        return contribution?.sourceEventIds ?? []
+      }),
+    ),
+  ]
+  const actionsById = new Map<string, { id: string; label: string; occurredAt: string }>()
+  if (sourceIds.length > 0) {
+    const { data: eventRows, error } = await ctx.client
+      .from('action_events')
+      .select('id, action_type, occurred_at')
+      .eq('organization_id', ctx.auth.orgId)
+      .in('id', sourceIds.slice(0, 2000))
+      .limit(2000)
+    if (!error) {
+      for (const row of (eventRows ?? []) as Array<{ id: string; action_type: string; occurred_at: string }>) {
+        actionsById.set(row.id, {
+          id: row.id,
+          label: row.action_type.replace(/_/g, ' ').toLowerCase(),
+          occurredAt: row.occurred_at,
+        })
+      }
+    }
+  }
+
+  const channelRows: RepChannelRow[] = (plan?.responsibilities ?? []).map((row) => {
+    const detail = progressByIdentity.get(row.identityId)
+    const actions = (detail?.contributions.find((entry) => entry.repId === basics.id)?.sourceEventIds ?? [])
+      .map((id) => actionsById.get(id))
+      .filter((action): action is { id: string; label: string; occurredAt: string } => Boolean(action))
+      .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+    return {
+      key: row.identityId,
+      personKey: row.personKey,
+      personName: row.personName,
+      identityId: row.identityId,
+      identityName: row.identityName,
+      channel: row.channel,
+      profileId: row.profileId,
+      role: row.role,
+      target: row.target,
+      completed: row.completed,
+      remaining: row.remaining,
+      shared: row.contributorCount > 1,
+      lanes: (detail?.lanes ?? []).map((lane) => ({
+        activityType: lane.activityType,
+        label: lane.label ?? lane.activityType,
+        target: lane.targetCount,
+        completed: lane.completedCount,
+        remaining: lane.remaining,
+        targetable: lane.targetable,
+      })),
+      actions,
+      tasks: tasks
+        .filter((task) => task.profileId === row.profileId && (task.channel ?? null) === row.channel)
+        .map((task) => ({
+          id: task.id,
+          title: task.title,
+          status: task.status,
+          dueAt: task.dueAt ?? null,
+          overdue: isOverdue(task, now),
+        })),
+    }
+  })
 
   return (
     <div className="space-y-4">
@@ -324,6 +407,14 @@ export async function RepOverview({
               </ul>
             )}
           </div>
+          {channelRows.length > 0 ? (
+            <div className="mt-4 border-t border-ops-line/70 pt-3">
+              <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.14em] text-ops-stone">
+                Channel work · today
+              </p>
+              <RepChannelTree rows={channelRows} />
+            </div>
+          ) : null}
         </OpsPanel>
 
         <OpsPanel>
