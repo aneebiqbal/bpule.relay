@@ -114,6 +114,10 @@ export function assemblePeopleDirectory(input: {
   memberships: MembershipRow[]
   orgRoles: Map<string, string>
   availabilityByRep?: Map<string, AvailabilityState>
+  /** Rep-day check-in timestamp per rep; shown apart from activity. */
+  checkInByRep?: Map<string, string | null>
+  /** Explicitly started task title per rep (status IN_PROGRESS). */
+  currentWorkByRep?: Map<string, string>
 }): PeopleDirectory {
   const base = assembleManagerHomeTeamData({
     teamName: 'Team',
@@ -123,6 +127,8 @@ export function assemblePeopleDirectory(input: {
     overdueTasksByRep: input.overdueTasksByRep,
     outcomeEventsByRep: input.outcomeEventsByRep,
     inboxCountsByRep: input.inboxCountsByRep,
+    checkInByRep: input.checkInByRep,
+    currentWorkByRep: input.currentWorkByRep,
   })
 
   const teamById = new Map(input.teams.map((t) => [t.id, t]))
@@ -242,7 +248,7 @@ export async function loadPeopleDirectory(
   const teams = teamsRes.error ? [] : ((teamsRes.data ?? []) as Array<{ id: string; name: string; description: string | null }>)
   const teamIds = teams.map((t) => t.id)
   const today = businessDateRange(teamDay.businessDate, teamDay.timezone, teamDay.dailyResetTime)
-  const [membershipRes, overdueTasksByRep, outcomeEvents, inboxCountsByRep] = await Promise.all([
+  const [membershipRes, overdueTasksByRep, outcomeEvents, inboxCountsByRep, inProgressTasks] = await Promise.all([
     teamIds.length
       ? client
           .from('team_memberships')
@@ -261,6 +267,15 @@ export async function loadPeopleDirectory(
       businessDate: teamDay.businessDate,
       recoverStates: true,
     }).catch(() => new Map() as Map<string, { needsReply: number; waitingOnClient: number; followups: number; staleFollowups: number }>),
+    // Explicit current work: only a task the rep actually started. Never
+    // inferred from an open tab or from an open task.
+    client
+      .from('assigned_tasks')
+      .select('assignee_rep_id, title')
+      .eq('organization_id', auth.orgId)
+      .eq('status', 'IN_PROGRESS')
+      .in('assignee_rep_id', [...allowed])
+      .limit(2000),
   ])
   if (membershipRes.error && !isMissingRelation(membershipRes.error)) throw membershipRes.error
 
@@ -279,6 +294,14 @@ export async function loadPeopleDirectory(
     ((availabilityRes.data ?? []) as Array<{ rep_id: string; state: AvailabilityState }>).map((r) => [r.rep_id, r.state]),
   )
 
+  const currentWorkByRep = new Map<string, string>()
+  for (const row of ((inProgressTasks.data ?? []) as Array<{ assignee_rep_id: string; title: string }>)) {
+    if (!currentWorkByRep.has(row.assignee_rep_id)) currentWorkByRep.set(row.assignee_rep_id, row.title)
+  }
+  const checkInByRep = new Map<string, string | null>(
+    teamDay.reps.map((rep) => [rep.repId, rep.checkInAt]),
+  )
+
   const directory = assemblePeopleDirectory({
     teamDay,
     teamLive,
@@ -290,6 +313,8 @@ export async function loadPeopleDirectory(
     memberships,
     orgRoles,
     availabilityByRep,
+    checkInByRep,
+    currentWorkByRep,
   })
 
   // One canonical capacity projection, shared with Work Setup and the Admin

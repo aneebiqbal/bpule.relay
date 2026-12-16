@@ -710,6 +710,7 @@ function PeopleTab({
         coverageByProfileId={coverageByProfileId}
         period={period}
         progressByRep={progressByRep}
+        channelProgressByRep={data.channelProgressByRep}
         renderActions={(row) => (
           <span className="flex items-center justify-end gap-1 whitespace-nowrap">
             <Link

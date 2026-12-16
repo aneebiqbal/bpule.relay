@@ -3,6 +3,7 @@ import {
   buildCommandTargets,
   buildCommandMatrix,
   buildCommandActions,
+  buildCommandChannelProgress,
   deriveCommandSummary,
 } from '@/lib/team/command-center'
 import { assembleTeamLive } from '@/lib/admin/team-live'
@@ -302,6 +303,86 @@ describe('shared plan projection', () => {
     const dawood = payload.people.find((person) => person.repId === 'r2')
     expect(ahmad?.totalTarget).toBe(12)
     expect(dawood?.totalTarget).toBe(8)
+  })
+})
+
+describe('buildCommandChannelProgress', () => {
+  function profileWithChain(overrides: Record<string, unknown> = {}) {
+    return {
+      profileId: 'p1',
+      profileName: 'Aneeb',
+      channels: ['linkedin'],
+      identityIds: ['id-1'],
+      assignedReps: [],
+      primaryRepId: 'r3',
+      primaryRepName: 'Aneeb',
+      primarySource: 'coverage',
+      primaryReason: 'Explicit primary coverage',
+      backups: [{ repId: 'r2', repName: 'Dawood', priority: 2, source: 'coverage' }],
+      operators: [{ repId: 'r1', repName: 'Ahmad', priority: 1, source: 'coverage' }],
+      coverageState: 'EXPLICIT',
+      needsReview: false,
+      reviewReasons: [],
+      identityChains: [
+        {
+          identityId: 'id-1',
+          channel: 'linkedin',
+          primaryRepId: 'r3',
+          primaryRepName: 'Aneeb',
+          operators: [{ repId: 'r1', repName: 'Ahmad', priority: 1, source: 'coverage' }],
+          backups: [{ repId: 'r2', repName: 'Dawood', priority: 2, source: 'coverage' }],
+        },
+      ],
+      ...overrides,
+    }
+  }
+
+  it('gives each executor the shared lane target with their own contribution only', () => {
+    const rows = buildCommandChannelProgress({
+      canonical: canonical({ profiles: [profileWithChain() as never] }),
+      progress: [progressRow({})],
+    })
+    expect(rows.r1).toEqual([
+      {
+        identityId: 'id-1',
+        channel: 'linkedin',
+        profileId: 'p1',
+        profileName: 'Aneeb',
+        target: 20,
+        completed: 5,
+        remaining: 15,
+        hasTarget: true,
+        shared: true,
+      },
+    ])
+    // The primary contributes nothing today but still carries the requirement.
+    expect(rows.r3?.[0]).toMatchObject({ target: 20, completed: 0 })
+    // Backups never execute, so they are absent rather than shown as 0%.
+    expect(rows.r2).toBeUndefined()
+  })
+
+  it('uses an allocated share as the denominator instead of the whole lane', () => {
+    const rows = buildCommandChannelProgress({
+      canonical: canonical({ profiles: [profileWithChain() as never] }),
+      progress: [
+        progressRow({
+          allocated: true,
+          allocations: [{ repId: 'r1', targetCount: 8 }],
+        }),
+      ],
+    })
+    expect(rows.r1?.[0]).toMatchObject({ target: 8, completed: 5, remaining: 3, shared: false })
+    // A primary with no allocation on an allocated lane carries no personal
+    // requirement; showing the whole lane would invent work they do not owe.
+    expect(rows.r3).toBeUndefined()
+  })
+
+  it('omits channels with no canonical plan so no target is invented', () => {
+    const rows = buildCommandChannelProgress({
+      canonical: canonical({ profiles: [profileWithChain() as never] }),
+      progress: [],
+    })
+    expect(rows.r1).toBeUndefined()
   })
 })
 
