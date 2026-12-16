@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { measureLoader } from '@/lib/operations/instrumentation'
 import { PageHeader } from '@/components/ui/page-header'
 import { InlineError } from '@/components/operations/ops-primitives'
-import { ReportFilters, countText } from '@/components/reports/report-views'
+import { ReportFilters, ProgressionFunnel, countText } from '@/components/reports/report-views'
 import { requireOpsContext, resolveReportContext } from '@/lib/operations/page-context'
 import { opsHref, parseOpsFilters } from '@/lib/operations/filters'
 import { loadPipelineReport, STUCK_DAYS, type PipelineRow } from '@/lib/operations/reports'
@@ -46,7 +46,15 @@ export default async function PipelineReportPage({
       {!rows ? (
         <InlineError>The pipeline report could not be loaded. Refresh to try again.</InlineError>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-line">
+        <>
+          <ProgressionFunnel rows={rows.map((r) => ({
+            key: r.key,
+            label: r.label,
+            count: r.count,
+            conversionPct: r.conversionPct,
+            href: r.href,
+          }))} />
+          <div className="overflow-x-auto rounded-lg border border-line">
           <table className="w-full text-left text-[13px]">
             <caption className="sr-only">Pipeline by stage</caption>
             <thead className="bg-bone-raised text-[11px] uppercase tracking-[0.06em] text-stone">
@@ -75,6 +83,7 @@ export default async function PipelineReportPage({
             </tbody>
           </table>
         </div>
+        </>
       )}
       <p className="text-[12px] text-graphite">
         Conversion compares adjacent stages of the current pipeline, not a cohort. For cohort conversion use the Sales report.

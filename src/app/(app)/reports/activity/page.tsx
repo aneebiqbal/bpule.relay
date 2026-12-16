@@ -1,5 +1,6 @@
 import { PageHeader } from '@/components/ui/page-header'
 import { InlineError, TimelineTable } from '@/components/operations/ops-primitives'
+import { OpsColumnChart, OpsPanel, OpsPanelHeader } from '@/components/ops/kit'
 import { OpsFilters } from '@/components/operations/ops-filters'
 import { SavedViewsMenu } from '@/components/operations/saved-views-menu'
 import { assignableReps, getPeopleDirectory, requireOpsContext } from '@/lib/operations/page-context'
@@ -93,6 +94,32 @@ export default async function ActivityReportPage({
         <InlineError>Activity could not be loaded. Refresh to try again.</InlineError>
       ) : (
         <>
+          <OpsPanel>
+            <OpsPanelHeader
+              eyebrow="Composition"
+              title="Events in this view"
+              hint={rows.length >= 250 ? 'Latest 250 events — a sample, not a business total' : 'All events in the current filters'}
+            />
+            <div className="mt-3">
+              <OpsColumnChart
+                data={Object.entries(
+                  rows.reduce<Record<string, number>>((acc, row) => {
+                    const label = row.event
+                    acc[label] = (acc[label] ?? 0) + 1
+                    return acc
+                  }, {}),
+                )
+                  .map(([label, calls]) => ({ label, calls }))
+                  .sort((a, b) => b.calls - a.calls)
+                  .slice(0, 10)}
+                dataKey="calls"
+                color="var(--ops-accent)"
+                height={180}
+                label="Recorded events by type"
+                empty="No operational activity matches these filters."
+              />
+            </div>
+          </OpsPanel>
           <TimelineTable rows={rows} now={Date.now()} empty="No operational activity matches these filters." />
           {rows.length >= 250 && (
             <p className="text-[12px] text-graphite">Showing the latest 250 events. Narrow the range or filters to see older ones.</p>

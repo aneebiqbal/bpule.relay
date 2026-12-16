@@ -118,6 +118,31 @@ export default async function AdminSystemPage() {
         )}
       </V4Panel>
 
+      <V4Panel>
+        <V4PanelHeader
+          eyebrow="Data protection"
+          title="Backup & restore"
+          hint="No backup telemetry is recorded by this deployment"
+        />
+        <div className="px-4 py-4 text-[13px] leading-relaxed text-graphite sm:px-5">
+          <p>
+            <span className="font-medium text-ink">Not verified.</span> Relay records no backup telemetry, so a
+            green light here would be false. The canonical integrity read lives on the Organization overview.
+          </p>
+          <ul className="mt-3 list-disc space-y-1 pl-5 text-[12px]">
+            <li>Required action: confirm a scheduled backup destination and retention outside this application.</li>
+            <li>Required action: run one isolated restore and record the evidence here before treating backup as healthy.</li>
+            <li>PostgreSQL point-in-time recovery and WAL archiving are infrastructure settings — they need the separate owner approval this mission does not carry.</li>
+          </ul>
+          <Link
+            href="/admin/command"
+            className="mt-3 inline-flex items-center gap-1 font-medium text-orange-ink underline-offset-2 hover:underline"
+          >
+            Open the Organization overview for live integrity →
+          </Link>
+        </div>
+      </V4Panel>
+
       <V4Panel padded={false}>
         <ul className="divide-y divide-line/70">
           {tools.map((tool) => (
