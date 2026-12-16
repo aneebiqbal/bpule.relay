@@ -79,6 +79,53 @@ export function CountTable({
   )
 }
 
+/**
+ * Commercial progression funnel — the same canonical cohort rows, drawn as
+ * stepped bars. Width is relative to the largest stage; a count we could not
+ * compute is never drawn as zero.
+ */
+export function ProgressionFunnel({
+  rows,
+}: {
+  rows: Array<{ key: string; label: string; count: number | null; conversionPct: number | null; href: string | null }>
+}) {
+  const known = rows.filter((row) => row.count != null)
+  const max = Math.max(1, ...known.map((row) => row.count ?? 0))
+  return (
+    <div>
+      <p className="sr-only">
+        Commercial progression funnel. {rows.map((row) => `${row.label}: ${row.count ?? 'unknown'}`).join(', ')}.
+      </p>
+      <ul className="space-y-2.5">
+        {rows.map((row) => {
+          const count = row.count
+          const pct = count == null ? null : Math.max(0, Math.round((count / max) * 100))
+          return (
+            <li key={row.key}>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-[13px] text-ink">{row.label}</span>
+                <span className="text-[13px] tabular-nums text-graphite">
+                  {countText(count)}
+                  {row.conversionPct != null && (
+                    <span className="ml-1.5 text-[11px] text-stone">{row.conversionPct}% of prior</span>
+                  )}
+                </span>
+              </div>
+              <div
+                className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-line/60"
+                role="img"
+                aria-label={`${row.label}: ${count == null ? 'unknown' : count}`}
+              >
+                {pct != null && <div className="h-full rounded-full bg-ops-accent" style={{ width: `${pct}%` }} />}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 export function ReportFilters({
   basePath,
   filters,

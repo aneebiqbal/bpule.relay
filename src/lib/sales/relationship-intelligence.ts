@@ -255,6 +255,28 @@ export const PERMISSION_LABEL: Record<CommunicationPermission, string> = {
   unknown: 'Unknown',
 }
 
+/** Terminal opportunity statuses — no outbound message is permitted. */
+export const TERMINAL_LEAD_STATUSES: ReadonlySet<string> = new Set(['won', 'lost', 'dead', 'no'])
+
+/**
+ * The one canonical communication permission for a lead. Shared by the composer,
+ * the inbox rail and the relationship panel, so no surface invents its own rule.
+ * Suppression and an explicit opt-out both read as opted_out; a plain decline
+ * needs a human review; a terminal opportunity is blocked.
+ */
+export function communicationPermissionFor(input: {
+  status: string | null | undefined
+  declined: boolean
+  decidingText: string | null | undefined
+  suppressed: boolean
+}): CommunicationPermission {
+  if (input.suppressed) return 'opted_out'
+  if (input.declined && isExplicitOptOut(input.decidingText)) return 'opted_out'
+  if (input.status != null && TERMINAL_LEAD_STATUSES.has(input.status)) return 'blocked'
+  if (input.declined) return 'requires_review'
+  return 'permitted'
+}
+
 export interface DispositionAction {
   id: 'acknowledge_close' | 'keep_for_later' | 'mark_declined' | 'research_collaboration' | 'draft_response' | 'no_further_contact'
   label: string

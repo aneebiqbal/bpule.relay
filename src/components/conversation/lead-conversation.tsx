@@ -27,6 +27,7 @@ import { sendIdempotencyKey } from '@/lib/conversation/canonical-message'
 import { VERIFICATION_META } from '@/lib/sales/sender-provenance'
 import { formatFullTimestamp } from '@/lib/ui/time'
 import { REPLY_STRATEGY_META, type ReplyStrategy } from '@/lib/conversation/types'
+import { PERMISSION_LABEL } from '@/lib/sales/relationship-intelligence'
 
 const INTENT_LABEL: Record<ComposeIntent, string> = {
   connection: 'Connection note',
@@ -495,6 +496,9 @@ export function LeadConversation({
     view.contactIdentity && ['company', 'email', 'handle', 'headline', 'sender-name'].includes(view.contactIdentity.kind)
       ? view.contactIdentity
       : null
+  // The canonical relationship carries the communication permission; it is shown
+  // before the composer so a restricted conversation is never prepared blindly.
+  const relationshipPermission = view.nextAction.relationship ?? null
 
   return (
     // Thread variant sits under the page's ThreadHeader: flex-1 fills only the
@@ -629,6 +633,18 @@ export function LeadConversation({
                 )}
               </div>
             </div>
+          </div>
+        )}
+
+        {relationshipPermission && relationshipPermission.communicationPermission !== 'permitted' && (
+          <div
+            role="alert"
+            className="border-t border-status-warning/30 bg-status-warning/5 px-4 py-2.5 text-[12px] text-graphite"
+          >
+            <span className="font-medium text-ink">
+              {PERMISSION_LABEL[relationshipPermission.communicationPermission]}.
+            </span>{' '}
+            {relationshipPermission.summary}
           </div>
         )}
 

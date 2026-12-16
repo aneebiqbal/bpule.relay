@@ -186,6 +186,7 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       // Departure / reassignment transfer of operational ownership.
       { id: 'admin-handoff', label: 'Handoffs', href: '/admin/handoff', group: 'Operations' },
       { id: 'revenue-intelligence', label: 'Revenue Intelligence', href: '/admin/revenue-intelligence', group: 'Intelligence' },
+      { id: 'ai-operations', label: 'AI Operations', href: '/admin/ai-operations', group: 'Intelligence' },
       { id: 'admin-intelligence', label: 'Executive Brief', href: '/admin/intelligence', group: 'Intelligence' },
       { id: 'admin-knowledge', label: 'Knowledge', href: '/admin/knowledge', group: 'Intelligence' },
       // Engineering / quality tooling lives behind one secondary entry, never

@@ -1,10 +1,9 @@
 # Relay Ultra — completion matrix
 
-Baseline: `main` `62e9feae` (2026-12-15).
-Production `https://relay.bpulse.dev` — **`62e9feae55264b74f6238eb829159b1a7bd262c6`**
-from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-15T21:24:40Z`).
-Deploy Relay run `49650566496` completed successfully; local `main` and production
-are the same commit.
+Baseline (application code): `main` `11ab550f` (2026-12-16).
+Production `https://relay.bpulse.dev` — **`11ab550ffb64c60b81e1a84fef5c3197fdf5cd9b`**
+from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-16T13:33:53Z`).
+Deploy Relay run `49808381748` completed successfully.
 
 Local acceptance environment: disposable `relay_staging_local` schema +
 `relay_local_mac` dev database, canonical live fixtures
@@ -78,6 +77,95 @@ The authenticated app now shares one material language:
 - Verified across 21 authenticated routes at 1440×900: **0 horizontal overflow,
   0 page errors**.
 
+## Acceptance evidence (this cycle)
+
+- Batch 1/2: 11 authenticated routes × 2 viewports (1440×900, 390×844):
+  **0 horizontal overflow, 0 page errors**; light + dark captured for the rep
+  dashboard, chats and lead detail.
+- Batch 3: lead detail, chats and prospect re-checked at 1440 and 390 — 0
+  overflow, 0 page errors; the lead Overview is 2,719px (was 12,874px) and the
+  Quality page 2,642px (was 7,925px).
+- Post-merge sweep (12 surfaces × 1440/390) after rebasing onto the Upwork
+  mission: 0 overflow; the only pageerror was React dev-mode component profiling
+  on `/reports` at 390, which does not run in a production build.
+- Batch 4: AI Operations (populated from the real 10-job queue), System (real
+  scheduled-job evidence), Chats (permission block), the sales report funnel and
+  `/performance` trend all verified at 1440 and 390 — 0 overflow, 0 page errors.
+- `tsc --noEmit` clean; changed files lint **0 errors**; `next build` succeeded.
+- Targeted regressions: 68 + 122 + 64 + 50 tests pass across the rep surface,
+  inbox, sender identity, lead detail, prospect, job quality, admin and reports.
+- Production `11ab550f` live; `/`, `/login`, `/pricing`, `/docs` 200 and the
+  authenticated routes redirect to login when signed out.
+
+## Batch 3 — commercial intelligence (this cycle)
+
+### Lead Detail
+- The two most recent conversation turns now sit directly under the commercial
+  decision (`Latest conversation`), so the rep sees what the client last said
+  without scrolling to History.
+- The "why" explainer no longer repeats the decision title or the recommendation
+  already shown in the decision card; the recommendation moved into its expanded
+  details.
+- The identity header stacks on small screens instead of crushing the name.
+
+### Chats
+- The right rail opens with a **Client** block (person, role, company, owner,
+  channel) and states the canonical **Relationship** — waiting on prospect/rep,
+  follow-up timing and the next action — instead of only a stage label.
+
+### Prospect Analyzer
+- A ranked sender list of all-0% matches no longer renders; it is replaced by a
+  single line saying there is nothing to compare. A ranking now appears only when
+  at least one profile has a scored match.
+
+### Duplicate-record investigation (no code change)
+- Opportunities: the eight "Rebuild checkout and payments" dossiers carry eight
+  distinct `dedupe_key` values (`acmecheckout::…`) and are distinct canonical
+  records. `listDossiers` selects `*` with no join, so the list is not multiplied
+  by a projection. The local rows are manual test inputs (`source = manual`,
+  `source_ref = acme-checkout-mxdtc4yd`), and the shared discovery title is why
+  they read as duplicates. The UI now leads with the company.
+- Tasks: the "duplicate" rows are distinct tasks with distinct ids; the row now
+  carries profile/company context.
+- Conclusion: no frontend dedupe was added, and no historical rows were deleted.
+
+## Batch 4 — owner intelligence and operational control (this cycle)
+
+### AI Operations (new `/admin/ai-operations`)
+- Reads the canonical operational job queue and `ai_traces` side by side: running /
+  queued / completed / failed, initiator, provider and model, start and completion
+  timestamps, duration, tokens, **estimated** cost, result and retry eligibility.
+- Operation-volume timeline, usage-by-function bars, and a per-operation inspect
+  panel with context, result and error.
+- Filters by function, state and employee; periods 24h / 7d / 30d.
+- Cost is labelled estimated; a missing trace reads as "no model call recorded",
+  never as zero. No operation or cost is fabricated.
+- `/admin/system` now aggregates the recorded scheduled jobs by function (last run,
+  done/failed/queued) and links to the command center. Reads use the service client
+  with an explicit organization filter — the same pattern as admin health — because
+  RLS on these tables denies the app role.
+
+### Chats — mandatory permission correction
+- The canonical communication permission (suppression, explicit opt-out, terminal
+  status, plain decline) is now shown in the rail **before** the composer and as a
+  composer banner. It is computed by one shared `communicationPermissionFor` helper
+  used by both surfaces; execution-time gates are unchanged and no second policy was
+  introduced.
+
+### Performance
+- `/performance` gains a stacked daily-actions trend (connections, replies,
+  follow-ups, meetings) alongside the existing heatmap, from the same canonical
+  daily counts.
+
+### Reports
+- The sales "at a glance" prose becomes a divided stat band, and the progression
+  table gains a stepped commercial funnel. Both draw the existing canonical cohort.
+
+### Training
+- Reviewed, not redesigned. The eight-day curriculum, exercises, manager scoring,
+  needs-coaching status and manager review queue are present. Remaining: linking
+  confirmed message-quality flags into coaching.
+
 ## Route inventory
 
 Status: **Done** = recomposed + browser-verified; **Present** = works and is on
@@ -85,30 +173,32 @@ the unified palette, composition pass pending; **Pending** = not yet started.
 
 | Route | Role | Purpose | State |
 |---|---|---|---|
-| `/dashboard` | Owner/Manager | Today execution workspace | Present (transformed earlier; dead space under Commercial progress) |
+| `/dashboard` (rep) | Rep | Daily command center | **Done** — progress ring + honest stats, filterable prioritized queue, manager-attention / coaching rail |
+| `/dashboard` (owner/manager) | Owner/Manager | Team brief | Present (transformed earlier) |
 | `/team` | Owner/Manager | Team command center | Present (transformed earlier) |
 | `/team/people` | Owner/Manager | People directory | Present (transformed earlier) |
 | `/team/[repId]` | Owner/Manager | Employee 360 | **Done** |
 | `/team/profiles` | Owner/Manager | Work Setup | **Done** |
 | `/team/profiles/[id]` | Owner/Manager | Profile 360 | **Done** |
-| `/team/quality` | Owner/Manager | Message review | **Done** |
-| `/team/performance` | Owner/Manager | Team performance | Pending |
+| `/team/quality` | Owner/Manager | Message review | **Done** — master-detail; queue bounded to an internal scroll |
+| `/team/performance` | Owner/Manager | Team performance | Partial — trend, funnel, rep/profile/source comparisons, targets |
 | `/team/tasks` | Owner/Manager | Team tasks | Pending |
 | `/team/groups` | Owner/Manager | Teams | Pending |
 | `/team/training` | Owner/Manager | Training review | Pending |
-| `/chats` | Rep/Manager | Communication workspace | Present (master-detail; unified palette; composer needs a workspace identity) |
+| `/chats` | Rep/Manager | Communication workspace | **Done** — three regions; composer sending-profile selector; rail carries client + relationship |
 | `/leads` | Rep/Manager | Sales directory | **Done** (quiet next actions, unified palette) |
-| `/leads/[id]` | Rep/Manager | Lead detail | Present (stage strip, ownership rail, tabs; unified palette) |
+| `/leads/[id]` | Rep/Manager | Lead detail | **Done** — decision leads, latest conversation under it, history behind disclosure, mobile header stacks |
 | `/leads/new`, `/leads/import` | Rep/Manager | Lead creation | Pending |
 | `/opportunities` | Rep/Manager | Opportunity pipeline | Present (unified palette; duplicate dossiers remain a data issue) |
 | `/opportunities/[id]` | Rep/Manager | Opportunity detail | Pending |
-| `/prospect` | Rep/Manager | Prospect Analyzer | Pending |
-| `/upwork`, `/upwork/[id]`, `/upwork/new` | Rep/Manager | Upwork workspace | Pending |
-| `/tasks` | Rep/Manager | Execution workspace | Present (unified palette) |
-| `/performance` | Rep | Rep performance | Pending |
-| `/reports`, `/reports/*` | Owner/Manager | Analytics | Pending |
+| `/prospect` | Rep/Manager | Prospect Analyzer | **Done** — flow verified end to end; 0% sender rankings suppressed |
+| `/upwork`, `/upwork/[id]`, `/upwork/new` | Rep/Manager | Upwork workspace | Present — job dashboard densified with a stat band and a canonical fit meter per row |
+| `/tasks` | Rep/Manager | Execution workspace | **Done** — filter disclosure, profile context on rows |
+| `/performance` | Rep | Rep performance | Partial — heatmap, stacked daily trend, breakdown; target attainment not surfaced |
+| `/reports`, `/reports/*` | Owner/Manager | Analytics | Partial — sales has a stat band + commercial funnel; other report routes keep their earlier compositions |
 | `/admin` | Admin/Owner | Operational control center | **Done** (defaults to Organization overview) |
-| `/admin/*` | Admin/Owner | Admin sub-areas | Pending |
+| `/admin/ai-operations` | Admin/Owner | AI operations command center | **Done** — jobs + traces, running/queued/done/failed, cost, inspect |
+| `/admin/*` | Admin/Owner | Admin sub-areas | Partial — system surface now shows real scheduled-job evidence; other sub-areas keep their earlier compositions |
 | `/studio`, `/studio/*`, `/content*` | Rep/Manager | Studio & content | Pending |
 | `/settings`, `/account` | All | Personal settings | Present (unified palette) |
 | `/profile-intelligence` | Owner/Manager | Identity intelligence | Pending |
@@ -123,17 +213,55 @@ the unified palette, composition pass pending; **Pending** = not yet started.
 
 1. `release-manifest.json` is stale (`7e2dc40d`, `deploymentSha: null`) and cannot
    certify production. Production SHA is read from `/api/version` instead.
-2. Chats still shows "No sending profile" when neither the lead nor the viewer has
-   an executable profile; the fallback resolves the rep's profile, but a manager
-   viewing the org with an unassigned lead has nothing to fall back to. A profile
-   selector in the composer is the remaining fix.
-3. `/opportunities` still lists four distinct "Acme Checkout …" companies with the
+2. `/opportunities` still lists four distinct "Acme Checkout …" companies with the
    same discovery title. The company is now the primary line, so they are
    distinguishable; the underlying discovery title is not deduplicated.
-4. `/tasks` duplicate-looking rows are distinct tasks; the profile context is now
+3. `/tasks` duplicate-looking rows are distinct tasks; the profile context is now
    shown so they are distinguishable.
 
 ## Resolved this cycle
+
+### Rep Dashboard — recomposed as a daily command center
+
+- The first viewport now answers what to do, which profile is operating, who is
+  waiting and what is done: a target ring + a divided stat band (client replies,
+  follow-ups, overdue, recorded activity), one filterable prioritized queue, and a
+  context rail (manager attention, coaching, signals, drafts, Upwork).
+- The separate next-action banner is removed — the top recommendation is no longer
+  repeated above the queue, in "Important client replies" and in the queue itself.
+- Check-in state is reported apart from recorded activity (`Recorded today · N
+  manual · M system`).
+- Profile switching moved into the header; the "Today by profile" breakdown and the
+  access-confirmation flow remain.
+
+### Chats
+
+- The composer offers the profiles the rep can actually operate and persists the
+  choice on the lead (`/api/leads/[id]/sender-profiles`), replacing "No sending
+  profile → Assign profile" with a real selector. The honest empty state remains
+  when the rep has no operable profile.
+- The right rail states the lead's channel identity alongside stage, score and
+  intent.
+
+### Lead Detail
+
+- The Overview rendered all 104 history entries open (12,874px page). History is now
+  behind its disclosure — the page is ~2,600px and the latest conversation and next
+  action lead.
+- "Another sender is a stronger match" at 0% vs 0% is no longer shown; the banner
+  requires a genuinely higher best match.
+
+### Upwork
+
+- The five KPI cards are now one divided stat band; every job row carries a
+  canonical fit meter so the pipeline reads as a comparison.
+
+### Quality
+
+- The message queue is bounded to an internal scroll instead of growing the page to
+  ~7,900px.
+
+### Earlier in this cycle
 
 - `/dashboard` dead gray block under "Commercial progress" — `OpsStatStrip` now
   spans the last item across the wrapped row.
@@ -155,7 +283,24 @@ the unified palette, composition pass pending; **Pending** = not yet started.
 
 ## Next batches
 
-- **Batch 2** — Quality, Chats, Sales, Lead Detail.
-- **Batch 3** — Prospect Analyzer, Opportunities, Upwork, Projects.
-- **Batch 4** — Rep Dashboard, Performance, Reports, Admin, Studio, Settings.
-- **Batch 5** — Global consistency + final acceptance.
+- **Rep Dashboard** — accepted. The owner/manager brief at `/dashboard` is still
+  the earlier composition.
+- **Chats** — remaining: explicit communication-permission surfacing in the rail
+  (declines/opt-outs stay enforced at send time), richer message-preparation
+  context.
+- **Lead Detail** — remaining: deeper progressive disclosure of research details
+  and historical AI analysis; the left context rail is still the shell header
+  plus a right context panel.
+- **Prospect Analyzer** — remaining: capability requirements and relationship
+  considerations in the visual summary.
+- **Performance / Reports** — partially transformed. `/performance` has a stacked
+  daily trend; the sales report has a stat band and a commercial funnel.
+  Remaining: rep target attainment, weekly/monthly comparative charts, and the
+  non-sales report routes.
+- **Admin / AI operations** — AI Operations is built and the system surface shows
+  real scheduled jobs. Remaining: backup/restore evidence, deployment status, and
+  the remaining admin sub-areas keep their earlier compositions.
+- **Training** — not redesigned. The eight-day curriculum, exercises, manager
+  scoring, needs-coaching status and the manager review queue are present.
+  Remaining: linking confirmed message-quality flags into coaching.
+- **Upwork** — owned by the separate Upwork Revenue OS mission; untouched here.
