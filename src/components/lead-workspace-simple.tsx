@@ -7,7 +7,7 @@ import {
   Send, Reply, MessageSquare, X, Copy, Check, Trophy, Clock,
   Building2, ExternalLink, AlertTriangle, Sparkles,
   XCircle, Target, CalendarDays, Flame,
-  ChevronDown, ChevronUp, Mail, Archive, RefreshCw, FileText,
+  ChevronDown, ChevronUp, Mail, Archive, RefreshCw, FileText, ChevronRight,
 } from 'lucide-react'
 import type { StoredTranscriptContext, TranscriptContextKind } from '@/lib/relay/transcript-context'
 import { Button } from '@/components/ui/button'
@@ -793,6 +793,41 @@ export function LeadWorkspace({
         <LeadDecisionContextCard context={decisionCtx} reopenActive={Boolean(lead.commercialState?.reopen)} />
       )}
 
+      {/* Latest conversation — the two most recent turns, up front. The full
+          history stays one disclosure below, so the rep never scrolls past the
+          decision to find out what the client last said. */}
+      {timelineEntries.length > 0 && (
+        <div className="rounded-2xl border border-line bg-bone-raised/20 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-stone">Latest conversation</p>
+            <Link
+              href={`/leads/${lead.id}?tab=conversation`}
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-cobalt-ink transition-colors hover:text-ink"
+            >
+              Open conversation <ChevronRight className="size-3.5" aria-hidden />
+            </Link>
+          </div>
+          <ul className="mt-3 space-y-2.5">
+            {timelineEntries.slice(-2).reverse().map((msg) => (
+              <li key={msg.id} className="flex items-start gap-2.5">
+                <span
+                  className={cn(
+                    'mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide',
+                    msg.direction === 'inbound' ? 'bg-orange/10 text-orange-ink' : 'bg-cobalt/10 text-cobalt-ink',
+                  )}
+                >
+                  {msg.direction === 'inbound' ? 'Client' : 'You'}
+                </span>
+                <div className="min-w-0">
+                  <p className="whitespace-pre-wrap text-[13px] text-ink">{msg.sentText || '(empty)'}</p>
+                  {msg.sentAt && <p className="mt-0.5 text-[11px] text-stone">{timeAgo(msg.sentAt, now)}</p>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Thread trust, score staleness and the sales thesis */}
       <LeadTrustAndThesis lead={lead} />
 
@@ -951,7 +986,7 @@ export function LeadWorkspace({
       {/* Decision Explainability — why this lead, why now */}
       {!isTerminal && lead.canonicalScore != null && (
         <DecisionExplainability
-          title={leadScore.qualification ? `${leadScore.label} · ${leadScore.text}` : leadScore.text}
+          title="Signals Relay weighed"
           positiveSignals={buildPositiveSignals(lead)}
           negativeSignals={buildNegativeSignals(lead, now)}
           recommendation={nextAction.reason}
