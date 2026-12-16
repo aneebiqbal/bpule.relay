@@ -96,12 +96,8 @@ export default async function PerformancePage({
       <TargetAttainment
         rows={{ DAY: dayRow, WEEK: weekRow, MONTH: monthRow }}
         labels={Object.fromEntries(TARGET_TYPES.map((entry) => [entry.type, entry.label]))}
-        drillHref={(cell, period) => {
-          const event = TARGET_TYPES.find((entry) => entry.type === cell.type)?.activityEvent
-          if (!event) return null
-          const range = period === 'DAY' ? 'today' : period === 'WEEK' ? '7d' : '30d'
-          return `/reports/activity?range=${range}&rep=${encodeURIComponent(user.rep.id)}&event=${encodeURIComponent(event)}`
-        }}
+        events={Object.fromEntries(TARGET_TYPES.map((entry) => [entry.type, entry.activityEvent]))}
+        repId={user.rep.id}
       />
 
       {/* Heatmap */}

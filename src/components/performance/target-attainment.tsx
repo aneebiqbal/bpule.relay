@@ -27,12 +27,15 @@ const STATUS_LABEL: Record<TargetCell['status'], string> = {
 export function TargetAttainment({
   rows,
   labels,
-  drillHref,
+  events,
+  repId,
 }: {
   rows: Record<TargetPeriod, TargetOwnerRow | null>
   /** Lane labels, supplied by the server — this component must stay client-safe. */
   labels: Record<string, string>
-  drillHref: (cell: TargetCell, period: TargetPeriod) => string | null
+  /** Lane type → canonical activity event, supplied by the server. */
+  events: Record<string, string>
+  repId: string
 }) {
   const [period, setPeriod] = useState<TargetPeriod>('DAY')
   const cells = rows[period]?.cells ?? []
@@ -71,7 +74,11 @@ export function TargetAttainment({
         <ul className="mt-2 divide-y divide-line/70">
           {cells.map((cell) => {
             const label = labels[cell.type] ?? cell.type
-            const href = drillHref(cell, period)
+            const range = period === 'DAY' ? 'today' : period === 'WEEK' ? '7d' : '30d'
+            const event = events[cell.type]
+            const href = event
+              ? `/reports/activity?range=${range}&rep=${encodeURIComponent(repId)}&event=${encodeURIComponent(event)}`
+              : null
             const pct = cell.goal && cell.goal > 0 ? Math.min(100, Math.round((cell.progress / cell.goal) * 100)) : null
             return (
               <li key={cell.type} className="px-4 py-3 sm:px-5">
