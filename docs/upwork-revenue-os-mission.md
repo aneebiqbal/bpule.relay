@@ -39,6 +39,9 @@ client-reply/interview/won/lost timestamps were silently dropped by RLS).
 - Evidence and screenshots: `artifacts/upwork-revenue-os/` (gitignored), run
   with `node artifacts/upwork-revenue-os/acceptance.mjs`.
 
+Platform behaviour is grounded in `docs/upwork-platform-sources.md`, which
+separates documented Upwork Help behaviour from Relay commercial hypotheses.
+
 ## Honest deferrals
 
 - Project Catalog content preparation and agency-proposal mode.
