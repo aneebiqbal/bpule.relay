@@ -5,6 +5,7 @@ import { NotesPanel } from '@/components/operations/notes-panel'
 import { InlineEmpty } from '@/components/operations/ops-primitives'
 import { Collapsible } from '@/components/chats/collapsible'
 import type { ChatIntelligence } from '@/lib/operations/chat-intelligence'
+import { CONVERSATION_STATE_LABEL } from '@/lib/operations/conversations'
 
 const INTENT_VARIANT: Record<string, 'success' | 'info' | 'neutral'> = { HIGH: 'success', MEDIUM: 'info', LOW: 'neutral', UNKNOWN: 'neutral' }
 
@@ -83,6 +84,24 @@ export function ChatIntelligencePanel({
   return (
     <div className="space-y-3" aria-label="Lead context">
       <section className="rounded-lg border border-line bg-bone p-3">
+        <h3 className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Client</h3>
+        <p className="mt-2 text-[13px] font-medium text-ink">{intel.person}</p>
+        <p className="mt-0.5 text-[12px] text-graphite">
+          {[intel.title, intel.company].filter(Boolean).join(' · ') || 'Not stated'}
+        </p>
+        <dl className="mt-2 space-y-1 text-[12px]">
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-stone">Owner</dt>
+            <dd className="text-ink">{intel.ownerName ?? 'Unassigned'}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-stone">Channel</dt>
+            <dd className="text-ink">{intel.profileName ?? 'Not set'}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section className="rounded-lg border border-line bg-bone p-3">
         <h3 className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Overview</h3>
         <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
           <Fact label="Stage">{intel.stage ?? intel.status ?? '—'}</Fact>
@@ -109,10 +128,24 @@ export function ChatIntelligencePanel({
           </Fact>
           <Fact label="Channel identity">{intel.profileName ?? <span className="text-stone">Not set</span>}</Fact>
         </dl>
-        <p className="mt-3 rounded-md bg-bone-raised px-2.5 py-2 text-[12px] ring-1 ring-line/70">
-          <span className="text-stone">Next action: </span>
-          <span className="font-medium text-ink">{c?.nextAction ?? 'Start the conversation'}</span>
-        </p>
+        {c && (
+          <div className="mt-3 rounded-md bg-bone-raised px-2.5 py-2 ring-1 ring-line/70">
+            <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Relationship</p>
+            <p className="mt-1 text-[12px] font-medium text-ink">
+              {CONVERSATION_STATE_LABEL[c.state]}
+              {c.waitingOn ? (
+                <span className="font-normal text-graphite">
+                  {' '}· waiting on {c.waitingOn === 'Rep' ? 'you' : 'client'}
+                </span>
+              ) : null}
+            </p>
+            {c.followUpLabel && <p className="mt-0.5 text-[11px] text-graphite">Follow-up {c.followUpLabel}</p>}
+            <p className="mt-1.5 text-[12px] text-graphite">
+              <span className="text-stone">Next action: </span>
+              <span className="font-medium text-ink">{c.nextAction ?? 'Start the conversation'}</span>
+            </p>
+          </div>
+        )}
       </section>
 
       {(intel.thesis || intel.facts) && (
