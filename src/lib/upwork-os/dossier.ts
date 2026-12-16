@@ -91,6 +91,8 @@ export function assembleDossier(input: DossierInput): DossierDraft {
     reviewPositioning(positioning),
     reviewCommunication(communication),
     reviewCertifications(proofCards),
+    reviewEducation(positioning),
+    reviewPhoto(positioning),
   ]
   for (const section of sections) for (const m of section.missing) if (!missing.includes(m)) missing.push(m)
 
@@ -160,6 +162,7 @@ function derivePositioning(profile: Profile): Record<string, unknown> {
     preferredEngagement: null,
     rateExpectation: null,
     differentiators: profile.differentiators ?? [],
+    education: [],
     doNotOffer: [],
   }
 }
@@ -300,6 +303,39 @@ function reviewCertifications(cards: ProofCard[]): DossierSectionReview {
     suggestion: 'Add only certifications you can evidence.',
     reason: 'Some roles require certifications; an empty section is not a negative.',
     approvalStatus: certs.length > 0 ? 'approved' : 'missing',
+  }
+}
+
+function reviewEducation(positioning: Record<string, unknown>): DossierSectionReview {
+  const education = (positioning.education as string[] | undefined) ?? []
+  const completeness = education.length > 0 ? 100 : 0
+  return {
+    key: 'education',
+    label: 'Education',
+    completeness,
+    strengths: education.slice(0, 3),
+    missing: [],
+    suggestion: 'Add a degree or course only when it is verified and relevant.',
+    reason: 'Education is optional on Upwork; an empty section is not a negative.',
+    approvalStatus: education.length > 0 ? 'approved' : 'missing',
+  }
+}
+
+/**
+ * Photo readiness is a user-provided fact (positioning.photoReady), never an
+ * inference from a URL. A missing photo is a real conversion risk.
+ */
+function reviewPhoto(positioning: Record<string, unknown>): DossierSectionReview {
+  const ready = positioning.photoReady === true
+  return {
+    key: 'photo',
+    label: 'Profile photo',
+    completeness: ready ? 100 : 0,
+    strengths: ready ? ['A professional photo is in place'] : [],
+    missing: ready ? [] : ['Confirm a professional photo is uploaded and current'],
+    suggestion: 'Use a clear, recent, well-lit headshot with a plain background.',
+    reason: 'Clients trust a real person; a missing or stale photo costs replies.',
+    approvalStatus: ready ? 'approved' : 'missing',
   }
 }
 

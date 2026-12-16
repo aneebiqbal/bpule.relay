@@ -17,6 +17,28 @@ export interface FreshnessPolicy {
   priorityMinutes: number
 }
 
+/**
+ * Configurable internal Connects budgets. These are Relay-side accounting
+ * limits — Upwork does not provide an organizational spend cap.
+ */
+export interface ConnectsBudgetPolicy {
+  dailyBudget: number | null
+  monthlyBudget: number | null
+}
+
+export type OrgPolicy = FreshnessPolicy & ConnectsBudgetPolicy
+
+/** The profile version a confirmed submission actually used. */
+export interface SubmissionProfile {
+  id: string
+  jobId: string
+  applicationId: string | null
+  profileId: string | null
+  profileVariantId: string | null
+  connectsSpent: number | null
+  submittedAt: string
+}
+
 export interface Freshness {
   state: FreshnessState
   /** Minutes since the source-reported posting time; null when unknown. */

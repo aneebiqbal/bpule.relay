@@ -1,7 +1,7 @@
 import { redirect, notFound } from 'next/navigation'
 import { createScoutStore } from '@/lib/store'
 import { getAuthContext } from '@/lib/auth/organization'
-import { matchJobOrgWide, freshnessForJob, loadOrgPolicy } from '@/lib/upwork-os/service'
+import { matchJobOrgWide, freshnessForJob, loadOrgPolicy, listVariants } from '@/lib/upwork-os/service'
 import { listAssignedProfiles, filterAssignedProfilesByChannel, assignedProfileName } from '@/lib/profiles/assigned-profiles'
 import { OsNav } from '@/components/upwork-os/os-nav'
 import { ProposalStudio } from '@/components/upwork-os/proposal-studio'
@@ -28,6 +28,9 @@ export default async function ProposalStudioPage({ params }: { params: Promise<{
   const freshness = await freshnessForJob(store, job, policy)
 
   const saved = workspace.proposalVersions[0]
+  const variants = (await Promise.all(
+    upworkAssigned.map((row) => listVariants(store, row.profile.id).catch(() => [])),
+  )).flat()
 
   return (
     <div className="space-y-5">
@@ -64,6 +67,12 @@ export default async function ProposalStudioPage({ params }: { params: Promise<{
           missing: candidate.missing,
         }))}
         profileOptions={profileOptions}
+        variants={variants.map((variant) => ({
+          id: variant.id,
+          title: variant.title,
+          appliedAt: variant.applied_at,
+          createdAt: variant.created_at,
+        }))}
         savedDraft={saved?.proposalText ?? null}
         savedScreeningAnswers={saved?.screeningAnswers ?? []}
         versionCount={workspace.proposalVersions.length}
