@@ -34,7 +34,7 @@ client-reply/interview/won/lost timestamps were silently dropped by RLS).
   `apply`), job attractiveness stays separate from profile suitability, and
   Connects are counted only from confirmed submissions.
 - Browser acceptance against the isolated database (`relay_upwork_os`) and a
-  production build on port 3210: **42/42 checks pass**. No real Upwork
+  production build on port 3210: **43/43 checks pass**. No real Upwork
   application or client message was sent.
 - Evidence and screenshots: `artifacts/upwork-revenue-os/` (gitignored), run
   with `node artifacts/upwork-revenue-os/acceptance.mjs`.
