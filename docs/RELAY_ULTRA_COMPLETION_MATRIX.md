@@ -204,6 +204,27 @@ The authenticated app now shares one material language:
   isolated restore, record the evidence), and links to the live integrity read.
   No fake healthy status, no credential, no infrastructure change.
 
+## Batch 7 — final closure (this cycle)
+
+### Coaching lifecycle, made executable
+- A review that adds a coaching note now opens the REVIEW task with the
+  **best-fit curriculum exercise named in the description** and a **7-day
+  deadline**, and the rep's Training page lists their **required corrections**
+  with the deadline, the exercise link and the source lead.
+- The manager side (batch 6) shows the confirmed concern, the coaching task and
+  the exercise, plus the recurring badge. No second training system.
+
+### Performance comparisons
+- `/performance` target panel now switches **Today / Last 7 days / Last 30 days**,
+  each from the canonical target authority with a per-lane drill-down.
+
+### Backup certification preparation
+- `docs/RELAY_BACKUP_AUTHORIZATION_REQUEST.md` — the single owner request:
+  required access, the (currently unknown) destination, the isolated restore
+  procedure, expected recovery point, required evidence, operational risks, and
+  the exact commands needing approval. Backup stays **Not verified** until real
+  evidence exists.
+
 ## Route inventory
 
 Status: **Done** = recomposed + browser-verified; **Present** = works and is on
@@ -232,7 +253,7 @@ the unified palette, composition pass pending; **Pending** = not yet started.
 | `/prospect` | Rep/Manager | Prospect Analyzer | **Done** — flow verified end to end; 0% sender rankings suppressed |
 | `/upwork`, `/upwork/[id]`, `/upwork/new` | Rep/Manager | Upwork workspace | Present — job dashboard densified with a stat band and a canonical fit meter per row |
 | `/tasks` | Rep/Manager | Execution workspace | **Done** — filter disclosure, profile context on rows |
-| `/performance` | Rep | Rep performance | Partial — heatmap, stacked daily trend, breakdown, **actual vs eligible targets**; weekly/monthly comparative charts still absent |
+| `/performance` | Rep | Rep performance | Partial — heatmap, stacked daily trend, breakdown, actual vs eligible targets across today / 7d / 30d; activity-by-channel and profile visuals still absent |
 | `/reports`, `/reports/*` | Owner/Manager | Analytics | Partial — sales funnel + stat band, revenue metric strip, pipeline stage visual, activity composition; deeper revenue/acquisition/efficiency workspaces absent |
 | `/admin` | Admin/Owner | Operational control center | **Done** (defaults to Organization overview) |
 | `/admin/ai-operations` | Admin/Owner | AI operations command center | **Done** — jobs + traces, running/queued/done/failed, cost, inspect |
