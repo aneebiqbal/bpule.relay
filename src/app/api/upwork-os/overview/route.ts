@@ -12,6 +12,7 @@ import {
 } from '@/lib/upwork-os/service'
 import { readUpworkJobFacts } from '@/lib/upwork/facts'
 import type { UpworkJob } from '@/lib/domain/types'
+import { isRelevantJob } from '@/lib/upwork-os/relevance'
 
 export const dynamic = 'force-dynamic'
 
@@ -77,7 +78,7 @@ export async function GET() {
 
     const summary = {
       captured: jobs.length,
-      relevant: jobs.filter((job) => (job.canonicalScore ?? job.score ?? 0) >= 55).length,
+      relevant: jobs.filter((job) => isRelevantJob(job)).length,
       needsAction: queue.length,
       referrals: referrals.length,
       submissions: applications.length,
