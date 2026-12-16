@@ -38,6 +38,9 @@ export function RepProfiles({
   canManage: boolean
 }) {
   const roleByIdentity = new Map((plan?.responsibilities ?? []).map((row) => [row.identityId, row.role]))
+  // Per-channel requirement progress comes from the same operating-plan rows the
+  // plan below renders, so the identity list and the plan cannot disagree.
+  const progressByIdentity = new Map((plan?.responsibilities ?? []).map((row) => [row.identityId, row]))
   const people = new Map<string, { key: string; name: string; channels: RepIdentity[] }>()
   for (const identity of identities) {
     const key = identity.personKey ?? identity.id
@@ -112,6 +115,15 @@ export function RepProfiles({
                         >
                           <ChannelBadge channel={channel.channel} />
                           <span className="max-w-[160px] truncate">{channel.name}</span>
+                          {(() => {
+                            const row = progressByIdentity.get(channel.id)
+                            if (!row || row.target === 0) return null
+                            return (
+                              <span className="tabular-nums text-ops-stone" title="Profile completed / requirement">
+                                {row.completed}/{row.target}
+                              </span>
+                            )
+                          })()}
                           {channel.profileId ? (
                             <Link
                               href={`/team/profiles/${channel.profileId}`}

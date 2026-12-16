@@ -26,6 +26,12 @@ export interface PlanLane {
 export interface RepContribution {
   repId: string
   completedCount: number
+  /**
+   * Canonical ledger event ids behind this contribution (`daily_accountability
+   * .source_event_ids`). Present only when the ledger recorded them; surfaces use
+   * it to reveal the exact underlying work instead of restating a count.
+   */
+  sourceEventIds?: string[]
 }
 
 /** One operator's expected share of a shared lane. Never a second requirement. */
@@ -40,6 +46,8 @@ export interface LaneProgress {
   completedCount: number
   remaining: number
   targetable: boolean
+  /** Canonical display label, resolved by the loader. */
+  label?: string
   /** Dated pause/exception that produced this count; null = base plan. */
   override: TargetOverride | null
   /** Empty when the lane is SHARED. */

@@ -1,7 +1,8 @@
 import type { StorageClient } from '@/lib/storage/postgres-storage'
 import type { DbClient } from '@/lib/db/types'
-import { currentInstant, orgDate, orgTodayRange, type OperatingPolicy } from '@/lib/org-clock'
+import { currentInstant, isOrgWorkingDay, orgDate, orgTodayRange, type OperatingPolicy } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
+import { isPlanEffectiveOn } from '@/lib/targets/load-plan-progress'
 import { chunkedIn } from '@/lib/supabase/chunked-in'
 import { listExecutableIdentitiesForRep } from '@/lib/coverage/access'
 import { addOperatorResponsibility, removeOperatorResponsibility } from '@/lib/profiles/assignment'
@@ -7362,9 +7363,16 @@ export class SupabaseStore implements ScoutStore {
   }
 
   async listMyAssignedIdentities(): Promise<RevenueIdentityWithAssignment[]> {
+    // Only role-bearing seats are assignments. Role-NULL rows are eligibility
+    // markers written by coverage configuration; listing them as "assigned"
+    // made the rep's profile list disagree with what they can execute.
     const { data, error } = await this.client
-      .from('identity_assignments').select('id, assigned_by, created_at, revenue_identity_id')
-      .eq('rep_id', this.rep.id).eq('organization_id', this.orgId).order('created_at', { ascending: false })
+      .from('identity_assignments')
+      .select('id, assigned_by, created_at, revenue_identity_id, role')
+      .eq('rep_id', this.rep.id)
+      .eq('organization_id', this.orgId)
+      .in('role', ['PRIMARY', 'OPERATOR', 'BACKUP'])
+      .order('created_at', { ascending: false })
     if (error) throw error
 
     // The identity rows are a second read rather than a PostgREST embed
@@ -7448,9 +7456,11 @@ export class SupabaseStore implements ScoutStore {
     // Canonical execution scope: active PRIMARY ownership plus active,
     // non-expired coverage. Backup eligibility is not execution, so a
     // backup-only rep carries no target lanes.
+    const policy = await loadOperatingPolicy(this.orgId, this.client).catch(() => null)
+    const isWorking = policy ? isOrgWorkingDay(policy, today) : true
     const executableRows = await listExecutableIdentitiesForRep(this.client, this.orgId, repId, today)
     if (executableRows.length === 0) {
-      return { repId, repName, timezone, isWorkingDay: true, totalTarget: 0, totalCompleted: 0, totalRemaining: 0, overallStatus: 'on_track', assignedIdentities: [], notifications: [] }
+      return { repId, repName, timezone, isWorkingDay: isWorking, totalTarget: 0, totalCompleted: 0, totalRemaining: 0, overallStatus: 'on_track', assignedIdentities: [], notifications: [] }
     }
     const executable = new Map(
       executableRows.map((row) => [
@@ -7463,13 +7473,47 @@ export class SupabaseStore implements ScoutStore {
       ]),
     )
     const identityIds = [...executable.keys()]
-    const [targetsRes, accountabilityRes, allocationsRes, identityRes] = await Promise.all([
+    const [targetsRes, accountabilityRes, allocationsRes, identityRes, overridesRes] = await Promise.all([
       this.client.from('daily_target_plans').select('*').in('revenue_identity_id', identityIds).eq('active', true),
       this.client.from('daily_accountability').select('*').eq('rep_id', repId).eq('target_date', today).eq('organization_id', this.orgId),
       this.client.from('daily_plan_allocations').select('plan_id, rep_id, target_count').eq('organization_id', this.orgId).eq('active', true).limit(2000),
       this.client.from('revenue_identities').select('*').in('id', identityIds).limit(500),
+      // Dated pauses / exceptions are part of the canonical day; without them a
+      // paused lane still counts as personal work on Rep Dashboard.
+      this.client
+        .from('schedule_overrides')
+        .select('revenue_identity_id, activity_type, effective_from, effective_until, target_count')
+        .eq('organization_id', this.orgId)
+        .limit(5000),
     ])
-    const targetList = (targetsRes.data ?? []) as Record<string, unknown>[]
+    // Latest start wins if two stored intents touch the same lane/day — the same
+    // precedence the plan projection uses.
+    const overrideByLane = new Map<string, { targetCount: number | null; from: string }>()
+    for (const row of (overridesRes.data ?? []) as Array<{
+      revenue_identity_id: string
+      activity_type: string
+      effective_from: string
+      effective_until: string | null
+      target_count: number | null
+    }>) {
+      if (row.effective_from > today) continue
+      if (row.effective_until != null && row.effective_until < today) continue
+      const key = `${row.revenue_identity_id}:${row.activity_type}`
+      const existing = overrideByLane.get(key)
+      if (!existing || row.effective_from > existing.from) {
+        overrideByLane.set(key, { targetCount: row.target_count, from: row.effective_from })
+      }
+    }
+    const targetList = ((targetsRes.data ?? []) as Array<Record<string, unknown>>).filter((row) =>
+      isPlanEffectiveOn(
+        {
+          effectiveFrom: String(row.effective_from ?? today),
+          effectiveUntil: (row.effective_until as string | null) ?? null,
+          active: Boolean(row.active),
+        },
+        today,
+      ),
+    )
     const accMap = new Map(((accountabilityRes.data ?? []) as Record<string, unknown>[]).map((a) => [`${a.revenue_identity_id}:${a.activity_type}`, a]))
     const identityById = new Map(((identityRes.data ?? []) as Record<string, unknown>[]).map((row) => [row.id as string, row]))
 
@@ -7503,9 +7547,15 @@ export class SupabaseStore implements ScoutStore {
         const key = `${t.revenue_identity_id}:${t.activity_type}`
         const acc = accMap.get(key)
         const completed = (acc?.completed_count as number) ?? 0
-        const laneTarget = t.target_count as number
+        const baseTarget = t.target_count as number
+        const targetable = Boolean(t.targetable)
+        const override = overrideByLane.get(`${t.revenue_identity_id}:${t.activity_type}`)
+        // A dated pause (null) removes the expectation; an exception replaces it.
+        const laneTarget = override ? (override.targetCount ?? 0) : baseTarget
         const allocation = allocationByPlan.get(t.id as string) ?? null
-        const personal = allocation ?? (shared ? 0 : laneTarget)
+        // Tracked-only lanes never carry a requirement, and an explicit
+        // allocation always wins over the shared-lane rule.
+        const personal = !targetable ? (allocation ?? 0) : (allocation ?? (shared ? 0 : laneTarget))
         // Only a lane with a personal expectation contributes to the headline
         // (a shared, unallocated lane would read "12/0").
         totalTarget += personal
@@ -7524,7 +7574,7 @@ export class SupabaseStore implements ScoutStore {
       return [{ assignmentId: assignment.assignmentId, identity, targets: targetViews }]
     })
     return {
-      repId, repName, timezone, isWorkingDay: true,
+      repId, repName, timezone, isWorkingDay: isWorking,
       totalTarget, totalCompleted, totalRemaining: Math.max(0, totalTarget - totalCompleted),
       overallStatus: totalCompleted >= totalTarget ? 'completed' : 'on_track',
       assignedIdentities: identityViews, notifications: [],

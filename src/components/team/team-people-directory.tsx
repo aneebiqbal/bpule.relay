@@ -75,10 +75,100 @@ function channelTone(channel: string): string {
   return CHANNEL_DOT[normalizeChannel(channel)] ?? 'bg-ops-stone'
 }
 
+const ACTION_LABEL: Record<string, string> = {}
+
+function actionLabel(actionType: string): string {
+  return ACTION_LABEL[actionType] ?? actionType.replace(/_/g, ' ').toLowerCase()
+}
+
+const TASK_STATUS_LABEL: Record<string, string> = {
+  OPEN: 'open',
+  IN_PROGRESS: 'in progress',
+  WAITING: 'waiting',
+}
+
+/** The exact records behind one channel segment: lanes, ledger events, open tasks. */
+function SegmentDetail({ segment }: { segment: CommandChannelProgress }) {
+  return (
+    <div className="mt-2 rounded-lg bg-ops-muted/60 p-2.5 text-[11px] text-ops-graphite ring-1 ring-ops-line">
+      <p className="font-medium text-ops-ink">{segment.profileName}</p>
+      <p className="mt-0.5">
+        {channelLabel(segment.channel)} · {segment.completed} of {segment.target} completed
+        {segment.remaining > 0 ? ` · ${segment.remaining} remaining` : ' · complete'}
+        {segment.shared ? ' · shared lane' : ' · your allocation'}
+      </p>
+
+      {segment.lanes.length > 0 ? (
+        <div className="mt-2 space-y-1 border-t border-ops-line/60 pt-2">
+          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-ops-stone">Requirement lanes</p>
+          {segment.lanes.map((lane) => (
+            <div key={lane.activityType} className="flex items-baseline justify-between gap-2">
+              <span className="min-w-0 truncate text-ops-ink">{lane.label}</span>
+              <span className="shrink-0 tabular-nums">
+                {lane.completed}/{lane.target}
+                {lane.targetable ? '' : ' · tracked'}
+                {lane.remaining > 0 ? ` · ${lane.remaining} left` : ' · done'}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {segment.actions.length > 0 ? (
+        <div className="mt-2 space-y-1 border-t border-ops-line/60 pt-2">
+          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-ops-stone">
+            Recorded work ({segment.actions.length})
+          </p>
+          <ul className="space-y-0.5">
+            {segment.actions.slice(0, 6).map((action) => (
+              <li key={action.id} className="flex items-baseline justify-between gap-2">
+                <span className="min-w-0 truncate text-ops-ink">{actionLabel(action.actionType)}</span>
+                <span className="shrink-0 text-ops-stone">{formatRelativeTime(action.occurredAt, Date.now())}</span>
+              </li>
+            ))}
+            {segment.actions.length > 6 ? (
+              <li className="text-ops-stone">+{segment.actions.length - 6} more</li>
+            ) : null}
+          </ul>
+        </div>
+      ) : null}
+
+      {segment.tasks.length > 0 ? (
+        <div className="mt-2 space-y-1 border-t border-ops-line/60 pt-2">
+          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-ops-stone">
+            Open tasks ({segment.tasks.length})
+          </p>
+          <ul className="space-y-0.5">
+            {segment.tasks.slice(0, 5).map((task) => (
+              <li key={task.id} className="flex items-baseline justify-between gap-2">
+                <span className="min-w-0 truncate text-ops-ink">{task.title}</span>
+                <span className={cn('shrink-0', task.overdue ? 'text-ops-danger' : 'text-ops-stone')}>
+                  {TASK_STATUS_LABEL[task.status] ?? task.status.toLowerCase()}
+                  {task.dueAt ? ` · due ${task.dueAt.slice(0, 10)}` : ''}
+                </span>
+              </li>
+            ))}
+            {segment.tasks.length > 5 ? (
+              <li className="text-ops-stone">+{segment.tasks.length - 5} more</li>
+            ) : null}
+          </ul>
+        </div>
+      ) : null}
+
+      <Link
+        href={`/team/profiles/${segment.profileId}`}
+        className="mt-2 inline-flex items-center gap-0.5 border-t border-ops-line/60 pt-2 font-medium text-ops-graphite transition-colors hover:text-ops-ink"
+      >
+        Inspect this channel <ChevronRight className="size-3" aria-hidden />
+      </Link>
+    </div>
+  )
+}
+
 /**
  * Per-channel work bar. Each segment is sized by its share of the day's
  * requirement and filled by the employee's own contribution; the legend carries
- * the exact denominator. Selecting a segment reveals that channel's records.
+ * the exact denominator. Selecting a segment reveals that channel's exact work.
  */
 function ChannelSegments({
   segments,
@@ -134,22 +224,7 @@ function ChannelSegments({
           </button>
         ))}
       </div>
-      {expanded ? (
-        <div className="mt-2 rounded-lg bg-ops-muted/60 p-2 text-[11px] text-ops-graphite ring-1 ring-ops-line">
-          <p className="font-medium text-ops-ink">{expanded.profileName}</p>
-          <p className="mt-0.5">
-            {channelLabel(expanded.channel)} · {expanded.completed} of {expanded.target} completed
-            {expanded.remaining > 0 ? ` · ${expanded.remaining} remaining` : ' · complete'}
-            {expanded.shared ? ' · shared lane' : ' · your allocation'}
-          </p>
-          <Link
-            href={`/team/profiles/${expanded.profileId}`}
-            className="mt-1 inline-flex items-center gap-0.5 font-medium text-ops-graphite transition-colors hover:text-ops-ink"
-          >
-            Inspect this channel <ChevronRight className="size-3" aria-hidden />
-          </Link>
-        </div>
-      ) : null}
+      {expanded ? <SegmentDetail segment={expanded} /> : null}
     </div>
   )
 }
@@ -207,6 +282,7 @@ function PersonCard({
   channelProgress: CommandChannelProgress[]
 }) {
   const [expandedIdentityId, setExpandedIdentityId] = useState<string | null>(null)
+  const [showIdentities, setShowIdentities] = useState(false)
   const status = workStatusFor(row)
   const presenceTone: OpsTone = row.availability
     ? AVAILABILITY_TONE[row.availability] ?? 'neutral'
@@ -285,6 +361,49 @@ function PersonCard({
                     <span className="text-ops-graphite">{period.label}:</span>{' '}
                     <span className="font-medium tabular-nums text-ops-ink">{progressByRep[row.repId] ?? 0}</span> completed
                   </p>
+                ) : null}
+                {channelProgress.length > 0 ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowIdentities((current) => !current)}
+                      aria-expanded={showIdentities}
+                      className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.14em] text-ops-stone transition-colors hover:text-ops-ink"
+                    >
+                      {showIdentities
+                        ? 'Hide identities'
+                        : `${channelProgress.length} identit${channelProgress.length === 1 ? 'y' : 'ies'}`}
+                      <ChevronRight
+                        className={cn('size-3 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]', showIdentities && 'rotate-90')}
+                        aria-hidden
+                      />
+                    </button>
+                    {showIdentities ? (
+                      <ul className="mt-1 space-y-0.5 border-t border-ops-line/60 pt-1.5">
+                        {channelProgress.map((segment) => (
+                          <li key={segment.identityId}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedIdentityId((current) =>
+                                  current === segment.identityId ? null : segment.identityId,
+                                )
+                              }
+                              aria-expanded={expandedIdentityId === segment.identityId}
+                              className="flex w-full items-baseline justify-between gap-2 rounded px-0.5 py-0.5 text-left text-[10px] text-ops-graphite transition-colors hover:text-ops-ink"
+                            >
+                              <span className="min-w-0 truncate">
+                                {segment.profileName} · {channelLabel(segment.channel)}
+                              </span>
+                              <span className="shrink-0 tabular-nums">
+                                {segment.hasTarget ? `${segment.completed}/${segment.target}` : 'No target'}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </>
                 ) : null}
               </div>
 
@@ -600,14 +719,25 @@ export function ProfileCoverageMap({
 
 // ── Workload ─────────────────────────────────────────────────────────────────
 
+function commercialHint(commercial: { wins: number; collected: number; currency: string } | null): string {
+  if (!commercial || commercial.wins === 0) return ''
+  const collected = commercial.collected
+    ? ` · ${commercial.currency} ${Math.round(commercial.collected).toLocaleString()} collected`
+    : ''
+  return ` · ${commercial.wins} contract${commercial.wins === 1 ? '' : 's'}${collected}`
+}
+
 export function WorkloadComparison({
   data,
   period,
   progressByRep,
+  commercialByRep = {},
 }: {
   data: CommandCenterData
   period: TeamPeriod
   progressByRep: Record<string, number>
+  /** Canonical contract contribution per rep, from `client_contracts`. */
+  commercialByRep?: Record<string, { wins: number; agreed: number; collected: number; currency: string }>
 }) {
   const rows = useMemo(() => {
     const rangeCompleted = period.start !== period.end
@@ -630,10 +760,11 @@ export function WorkloadComparison({
           capacityUnits: capacity?.expectedUnits ?? null,
           configured: capacity?.configured ?? false,
           availableMinutes: capacity?.availableMinutes ?? null,
+          commercial: commercialByRep[row.repId] ?? null,
         }
       })
       .sort((a, b) => b.completed - a.completed || a.repName.localeCompare(b.repName))
-  }, [data.directory.rows, data.matrix, period.start, period.end, progressByRep])
+  }, [data.directory.rows, data.matrix, period.start, period.end, progressByRep, commercialByRep])
 
   const max = Math.max(1, ...rows.flatMap((row) => [row.completed, row.allocation, row.capacityUnits ?? 0]))
 
@@ -662,11 +793,11 @@ export function WorkloadComparison({
                   tone={row.overdue > 0 ? 'danger' : row.completed > 0 ? 'accent' : 'neutral'}
                   valueLabel={`${row.completed} done`}
                   hint={
-                    row.allocation > 0
+                    (row.allocation > 0
                       ? `${row.remaining} left · alloc ${row.allocation}`
                       : row.configured
                         ? `capacity ${row.capacityUnits ?? '—'}`
-                        : 'no allocation'
+                        : 'no allocation') + commercialHint(row.commercial)
                   }
                 />
               </li>

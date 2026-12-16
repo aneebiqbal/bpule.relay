@@ -6,6 +6,7 @@ import { currentInstant, isOrgWorkingDay, orgDate, workdayProgress, type Operati
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { listExecutableIdentitiesForRep } from '@/lib/coverage/access'
 import { loadIdentityChains } from '@/lib/profiles/chain'
+import { isPlanEffectiveOn } from '@/lib/targets/load-plan-progress'
 
 export async function GET() {
   const user = await getCurrentUser()
@@ -54,19 +55,53 @@ export async function GET() {
     // an operator seat or temporary cover — the operator's precise role.
     role: row.access,
   }))
-  const { data: targets } = await supabase
-    .from('daily_target_plans')
-    .select('*')
-    .in('revenue_identity_id', identityIds)
-    .eq('active', true)
-
   const today = businessDate
-  const { data: accountability } = await supabase
-    .from('daily_accountability')
-    .select('*')
-    .eq('rep_id', rep.id)
-    .eq('target_date', today)
-    .eq('organization_id', org.id)
+  const [targetsRes, accountabilityRes, overridesRes] = await Promise.all([
+    supabase
+      .from('daily_target_plans')
+      .select('*')
+      .in('revenue_identity_id', identityIds)
+      .eq('active', true),
+    supabase
+      .from('daily_accountability')
+      .select('*')
+      .eq('rep_id', rep.id)
+      .eq('target_date', today)
+      .eq('organization_id', org.id),
+    // Pauses and one-day exceptions are part of the canonical day; ignoring them
+    // made Rep Today count a paused lane as personal work.
+    supabase
+      .from('schedule_overrides')
+      .select('revenue_identity_id, activity_type, effective_from, effective_until, target_count')
+      .eq('organization_id', org.id)
+      .limit(5000),
+  ])
+  const overrideByLane = new Map<string, { targetCount: number | null; from: string }>()
+  for (const row of (overridesRes.data ?? []) as Array<{
+    revenue_identity_id: string
+    activity_type: string
+    effective_from: string
+    effective_until: string | null
+    target_count: number | null
+  }>) {
+    if (row.effective_from > today) continue
+    if (row.effective_until != null && row.effective_until < today) continue
+    const key = `${row.revenue_identity_id}:${row.activity_type}`
+    const existing = overrideByLane.get(key)
+    if (!existing || row.effective_from > existing.from) {
+      overrideByLane.set(key, { targetCount: row.target_count, from: row.effective_from })
+    }
+  }
+  const targetList = ((targetsRes.data ?? []) as Array<Record<string, unknown>>).filter((row) =>
+    isPlanEffectiveOn(
+      {
+        effectiveFrom: String(row.effective_from ?? today),
+        effectiveUntil: (row.effective_until as string | null) ?? null,
+        active: Boolean(row.active),
+      },
+      today,
+    ),
+  )
   // The personal-expectation rule: an explicit allocation wins; a lane with more
   // than one seat is shared and carries no personal requirement until allocated.
   // Seats come from the canonical chain (`identity_assignments`, legacy
@@ -91,11 +126,12 @@ export async function GET() {
   }
 
   const progress = workdayProgress(now, policy, businessDate)
-  const targetList = targets ?? []
-  const accountabilityMap = new Map((accountability ?? []).map((a) => [
-    `${a.revenue_identity_id}:${a.activity_type}`,
-    a,
-  ]))
+  const accountabilityMap = new Map(
+    ((accountabilityRes.data ?? []) as Array<Record<string, unknown>>).map((a) => [
+      `${a.revenue_identity_id}:${a.activity_type}`,
+      a,
+    ]),
+  )
 
   let totalTarget = 0
   let totalCompleted = 0
@@ -108,10 +144,16 @@ export async function GET() {
     const targetViews = identityTargets.map((t) => {
       const key = `${t.revenue_identity_id}:${t.activity_type}`
       const acc = accountabilityMap.get(key)
-      const completed = acc?.completed_count ?? 0
+      const completed = Number(acc?.completed_count ?? 0)
       const seats = seatsByIdentity.get(a.revenue_identity_id) ?? 0
-      const allocation = allocationByPlan.get(t.id) ?? null
-      const personal = allocation ?? (seats > 1 ? 0 : t.target_count)
+      const baseTarget = t.target_count as number
+      const targetable = Boolean(t.targetable)
+      const override = overrideByLane.get(`${t.revenue_identity_id}:${t.activity_type}`)
+      // A pause (null) removes the expectation; an exception replaces it for today.
+      const laneTarget = override ? (override.targetCount ?? 0) : baseTarget
+      const allocation = allocationByPlan.get(String(t.id)) ?? null
+      // Tracked-only lanes never carry a requirement; an explicit allocation wins.
+      const personal = !targetable ? (allocation ?? 0) : (allocation ?? (seats > 1 ? 0 : laneTarget))
       const status = acc?.status ?? computeStatus(personal, completed, progress)
 
       // Only a lane with a personal expectation contributes to the headline.

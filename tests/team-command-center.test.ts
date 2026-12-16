@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  attachChannelTasks,
   buildCommandTargets,
   buildCommandMatrix,
   buildCommandActions,
@@ -13,7 +14,7 @@ import type { PeopleDirectory } from '@/lib/operations/people'
 import type { CanonicalAssignmentSet } from '@/lib/profiles/canonical'
 import type { TeamDaySummary } from '@/lib/rep-day/team'
 import type { CoveragePlan, CoverageStatus } from '@/lib/coverage/engine'
-import type { CommandProfileFact } from '@/lib/team/command-center'
+import type { CommandChannelProgress, CommandProfileFact } from '@/lib/team/command-center'
 import type { OrganizationDailySummary } from '@/lib/execution/accountability'
 
 const repNameById = new Map([
@@ -353,6 +354,18 @@ describe('buildCommandChannelProgress', () => {
         remaining: 15,
         hasTarget: true,
         shared: true,
+        lanes: [
+          {
+            activityType: 'connection_request',
+            label: 'Connections',
+            target: 20,
+            completed: 8,
+            remaining: 12,
+            targetable: true,
+          },
+        ],
+        actions: [],
+        tasks: [],
       },
     ])
     // The primary contributes nothing today but still carries the requirement.
@@ -470,5 +483,30 @@ describe('canonical merge authorities', () => {
     expect(uncovered?.repId).toBe('r1')
     expect(approval?.repId).toBe('r1')
     expect(approval?.href).toBe('/team/profiles/p1')
+  })
+})
+
+describe('attachChannelTasks', () => {
+  it('reveals only the matching rep’s open tasks on that channel', () => {
+    const segment: CommandChannelProgress = {
+      identityId: 'id-1',
+      channel: 'linkedin',
+      profileId: 'p1',
+      profileName: 'Aneeb',
+      target: 20,
+      completed: 5,
+      remaining: 15,
+      hasTarget: true,
+      shared: true,
+      lanes: [],
+      actions: [],
+      tasks: [],
+    }
+    const out = attachChannelTasks({ r1: [segment] }, [
+      { assigneeRepId: 'r1', revenueIdentityId: 'id-1', id: 't1', title: 'Draft', status: 'OPEN', dueAt: null, overdue: false },
+      { assigneeRepId: 'r1', revenueIdentityId: 'id-2', id: 't2', title: 'Other channel', status: 'OPEN', dueAt: null, overdue: false },
+      { assigneeRepId: 'r2', revenueIdentityId: 'id-1', id: 't3', title: 'Not yours', status: 'IN_PROGRESS', dueAt: null, overdue: true },
+    ])
+    expect(out.r1?.[0]?.tasks.map((task) => task.id)).toEqual(['t1'])
   })
 })
