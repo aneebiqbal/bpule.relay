@@ -8,7 +8,7 @@ import { loadSenderProfiles } from '@/lib/relay/routing-context'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { getAuthContext } from '@/lib/auth/organization'
 
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { cn } from 'cn'
 import { upworkStageLabel } from '@/lib/upwork/pipeline'
 import { UpworkJobActions } from '@/components/upwork-job-actions'
@@ -205,7 +205,16 @@ export default async function UpworkJobPage({
           </span>
         }
         action={
-          <V4Chip tone={verdict.tone} className="px-3 py-1.5 text-[12px]">{verdict.label}</V4Chip>
+          <div className="flex items-center gap-2">
+            <V4Chip tone={verdict.tone} className="px-3 py-1.5 text-[12px]">{verdict.label}</V4Chip>
+            <Link
+              href={`/upwork/${id}/proposal`}
+              className="inline-flex items-center gap-1.5 rounded-full bg-ops-ink px-4 py-1.5 text-[12px] font-medium text-ops-surface transition-transform active:scale-[0.98]"
+            >
+              Proposal Studio
+              <ArrowRight className="size-3.5" aria-hidden />
+            </Link>
+          </div>
         }
       />
 
