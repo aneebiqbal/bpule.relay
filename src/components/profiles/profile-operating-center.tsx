@@ -743,6 +743,7 @@ function TargetSummary({ model }: { model: ProfileOperatingModel }) {
           <span className="tabular-nums text-ops-ink">
             {value.completed} <span className="text-ops-stone">/ {value.target}</span>
           </span>
+          <span className="tabular-nums text-ops-stone">{Math.max(0, value.target - value.completed)} left</span>
         </li>
       ))}
     </ul>
