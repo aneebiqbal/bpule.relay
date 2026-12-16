@@ -180,7 +180,20 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ tasks: tasks.map((row) => toUnifiedTaskFromAssigned(row)) }, { status: 201 })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to create task'
+    // The Neon adapter wraps Postgres failures as a plain `{ message }`, so the
+    // native code is not always present. The open-review unique key is
+    // duplicate-save prevention, not a server fault: report it as a conflict so
+    // the drawer can show a recoverable error.
+    const raw = typeof (err as { message?: unknown } | null)?.message === 'string'
+      ? (err as { message: string }).message
+      : ''
+    if (/23505|duplicate key|assigned_tasks_open_review_key/i.test(raw)) {
+      return NextResponse.json(
+        { error: 'An open task with this title already exists for this person.', code: 'DUPLICATE_TASK' },
+        { status: 409 },
+      )
+    }
+    const message = err instanceof Error ? err.message : raw || 'Failed to create task'
     const status = /only managers|outside your team|not found|at least one|at most/i.test(message) ? 403 : 500
     return NextResponse.json({ error: message }, { status })
   }

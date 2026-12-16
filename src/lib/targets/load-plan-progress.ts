@@ -216,11 +216,17 @@ export async function loadDailyPlanProgress(
   }
 
   const completedByLane = new Map<string, number>()
+  const sourceIdsByLane = new Map<string, string[]>()
   const contributionsByLane = new Map<string, RepContribution[]>()
   for (const row of accountability) {
     if (query.repId && row.rep_id !== query.repId) continue
     const laneKey = `${row.revenue_identity_id}:${row.activity_type}`
     completedByLane.set(laneKey, (completedByLane.get(laneKey) ?? 0) + row.completed_count)
+    const ids = sourceIdsByLane.get(laneKey) ?? []
+    for (const id of row.source_event_ids ?? []) {
+      if (!ids.includes(id)) ids.push(id)
+    }
+    sourceIdsByLane.set(laneKey, ids)
     const list = contributionsByLane.get(row.revenue_identity_id) ?? []
     const existing = list.find((entry) => entry.repId === row.rep_id)
     if (existing) {
@@ -258,6 +264,8 @@ export async function loadDailyPlanProgress(
           // A pause is no expectation; an exception replaces only this day.
           targetCount: override ? (override.target_count ?? 0) : row.target_count,
           targetable: row.targetable,
+          effectiveFrom: row.effective_from,
+          effectiveUntil: row.effective_until,
           override: override
             ? {
                 activityType: row.activity_type,
@@ -277,6 +285,12 @@ export async function loadDailyPlanProgress(
         lanes.reduce<Record<string, number>>((acc, lane) => {
           acc[lane.activityType] =
             completedByLane.get(`${identity.id}:${lane.activityType}`) ?? 0
+          return acc
+        }, {}),
+      sourceEventIdsByLane:
+        lanes.reduce<Record<string, string[]>>((acc, lane) => {
+          acc[lane.activityType] =
+            sourceIdsByLane.get(`${identity.id}:${lane.activityType}`) ?? []
           return acc
         }, {}),
       allocationsByLane:
