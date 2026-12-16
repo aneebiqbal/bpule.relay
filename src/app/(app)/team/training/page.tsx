@@ -8,6 +8,8 @@ import { PageHeader } from '@/components/ui/page-header'
 import { V4Panel, V4PanelHeader, V4Chip } from '@/components/v4/primitives'
 import { TeamTrainingReview } from '@/components/training/team-training-review'
 import { ManagerReviewQueue } from '@/components/training/manager-review-queue'
+import { CoachingSignals } from '@/components/training/coaching-signals'
+import { loadCoachingSignals } from '@/lib/training/coaching-signals'
 import { CurriculumManager } from '@/components/training/curriculum-manager'
 import { TeamWorkload } from '@/components/training/team-workload'
 
@@ -20,9 +22,10 @@ export default async function TeamTrainingPage() {
   if (!(auth.isManager || auth.isAdmin || auth.isOwner)) redirect('/dashboard')
 
   const client = await createServerSupabase()
-  const [team, versions] = await Promise.all([
+  const [team, versions, coaching] = await Promise.all([
     listTeamTraining(client, auth.orgId),
     listVersions(client, auth.orgId),
+    loadCoachingSignals(client, auth.orgId).catch(() => []),
   ])
   const published = versions.find((entry) => entry.status === 'published') ?? null
   // Rows counted against the published curriculum — progress survives new versions.
@@ -99,6 +102,8 @@ export default async function TeamTrainingPage() {
       </V4Panel>
 
       <TeamWorkload />
+
+      <CoachingSignals signals={coaching} />
 
       <CurriculumManager preservedProgress={preservedProgress} />
 
