@@ -1,10 +1,10 @@
 # Relay Ultra — completion matrix
 
-Baseline: `main` `94fe7326` (2026-12-15).
-Production `https://relay.bpulse.dev` — **`94fe7326d11ead9906106095716a2be95601462a`**
-from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-15T22:52:13Z`).
-Deploy Relay run `49666971380` completed successfully; local `main` and production
-are the same commit.
+Baseline: `main` `19173ea7` (2026-12-16).
+Production `https://relay.bpulse.dev` — **`19173ea746e9755189d515f5735385abe13a1257`**
+from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-16T12:01:31Z`).
+Deploy Relay run `49791275013` completed successfully after rebasing batch 3 onto
+the merged Upwork Revenue OS mission (`5ae0f5a5`).
 
 Local acceptance environment: disposable `relay_staging_local` schema +
 `relay_local_mac` dev database, canonical live fixtures
@@ -86,10 +86,13 @@ The authenticated app now shares one material language:
 - Batch 3: lead detail, chats and prospect re-checked at 1440 and 390 — 0
   overflow, 0 page errors; the lead Overview is 2,719px (was 12,874px) and the
   Quality page 2,642px (was 7,925px).
+- Post-merge sweep (12 surfaces × 1440/390) after rebasing onto the Upwork
+  mission: 0 overflow; the only pageerror was React dev-mode component profiling
+  on `/reports` at 390, which does not run in a production build.
 - `tsc --noEmit` clean; changed files lint **0 errors**; `next build` succeeded.
 - Targeted regressions: 68 + 122 + 64 tests pass across the rep surface, inbox,
   sender identity, lead detail, prospect and job quality.
-- Production `94fe7326` live; `/`, `/login`, `/pricing`, `/docs` 200 and the
+- Production `19173ea7` live; `/`, `/login`, `/pricing`, `/docs` 200 and the
   authenticated routes redirect to login when signed out.
 
 ## Batch 3 — commercial intelligence (this cycle)
