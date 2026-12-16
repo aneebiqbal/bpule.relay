@@ -1,0 +1,344 @@
+Relay
+Team
+/
+People
+Search Relay
+K
+Create
+5
+Hassan
+B
+
+bpulse
+
+ADMIN
+
+OPERATE
+
+Today
+Team
+Sales
+Projects
+Studio
+
+SYSTEM
+
+Settings
+Admin
+Collapse
+
+TEAM
+
+Team workspace
+
+2026-12-17 · Asia/Karachi · 5 people · 2 of 3 profiles covered
+
+Period
+Today
+Yesterday
+This week
+Last week
+This month
+Last month
+Custom
+Add person
+Manage profiles
+Quick task
+
+Team overview
+
+People
+
+5
+
+0 active in the last hour
+
+Profile coverage
+
+2 / 3
+
+3 profiles in the plan
+
+Missing coverage
+
+1
+
+uncovered or at risk
+
+Completed today
+
+12 / 50
+
+38 remaining
+
+Outstanding issues
+
+10
+
+9 overdue · 1 commitments · 0 blocked
+
+Unassigned profiles
+
+1
+
+4 profiles total
+
+500 open opportunities · 0 blocked activities
+
+People5
+Profiles4
+Work9
+Performance
+Quality
+
+PEOPLE
+
+Member directory
+5 of 5 people · presence, coverage and workload in one view
+Role
+All roles
+Admin
+Owner
+Rep
+Visual
+Compact
+
+Ahmad
+
+Rep
+
+Not started
+V7 Seed Profile
+LinkedIn
+Today
+0 / 4
+LinkedIn
+0/4
+No recorded activity
+·
+Not checked in
+3 overdue
+Open
+
+Ibtihaj
+
+Rep
+
+Not started
+Muhammad Aneeb
+Email
+V7 Seed Profile
+LinkedIn
+Today
+12 / 34
+Email
+12/30
+LinkedIn
+0/4
+No recorded activity
+·
+Not checked in
+4 overdue
+1 follow-ups
+Open
+
+Aneeb
+
+Owner
+
+Not started
+Muhammad Aneeb
+Email
+V7 Seed Profile
+LinkedIn
+Today
+0 / 4
+LinkedIn
+0/4
+No recorded activity
+·
+Not checked in
+1 overdue
+Open
+
+Dawood
+
+Rep
+
+Not started
+Hassan Saulat
+LinkedIn
+Muhammad Aneeb
+LinkedIn
+V7 Seed Profile
+LinkedIn
+Today
+0 / 4
+LinkedIn
+0/4
+No recorded activity
+·
+Not checked in
+1 overdue
+Open
+
+Hassan
+
+Admin
+
+Not started
+V7 Seed Profile
+LinkedIn
+Today
+0 / 4
+LinkedIn
+0/4
+No recorded activity
+·
+Not checked in
+On track
+Open
+
+COVERAGE
+
+Who operates each profile
+Current state · 2026-12-17 · 2 covered · 1 need attention
+Manage profiles
+Pending acknowledgement
+Muhammad Aneeb · 2
+Profile responsibility by person
+Profile	
+Ahmad
+	
+Ibtihaj
+	
+Aneeb
+	
+Dawood
+	
+Hassan
+
+Hassan Saulat
+Email · uncovered
+					
+Muhammad Aneeb
+Email · covered
+			
+P
+Primary operator
+		
+V7 Seed Profile
+LinkedIn · covered
+	
+P
+Primary operator
+				
+P
+Primary
+B
+Backup
+Operator
+Uncovered
+At risk
+
+WORKLOAD
+
+Workload comparison
+Today completed activity versus personal allocations · the tick is the allocation, not a target
+Ibtihaj
+12 done22 left · alloc 34
+Ahmad
+0 done4 left · alloc 4
+Aneeb
+0 done4 left · alloc 4
+Dawood
+0 done4 left · alloc 4
+Hassan
+0 done4 left · alloc 4
+
+Estimated workload is not measured working time. Organization requirements are separate from these personal allocations and are never summed with them.
+
+QUALITY
+
+Message quality
+Canonical review authority · no invented quality score
+Review messages
+
+Open flags
+
+0
+
+Reviewed decisions
+
+2
+
+Reviewable messages
+
+0
+
+Latest reviewed
+
+—
+
+Activity chart, 4 recorded operations across 8 Messages. Series: Flagged, Reviewed.
+
+W44
+W45
+W46
+W47
+W48
+W49
+W50
+W51
+0
+1
+2
+3
+4
+Messages
+Flagged
+Reviewed
+
+“Latest reviewed” is the share of the 30 most recent messages carrying a review decision; it is not a score.
+
+ATTENTION
+
+Action queue
+Ranked by urgency — coverage first, then assignments, acknowledgements, targets and overdue work.
+9 open
+Hassan Saulat is uncovered
+· No primary operator
+Critical
+V7 Seed Profile has no one assigned
+· Channels: linkedin
+Attention
+Muhammad Aneeb needs acknowledgement
+· email · linkedin · upwork · 2 assignments not confirmed
+Attention
+Muhammad Aneeb · email is behind
+· 12 of 30 by now (15 expected)
+Attention
+V7 Seed Profile · linkedin is behind
+· 0 of 20 by now (10 expected)
+Attention
+Ahmad has 3 overdue tasks
+· Assigned work past due
+Attention
+Aneeb has 1 overdue task
+· Assigned work past due
+Attention
+Dawood has 1 overdue task
+· Assigned work past due
+Attention
+Ibtihaj has 4 overdue tasks
+· Assigned work past due
+Attention
+
+ACTIVITY
+
+Recent changes
+Operational events across the team today.
+
+No operational activity today.
+
+0
