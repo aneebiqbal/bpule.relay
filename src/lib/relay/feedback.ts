@@ -11,6 +11,7 @@ import {
   isFeedbackCategory,
   type FeedbackCategory,
 } from '@/lib/relay/feedback-categories'
+import { coachingExerciseFor } from '@/lib/training/coaching-signals'
 
 export { FEEDBACK_CATEGORIES, FEEDBACK_CATEGORY_LABELS, isFeedbackCategory }
 export type { FeedbackCategory }
@@ -352,7 +353,13 @@ export async function reviewFeedback(
   let coaching: CoachingLink | null = null
   if (input.action === 'approve' && coachingNote) {
     try {
-      coaching = await openMessageCoachingTask(client, auth, message, coachingNote)
+      coaching = await openMessageCoachingTask(
+        client,
+        auth,
+        message,
+        coachingNote,
+        typeof feedback.category === 'string' ? feedback.category : null,
+      )
     } catch (error) {
       console.error('[feedback] coaching task failed', error instanceof Error ? error.message : error)
     }
@@ -384,6 +391,7 @@ async function openMessageCoachingTask(
   auth: AuthContext,
   message: Record<string, unknown>,
   note: string,
+  category: string | null,
 ): Promise<CoachingLink> {
   const messageId = String(message.id)
   const repId = String(message.rep_id)
@@ -398,12 +406,21 @@ async function openMessageCoachingTask(
     .maybeSingle()
   if (existing.data) return { taskId: String(existing.data.id), created: false }
 
+  // Name the curriculum exercise that addresses this category, so the rep knows
+  // exactly what to practise, and give the correction a deadline.
+  const exerciseId = coachingExerciseFor(isFeedbackCategory(category) ? category : null)
+  const description = exerciseId
+    ? `${note}\n\nRequired exercise: ${exerciseId} — complete it in Team → Training and submit the correction.`
+    : `${note}\n\nComplete the relevant exercise in Team → Training and submit the correction.`
+  const dueAt = new Date(Date.now() + 7 * 86_400_000).toISOString()
+
   try {
     const created = await createAssignedTask(client, auth, {
       assigneeRepId: repId,
       kind: 'REVIEW',
       title: coachingTaskTitle(messageId),
-      description: note,
+      description,
+      dueAt,
       leadId: message.lead_id ? String(message.lead_id) : null,
     })
     return { taskId: created.id, created: true }
