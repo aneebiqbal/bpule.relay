@@ -174,6 +174,35 @@ The authenticated app now shares one material language:
   version endpoint; release history is explicitly stated as not persisted.
 - Added to the System / Quality index and the Admin → System nav group.
 
+## Batch 6 — P0 performance and coaching completion (this cycle)
+
+### Performance
+- `/performance` now leads with **Actual versus eligible targets** from the same
+  canonical `loadTargets` authority Team Performance uses. Each lane shows
+  progress / goal and status; a lane with no target reads **No target** and is
+  never drawn as underperforming. Every lane drills into the underlying events.
+- The rep page already carries the consistency heatmap and the stacked daily
+  actions trend added in batch 4.
+
+### Quality → coaching lifecycle
+- Team Training now has a **Quality → coaching** panel built from the canonical
+  reviewed feedback and the REVIEW tasks the review writer opens: confirmed
+  concern, category, coaching note, approved alternative, the coaching task
+  (with its status), the best-fit curriculum exercise, and a **recurring** badge
+  when a rep has more than one confirmed flag in the same category.
+- Unreviewed AI flags never appear; nothing is auto-penalised.
+
+### Reports
+- Pipeline gains a stage-distribution visual above its table; Activity gains an
+  event-composition chart, explicitly labelled as a sample when the view is
+  capped, never a business total.
+
+### System health honesty
+- The System surface now states **Not verified** for backup and restore, names
+  the exact required actions (confirm a destination and retention, run one
+  isolated restore, record the evidence), and links to the live integrity read.
+  No fake healthy status, no credential, no infrastructure change.
+
 ## Route inventory
 
 Status: **Done** = recomposed + browser-verified; **Present** = works and is on
@@ -192,7 +221,7 @@ the unified palette, composition pass pending; **Pending** = not yet started.
 | `/team/performance` | Owner/Manager | Team performance | Partial — trend, funnel, rep/profile/source comparisons, targets |
 | `/team/tasks` | Owner/Manager | Team tasks | Pending |
 | `/team/groups` | Owner/Manager | Teams | Pending |
-| `/team/training` | Owner/Manager | Training review | Pending |
+| `/team/training` | Owner/Manager | Training review | **Done** — readiness, review queue, scoring, and the quality → coaching lifecycle panel |
 | `/chats` | Rep/Manager | Communication workspace | **Done** — three regions; composer sending-profile selector; rail carries client + relationship |
 | `/leads` | Rep/Manager | Sales directory | **Done** (quiet next actions, unified palette) |
 | `/leads/[id]` | Rep/Manager | Lead detail | **Done** — decision leads, latest conversation under it, history behind disclosure, mobile header stacks |
@@ -202,8 +231,8 @@ the unified palette, composition pass pending; **Pending** = not yet started.
 | `/prospect` | Rep/Manager | Prospect Analyzer | **Done** — flow verified end to end; 0% sender rankings suppressed |
 | `/upwork`, `/upwork/[id]`, `/upwork/new` | Rep/Manager | Upwork workspace | Present — job dashboard densified with a stat band and a canonical fit meter per row |
 | `/tasks` | Rep/Manager | Execution workspace | **Done** — filter disclosure, profile context on rows |
-| `/performance` | Rep | Rep performance | Partial — heatmap, stacked daily trend, breakdown; target attainment not surfaced |
-| `/reports`, `/reports/*` | Owner/Manager | Analytics | Partial — sales has a stat band + commercial funnel; other report routes keep their earlier compositions |
+| `/performance` | Rep | Rep performance | Partial — heatmap, stacked daily trend, breakdown, **actual vs eligible targets**; weekly/monthly comparative charts still absent |
+| `/reports`, `/reports/*` | Owner/Manager | Analytics | Partial — sales funnel + stat band, revenue metric strip, pipeline stage visual, activity composition; deeper revenue/acquisition/efficiency workspaces absent |
 | `/admin` | Admin/Owner | Operational control center | **Done** (defaults to Organization overview) |
 | `/admin/ai-operations` | Admin/Owner | AI operations command center | **Done** — jobs + traces, running/queued/done/failed, cost, inspect |
 | `/admin/*` | Admin/Owner | Admin sub-areas | Partial — AI Operations, scheduled jobs and Deployment are new; backup/restore evidence and the remaining sub-areas keep their earlier compositions |
@@ -301,14 +330,15 @@ the unified palette, composition pass pending; **Pending** = not yet started.
   plus a right context panel.
 - **Prospect Analyzer** — remaining: capability requirements and relationship
   considerations in the visual summary.
-- **Performance / Reports** — partially transformed. `/performance` has a stacked
-  daily trend; the sales report has a stat band and a commercial funnel.
-  Remaining: rep target attainment, weekly/monthly comparative charts, and the
-  non-sales report routes.
-- **Admin / AI operations** — AI Operations is built and the system surface shows
-  real scheduled jobs. Remaining: backup/restore evidence, deployment status, and
-  the remaining admin sub-areas keep their earlier compositions.
-- **Training** — not redesigned. The eight-day curriculum, exercises, manager
-  scoring, needs-coaching status and the manager review queue are present.
-  Remaining: linking confirmed message-quality flags into coaching.
+- **Performance / Reports** — partially transformed. Remaining: weekly/monthly
+  comparative charts on the rep page, a revenue/acquisition/efficiency BI
+  workspace, and cohort drill-downs beyond the sales report.
+- **Admin / AI operations** — AI Operations, scheduled jobs, Deployment and an
+  honest backup panel exist. Remaining: backup/restore verification itself is
+  outside this application (infrastructure), and the remaining admin sub-areas
+  keep their earlier compositions.
+- **Training** — the curriculum, manager scoring, needs-coaching status, the
+  manager review queue and the quality → coaching lifecycle panel are present.
+  Remaining: nothing further is claimed.
+- **Studio / Settings / Onboarding** — not redesigned in this cycle.
 - **Upwork** — owned by the separate Upwork Revenue OS mission; untouched here.
