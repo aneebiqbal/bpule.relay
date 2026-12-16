@@ -1,4 +1,4 @@
-import { createServerSupabase } from '@/lib/supabase/server'
+import { createServiceSupabase } from '@/lib/supabase/service'
 
 /**
  * AI Operations — the operation record, not a second usage authority.
@@ -59,7 +59,9 @@ const JOB_BATCH = 200
 const TRACE_BATCH = 500
 
 export async function loadAiOperations(orgId: string): Promise<AiOperationsData> {
-  const client = await createServerSupabase()
+  // Service client with an explicit organization filter — the same pattern the
+  // admin health surface uses. RLS on these tables denies the app role.
+  const client = createServiceSupabase()
   const [jobsRes, tracesRes, repsRes] = await Promise.all([
     client
       .from('operational_jobs')
