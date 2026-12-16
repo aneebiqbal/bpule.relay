@@ -28,6 +28,22 @@ secrets; this session has repository write access but not admin dispatch
 rights. Production verification at `relay.bpulse.dev` is therefore pending the
 owner's authorized deployment.
 
+## Workforce OS release closure — 2026-12-17 (`69d6d984`)
+
+| Item | State | Evidence |
+|---|---|---|
+| Team Command Center execution truth | **Done.** Segment click reveals requirement lanes, exact ledger events and open tasks; expandable identity breakdown; per-person blockers; canonical commercial contribution in workload. | `qa-artifacts/wf-shots/team-segment-hassan-25.png`; `tests/team-command-center.test.ts` |
+| Universal assignment drawer | **Done.** One `/team` drawer for recurring channel requirements (`/api/admin/work-setup`) and one-off/client tasks (`/api/tasks`), with existing-workload preview. | `qa-artifacts/wf-shots/drawer-filled.png`, `drawer-dark.png` |
+| Profile / channel management | **Done.** Profile-scoped open-work transfer with impact preview; seats/targets/pause already existed and are reused. | `src/lib/tasks/transfer.ts`, `profile-transfer-dialog.tsx` |
+| Owner→rep synchronization | **Done (code + migration).** Rep Dashboard/`/api/rep/today` honour targetable lanes, effective windows and pauses; eligibility-only seats no longer read as assigned; Team Live explicit-precedence parity; co-seat reads fixed without recursive RLS. | `supabase/migrations/20261235000000_seat_authority_coseat_reads.sql`; browser parity runs |
+| Metric reconciliation journey | **Verified.** Hassan LinkedIn 25/20 over-completion and Madiha Email 12/30 reconcile across Team, Rep Dashboard, Employee 360 and Profile 360. | `docs/RELAY_WORKFORCE_OS_CHECKPOINT_2026-12-17.md` §2 |
+| Revenue integrity | **Integrated.** Confirmed Upwork outcomes attribute to canonical contracts idempotently; dry-run by default, owner approval required for historical writes. | `bd8bd18b`, `docs/upwork-financial-reconciliation.md` |
+| Performance eligible-lane parity | **Open.** `/performance` still lists fixed metric categories rather than every eligible plan lane. | acceptance record `docs/workforce-assignment-acceptance.md` |
+
+**Production:** live at `bb21768b` (owner-dispatched). The `69d6d984`
+increment is pushed but not yet deployed — dispatch requires GitHub admin
+rights this session does not have.
+
 ## Priority
 
 | # | Item | Priority | Owner auth | Unattended |
