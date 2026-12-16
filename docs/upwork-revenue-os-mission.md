@@ -86,6 +86,20 @@ separates documented Upwork Help behaviour from Relay commercial hypotheses.
   referrals are created and queued today.
 - Outcome recording is separate from the canonical job lifecycle state.
 
+## Release status
+
+- Final code commit: `468dde29` (branch `mission/upwork-revenue-os`).
+- The branch is merged with current `main` and pushed. The checkout token is not
+  a GitHub collaborator, so the owner must open the PR from the comparison URL:
+  `https://github.com/aneebiqbal/bpule.relay/compare/main...mission/upwork-revenue-os`.
+- No deployment was attempted: the branch is not merged, and an unmerged mission
+  branch must not be deployed.
+- Production currently serves `cd8703fa`. `main` shows `lint-typecheck-build`
+  and `deploy` green, while `test` and `release-gate` are red from the
+  concurrent core-frontend mission (not from this branch).
+- Production verification (migrations, SHA and authenticated Upwork workflows
+  at relay.bpulse.dev) is required after the owner merges and CI is green.
+
 ## Isolation
 
 Dedicated worktree and branch; disposable database `relay_upwork_os`; mission
