@@ -21,6 +21,7 @@ import { summarizeConnects } from '@/lib/upwork-os/connects'
 import { reviewProposalQuality } from '@/lib/upwork-os/quality'
 import { assembleDossier } from '@/lib/upwork-os/dossier'
 import { buildActionQueue } from '@/lib/upwork-os/action-queue'
+import { connectsBudgetWarnings } from '@/lib/upwork-os/service'
 import { readUpworkJobFacts } from '@/lib/upwork/facts'
 import type { SenderProfile } from '@/lib/relay/sender-routing-engine'
 import type { UpworkJob } from '@/lib/domain/types'
@@ -329,6 +330,32 @@ describe('profile dossier', () => {
     const dossier = assembleDossier({ profile: { ...profile, headline: null, professionalSummary: null }, proofCards: [], proofItems: [] })
     expect(dossier.missing.length).toBeGreaterThan(0)
     expect(dossier.title).toBe('Aneeb')
+  })
+
+  it('scores photo readiness and education as user-provided facts', () => {
+    const ready = assembleDossier({
+      profile,
+      proofCards: [],
+      proofItems: [],
+      prior: { positioning: { photoReady: true, education: ['BSc Computer Science'] } },
+    })
+    const photo = ready.sections.find((section) => section.key === 'photo')
+    const education = ready.sections.find((section) => section.key === 'education')
+    expect(photo?.completeness).toBe(100)
+    expect(education?.completeness).toBe(100)
+
+    const missing = assembleDossier({ profile, proofCards: [], proofItems: [] })
+    expect(missing.sections.find((section) => section.key === 'photo')?.completeness).toBe(0)
+    expect(missing.sections.find((section) => section.key === 'education')?.completeness).toBe(0)
+  })
+})
+
+describe('Connects budget policy', () => {
+  it('warns only when confirmed spend crosses a configured budget', () => {
+    expect(connectsBudgetWarnings(120, { dailyBudget: 100, monthlyBudget: null })).toHaveLength(1)
+    expect(connectsBudgetWarnings(120, { dailyBudget: null, monthlyBudget: 100 })).toHaveLength(1)
+    expect(connectsBudgetWarnings(80, { dailyBudget: 100, monthlyBudget: 200 })).toHaveLength(0)
+    expect(connectsBudgetWarnings(500, { dailyBudget: null, monthlyBudget: null })).toHaveLength(0)
   })
 })
 

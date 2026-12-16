@@ -15,11 +15,14 @@ import type { UpworkJob, UpworkApplication } from '@/lib/domain/types'
 import type {
   CaptureVersion,
   CommercialOutcome,
+  ConnectsBudgetPolicy,
   ConversationContext,
   Freshness,
   FreshnessPolicy,
   OrgMatchReport,
+  OrgPolicy,
   RepAction,
+  SubmissionProfile,
 } from './types'
 import { normalizePolicy, freshnessOf, postedAtFromHoursAgo, overrideActive, DEFAULT_FRESHNESS_POLICY } from './freshness'
 import { canonicalJobIdentity, captureSourceHash } from './identity'
@@ -142,24 +145,30 @@ const one = <T>(result: { data: T | null; error: { message: string } | null }): 
 
 // ── Policy ───────────────────────────────────────────────────────────────────
 
-export async function loadOrgPolicy(store: ScoutStore, organizationId: string): Promise<FreshnessPolicy> {
+export async function loadOrgPolicy(store: ScoutStore, organizationId: string): Promise<OrgPolicy> {
   const result = await store
     .getSupabaseClient()
     .from('upwork_os_org_policy')
-    .select('freshness_enabled, freshness_fresh_minutes, freshness_priority_minutes')
+    .select('freshness_enabled, freshness_fresh_minutes, freshness_priority_minutes, connects_daily_budget, connects_monthly_budget')
     .eq('organization_id', organizationId)
     .maybeSingle()
   const row = one<{
     freshness_enabled: boolean
     freshness_fresh_minutes: number
     freshness_priority_minutes: number
+    connects_daily_budget: number | null
+    connects_monthly_budget: number | null
   }>(result as never)
-  return normalizePolicy(row
-    ? { enabled: row.freshness_enabled, freshMinutes: row.freshness_fresh_minutes, priorityMinutes: row.freshness_priority_minutes }
-    : DEFAULT_FRESHNESS_POLICY)
+  return {
+    ...normalizePolicy(row
+      ? { enabled: row.freshness_enabled, freshMinutes: row.freshness_fresh_minutes, priorityMinutes: row.freshness_priority_minutes }
+      : DEFAULT_FRESHNESS_POLICY),
+    dailyBudget: row?.connects_daily_budget ?? null,
+    monthlyBudget: row?.connects_monthly_budget ?? null,
+  }
 }
 
-export async function saveOrgPolicy(store: ScoutStore, organizationId: string, policy: FreshnessPolicy): Promise<void> {
+export async function saveOrgPolicy(store: ScoutStore, organizationId: string, policy: OrgPolicy): Promise<void> {
   const normalized = normalizePolicy(policy)
   const result = await store
     .getSupabaseClient()
@@ -169,9 +178,23 @@ export async function saveOrgPolicy(store: ScoutStore, organizationId: string, p
       freshness_enabled: normalized.enabled,
       freshness_fresh_minutes: normalized.freshMinutes,
       freshness_priority_minutes: normalized.priorityMinutes,
+      connects_daily_budget: policy.dailyBudget ?? null,
+      connects_monthly_budget: policy.monthlyBudget ?? null,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'organization_id' })
   if (result.error) throw new Error(result.error.message)
+}
+
+/** Warn when confirmed spend has crossed a configured internal budget. */
+export function connectsBudgetWarnings(spend: number, budget: ConnectsBudgetPolicy): string[] {
+  const warnings: string[] = []
+  if (budget.dailyBudget != null && spend > budget.dailyBudget) {
+    warnings.push(`Confirmed Connects spend ${spend} is over the internal daily budget of ${budget.dailyBudget}.`)
+  }
+  if (budget.monthlyBudget != null && spend > budget.monthlyBudget) {
+    warnings.push(`Confirmed Connects spend ${spend} is over the internal monthly budget of ${budget.monthlyBudget}.`)
+  }
+  return warnings
 }
 
 // ── Captures ─────────────────────────────────────────────────────────────────
@@ -631,6 +654,76 @@ export function summarizeApplications(applications: UpworkApplication[], ledger:
   return summarizeConnects(applications as unknown as ConnectsApplication[], ledger)
 }
 
+// ── Submission profile versions ──────────────────────────────────────────────
+
+interface SubmissionProfileRow {
+  id: string
+  job_id: string
+  application_id: string | null
+  profile_id: string | null
+  profile_variant_id: string | null
+  connects_spent: number | null
+  submitted_at: string
+}
+
+/**
+ * Associate a confirmed submission with the exact profile version used. The
+ * canonical application row is never altered; this is the OS-owned record.
+ * Idempotent on applicationId so a repeated confirmation is one row.
+ */
+export async function recordSubmissionProfile(
+  store: ScoutStore,
+  organizationId: string,
+  input: { jobId: string; applicationId?: string | null; profileId?: string | null; profileVariantId?: string | null; connectsSpent?: number | null },
+): Promise<SubmissionProfile> {
+  const client = store.getSupabaseClient()
+  if (input.applicationId) {
+    const existing = one<SubmissionProfileRow>(await client
+      .from('upwork_os_submission_profiles')
+      .select('*')
+      .eq('application_id', input.applicationId)
+      .maybeSingle() as never)
+    if (existing) return submissionProfile(existing)
+  }
+  const inserted = one<SubmissionProfileRow>(await client
+    .from('upwork_os_submission_profiles')
+    .insert({
+      organization_id: organizationId,
+      job_id: input.jobId,
+      application_id: input.applicationId ?? null,
+      profile_id: input.profileId ?? null,
+      profile_variant_id: input.profileVariantId ?? null,
+      connects_spent: input.connectsSpent ?? null,
+    })
+    .select('*')
+    .single() as never)
+  if (!inserted) throw new Error('Could not record the submission profile.')
+  return submissionProfile(inserted)
+}
+
+export async function listSubmissionProfiles(store: ScoutStore, organizationId: string): Promise<SubmissionProfile[]> {
+  const result = await store
+    .getSupabaseClient()
+    .from('upwork_os_submission_profiles')
+    .select('*')
+    .eq('organization_id', organizationId)
+    .order('submitted_at', { ascending: false })
+    .limit(500)
+  return rows<SubmissionProfileRow>(result as never).map(submissionProfile)
+}
+
+function submissionProfile(row: SubmissionProfileRow): SubmissionProfile {
+  return {
+    id: row.id,
+    jobId: row.job_id,
+    applicationId: row.application_id,
+    profileId: row.profile_id,
+    profileVariantId: row.profile_variant_id,
+    connectsSpent: row.connects_spent,
+    submittedAt: row.submitted_at,
+  }
+}
+
 // ── Conversations ────────────────────────────────────────────────────────────
 
 export async function getConversation(store: ScoutStore, jobId: string): Promise<ConversationRow | null> {
@@ -800,10 +893,23 @@ export async function loadJobDetail(
 
 // ── Admin metrics ────────────────────────────────────────────────────────────
 
-export async function loadAdminMetrics(store: ScoutStore, organizationId: string) {
+export interface AdminMetricsFilter {
+  from?: string | null
+  to?: string | null
+  repId?: string | null
+  profileId?: string | null
+  skill?: string | null
+}
+
+/**
+ * Administrator metrics over the full canonical population (never a capped
+ * display page), optionally narrowed by the owner's filter set. Filtering is
+ * in-memory because the store already loads the complete org population.
+ */
+export async function loadAdminMetrics(store: ScoutStore, organizationId: string, filter: AdminMetricsFilter = {}) {
   const { isArchiveCandidate, followUpDueAt } = await import('@/lib/upwork/lifecycle')
   const policy = await loadOrgPolicy(store, organizationId)
-  const [jobs, applications, referrals, dossiers, outcomes, ledger] = await Promise.all([
+  const [allJobs, allApplications, allReferrals, allDossiers, allOutcomes, ledger] = await Promise.all([
     store.listUpworkJobs({ includeArchived: true, repIds: null }),
     store.listUpworkApplications({ repIds: [], includeArchived: true }),
     listReferrals(store, organizationId),
@@ -811,6 +917,32 @@ export async function loadAdminMetrics(store: ScoutStore, organizationId: string
     listOutcomes(store, organizationId),
     loadConnectsLedger(store, organizationId),
   ])
+
+  const fromMs = filter.from ? Date.parse(filter.from) : null
+  const toMs = filter.to ? Date.parse(filter.to) : null
+  const inRange = (value: string | null | undefined): boolean => {
+    if (!value) return true
+    const ms = Date.parse(value)
+    if (!Number.isFinite(ms)) return true
+    if (fromMs != null && ms < fromMs) return false
+    if (toMs != null && ms > toMs + 86_399_999) return false
+    return true
+  }
+  const jobs = allJobs.filter((job) => {
+    if (filter.repId && job.ownerRepId !== filter.repId) return false
+    if (filter.skill && !(job.requiredSkills ?? []).some((skill) => skill.toLowerCase() === filter.skill!.toLowerCase())) return false
+    return inRange(job.createdAt)
+  })
+  const jobIds = new Set(jobs.map((job) => job.id))
+  const applications = allApplications.filter((application) => {
+    if (!jobIds.has(application.jobId)) return false
+    if (filter.repId && application.repId !== filter.repId) return false
+    if (filter.profileId && application.personProfileId !== filter.profileId) return false
+    return inRange(application.submittedAt)
+  })
+  const referrals = allReferrals.filter((referral) => jobIds.has(referral.job_id))
+  const dossiers = allDossiers.filter((dossier) => !filter.profileId || dossier.profile_id === filter.profileId)
+  const outcomes = allOutcomes.filter((outcome) => jobIds.has(outcome.job_id))
   const connects = summarizeConnects(applications as unknown as ConnectsApplication[], ledger)
   const now = new Date().toISOString()
   const DAY = 86_400_000

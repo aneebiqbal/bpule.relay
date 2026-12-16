@@ -2,20 +2,38 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createScoutStore } from '@/lib/store'
 import { getAuthContext } from '@/lib/auth/organization'
-import { loadAdminMetrics } from '@/lib/upwork-os/service'
+import { loadAdminMetrics, connectsBudgetWarnings } from '@/lib/upwork-os/service'
 import { OsNav, OsPageHeader } from '@/components/upwork-os/os-nav'
 import { StatTile } from '@/components/upwork-os/display'
 import { V4Panel, V4PanelHeader } from '@/components/v4/primitives'
 
 export const dynamic = 'force-dynamic'
 
-export default async function AdminPage() {
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ from?: string; to?: string; repId?: string; profileId?: string; skill?: string }>
+}) {
   const store = await createScoutStore()
   const auth = await getAuthContext()
   if (!auth) redirect('/login')
   if (!(auth.isAdmin || auth.isOwner)) redirect('/upwork')
 
-  const metrics = await loadAdminMetrics(store, auth.orgId)
+  const query = await searchParams
+  const filter = {
+    from: query.from ?? null,
+    to: query.to ?? null,
+    repId: query.repId ?? null,
+    profileId: query.profileId ?? null,
+    skill: query.skill ?? null,
+  }
+  const [metrics, repRows, profileRows] = await Promise.all([
+    loadAdminMetrics(store, auth.orgId, filter),
+    store.getSupabaseClient().from('reps').select('id, name').eq('organization_id', auth.orgId).limit(200),
+    store.getSupabaseClient().from('profiles').select('id, label').eq('organization_id', auth.orgId).limit(500),
+  ])
+  const reps = (repRows.data ?? []).map((row) => ({ id: row.id as string, name: row.name as string }))
+  const profiles = (profileRows.data ?? []).map((row) => ({ id: row.id as string, name: row.label as string }))
 
   return (
     <div className="space-y-6">
@@ -37,6 +55,37 @@ export default async function AdminPage() {
           { key: 'admin', label: 'Admin', href: '/upwork/admin' },
         ]}
       />
+
+      <form method="get" action="/upwork/admin" className="flex flex-wrap items-end gap-2 rounded-2xl bg-ops-surface p-3 ring-1 ring-ops-line">
+        <label className="block">
+          <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-ops-stone">From</span>
+          <input type="date" name="from" defaultValue={filter.from ?? ''} className="mt-1 rounded-xl bg-ops-surface-2 px-3 py-2 text-[12px] text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt" />
+        </label>
+        <label className="block">
+          <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-ops-stone">To</span>
+          <input type="date" name="to" defaultValue={filter.to ?? ''} className="mt-1 rounded-xl bg-ops-surface-2 px-3 py-2 text-[12px] text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt" />
+        </label>
+        <label className="block">
+          <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-ops-stone">Rep</span>
+          <select name="repId" defaultValue={filter.repId ?? ''} className="mt-1 rounded-xl bg-ops-surface-2 px-3 py-2 text-[12px] text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt">
+            <option value="">All reps</option>
+            {reps.map((rep) => <option key={rep.id} value={rep.id}>{rep.name}</option>)}
+          </select>
+        </label>
+        <label className="block">
+          <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-ops-stone">Profile</span>
+          <select name="profileId" defaultValue={filter.profileId ?? ''} className="mt-1 rounded-xl bg-ops-surface-2 px-3 py-2 text-[12px] text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt">
+            <option value="">All profiles</option>
+            {profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name ?? profile.id.slice(0, 8)}</option>)}
+          </select>
+        </label>
+        <label className="block">
+          <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-ops-stone">Skill</span>
+          <input name="skill" defaultValue={filter.skill ?? ''} placeholder="e.g. react" className="mt-1 rounded-xl bg-ops-surface-2 px-3 py-2 text-[12px] text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt" />
+        </label>
+        <button type="submit" className="rounded-full bg-ops-ink px-3.5 py-2 text-[12px] font-medium text-ops-surface transition-transform active:scale-[0.98]">Apply filters</button>
+        <Link href="/upwork/admin" className="rounded-full bg-ops-surface-2 px-3.5 py-2 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line">Reset</Link>
+      </form>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
         <StatTile label="Captured" value={metrics.counts.captured} hint="all time" />
@@ -62,6 +111,13 @@ export default async function AdminPage() {
             <StatTile label="Connects" value={metrics.connects.confirmedConnects + metrics.connects.confirmedBoost} hint="confirmed" />
             <StatTile label="Cost per acquisition" value={metrics.connects.costPerAcquisition != null ? `$${metrics.connects.costPerAcquisition}` : '—'} hint="confirmed" />
           </div>
+          {connectsBudgetWarnings(metrics.connects.confirmedConnects + metrics.connects.confirmedBoost, metrics.policy).length > 0 && (
+            <ul className="mt-3 space-y-1 border-t border-ops-line pt-3">
+              {connectsBudgetWarnings(metrics.connects.confirmedConnects + metrics.connects.confirmedBoost, metrics.policy).map((warning) => (
+                <li key={warning} className="text-[12px] text-ops-warning">· {warning}</li>
+              ))}
+            </ul>
+          )}
         </V4Panel>
 
         <V4Panel>

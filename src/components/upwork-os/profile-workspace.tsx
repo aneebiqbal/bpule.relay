@@ -19,6 +19,9 @@ interface Dossier {
   title: string
   overview: string
   skills: string[]
+  employment: unknown[]
+  portfolio: unknown[]
+  sources: Array<{ kind: string; detail: string; verified: boolean }>
   positioning: Record<string, unknown>
   communication: Record<string, unknown>
   missing: string[]
@@ -75,9 +78,11 @@ export function ProfileWorkspace({ profileId, profileName, dossier: initial, var
           skills: dossier.skills,
           positioning: dossier.positioning,
           communication: dossier.communication,
-          employment: [],
-          portfolio: [],
-          sources: [],
+          // Preserve derived and user-provided evidence; saving the editable
+          // fields must never wipe employment, portfolio or sources.
+          employment: dossier.employment ?? [],
+          portfolio: dossier.portfolio ?? [],
+          sources: dossier.sources ?? [],
           missing: dossier.missing,
           reviewStatus: 'in_review',
         }),
@@ -109,7 +114,21 @@ export function ProfileWorkspace({ profileId, profileName, dossier: initial, var
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Could not save the variant.')
-      setVariantList((list) => [data.variant, ...list])
+      // The API returns the stored row (snake_case); the workspace reads the
+      // same camelCase shape as the server-rendered list, or a new variant
+      // renders "Invalid Date".
+      const row = data.variant ?? {}
+      setVariantList((list) => [{
+        id: row.id,
+        title: row.title ?? null,
+        overview: row.overview ?? null,
+        skills: Array.isArray(row.skills) ? row.skills : [],
+        rate: row.rate ?? null,
+        positioning: row.positioning ?? null,
+        proposalStyle: row.proposal_style ?? null,
+        appliedAt: row.applied_at ?? null,
+        createdAt: row.created_at,
+      }, ...list])
       setMessage('Variant saved. It is reviewable and can be tied to a submission.')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not save the variant.')
@@ -204,6 +223,32 @@ export function ProfileWorkspace({ profileId, profileName, dossier: initial, var
                   className="mt-1 w-full rounded-xl bg-ops-surface px-3 py-2 text-[13px] text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt"
                 />
               </Field>
+              <Field label="Strongest differentiators">
+                <input
+                  value={((dossier.positioning.differentiators as string[]) ?? []).join(', ')}
+                  onChange={(e) => setDossier({ ...dossier, positioning: { ...dossier.positioning, differentiators: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) } })}
+                  className="mt-1 w-full rounded-xl bg-ops-surface px-3 py-2 text-[13px] text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt"
+                />
+              </Field>
+              <Field label="Education (comma separated)">
+                <input
+                  value={((dossier.positioning.education as string[]) ?? []).join(', ')}
+                  onChange={(e) => setDossier({ ...dossier, positioning: { ...dossier.positioning, education: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) } })}
+                  className="mt-1 w-full rounded-xl bg-ops-surface px-3 py-2 text-[13px] text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt"
+                />
+              </Field>
+              <div className="flex items-center justify-between rounded-xl bg-ops-surface px-3 py-2.5 ring-1 ring-ops-line">
+                <span className="text-[12px] text-ops-ink">Professional photo is uploaded and current</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={dossier.positioning.photoReady === true}
+                  onClick={() => setDossier({ ...dossier, positioning: { ...dossier.positioning, photoReady: dossier.positioning.photoReady !== true } })}
+                  className={cn('relative h-5 w-9 rounded-full transition-colors', dossier.positioning.photoReady === true ? 'bg-ops-success' : 'bg-ops-line')}
+                >
+                  <span className={cn('absolute top-0.5 size-4 rounded-full bg-ops-surface transition-transform', dossier.positioning.photoReady === true ? 'translate-x-4' : 'translate-x-0.5')} />
+                </button>
+              </div>
             </div>
             <div className="mt-4 flex flex-wrap justify-end gap-2">
               <button

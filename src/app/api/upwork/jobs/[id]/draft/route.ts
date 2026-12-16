@@ -148,3 +148,38 @@ export async function POST(
 
   return NextResponse.json({ version, profileId: sender.profile.id })
 }
+
+/**
+ * GET /api/upwork/jobs/[id]/draft — every saved proposal version for this job,
+ * newest first. A saved version is never an application.
+ */
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id: jobId } = await params
+  const store = await createScoutStore()
+  const authCtx = await getAuthContext()
+  if (!authCtx) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
+
+  const job = await store.getUpworkJob(jobId)
+  if (!job) return NextResponse.json({ error: 'Job not found.' }, { status: 404 })
+  if (job.organizationId !== authCtx.orgId) {
+    return NextResponse.json({ error: 'Job not found.' }, { status: 404 })
+  }
+  const repScope = await store.resolveUpworkRepScope()
+  if (!canActOnUpworkJob(repScope, job.ownerRepId)) {
+    return NextResponse.json({ error: 'You do not have access to this job.' }, { status: 403 })
+  }
+
+  const versions = await store.listUpworkProposalVersions(jobId)
+  return NextResponse.json({
+    versions: versions.map((version) => ({
+      id: version.id,
+      proposalText: version.proposalText,
+      screeningAnswers: version.screeningAnswers ?? [],
+      profileId: version.profileId ?? null,
+      createdAt: version.createdAt,
+    })),
+  })
+}
