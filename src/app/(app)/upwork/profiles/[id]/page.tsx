@@ -86,7 +86,21 @@ export default async function ProfileDetailPage({ params }: { params: Promise<{ 
       <ProfileWorkspace
         profileId={id}
         profileName={profile.displayName ?? profile.fullName ?? profile.label ?? 'Profile'}
-        dossier={{ ...draft, title: draft.title, overview: draft.overview, skills: draft.skills, positioning: draft.positioning, communication: draft.communication, missing: draft.missing, overall: draft.overall, sections: draft.sections, targetedQuestions: draft.targetedQuestions }}
+        dossier={{
+          ...draft,
+          title: draft.title,
+          overview: draft.overview,
+          skills: draft.skills,
+          employment: draft.employment,
+          portfolio: draft.portfolio,
+          sources: draft.sources,
+          positioning: draft.positioning,
+          communication: draft.communication,
+          missing: draft.missing,
+          overall: draft.overall,
+          sections: draft.sections,
+          targetedQuestions: draft.targetedQuestions,
+        }}
         variants={variants.map((variant) => ({
           id: variant.id,
           title: variant.title,
