@@ -38,7 +38,7 @@ owner's authorized deployment.
 | Owner→rep synchronization | **Done (code + migration).** Rep Dashboard/`/api/rep/today` honour targetable lanes, effective windows and pauses; eligibility-only seats no longer read as assigned; Team Live explicit-precedence parity; co-seat reads fixed without recursive RLS. | `supabase/migrations/20261235000000_seat_authority_coseat_reads.sql`; browser parity runs |
 | Metric reconciliation journey | **Verified.** Hassan LinkedIn 25/20 over-completion and Madiha Email 12/30 reconcile across Team, Rep Dashboard, Employee 360 and Profile 360. | `docs/RELAY_WORKFORCE_OS_CHECKPOINT_2026-12-17.md` §2 |
 | Revenue integrity | **Integrated.** Confirmed Upwork outcomes attribute to canonical contracts idempotently; dry-run by default, owner approval required for historical writes. | `bd8bd18b`, `docs/upwork-financial-reconciliation.md` |
-| Performance eligible-lane parity | **Open.** `/performance` still lists fixed metric categories rather than every eligible plan lane. | acceptance record `docs/workforce-assignment-acceptance.md` |
+| Performance eligible-lane parity | **Done (`43873aa8`).** `/performance` renders every eligible plan lane dynamically, grouped by identity → channel → activity, with remaining/effective/allocation and drill-down. | `docs/RELAY_WORKFORCE_FINAL_CERTIFICATION_2026-12-17.md`; `tests/rep-eligible-lanes.test.ts` |
 
 **Production:** live at `bb21768b` (owner-dispatched). The `69d6d984`
 increment is pushed but not yet deployed — dispatch requires GitHub admin
