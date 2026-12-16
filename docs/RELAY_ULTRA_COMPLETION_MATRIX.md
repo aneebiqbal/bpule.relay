@@ -1,10 +1,11 @@
 # Relay Ultra — completion matrix
 
-Baseline: `main` `19173ea7` (2026-12-16).
-Production `https://relay.bpulse.dev` — **`19173ea746e9755189d515f5735385abe13a1257`**
-from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-16T12:01:31Z`).
-Deploy Relay run `49791275013` completed successfully after rebasing batch 3 onto
-the merged Upwork Revenue OS mission (`5ae0f5a5`).
+Baseline (application code): `main` `19173ea7` (2026-12-16).
+Production `https://relay.bpulse.dev` — **`bb26a8efade99ca4e8d78ec7300a37de31faa516`**
+from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-16T12:04:54Z`).
+Deploy Relay run `49791937153` completed successfully after rebasing batch 3 onto
+the merged Upwork Revenue OS mission (`5ae0f5a5`). Production carries the
+`19173ea7` application code plus the matrix documentation.
 
 Local acceptance environment: disposable `relay_staging_local` schema +
 `relay_local_mac` dev database, canonical live fixtures
