@@ -5,6 +5,7 @@ import { computeStatus } from '@/lib/relay/accountability-engine'
 import { currentInstant, isOrgWorkingDay, orgDate, workdayProgress, type OperatingPolicy } from '@/lib/org-clock'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { listExecutableIdentitiesForRep } from '@/lib/coverage/access'
+import { loadIdentityChains } from '@/lib/profiles/chain'
 
 export async function GET() {
   const user = await getCurrentUser()
@@ -68,24 +69,20 @@ export async function GET() {
     .eq('organization_id', org.id)
   // The personal-expectation rule: an explicit allocation wins; a lane with more
   // than one seat is shared and carries no personal requirement until allocated.
-  const [allocations, coverage] = await Promise.all([
+  // Seats come from the canonical chain (`identity_assignments`, legacy
+  // `profile_coverage`), never from a rep's own assignment row alone.
+  const [allocations, chains] = await Promise.all([
     supabase
       .from('daily_plan_allocations')
       .select('plan_id, rep_id, target_count')
       .eq('organization_id', org.id)
       .eq('active', true)
       .limit(2000),
-    supabase
-      .from('profile_coverage')
-      .select('profile_id, rep_id, role')
-      .eq('organization_id', org.id)
-      .eq('active', true)
-      .in('role', ['PRIMARY', 'OPERATOR'])
-      .limit(2000),
+    loadIdentityChains(supabase, org.id, identityIds),
   ])
-  const seatsByProfile = new Map<string, number>()
-  for (const row of coverage.data ?? []) {
-    seatsByProfile.set(row.profile_id, (seatsByProfile.get(row.profile_id) ?? 0) + 1)
+  const seatsByIdentity = new Map<string, number>()
+  for (const [identityId, chain] of chains) {
+    seatsByIdentity.set(identityId, (chain.primaryRepId ? 1 : 0) + chain.operators.length)
   }
   const allocationByPlan = new Map<string, number>()
   for (const row of allocations.data ?? []) {
@@ -112,8 +109,7 @@ export async function GET() {
       const key = `${t.revenue_identity_id}:${t.activity_type}`
       const acc = accountabilityMap.get(key)
       const completed = acc?.completed_count ?? 0
-      const profileId = (identityById.get(a.revenue_identity_id)?.profile_id as string | null) ?? null
-      const seats = profileId ? (seatsByProfile.get(profileId) ?? 0) : 0
+      const seats = seatsByIdentity.get(a.revenue_identity_id) ?? 0
       const allocation = allocationByPlan.get(t.id) ?? null
       const personal = allocation ?? (seats > 1 ? 0 : t.target_count)
       const status = acc?.status ?? computeStatus(personal, completed, progress)
