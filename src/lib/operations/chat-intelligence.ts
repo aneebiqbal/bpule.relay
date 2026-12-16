@@ -11,6 +11,8 @@ import type { OperationalScope } from '@/lib/operations/scope'
 import { deriveConversationRow, type ConversationRow } from '@/lib/operations/conversations'
 import { isMissingRelation } from '@/lib/operations/db-errors'
 import { loadTimeline, type TimelineRow } from '@/lib/operations/activity'
+import { resolveConversationIntent } from '@/lib/conversation/intent'
+import { communicationPermissionFor } from '@/lib/sales/relationship-intelligence'
 
 export interface SalesThesisView {
   whyThisAccount: string | null
@@ -61,6 +63,9 @@ export interface ChatIntelligence {
     buyingSignals: string[]
   } | null
   lastClientIntent: string | null
+  /** Canonical communication permission for this lead, before any message is prepared. */
+  communicationPermission: import('@/lib/sales/relationship-intelligence').CommunicationPermission
+  communicationPermissionReason: string | null
   openTasks: Array<{
     id: string
     title: string
@@ -155,7 +160,7 @@ export function canOpenConversationLead(
     return null
   }
 
-  const [stateRes, ownerRes, identityRes, tasksRes, noteCountRes, historyRes] = await Promise.all([
+  const [stateRes, ownerRes, identityRes, inboundRes, suppressionRes, tasksRes, noteCountRes, historyRes] = await Promise.all([
     client
       .from('conversation_states')
       .select('stage, last_sent_at, last_reply_at, next_followup_at, followup_count, won_at, lost_at, facts:memory->facts, analysis:memory->lastClientAnalysis')
@@ -165,6 +170,22 @@ export function canOpenConversationLead(
       .then((r) => (r.error ? client.from('conversation_states').select('stage, last_sent_at, last_reply_at, next_followup_at, followup_count, won_at, lost_at').eq('organization_id', auth.orgId).eq('lead_id', leadId).maybeSingle() : r)),
     ownerRepId ? client.from('reps').select('name').eq('organization_id', auth.orgId).eq('id', ownerRepId).maybeSingle() : Promise.resolve({ data: null }),
     identityId ? client.from('revenue_identities').select('identity_name').eq('organization_id', auth.orgId).eq('id', identityId).maybeSingle() : Promise.resolve({ data: null }),
+    // The canonical intent and permission are computed from the same inbound
+    // texts and suppression rows the send path reads — never a second rule.
+    client
+      .from('messages')
+      .select('sent_text')
+      .eq('organization_id', auth.orgId)
+      .eq('lead_id', leadId)
+      .eq('direction', 'inbound')
+      .limit(200),
+    client
+      .from('email_suppressions')
+      .select('lead_id')
+      .eq('organization_id', auth.orgId)
+      .eq('lead_id', leadId)
+      .eq('active', true)
+      .limit(1),
     opts.tasks
       ? client
           .from('assigned_tasks')
@@ -255,6 +276,29 @@ export function canOpenConversationLead(
   // sections, so they never appear twice.
   const history = (historyRes ?? []).filter((r) => r.category !== 'task' && r.category !== 'note')
 
+  // Canonical communication permission — the same authority the send path uses.
+  const inboundTexts = (inboundRes.data ?? [])
+    .map((message) => (message as { sent_text?: string | null }).sent_text ?? '')
+    .filter((text) => text.trim().length > 0)
+  const conversationIntent = resolveConversationIntent(inboundTexts)
+  const suppressed = (suppressionRes.data ?? []).length > 0
+  const communicationPermission = communicationPermissionFor({
+    status: row.status as string | null,
+    declined: conversationIntent.declined,
+    decidingText: conversationIntent.decidingText,
+    suppressed,
+  })
+  const communicationPermissionReason =
+    communicationPermission === 'opted_out'
+      ? suppressed
+        ? 'This contact is suppressed. Relay will not send anything.'
+        : 'The client explicitly asked not to be contacted.'
+      : communicationPermission === 'blocked'
+        ? 'This opportunity is closed.'
+        : communicationPermission === 'requires_review'
+          ? 'The client declined. One human reply is allowed; no follow-up sequence is scheduled.'
+          : null
+
   return {
     leadId,
     person: ((row.contact_name as string | null) ?? '').trim() || 'Unnamed contact',
@@ -292,6 +336,8 @@ export function canOpenConversationLead(
         }
       : null,
     lastClientIntent: analysis ? str(analysis.intent) : null,
+    communicationPermission,
+    communicationPermissionReason,
     openTasks,
   }
 }

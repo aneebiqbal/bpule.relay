@@ -6,6 +6,16 @@ import { InlineEmpty } from '@/components/operations/ops-primitives'
 import { Collapsible } from '@/components/chats/collapsible'
 import type { ChatIntelligence } from '@/lib/operations/chat-intelligence'
 import { CONVERSATION_STATE_LABEL } from '@/lib/operations/conversations'
+import { PERMISSION_LABEL, type CommunicationPermission } from '@/lib/sales/relationship-intelligence'
+import { cn } from 'cn'
+
+const PERMISSION_TEXT: Record<CommunicationPermission, string> = {
+  permitted: 'text-status-success',
+  requires_review: 'text-status-warning',
+  opted_out: 'text-status-danger',
+  blocked: 'text-status-danger',
+  unknown: 'text-stone',
+}
 
 const INTENT_VARIANT: Record<string, 'success' | 'info' | 'neutral'> = { HIGH: 'success', MEDIUM: 'info', LOW: 'neutral', UNKNOWN: 'neutral' }
 
@@ -83,6 +93,16 @@ export function ChatIntelligencePanel({
   const c = intel.conversation
   return (
     <div className="space-y-3" aria-label="Lead context">
+      <section className="rounded-lg border border-line bg-bone p-3" data-testid="chat-permission">
+        <h3 className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Communication permission</h3>
+        <p className={cn('mt-2 text-[13px] font-medium', PERMISSION_TEXT[intel.communicationPermission])}>
+          {PERMISSION_LABEL[intel.communicationPermission]}
+        </p>
+        {intel.communicationPermissionReason && (
+          <p className="mt-1 text-[12px] leading-relaxed text-graphite">{intel.communicationPermissionReason}</p>
+        )}
+      </section>
+
       <section className="rounded-lg border border-line bg-bone p-3">
         <h3 className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone">Client</h3>
         <p className="mt-2 text-[13px] font-medium text-ink">{intel.person}</p>

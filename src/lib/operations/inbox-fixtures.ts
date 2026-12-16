@@ -358,6 +358,8 @@ export function inboxFixtureIntelligence(leadId: string): ChatIntelligence {
       buyingSignals: ['Asked for pricing', 'Named a start date', 'Mentioned headcount'],
     },
     lastClientIntent: row.clientIntent,
+    communicationPermission: 'permitted',
+    communicationPermissionReason: null,
     openTasks: [
       { id: 'task-1', title: 'Send the MVP pricing one-pager', priority: 'HIGH', dueAt: null, status: 'OPEN', assigneeName: 'Mehak' },
       { id: 'task-2', title: 'Confirm the January onboarding date', priority: 'NORMAL', dueAt: null, status: 'OPEN', assigneeName: 'Dawood' },
