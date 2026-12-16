@@ -64,10 +64,14 @@ export async function loadTeamLive(orgId: string, now = currentInstant()): Promi
     list.push(row.id)
     identitiesByProfile.set(row.profile_id, list)
   }
-  // Legacy profile-level seats apply to every channel that has no explicit seat.
+  // Legacy profile-level seats apply only where the channel has no explicit
+  // seat chain. Explicit seats win per identity (`resolveIdentityChain`); adding
+  // legacy operators to an explicitly staffed channel invented extra seats and
+  // made shared-lane counts disagree with the canonical chain.
   for (const row of (coverageRows.data ?? []) as Array<{ profile_id: string; rep_id: string; role: string }>) {
     for (const identityId of identitiesByProfile.get(row.profile_id) ?? []) {
       const list = seatsByIdentity.get(identityId) ?? []
+      if (list.length > 0) continue
       if (!list.includes(row.rep_id)) list.push(row.rep_id)
       seatsByIdentity.set(identityId, list)
     }

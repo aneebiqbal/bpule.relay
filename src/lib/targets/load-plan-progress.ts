@@ -56,6 +56,7 @@ interface AccountabilityRow {
   activity_type: string
   rep_id: string
   completed_count: number
+  source_event_ids?: string[] | null
 }
 
 interface OverrideRow {
@@ -109,7 +110,7 @@ export async function loadDailyPlanProgress(
       .limit(2000),
     client
       .from('daily_accountability')
-      .select('revenue_identity_id, activity_type, rep_id, completed_count')
+      .select('revenue_identity_id, activity_type, rep_id, completed_count, source_event_ids')
       .eq('organization_id', query.orgId)
       .eq('target_date', query.businessDate)
       .limit(5000),
@@ -222,8 +223,20 @@ export async function loadDailyPlanProgress(
     completedByLane.set(laneKey, (completedByLane.get(laneKey) ?? 0) + row.completed_count)
     const list = contributionsByLane.get(row.revenue_identity_id) ?? []
     const existing = list.find((entry) => entry.repId === row.rep_id)
-    if (existing) existing.completedCount += row.completed_count
-    else list.push({ repId: row.rep_id, completedCount: row.completed_count })
+    if (existing) {
+      existing.completedCount += row.completed_count
+      // Ledger events are the exact records behind the count; keep them all.
+      for (const id of row.source_event_ids ?? []) {
+        if (!existing.sourceEventIds) existing.sourceEventIds = []
+        if (!existing.sourceEventIds.includes(id)) existing.sourceEventIds.push(id)
+      }
+    } else {
+      list.push({
+        repId: row.rep_id,
+        completedCount: row.completed_count,
+        sourceEventIds: row.source_event_ids ? [...row.source_event_ids] : [],
+      })
+    }
     contributionsByLane.set(row.revenue_identity_id, list)
   }
 

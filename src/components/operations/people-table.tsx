@@ -72,6 +72,7 @@ export function workStatusFor(row: PeopleRow): WorkStatus {
 export function attentionSummary(row: PeopleRow): Array<{ label: string; danger: boolean }> {
   const items: Array<{ label: string; danger: boolean }> = []
   if (row.overdueTasks > 0) items.push({ label: `${row.overdueTasks} overdue`, danger: true })
+  if (row.blockedTasks > 0) items.push({ label: `${row.blockedTasks} blocked`, danger: true })
   if (row.repliesWaiting > 0) items.push({ label: `${row.repliesWaiting} replies`, danger: false })
   if (row.followUpsOverdue > 0) items.push({ label: `${row.followUpsOverdue} follow-ups`, danger: false })
   return items

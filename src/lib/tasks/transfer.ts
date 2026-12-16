@@ -209,3 +209,136 @@ export async function applyTransfer(input: TransferInput): Promise<TransferResul
 
   return { preview: { tasks, count: tasks.length }, transferred }
 }
+
+/* ------------------------------------------------------------------ *
+ * Profile-scoped transfer
+ * ------------------------------------------------------------------ */
+
+export interface ProfileTransferInput {
+  client: DbClient
+  auth: AuthContext
+  /** Every open task bound to this profile moves, regardless of assignee. */
+  profileId: string
+  toRepId: string
+  businessDate?: string
+}
+
+/**
+ * A profile transfer is authorized for managers/admins/owners, targets an
+ * active rep inside the actor's scope, and only moves OPEN / IN_PROGRESS /
+ * WAITING rows. Historical attribution stays in `previous_assignee_rep_id`
+ * and the appended `TASK_REASSIGNED` event.
+ */
+async function assertProfileTransferAllowed(client: DbClient, auth: AuthContext, toRepId: string): Promise<void> {
+  if (!auth.isManager && !auth.isAdmin && !auth.isOwner) {
+    throw new Error('Only managers and admins can transfer tasks')
+  }
+  const { data: reps, error } = await client
+    .from('reps')
+    .select('id, active')
+    .eq('organization_id', auth.orgId)
+    .in('id', [toRepId])
+    .limit(1)
+  if (error) throw error
+  const to = (reps ?? [])[0]
+  if (!to || !isActiveRep(to)) throw new Error('Target rep not found in organization or inactive')
+
+  const scope = await resolveTaskAssigneeScope(client, auth)
+  if (scope.assigneeIds && !scope.assigneeIds.includes(toRepId)) {
+    throw new Error('Transfer outside your team scope')
+  }
+}
+
+export async function loadProfileTransferTasks(
+  client: DbClient,
+  orgId: string,
+  input: ProfileTransferInput,
+): Promise<AssignedTaskRow[]> {
+  const { data, error } = await client
+    .from('assigned_tasks')
+    .select('*')
+    .eq('organization_id', orgId)
+    .eq('profile_id', input.profileId)
+    .in('status', [...TRANSFERABLE_TASK_STATUSES])
+    .limit(500)
+  if (error) throw error
+  return (data ?? []) as AssignedTaskRow[]
+}
+
+/** Read-only preview of the profile's open work a transfer would move. */
+export async function previewProfileTransfer(input: ProfileTransferInput): Promise<TransferPreview> {
+  await assertProfileTransferAllowed(input.client, input.auth, input.toRepId)
+  const rows = await loadProfileTransferTasks(input.client, input.auth.orgId, input)
+  const tasks = rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    status: row.status,
+    kind: row.kind,
+    assigneeRepId: row.assignee_rep_id,
+    dueAt: row.due_at ?? null,
+    profileId: row.profile_id ?? null,
+    revenueIdentityId: row.revenue_identity_id ?? null,
+    leadId: row.lead_id ?? null,
+  }))
+  return { tasks, count: tasks.length }
+}
+
+/** Move the profile's open work to one active rep. Idempotent per task. */
+export async function applyProfileTransfer(
+  input: ProfileTransferInput,
+): Promise<TransferResult> {
+  const { client, auth } = input
+  await assertProfileTransferAllowed(client, auth, input.toRepId)
+  const rows = await loadProfileTransferTasks(client, auth.orgId, input)
+
+  const now = new Date().toISOString()
+  let transferred = 0
+  const moved: TransferTask[] = []
+  for (const task of rows) {
+    const { data, error } = await client
+      .from('assigned_tasks')
+      .update({
+        assignee_rep_id: input.toRepId,
+        previous_assignee_rep_id: task.assignee_rep_id,
+        transfer_requested_by: null,
+        transfer_requested_to: null,
+        transfer_reason: null,
+        updated_at: now,
+      })
+      .eq('id', task.id)
+      .eq('organization_id', auth.orgId)
+      .eq('assignee_rep_id', task.assignee_rep_id)
+      .in('status', [...TRANSFERABLE_TASK_STATUSES])
+      .select('*')
+      .maybeSingle()
+    if (error) throw error
+    if (!data) continue
+    transferred += 1
+    moved.push({
+      id: task.id,
+      title: task.title,
+      status: task.status,
+      kind: task.kind,
+      assigneeRepId: task.assignee_rep_id,
+      dueAt: task.due_at ?? null,
+      profileId: task.profile_id ?? null,
+      revenueIdentityId: task.revenue_identity_id ?? null,
+      leadId: task.lead_id ?? null,
+    })
+    await emitTaskEvent(client, {
+      organizationId: auth.orgId,
+      taskId: task.id,
+      eventType: 'TASK_REASSIGNED',
+      actorRepId: auth.repId,
+      metadata: {
+        previous_assignee_rep_id: task.assignee_rep_id,
+        new_assignee_rep_id: input.toRepId,
+        reason: 'Profile responsibility transfer',
+        profile_id: input.profileId,
+        transfer: true,
+      },
+    })
+  }
+
+  return { preview: { tasks: moved, count: moved.length }, transferred }
+}

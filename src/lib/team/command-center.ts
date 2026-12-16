@@ -97,6 +97,32 @@ export interface CommandTargetRow {
  * `hasTarget` is false only when the canonical plan carries no requirement, so
  * the surface can show "No target" instead of an invented 0%.
  */
+/** One requirement lane behind a channel segment, at plan level. */
+export interface CommandChannelLane {
+  activityType: string
+  label: string
+  target: number
+  completed: number
+  remaining: number
+  targetable: boolean
+}
+
+/** An exact ledger event behind a rep's contribution (`source_event_ids`). */
+export interface CommandChannelAction {
+  id: string
+  actionType: string
+  occurredAt: string
+}
+
+/** An open task on the same channel, so a click reveals real assigned work. */
+export interface CommandChannelTask {
+  id: string
+  title: string
+  status: UnifiedTaskStatus
+  dueAt: string | null
+  overdue: boolean
+}
+
 export interface CommandChannelProgress {
   identityId: string
   channel: string
@@ -107,6 +133,12 @@ export interface CommandChannelProgress {
   remaining: number
   hasTarget: boolean
   shared: boolean
+  /** Exact requirement lanes behind the segment. Empty when there is no plan. */
+  lanes: CommandChannelLane[]
+  /** Exact recorded actions behind this rep's contribution, newest first. */
+  actions: CommandChannelAction[]
+  /** Open assigned work on this channel for this rep. */
+  tasks: CommandChannelTask[]
 }
 
 export interface CommandCenterData {
@@ -147,6 +179,8 @@ export interface CommandCenterInput {
   repNameById: Map<string, string>
   /** Canonical daily accountability — the authority for the summary totals. */
   accountability?: OrganizationDailySummary
+  /** Exact ledger events by id, so channel segments can reveal their records. */
+  eventsById?: Map<string, CommandChannelAction>
 }
 
 /** The queue ranks everything; the surface shows at most this many. */
@@ -280,6 +314,8 @@ export function buildCommandMatrix(input: {
 export function buildCommandChannelProgress(input: {
   canonical: CanonicalAssignmentSet
   progress: IdentityPlanProgress[]
+  /** Exact ledger events by id, so a segment can reveal its records. */
+  eventsById?: Map<string, CommandChannelAction>
 }): Record<string, CommandChannelProgress[]> {
   const progressByIdentity = new Map(input.progress.map((row) => [row.identityId, row]))
   const out = new Map<string, CommandChannelProgress[]>()
@@ -307,6 +343,11 @@ export function buildCommandChannelProgress(input: {
         if (plan.allocated && allocation === 0) continue
         const shared = !plan.allocated
         const target = shared ? plan.target : allocation
+        const contribution = plan.contributions.find((entry) => entry.repId === repId)
+        const actions = (contribution?.sourceEventIds ?? [])
+          .map((id) => input.eventsById?.get(id))
+          .filter((row): row is CommandChannelAction => Boolean(row))
+          .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
         ensure(repId).push({
           identityId: chain.identityId,
           channel: chain.channel,
@@ -317,11 +358,55 @@ export function buildCommandChannelProgress(input: {
           remaining: Math.max(0, target - completed),
           hasTarget: target > 0,
           shared,
+          lanes: plan.lanes.map((lane) => ({
+            activityType: lane.activityType,
+            label: lane.label ?? lane.activityType,
+            target: lane.targetCount,
+            completed: lane.completedCount,
+            remaining: Math.max(0, lane.targetCount - lane.completedCount),
+            targetable: lane.targetable,
+          })),
+          actions,
+          tasks: [],
         })
       }
     }
   }
   return Object.fromEntries(out)
+}
+
+/**
+ * Attach a rep's open assigned work to the matching channel segment. Pure: the
+ * segment then reveals the exact tasks behind its progress, not just a link.
+ */
+export function attachChannelTasks(
+  byRep: Record<string, CommandChannelProgress[]>,
+  tasks: Array<{
+    assigneeRepId: string
+    revenueIdentityId: string | null
+    id: string
+    title: string
+    status: UnifiedTaskStatus
+    dueAt: string | null
+    overdue: boolean
+  }>,
+): Record<string, CommandChannelProgress[]> {
+  const out: Record<string, CommandChannelProgress[]> = {}
+  for (const [repId, segments] of Object.entries(byRep)) {
+    out[repId] = segments.map((segment) => ({
+      ...segment,
+      tasks: tasks
+        .filter((task) => task.assigneeRepId === repId && task.revenueIdentityId === segment.identityId)
+        .map((task) => ({
+          id: task.id,
+          title: task.title,
+          status: task.status,
+          dueAt: task.dueAt,
+          overdue: task.overdue,
+        })),
+    }))
+  }
+  return out
 }
 
 /** Ranked action queue — the admin's next move, most urgent first. */
@@ -532,6 +617,7 @@ export function deriveCommandCenter(input: CommandCenterInput): CommandCenterDat
     channelProgressByRep: buildCommandChannelProgress({
       canonical: input.canonical,
       progress: input.progress,
+      eventsById: input.eventsById,
     }),
   }
 }

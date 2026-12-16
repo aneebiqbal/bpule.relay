@@ -44,6 +44,8 @@ export interface PeopleRow extends ManagerTeamRow {
   responsibilities: Array<{ name: string; channels: string[]; profileId?: string | null }>
   /** Today's availability state; null when no row exists (treated as available). */
   availability: AvailabilityState | null
+  /** Open tasks explicitly waiting on someone/something. Canonical blocker count. */
+  blockedTasks: number
   /** Canonical capacity projection for the same business day; null when unavailable. */
   capacity?: RepCapacityProjection | null
 }
@@ -188,6 +190,7 @@ export function assemblePeopleDirectory(input: {
         return [...byPerson.values()]
       })(),
       availability: input.availabilityByRep?.get(row.repId) ?? null,
+      blockedTasks: 0,
     }
   })
 
@@ -248,7 +251,7 @@ export async function loadPeopleDirectory(
   const teams = teamsRes.error ? [] : ((teamsRes.data ?? []) as Array<{ id: string; name: string; description: string | null }>)
   const teamIds = teams.map((t) => t.id)
   const today = businessDateRange(teamDay.businessDate, teamDay.timezone, teamDay.dailyResetTime)
-  const [membershipRes, overdueTasksByRep, outcomeEvents, inboxCountsByRep, inProgressTasks] = await Promise.all([
+  const [membershipRes, overdueTasksByRep, outcomeEvents, inboxCountsByRep, inProgressTasks, waitingTasks] = await Promise.all([
     teamIds.length
       ? client
           .from('team_memberships')
@@ -274,6 +277,15 @@ export async function loadPeopleDirectory(
       .select('assignee_rep_id, title')
       .eq('organization_id', auth.orgId)
       .eq('status', 'IN_PROGRESS')
+      .in('assignee_rep_id', [...allowed])
+      .limit(2000),
+    // Blockers are explicitly WAITING tasks; a count per rep keeps the directory
+    // honest without inventing a second blocker definition.
+    client
+      .from('assigned_tasks')
+      .select('assignee_rep_id')
+      .eq('organization_id', auth.orgId)
+      .eq('status', 'WAITING')
       .in('assignee_rep_id', [...allowed])
       .limit(2000),
   ])
@@ -324,8 +336,13 @@ export async function loadPeopleDirectory(
     businessDate: teamDay.businessDate,
   }).catch(() => ({} as Record<string, RepCapacityProjection>))
   const capacityByRepId = capacity as Record<string, RepCapacityProjection>
+  const blockedByRep = new Map<string, number>()
+  for (const row of ((waitingTasks.data ?? []) as Array<{ assignee_rep_id: string }>)) {
+    blockedByRep.set(row.assignee_rep_id, (blockedByRep.get(row.assignee_rep_id) ?? 0) + 1)
+  }
   for (const row of directory.rows) {
     row.capacity = capacityByRepId[row.repId] ?? null
+    row.blockedTasks = blockedByRep.get(row.repId) ?? 0
   }
   return directory
 }

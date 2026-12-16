@@ -35,6 +35,7 @@ export default async function TeamPage({
       quality={data.quality}
       period={data.period}
       progressByRep={data.progressByRep}
+      commercialByRep={data.commercialByRep}
       permissions={data.permissions}
       currentRepId={data.currentRepId}
       templates={data.templates}

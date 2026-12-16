@@ -23,6 +23,7 @@ import type { AvailabilityState } from '@/lib/coverage/engine'
 import type { PeopleRow } from '@/lib/operations/people'
 import type { ProfileCoverage } from '@/components/operations/people-table'
 import { AssignmentDrawer } from './assignment-drawer'
+import { QuickAssignDrawer } from './quick-assign-drawer'
 import { ChannelTargetEditor } from './channel-target-editor'
 import { PersonAccessDialog } from './rep-360-schedule-access'
 import { RepAvailabilityControl } from './rep-availability-control'
@@ -89,6 +90,8 @@ export interface TeamCommandCenterProps {
   period?: TeamPeriod
   /** Completed target units per rep over the selected period. */
   progressByRep?: Record<string, number>
+  /** Canonical commercial contribution per rep (contracts owned by that rep). */
+  commercialByRep?: Record<string, { wins: number; agreed: number; collected: number; currency: string }>
   permissions: {
     isOwner: boolean
     canManagePeople: boolean
@@ -126,6 +129,7 @@ export function TeamCommandCenter({
     isCurrent: true,
   },
   progressByRep = {},
+  commercialByRep = {},
   permissions,
   canManageTargets = permissions.canManageTargets,
   initialTab = 'people',
@@ -149,6 +153,11 @@ export function TeamCommandCenter({
     title: string
     profileId?: string
     identityId?: string
+  } | null>(null)
+  const [quickAssign, setQuickAssign] = useState<{
+    mode: 'requirement' | 'task'
+    repId?: string
+    title?: string
   } | null>(null)
 
   const summary = data.summary
@@ -244,13 +253,14 @@ export function TeamCommandCenter({
                 Manage profiles
               </button>
             ) : null}
-            {permissions.canManageTasks ? (
+            {permissions.canManageTargets || permissions.canManageTasks ? (
               <button
                 type="button"
-                onClick={() => setComposer({ assigneeIds: [], kind: 'REVIEW', title: '' })}
-                className="rounded-lg bg-ops-surface px-3 py-2 text-[13px] font-medium text-ops-ink ring-1 ring-ops-line transition-colors hover:bg-ops-surface-2"
+                onClick={() => setQuickAssign({ mode: 'requirement' })}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-ops-ink px-3 py-2 text-[13px] font-medium text-ops-canvas transition-transform active:scale-[0.98]"
               >
-                Quick task
+                <Plus className="size-3.5" aria-hidden />
+                Assign work
               </button>
             ) : null}
           </div>
@@ -366,8 +376,9 @@ export function TeamCommandCenter({
           quality={quality ?? null}
           period={period}
           progressByRep={progressByRep}
+          commercialByRep={commercialByRep}
           onAssign={(repIds, seat) => setAssign({ profileIds: [], repIds, seat })}
-          onTask={(assigneeIds, kind, title) => setComposer({ assigneeIds, kind, title: title ?? '' })}
+          onQuickTask={(repId) => setQuickAssign({ mode: 'task', repId })}
           onManageProfiles={() => setTab('profiles')}
           refresh={refresh}
           openTaskRepIds={openTaskRepIds}
@@ -411,6 +422,18 @@ export function TeamCommandCenter({
         initialRepIds={assign?.repIds ?? []}
         initialSeat={assign?.seat}
         initialPrimaryByProfile={assign?.primaryByProfile}
+      />
+
+      <QuickAssignDrawer
+        key={quickAssign ? `${quickAssign.mode}|${quickAssign.repId ?? ''}` : 'closed'}
+        open={quickAssign !== null}
+        onClose={() => setQuickAssign(null)}
+        reps={options.reps}
+        profiles={options.profiles}
+        identities={options.identities}
+        canManageTargets={canManageTargets || permissions.canManageTasks}
+        initialMode={quickAssign?.mode ?? 'requirement'}
+        initialRepId={quickAssign?.repId}
       />
 
       <PersonDrawer
@@ -543,8 +566,9 @@ function PeopleTab({
   quality,
   period,
   progressByRep,
+  commercialByRep,
   onAssign,
-  onTask,
+  onQuickTask,
   onManageProfiles,
   refresh,
   openTaskRepIds,
@@ -556,8 +580,9 @@ function PeopleTab({
   quality?: TeamQualitySummary | null
   period: TeamPeriod
   progressByRep: Record<string, number>
+  commercialByRep: Record<string, { wins: number; agreed: number; collected: number; currency: string }>
   onAssign: (repIds: string[], seat?: 'OPERATOR' | 'BACKUP') => void
-  onTask: (assigneeIds: string[], kind: string, title?: string) => void
+  onQuickTask: (repId: string) => void
   onManageProfiles: () => void
   refresh: () => void
   openTaskRepIds: Set<string>
@@ -619,7 +644,7 @@ function PeopleTab({
             className={MENU_ITEM}
             onClick={() => {
               close()
-              onTask([row.repId], 'REVIEW')
+              onQuickTask(row.repId)
             }}
           >
             Assign work
@@ -727,7 +752,7 @@ function PeopleTab({
       <ProfileCoverageMap data={data} onManage={onManageProfiles} />
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2 xl:items-start">
-        <WorkloadComparison data={data} period={period} progressByRep={progressByRep} />
+        <WorkloadComparison data={data} period={period} progressByRep={progressByRep} commercialByRep={commercialByRep} />
         <QualityPanel quality={quality ?? null} />
       </div>
 

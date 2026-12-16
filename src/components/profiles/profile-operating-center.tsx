@@ -39,6 +39,7 @@ import { KnowledgeWorkspace } from '@/components/team/knowledge-workspace'
 import { HistoryTimeline } from '@/components/team/history-timeline'
 import { AssignTaskButton } from '@/components/operations/assign-task-button'
 import { RequestUpdateButton } from '@/components/operations/request-update-button'
+import { ProfileTransferDialog } from '@/components/profiles/profile-transfer-dialog'
 import { activityLabel } from '@/lib/accountability/default-targets'
 import type { ActivityType } from '@/lib/domain/types'
 import type { ProfileOperatingModel } from '@/lib/profiles/operating-model'
@@ -143,6 +144,7 @@ export function ProfileOperatingCenter({
 }: ProfileOperatingCenterProps) {
   const router = useRouter()
   const [addChannelOpen, setAddChannelOpen] = useState(false)
+  const [transferOpen, setTransferOpen] = useState(false)
   const [manage, setManage] = useState<{ profileId: string; identityId: string; identityName: string; channel: string; primaryRepId: string | null; operators: Array<{ repId: string; repName: string; priority: number }>; backups: Array<{ repId: string; repName: string; priority: number }> } | null>(null)
 
   const totalTarget = model.channels.reduce((sum, channel) => sum + channel.today.target, 0)
@@ -186,6 +188,15 @@ export function ProfileOperatingCenter({
             <>
               <AssignTaskButton reps={reps} defaultProfileId={model.personId} />
               <RequestUpdateButton reps={reps} label="Request readiness" title="Confirm access" />
+              {model.tasks.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setTransferOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-ops-surface px-3 py-2 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line transition-colors hover:bg-ops-surface-2"
+                >
+                  Transfer open work
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setAddChannelOpen(true)}
@@ -432,6 +443,16 @@ export function ProfileOperatingCenter({
           }}
         />
       )}
+
+      {canManage ? (
+        <ProfileTransferDialog
+          open={transferOpen}
+          onClose={() => setTransferOpen(false)}
+          profileId={model.personId}
+          profileName={model.personName}
+          reps={reps}
+        />
+      ) : null}
 
       {canManage && manage && (
         <ManagePeopleDialog

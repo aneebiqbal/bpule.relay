@@ -13,6 +13,7 @@ import type { UnifiedTaskPriority, UnifiedTaskStatus } from '@/lib/tasks/types'
 import { listDossiers } from '@/lib/opportunities/service'
 import { activityLabel } from '@/lib/accountability/default-targets'
 import {
+  attachChannelTasks,
   buildTeamOverview,
   canPerformTeamAction,
   deriveCommandCenter,
@@ -82,6 +83,27 @@ export async function loadTeamCommandCenter(ctx: OpsPageContext, period?: TeamPe
     }).catch(() => null),
   ])
 
+  // Exact ledger events behind today's contributions, so a channel segment can
+  // reveal the records rather than restate a count. Absent on ledgers that did
+  // not record source ids; the lanes still render.
+  const sourceEventIds = [
+    ...new Set(progress.flatMap((row) => row.contributions.flatMap((entry) => entry.sourceEventIds ?? []))),
+  ]
+  const eventsById = new Map<string, { id: string; actionType: string; occurredAt: string }>()
+  if (sourceEventIds.length > 0) {
+    const eventRows = await ctx.client
+      .from('action_events')
+      .select('id, action_type, occurred_at')
+      .eq('organization_id', ctx.auth.orgId)
+      .in('id', sourceEventIds.slice(0, 2000))
+      .limit(2000)
+    if (!eventRows.error) {
+      for (const row of (eventRows.data ?? []) as Array<{ id: string; action_type: string; occurred_at: string }>) {
+        eventsById.set(row.id, { id: row.id, actionType: row.action_type, occurredAt: row.occurred_at })
+      }
+    }
+  }
+
   return deriveCommandCenter({
     businessDate: team.businessDate,
     timezone: team.timezone,
@@ -95,6 +117,7 @@ export async function loadTeamCommandCenter(ctx: OpsPageContext, period?: TeamPe
     timeline,
     repNameById: new Map(directory.rows.map((row) => [row.repId, row.repName])),
     accountability: accountability ?? undefined,
+    eventsById,
   })
 }
 
@@ -185,6 +208,8 @@ export interface TeamWorkspaceData {
   period: TeamPeriod
   /** Completed target units per rep over the selected period (range aggregate). */
   progressByRep: Record<string, number>
+  /** Canonical commercial contribution per rep (contracts owned by that rep). */
+  commercialByRep: Record<string, { wins: number; agreed: number; collected: number; currency: string }>
   options: {
     reps: Array<{ id: string; name: string }>
     profiles: Array<{ id: string; name: string }>
@@ -218,7 +243,7 @@ export async function loadTeamWorkspace(ctx: OpsPageContext, period?: TeamPeriod
   const canonical = center.canonical ?? null
   const progress = center.progress ?? []
 
-  const [reps, repActiveRows, profileRows, identityRows, planRows, taskRows, dossiers, templateRows] = await Promise.all([
+  const [reps, repActiveRows, profileRows, identityRows, planRows, taskRows, dossiers, templateRows, contractRows] = await Promise.all([
     assignableReps(ctx),
     ctx.client.from('reps').select('id, active').eq('organization_id', ctx.auth.orgId).limit(2000),
     ctx.client
@@ -250,6 +275,13 @@ export async function loadTeamWorkspace(ctx: OpsPageContext, period?: TeamPeriod
     )
       ? listTaskTemplates(ctx.client, ctx.auth).catch(() => [])
       : Promise.resolve([]),
+    // Commercial contribution is the canonical contract authority, attributed
+    // by owner rep. Never summed with the Upwork OS outcome ledger.
+    ctx.client
+      .from('client_contracts')
+      .select('owner_rep_id, status, budget_earned, collected_amount, invoiced_amount, budget_currency')
+      .eq('organization_id', ctx.auth.orgId)
+      .limit(2000),
   ])
 
   const repNameById = new Map([
@@ -376,6 +408,45 @@ export async function loadTeamWorkspace(ctx: OpsPageContext, period?: TeamPeriod
     }
   })
 
+  // Each channel segment now carries the rep's open tasks on that identity, so a
+  // click reveals the actual work instead of only a link away.
+  center.channelProgressByRep = attachChannelTasks(
+    center.channelProgressByRep,
+    tasks.map((task) => ({
+      assigneeRepId: task.assignee.repId,
+      revenueIdentityId: task.identityId,
+      id: task.id,
+      title: task.title,
+      status: task.status,
+      dueAt: task.dueAt,
+      overdue: task.overdue,
+    })),
+  )
+
+  // Commercial contribution per rep from the canonical contract authority.
+  const commercialByRep: Record<string, { wins: number; agreed: number; collected: number; currency: string }> = {}
+  if (!contractRows.error) {
+    for (const row of (contractRows.data ?? []) as Array<{
+      owner_rep_id: string | null
+      budget_earned: number | null
+      collected_amount: number | null
+      invoiced_amount: number | null
+      budget_currency: string | null
+    }>) {
+      if (!row.owner_rep_id) continue
+      const entry = commercialByRep[row.owner_rep_id] ?? {
+        wins: 0,
+        agreed: 0,
+        collected: 0,
+        currency: row.budget_currency || 'USD',
+      }
+      entry.wins += 1
+      entry.agreed += Number(row.budget_earned ?? 0)
+      entry.collected += Number(row.collected_amount ?? 0)
+      commercialByRep[row.owner_rep_id] = entry
+    }
+  }
+
   const overview = buildTeamOverview({
     summary: center.summary,
     coverage: center.coverage,
@@ -444,6 +515,7 @@ export async function loadTeamWorkspace(ctx: OpsPageContext, period?: TeamPeriod
       isCurrent: true,
     },
     progressByRep,
+    commercialByRep,
     quality,
     options: {
       reps: (reps ?? []).map((row) => ({ id: row.id, name: row.name })),
