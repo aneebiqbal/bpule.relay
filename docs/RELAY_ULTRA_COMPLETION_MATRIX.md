@@ -90,9 +90,12 @@ The authenticated app now shares one material language:
 - Post-merge sweep (12 surfaces × 1440/390) after rebasing onto the Upwork
   mission: 0 overflow; the only pageerror was React dev-mode component profiling
   on `/reports` at 390, which does not run in a production build.
+- Batch 4: AI Operations (populated from the real 10-job queue), System (real
+  scheduled-job evidence), Chats (permission block), the sales report funnel and
+  `/performance` trend all verified at 1440 and 390 — 0 overflow, 0 page errors.
 - `tsc --noEmit` clean; changed files lint **0 errors**; `next build` succeeded.
-- Targeted regressions: 68 + 122 + 64 tests pass across the rep surface, inbox,
-  sender identity, lead detail, prospect and job quality.
+- Targeted regressions: 68 + 122 + 64 + 50 tests pass across the rep surface,
+  inbox, sender identity, lead detail, prospect, job quality, admin and reports.
 - Production `19173ea7` live; `/`, `/login`, `/pricing`, `/docs` 200 and the
   authenticated routes redirect to login when signed out.
 
@@ -128,6 +131,43 @@ The authenticated app now shares one material language:
   carries profile/company context.
 - Conclusion: no frontend dedupe was added, and no historical rows were deleted.
 
+## Batch 4 — owner intelligence and operational control (this cycle)
+
+### AI Operations (new `/admin/ai-operations`)
+- Reads the canonical operational job queue and `ai_traces` side by side: running /
+  queued / completed / failed, initiator, provider and model, start and completion
+  timestamps, duration, tokens, **estimated** cost, result and retry eligibility.
+- Operation-volume timeline, usage-by-function bars, and a per-operation inspect
+  panel with context, result and error.
+- Filters by function, state and employee; periods 24h / 7d / 30d.
+- Cost is labelled estimated; a missing trace reads as "no model call recorded",
+  never as zero. No operation or cost is fabricated.
+- `/admin/system` now aggregates the recorded scheduled jobs by function (last run,
+  done/failed/queued) and links to the command center. Reads use the service client
+  with an explicit organization filter — the same pattern as admin health — because
+  RLS on these tables denies the app role.
+
+### Chats — mandatory permission correction
+- The canonical communication permission (suppression, explicit opt-out, terminal
+  status, plain decline) is now shown in the rail **before** the composer and as a
+  composer banner. It is computed by one shared `communicationPermissionFor` helper
+  used by both surfaces; execution-time gates are unchanged and no second policy was
+  introduced.
+
+### Performance
+- `/performance` gains a stacked daily-actions trend (connections, replies,
+  follow-ups, meetings) alongside the existing heatmap, from the same canonical
+  daily counts.
+
+### Reports
+- The sales "at a glance" prose becomes a divided stat band, and the progression
+  table gains a stepped commercial funnel. Both draw the existing canonical cohort.
+
+### Training
+- Reviewed, not redesigned. The eight-day curriculum, exercises, manager scoring,
+  needs-coaching status and manager review queue are present. Remaining: linking
+  confirmed message-quality flags into coaching.
+
 ## Route inventory
 
 Status: **Done** = recomposed + browser-verified; **Present** = works and is on
@@ -143,7 +183,7 @@ the unified palette, composition pass pending; **Pending** = not yet started.
 | `/team/profiles` | Owner/Manager | Work Setup | **Done** |
 | `/team/profiles/[id]` | Owner/Manager | Profile 360 | **Done** |
 | `/team/quality` | Owner/Manager | Message review | **Done** — master-detail; queue bounded to an internal scroll |
-| `/team/performance` | Owner/Manager | Team performance | Pending |
+| `/team/performance` | Owner/Manager | Team performance | Partial — trend, funnel, rep/profile/source comparisons, targets |
 | `/team/tasks` | Owner/Manager | Team tasks | Pending |
 | `/team/groups` | Owner/Manager | Teams | Pending |
 | `/team/training` | Owner/Manager | Training review | Pending |
@@ -156,10 +196,11 @@ the unified palette, composition pass pending; **Pending** = not yet started.
 | `/prospect` | Rep/Manager | Prospect Analyzer | **Done** — flow verified end to end; 0% sender rankings suppressed |
 | `/upwork`, `/upwork/[id]`, `/upwork/new` | Rep/Manager | Upwork workspace | Present — job dashboard densified with a stat band and a canonical fit meter per row |
 | `/tasks` | Rep/Manager | Execution workspace | **Done** — filter disclosure, profile context on rows |
-| `/performance` | Rep | Rep performance | Pending |
-| `/reports`, `/reports/*` | Owner/Manager | Analytics | Pending |
+| `/performance` | Rep | Rep performance | Partial — heatmap, stacked daily trend, breakdown; target attainment not surfaced |
+| `/reports`, `/reports/*` | Owner/Manager | Analytics | Partial — sales has a stat band + commercial funnel; other report routes keep their earlier compositions |
 | `/admin` | Admin/Owner | Operational control center | **Done** (defaults to Organization overview) |
-| `/admin/*` | Admin/Owner | Admin sub-areas | Pending |
+| `/admin/ai-operations` | Admin/Owner | AI operations command center | **Done** — jobs + traces, running/queued/done/failed, cost, inspect |
+| `/admin/*` | Admin/Owner | Admin sub-areas | Partial — system surface now shows real scheduled-job evidence; other sub-areas keep their earlier compositions |
 | `/studio`, `/studio/*`, `/content*` | Rep/Manager | Studio & content | Pending |
 | `/settings`, `/account` | All | Personal settings | Present (unified palette) |
 | `/profile-intelligence` | Owner/Manager | Identity intelligence | Pending |
@@ -254,12 +295,14 @@ the unified palette, composition pass pending; **Pending** = not yet started.
   plus a right context panel.
 - **Prospect Analyzer** — remaining: capability requirements and relationship
   considerations in the visual summary.
-- **Performance / Reports** — not redesigned. `/team/performance` already carries
-  trend, funnel, rep/profile/source comparisons and targets; `/performance` and
-  `/reports` are the earlier table composition.
-- **Admin / AI operations** — not redesigned. AI usage (spend, calls, failures,
-  latency, feature/model breakdowns) and provider status are already composed;
-  operation-level initiator/model/duration is not surfaced per row.
+- **Performance / Reports** — partially transformed. `/performance` has a stacked
+  daily trend; the sales report has a stat band and a commercial funnel.
+  Remaining: rep target attainment, weekly/monthly comparative charts, and the
+  non-sales report routes.
+- **Admin / AI operations** — AI Operations is built and the system surface shows
+  real scheduled jobs. Remaining: backup/restore evidence, deployment status, and
+  the remaining admin sub-areas keep their earlier compositions.
 - **Training** — not redesigned. The eight-day curriculum, exercises, manager
-  review and progress chips are present; manager-side coaching view is thin.
+  scoring, needs-coaching status and the manager review queue are present.
+  Remaining: linking confirmed message-quality flags into coaching.
 - **Upwork** — owned by the separate Upwork Revenue OS mission; untouched here.
