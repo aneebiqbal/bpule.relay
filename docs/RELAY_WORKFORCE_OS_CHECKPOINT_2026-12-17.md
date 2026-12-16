@@ -85,6 +85,14 @@ journey is recorded in `docs/workforce-assignment-acceptance.md`.
 - `loadTeamLive` no longer merges legacy `profile_coverage` seats into channels
   that already have explicit seats (explicit-precedence parity with
   `resolveIdentityChain`).
+- Migration `20261235000000_seat_authority_coseat_reads.sql` lets a rep read the
+  other seat rows on identities they work (`has_executing_seat`, security
+  definer). Shared-lane math now counts every seat on Rep Dashboard instead of
+  treating the lane as solo: Ahmad on a multi-seat V7 LinkedIn lane reads
+  **assigned 0** (no allocation) rather than inheriting the whole 20 lane target.
+  A self-referencing subquery was tried first and caused recursive RLS evaluation
+  (dashboards 500); the shipped policy avoids it. Owner-gated production
+  application.
 
 ### Revenue integrity (integrated from the parallel workstream)
 `client_contracts` stays the single financial authority. Confirmed Upwork `won`
@@ -110,11 +118,13 @@ historical writes require `--approve "I APPROVE RECONCILE"`.
    plan renders per-channel progress, but `/performance` “Actual versus eligible”
    still lists only its fixed metric categories. Extend the performance target
    set from the canonical eligible lanes.
-2. **Production RLS seat read.** `ia_select` still scopes `identity_assignments`
-   to `can_see_rep`, so a plain rep may not see co-seats and shared-lane math
-   could misread `seats.length`. A seat-authority select policy is required
-   (owner-gated migration), mirroring `dtp_select`.
+2. **Employee 360 / Performance parity for eligible email lanes.** `/performance`
+   “Actual versus eligible” still lists only its fixed metric categories; the
+   canonical eligible lanes should feed it. The operating plan and Employee 360
+   identities now expose per-channel progress.
 3. **Production deploy** remains blocked: `gh workflow run "Deploy Relay"` →
-   `HTTP 403 Must have admin rights to Repository`.
+   `HTTP 403 Must have admin rights to Repository`. Migrations
+   `20261229010000`, `20261230010000`, `20261234000000` and `20261235000000` must
+   be applied by the authorized deploy before the new surfaces are relied on.
 4. **Backup certification** (WAL archiving, offsite copy, restore drill) remains
    owner-authorized; no infrastructure change was made.
