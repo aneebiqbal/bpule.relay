@@ -192,6 +192,7 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       // Engineering / quality tooling lives behind one secondary entry, never
       // beside the daily operating surfaces.
       { id: 'system-quality', label: 'System / Quality', href: '/admin/system', group: 'System' },
+      { id: 'admin-deployments', label: 'Deployment', href: '/admin/deployments', group: 'System' },
     ],
   },
 ]

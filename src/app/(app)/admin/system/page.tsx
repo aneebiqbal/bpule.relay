@@ -66,6 +66,11 @@ export default async function AdminSystemPage() {
       body: 'Running, queued, completed and failed operations with initiator, provider, model, duration and estimated cost.',
     },
     {
+      href: '/admin/deployments',
+      name: 'Deployment',
+      body: 'The running build identity, the intelligence versions it carries, and the last recorded deploy.',
+    },
+    {
       href: '/admin/providers',
       name: 'Provider Discovery',
       body: 'Prospeo / Snov status, daily credit budgets and the saved searches that feed Fresh Prospects.',
