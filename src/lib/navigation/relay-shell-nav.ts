@@ -101,6 +101,7 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       { id: 'groups', label: 'Structure', href: '/team/groups', group: 'People' },
       { id: 'work', label: 'Work', href: '/tasks', group: 'Work' },
       { id: 'performance', label: 'Performance', href: '/team/performance', group: 'Insights' },
+      { id: 'business-report', label: 'Business', href: '/reports/business', group: 'Insights' },
       { id: 'insights-sales', label: 'Insights', href: '/reports/sales', group: 'Insights' },
       { id: 'pipeline-report', label: 'Pipeline', href: '/reports/pipeline', group: 'Insights' },
       { id: 'revenue-report', label: 'Revenue', href: '/reports/revenue', group: 'Insights' },
@@ -153,6 +154,8 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       { id: 'ideas', label: 'Ideas', href: '/content/ideas' },
       { id: 'drafts', label: 'Drafts', href: '/content/drafts' },
       { id: 'growth', label: 'Growth', href: '/content/growth', visible: adminUp },
+      { id: 'review', label: 'Review', href: '/content/review' },
+      { id: 'research', label: 'Research', href: '/content/research' },
     ],
   },
   {

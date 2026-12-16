@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { Download, History, Image as ImageIcon, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Download, History, Image as ImageIcon, RefreshCw, ShieldCheck, TrendingUp } from 'lucide-react'
 import { evaluatePostQuality } from '@/lib/content/intelligence/v2/post-quality'
 import { DraftReviewPanel } from '@/components/collaboration/DraftReviewPanel'
 import {
@@ -38,15 +38,31 @@ interface VisualData {
 
 type FlowStageStatus = 'complete' | 'active' | 'pending' | 'attention'
 
+/** Exactly the metric keys PATCH /api/content/history/[id] validates. */
+const OUTCOME_METRICS = [
+  { key: 'likes', label: 'Likes' },
+  { key: 'reach', label: 'Reach' },
+  { key: 'comments', label: 'Comments' },
+  { key: 'reposts', label: 'Reposts' },
+  { key: 'saves', label: 'Saves' },
+  { key: 'profileVisits', label: 'Profile visits' },
+  { key: 'followerDelta', label: 'Follower delta' },
+] as const
+
+type OutcomeMetricKey = (typeof OUTCOME_METRICS)[number]['key']
+
 export function PostWorkspace({
   initialDraft,
   initialVisual,
   viewerRepId,
+  outcomeHistoryId,
 }: {
   initialDraft?: DraftData
   initialVisual?: VisualData | null
   /** Signed-in rep, so the review panel can separate owner and reviewer actions. */
   viewerRepId?: string
+  /** Posted-history row this draft maps to; null disables outcome recording. */
+  outcomeHistoryId?: string | null
 } = {}) {
   const params = useParams()
   const router = useRouter()
@@ -86,6 +102,10 @@ export function PostWorkspace({
   const [revisions, setRevisions] = useState<DraftRevision[]>([])
   const [showRevisions, setShowRevisions] = useState(false)
   const [restoring, setRestoring] = useState(false)
+  const [ledToRealOutcome, setLedToRealOutcome] = useState<'yes' | 'no' | ''>('')
+  const [outcomeMetrics, setOutcomeMetrics] = useState<Partial<Record<OutcomeMetricKey, string>>>({})
+  const [outcomeSaving, setOutcomeSaving] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [outcomeError, setOutcomeError] = useState('')
 
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const saveInFlightRef = useRef(false)
@@ -351,6 +371,45 @@ export function PostWorkspace({
       setError(err instanceof Error ? err.message : 'Failed to mark as posted')
     }
     setPosting(false)
+  }
+
+  // Records the outcome against the EXISTING history route; no second writer.
+  const submitOutcome = async () => {
+    if (!outcomeHistoryId || outcomeSaving === 'saving') return
+    setOutcomeSaving('saving')
+    setOutcomeError('')
+    const metrics: Record<string, number> = {}
+    for (const { key, label } of OUTCOME_METRICS) {
+      const raw = (outcomeMetrics[key] ?? '').trim()
+      if (raw === '') continue
+      const value = Number(raw)
+      if (!Number.isFinite(value) || value < 0) {
+        setOutcomeError(`${label} must be a non-negative number.`)
+        setOutcomeSaving('error')
+        return
+      }
+      metrics[key] = Math.round(value)
+    }
+    try {
+      const res = await fetch(`/api/content/history/${outcomeHistoryId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...metrics,
+          ...(ledToRealOutcome === 'yes'
+            ? { ledToRealOutcome: true }
+            : ledToRealOutcome === 'no'
+              ? { ledToRealOutcome: false }
+              : {}),
+        }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(data?.error || 'Could not record the outcome')
+      setOutcomeSaving('saved')
+    } catch (err) {
+      setOutcomeError(err instanceof Error ? err.message : 'Could not record the outcome')
+      setOutcomeSaving('error')
+    }
   }
 
   const submitFeedback = async (reason: string) => {
@@ -951,6 +1010,79 @@ export function PostWorkspace({
 
             {/* Review / approvals */}
             <DraftReviewPanel draftId={draft.id} personaId={draft.personaId} canReview={true} viewerRepId={viewerRepId} />
+
+            {/* Recorded outcome — only a posted draft has a history row to tag. */}
+            {draft.status === 'posted' && (
+              <div className="rounded-xl border border-line bg-bone-raised p-4" aria-label="Record outcome">
+                <h3 className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-graphite">
+                  <TrendingUp className="size-3.5" aria-hidden />
+                  Record outcome
+                </h3>
+                {!outcomeHistoryId ? (
+                  <p className="mt-2 text-[12px] text-status-warning">
+                    No posted history row was found for this draft, so an outcome cannot be recorded yet.
+                  </p>
+                ) : (
+                  <div className="mt-3 space-y-3">
+                    <div>
+                      <p id="outcome-real-label" className="text-[11px] font-medium uppercase tracking-wider text-stone">
+                        Led to a real outcome?
+                      </p>
+                      <div role="group" aria-labelledby="outcome-real-label" className="mt-1.5 flex gap-1.5">
+                        {([
+                          ['yes', 'Yes'],
+                          ['no', 'No'],
+                        ] as const).map(([value, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            aria-pressed={ledToRealOutcome === value}
+                            onClick={() => setLedToRealOutcome(value)}
+                            className={`rounded-full border px-3 py-1 text-[12px] transition-colors ${
+                              ledToRealOutcome === value
+                                ? 'border-ink bg-solid text-on-solid'
+                                : 'border-line text-graphite hover:text-ink'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                      {OUTCOME_METRICS.map(({ key, label }) => (
+                        <label key={key} className="block">
+                          <span className="text-[10px] font-medium uppercase tracking-wide text-stone">{label}</span>
+                          <input
+                            type="number"
+                            min={0}
+                            inputMode="numeric"
+                            value={outcomeMetrics[key] ?? ''}
+                            onChange={(event) => setOutcomeMetrics((prev) => ({ ...prev, [key]: event.target.value }))}
+                            placeholder="—"
+                            className="mt-0.5 w-full rounded-lg border border-line bg-bone px-2 py-1.5 text-[12px] text-ink outline-none transition-colors focus:border-cobalt"
+                          />
+                        </label>
+                      ))}
+                    </div>
+
+                    {outcomeError && (
+                      <p role="alert" className="text-[12px] text-status-danger">{outcomeError}</p>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => void submitOutcome()}
+                      disabled={outcomeSaving === 'saving'}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[12px] font-medium text-bone transition-transform active:scale-[0.98] hover:opacity-90 disabled:opacity-50"
+                    >
+                      {outcomeSaving === 'saving' ? 'Saving…' : outcomeSaving === 'saved' ? 'Saved' : 'Record outcome'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Revision history */}
             {showRevisions && (

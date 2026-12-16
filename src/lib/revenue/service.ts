@@ -86,6 +86,21 @@ export interface CommercialSummary {
   windowDays: number | null
 }
 
+/**
+ * Scope for a summary. `window` is an exact [start, end] recording window used
+ * instead of the rolling `days` window; `repIds` narrows to employees (null =
+ * whole organization, [] = nobody). Additive — callers that pass nothing keep
+ * the original all-time / days behaviour.
+ */
+export interface RevenueSummaryFilter {
+  window?: { start: string; end: string }
+  repIds?: string[] | null
+  profileId?: string | null
+  source?: string | null
+  /** Coarse acquisition bucket: `other` means every non-LinkedIn/Upwork origin. */
+  sourceBucket?: 'linkedin' | 'upwork' | 'other'
+}
+
 export interface WonLead {
   id: string
   company: string | null
@@ -447,15 +462,29 @@ export async function revenueSummary(
   orgId: string,
   days?: number | null,
   now: number = Date.now(),
+  filter?: RevenueSummaryFilter,
 ): Promise<CommercialSummary> {
   const span = Number.isFinite(days) && (days as number) > 0 ? Math.min(365, Math.floor(days as number)) : 0
-  const since = span > 0 ? new Date(now - span * DAY_MS).toISOString() : null
+  const rollingSince = span > 0 ? new Date(now - span * DAY_MS).toISOString() : null
+  const since = filter?.window?.start ?? rollingSince
+  const until = filter?.window?.end ?? null
+  if (filter?.repIds && filter.repIds.length === 0) {
+    return {
+      contractValue: 0, invoicedValue: 0, collectedValue: 0, currencies: [],
+      bySource: [], byRep: [], wonCount: 0, invoicedCount: 0,
+      conversionCount: 0, overContractCount: 0, windowDays: span > 0 ? span : null,
+    }
+  }
 
-  const { data, error } = await client
+  let query = client
     .from(TABLE)
     .select('lead_id, owner_rep_id, acquisition_source, status, budget_earned, budget_currency, invoiced_amount, invoiced_currency, collected_amount, collected_currency, recorded_at, created_at')
     .eq('organization_id', orgId)
     .limit(5000)
+  if (filter?.repIds) query = query.in('owner_rep_id', filter.repIds)
+  if (filter?.profileId) query = query.eq('profile_id', filter.profileId)
+  if (filter?.source) query = query.eq('acquisition_source', filter.source)
+  const { data, error } = await query
   if (error) throw error
 
   const bySource = new Map<string, { source: string; contractValue: number; invoicedValue: number; collectedValue: number; wonCount: number }>()
@@ -473,6 +502,15 @@ export async function revenueSummary(
     if (row.lead_id == null) continue
     const recorded = (row.recorded_at as string | null) ?? (row.created_at as string | null)
     if (since && (!recorded || Date.parse(recorded) < Date.parse(since))) continue
+    if (until && (!recorded || Date.parse(recorded) > Date.parse(until))) continue
+    if (filter?.sourceBucket) {
+      const bucket = text(row.acquisition_source)
+      const inBucket =
+        filter.sourceBucket === 'other'
+          ? bucket !== 'linkedin' && bucket !== 'upwork'
+          : bucket === filter.sourceBucket
+      if (!inBucket) continue
+    }
 
     const rowContract = num(row.budget_earned) ?? 0
     const rowInvoiced = num(row.invoiced_amount) ?? 0

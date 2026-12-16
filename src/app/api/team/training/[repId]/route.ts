@@ -14,6 +14,7 @@ import {
 import {
   curriculumWithProgress,
   listTrainingProgress,
+  listTrainingProgressEvents,
   projectRepReadiness,
 } from '@/lib/training/service'
 
@@ -32,7 +33,7 @@ export async function GET(
   const { repId } = await params
 
   const client = await createServerSupabase()
-  const [repResult, published, progress] = await Promise.all([
+  const [repResult, published, progress, events] = await Promise.all([
     client
       .from('reps')
       .select('id, name')
@@ -41,12 +42,13 @@ export async function GET(
       .maybeSingle(),
     getPublishedCurriculum(client, auth.orgId),
     listTrainingProgress(client, auth.orgId, repId),
+    listTrainingProgressEvents(client, auth.orgId, repId).catch(() => []),
   ])
   if (!repResult.data) return NextResponse.json({ error: 'Rep not found.' }, { status: 404 })
   const repRow = repResult.data
 
   const days = published ? toTrainingDays(published) : TRAINING_CURRICULUM
-  const withProgress = curriculumWithProgress(progress, days)
+  const withProgress = curriculumWithProgress(progress, days, events)
   return NextResponse.json({
     repId,
     name: repRow.name as string,
@@ -73,6 +75,11 @@ export async function GET(
           status: row?.status ?? 'not_started',
           score: row?.score ?? null,
           answer: row?.answer ?? null,
+          feedback: row?.feedback ?? null,
+          reviewedBy: row?.reviewedBy ?? null,
+          submissions: row?.submissions ?? 0,
+          verifiedAt: row?.verifiedAt ?? null,
+          hasCoaching: (row?.history ?? []).some((event) => event.eventType === 'needs_coaching'),
         }
       }),
     })),

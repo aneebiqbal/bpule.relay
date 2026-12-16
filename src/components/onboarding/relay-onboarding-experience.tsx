@@ -387,6 +387,7 @@ export function RelayOnboardingExperience({ bootstrap }: { bootstrap: Onboarding
   const [assemblyError, setAssemblyError] = useState<string | null>(null);
   const [assemblyStage, setAssemblyStage] = useState(0);
   const [firstAction, setFirstAction] = useState<FirstAction | null>(null);
+  const [setupRemaining, setSetupRemaining] = useState(false);
 
   const storageKey = `relay-onboarding:v${STORAGE_VERSION}:${bootstrap.repId}`;
   const stepIndex = STEPS.findIndex((step) => step.id === draft.step);
@@ -463,6 +464,24 @@ export function RelayOnboardingExperience({ bootstrap }: { bootstrap: Onboarding
       alive = false;
     };
   }, [bootstrap.role]);
+
+  useEffect(() => {
+    let alive = true;
+    void fetch("/api/onboarding/journey", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload) => {
+        if (!alive || !payload) return;
+        const journeys = Array.isArray(payload?.journeys) ? payload.journeys : [];
+        const remaining = journeys.some((journey: { steps?: Array<{ status?: string }> }) =>
+          (journey.steps ?? []).some((step) => step.status !== "complete" && step.status !== "skipped"),
+        );
+        setSetupRemaining(remaining);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const moveToStep = useCallback((next: StepId) => {
     setDraft((current) => ({ ...current, step: next }));
@@ -1041,6 +1060,12 @@ export function RelayOnboardingExperience({ bootstrap }: { bootstrap: Onboarding
                   </Link>
                 </div>
               </div>
+            ) : null}
+
+            {setupRemaining ? (
+              <Link href="/onboarding-journey" className="relay-cta-quiet w-full justify-center">
+                Continue setup in the journey checker
+              </Link>
             ) : null}
           </div>
         ) : null}

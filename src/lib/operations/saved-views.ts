@@ -16,6 +16,7 @@ export const SAVED_VIEW_SURFACES = {
   accounts: '/accounts',
   leads: '/leads',
   chats: '/chats',
+  'reports.business': '/reports/business',
   'reports.sales': '/reports/sales',
   'reports.pipeline': '/reports/pipeline',
   'reports.team': '/team/performance',

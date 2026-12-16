@@ -11,7 +11,7 @@ import {
   toTrainingDays,
   trainingCurriculumStamp,
 } from '@/lib/training/curriculum-service'
-import { curriculumWithProgress, listTrainingProgress } from '@/lib/training/service'
+import { curriculumWithProgress, listTrainingProgress, listTrainingProgressEvents } from '@/lib/training/service'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,9 +21,10 @@ export async function GET() {
   if (!auth) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
 
   const client = await createServerSupabase()
-  const [published, progress] = await Promise.all([
+  const [published, progress, events] = await Promise.all([
     getPublishedCurriculum(client, auth.orgId),
     listTrainingProgress(client, auth.orgId, auth.repId),
+    listTrainingProgressEvents(client, auth.orgId, auth.repId).catch(() => []),
   ])
   // No published row yet (fresh org before the seed) falls back to static v1.
   const days = published ? toTrainingDays(published) : TRAINING_CURRICULUM
@@ -43,6 +44,6 @@ export async function GET() {
       durationMinutes: day.durationMinutes,
       exercises: day.exercises,
     })),
-    progress: curriculumWithProgress(progress, days),
+    progress: curriculumWithProgress(progress, days, events),
   })
 }
