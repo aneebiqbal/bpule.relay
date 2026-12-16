@@ -234,6 +234,18 @@ export async function saveResponsibilityChain(
       .eq('organization_id', input.orgId)
       .in('id', stale.map((row) => row.id))
     if (error) return { ok: false, error: error.message }
+    // Canonical seats are the authority. A removed operator's legacy
+    // `profile_coverage` row must be deactivated in the same write, or the
+    // read policies would let the stale row restore the revoked access.
+    if (input.profileId) {
+      const { error: coverageError } = await client
+        .from('profile_coverage')
+        .update({ active: false, updated_at: now })
+        .eq('organization_id', input.orgId)
+        .eq('profile_id', input.profileId)
+        .in('rep_id', stale.map((row) => row.rep_id))
+      if (coverageError) return { ok: false, error: coverageError.message }
+    }
   }
 
   for (const seat of seats) {

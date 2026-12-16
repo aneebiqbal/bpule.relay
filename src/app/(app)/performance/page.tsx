@@ -1,4 +1,3 @@
-import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth/current'
 import { getAuthContext } from '@/lib/auth/organization'
@@ -7,10 +6,10 @@ import { getRepDailyActivity } from '@/lib/performance/activity-model'
 import { ContributionHeatmap } from '@/components/performance/contribution-heatmap'
 import { DayDrilldown } from '@/components/performance/day-drilldown'
 import { OpsActivityChart, OpsPanel, OpsPanelHeader } from '@/components/ops/kit'
-import { TargetAttainment } from '@/components/performance/target-attainment'
-import { rangeWindow } from '@/lib/operations/filters'
-import { loadTargets, workingDaysForWindow, TARGET_TYPES } from '@/lib/operations/targets'
+import { EligibleLanes } from '@/components/performance/eligible-lanes'
+import { loadRepEligibleLanes } from '@/lib/targets/rep-eligible-lanes'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
+import { currentInstant, orgDate } from '@/lib/org-clock'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,31 +32,15 @@ export default async function PerformancePage({
 
   const supabase = await createServerSupabase()
 
-  // Actual versus eligible targets across today / last 7 / last 30 days, from the
-  // same canonical authority Team Performance uses. A rep with no target lane is
-  // never scored against a goal.
-  const loadRow = (period: 'DAY' | 'WEEK' | 'MONTH', range: 'today' | '7d' | '30d') => {
-    const window = rangeWindow(range)
-    return loadTargets(supabase, {
-      orgId: authCtx.orgId,
-      reps: [{ id: user.rep.id, name: user.rep.name }],
-      teams: [],
-      period,
-      window,
-      elapsedShare:
-        period === 'DAY'
-          ? Math.min(1, Math.max(0, (Date.now() - Date.parse(window.start)) / 86_400_000))
-          : 1,
-      workingDays: workingDaysForWindow(policy, window),
-    })
-      .then((data) => data.reps.find((row) => row.ownerId === user.rep.id) ?? null)
-      .catch(() => null)
-  }
-  const [dayRow, weekRow, monthRow] = await Promise.all([
-    loadRow('DAY', 'today'),
-    loadRow('WEEK', '7d'),
-    loadRow('MONTH', '30d'),
-  ])
+  // Every eligible requirement for the canonical operating day, from the same
+  // plan + seat authority Team and Rep Today read. No fixed metric list: a valid
+  // Email, LinkedIn, Upwork or future activity can never be omitted.
+  const businessDate = orgDate(currentInstant(), policy.timezone, policy.dailyResetTime)
+  const eligible = await loadRepEligibleLanes(supabase, {
+    orgId: authCtx.orgId,
+    repId: user.rep.id,
+    businessDate,
+  })
 
   const result = await getRepDailyActivity({
     repId: user.rep.id,
@@ -93,12 +76,7 @@ export default async function PerformancePage({
         <StatCard label="Current streak" value={result.summary.currentStreak} suffix=" days" />
       </div>
 
-      <TargetAttainment
-        rows={{ DAY: dayRow, WEEK: weekRow, MONTH: monthRow }}
-        labels={Object.fromEntries(TARGET_TYPES.map((entry) => [entry.type, entry.label]))}
-        events={Object.fromEntries(TARGET_TYPES.map((entry) => [entry.type, entry.activityEvent]))}
-        repId={user.rep.id}
-      />
+      <EligibleLanes data={eligible} repId={user.rep.id} />
 
       {/* Heatmap */}
       <section className="rounded-lg border border-line bg-bone-raised p-4">

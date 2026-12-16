@@ -538,6 +538,10 @@ function ChannelBlock({
             <p className="mt-0.5 truncate text-[13px] text-ops-ink">
               {primary ?? <span className="text-ops-warning">Unassigned</span>}
             </p>
+            <p className="mt-0.5 text-[11px] tabular-nums text-ops-stone">
+              {channel.today.completed} / {channel.today.target} ·{' '}
+              {Math.max(0, channel.today.target - channel.today.completed)} remaining
+            </p>
             <div className="mt-1 flex flex-wrap gap-1">
               <OpsChip tone="accent">Primary</OpsChip>
               {channel.operators.map((row) => (
@@ -560,7 +564,7 @@ function ChannelBlock({
                 value={target.completedCount}
                 max={Math.max(1, target.targetCount)}
                 tone={target.targetCount === 0 ? 'cobalt' : target.completedCount >= target.targetCount ? 'success' : 'accent'}
-                valueLabel={`${target.completedCount} / ${target.targetCount}`}
+                valueLabel={`${target.completedCount} / ${target.targetCount}${target.targetCount > 0 ? ` · ${Math.max(0, target.targetCount - target.completedCount)} remaining` : ''}`}
               />
             ))
           )}

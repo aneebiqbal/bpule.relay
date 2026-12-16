@@ -21,6 +21,9 @@ export interface PlanLane {
   targetable: boolean
   /** Dated pause/exception resolved for the queried day; null = base plan. */
   override?: TargetOverride | null
+  /** Plan effective window (ISO dates). Optional so existing callers compile. */
+  effectiveFrom?: string
+  effectiveUntil?: string | null
 }
 
 export interface RepContribution {
@@ -52,6 +55,11 @@ export interface LaneProgress {
   override: TargetOverride | null
   /** Empty when the lane is SHARED. */
   allocations: RepAllocation[]
+  /** Plan effective window; null when the loader does not expose it. */
+  effectiveFrom?: string | null
+  effectiveUntil?: string | null
+  /** Ledger event ids behind this lane's completion (rep-scoped loaders only). */
+  sourceEventIds?: string[]
 }
 
 export interface ProfilePlanProgress {
@@ -86,10 +94,13 @@ export function computeProfileProgress(input: {
   contributions: RepContribution[]
   /** Completed per lane; falls back to 0 when a lane has no completion row. */
   completedByLane?: Record<string, number>
+  /** Ledger event ids per lane, so a surface can reveal the exact records. */
+  sourceEventIdsByLane?: Record<string, string[]>
   /** Expected share per lane; empty/undefined means a SHARED lane. */
   allocationsByLane?: Record<string, RepAllocation[]>
 }): ProfilePlanProgress {
   const completedByLane = input.completedByLane ?? {}
+  const sourceEventIdsByLane = input.sourceEventIdsByLane ?? {}
   const allocationsByLane = input.allocationsByLane ?? {}
   const lanes: LaneProgress[] = input.lanes.map((lane) => {
     const completed = Math.max(0, completedByLane[lane.activityType] ?? 0)
@@ -101,6 +112,9 @@ export function computeProfileProgress(input: {
       targetable: lane.targetable,
       override: lane.override ?? null,
       allocations: allocationsByLane[lane.activityType] ?? [],
+      effectiveFrom: lane.effectiveFrom ?? null,
+      effectiveUntil: lane.effectiveUntil ?? null,
+      sourceEventIds: sourceEventIdsByLane[lane.activityType] ?? [],
     }
   })
 
