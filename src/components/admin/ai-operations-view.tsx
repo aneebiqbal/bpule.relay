@@ -339,7 +339,6 @@ export function AiOperationsView({
           ) : (
             <ul className="mt-3 divide-y divide-ops-line/70 overflow-hidden rounded-xl ring-1 ring-ops-line">
               {timeline.map((entry) => {
-                const tone = entry.status === 'failed' ? 'danger' : entry.status === 'done' ? 'success' : entry.status === 'running' ? 'cobalt' : 'neutral'
                 const retryable = entry.kind === 'job' && entry.status === 'failed'
                 return (
                   <li key={entry.id}>
