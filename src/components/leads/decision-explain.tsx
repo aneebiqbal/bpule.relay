@@ -90,15 +90,17 @@ export function DecisionExplainability({
           </div>
         )}
 
-        <div className="mt-3 rounded-md border border-orange/20 bg-orange/[0.02] px-3 py-2">
-          <p className="text-[10px] font-medium uppercase tracking-[0.1em] text-stone">Recommended:</p>
-          <p className="mt-0.5 text-[12px] text-ink">{recommendation}</p>
-        </div>
       </div>
 
       {/* Expanded details */}
       {expanded && details && details.length > 0 && (
         <div className="border-t border-line/60 px-4 py-3">
+          {recommendation && (
+            <div className="mb-3 rounded-md border border-orange/20 bg-orange/[0.02] px-3 py-2">
+              <p className="text-[10px] font-medium uppercase tracking-[0.1em] text-stone">Recommended:</p>
+              <p className="mt-0.5 text-[12px] text-ink">{recommendation}</p>
+            </div>
+          )}
           <p className="text-[10px] font-medium uppercase tracking-[0.1em] text-stone">Full scoring details</p>
           <div className="mt-2 space-y-1">
             {details.map((d, i) => (
