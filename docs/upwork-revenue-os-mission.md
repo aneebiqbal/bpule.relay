@@ -3,7 +3,8 @@
 Branch: `mission/upwork-revenue-os` (isolated worktree `/private/tmp/upwork-revenue-os`).
 The core OS was merged to `main` in `2880fb9b`; this branch carries the completion
 pass on top and is merged with current `main` (`4af44e11`) so the pull request
-contains only the completion work. Pushed head: `b25f4337`.
+contains only the completion work. The pushed branch tip is the final SHA
+(`git rev-parse origin/mission/upwork-revenue-os`).
 
 ## What shipped
 
