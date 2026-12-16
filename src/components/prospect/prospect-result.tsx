@@ -541,6 +541,8 @@ function SenderMatch({
         ranking.profileMatch - active.profileMatch >= ROUTING_MISMATCH_DELTA,
     ) ?? null
   const delta = stronger && active ? stronger.profileMatch - active.profileMatch : 0
+  // A list of 0% matches is not a comparison — it is noise. Hide it and say why.
+  const comparable = rankings.some((ranking) => ranking.profileMatch > 0)
   const bestName = active?.name ?? best?.name ?? result.bestSender?.label ?? null
   // The SELECTED sender is what the lead will be generated as. Ranking #1 is
   // only a recommendation — showing it as "Sending as" told the rep the wrong
@@ -614,7 +616,7 @@ function SenderMatch({
         </div>
       )}
 
-      {visible.length > 1 && (
+      {comparable && visible.length > 1 && (
         <ul className="mt-2 space-y-1">
           {visible.map((ranking, index) => (
             <li key={ranking.senderId}>
@@ -629,7 +631,13 @@ function SenderMatch({
         </ul>
       )}
 
-      {others.length > 0 && (
+      {!comparable && rankings.length > 1 && (
+        <p className="mt-1.5 text-[11px] text-stone">
+          No profile has a scored match on record, so there is no ranking to compare yet.
+        </p>
+      )}
+
+      {comparable && others.length > 0 && (
         <div className="mt-1">
           <button
             type="button"
