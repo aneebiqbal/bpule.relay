@@ -12,6 +12,22 @@ Ownership: this workstream owns `scripts/release/**`,
 `src/lib/ai/**`, `src/lib/ui/**`, `src/lib/supabase/**`, `next.config.ts`. Changes
 in other owners' files are listed as **integration notes** with the exact edit.
 
+## Release closure — 2026-12-17 (`9af26d62`)
+
+| Workstream | State | Evidence |
+|---|---|---|
+| Commercial intelligence (A) | **Done.** `/reports/business` composes contracts, channel acquisition, Upwork + cross-channel progression, employee contribution, AI spend (coverage-basis labelled), confirmed Connects, dossier conversion and period comparison; company goal configurable in Settings and shown as collected-vs-goal progress. | `tests/business-performance.test.ts`; browser shots in `qa-artifacts/relay-release-shots/` |
+| Backup reliability evidence (B) | **Corrected, not executed.** Authorization request now states the verified facts: PG 16.16, `archive_mode=off`, host-local daily 03:17 dump (14-day retention), existing PITR scripts, real PG16.16 rehearsal proof. WAL archiving/offsite/restart remain owner actions. | `docs/RELAY_BACKUP_AUTHORIZATION_REQUEST.md`; diagnostic run `48648616026` |
+| Coaching lifecycle (C) | **Done.** Rep correction submission, manager verification event, append-only history with actor attribution, rep-visible manager feedback. | `supabase/migrations/20261230000000_training_correction_lifecycle.sql`; `tests/training-correction-lifecycle.test.ts` |
+| Onboarding journey (C) | **Done.** DB-persisted employee and Upwork-profile journeys that link the canonical authorities and preserve incomplete setup. | `/onboarding-journey`; `tests/onboarding-journey.test.ts` |
+| Settings / Studio (D) | **Done.** Settings group navigation + revenue-goal control with validation/save feedback; Studio review queue, research record and recorded-outcome capture. | `/settings#revenue-goal`, `/content/review`, `/content/research` |
+
+**External blocker.** Deployment requires a GitHub admin to dispatch **Deploy
+Relay** (gate `confirm_production_release == "I APPROVE"`) and the VPS SSH
+secrets; this session has repository write access but not admin dispatch
+rights. Production verification at `relay.bpulse.dev` is therefore pending the
+owner's authorized deployment.
+
 ## Priority
 
 | # | Item | Priority | Owner auth | Unattended |
