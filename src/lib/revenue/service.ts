@@ -478,7 +478,7 @@ export async function revenueSummary(
 
   let query = client
     .from(TABLE)
-    .select('lead_id, owner_rep_id, acquisition_source, status, budget_earned, budget_currency, invoiced_amount, invoiced_currency, collected_amount, collected_currency, recorded_at, created_at')
+    .select('lead_id, upwork_job_id, owner_rep_id, acquisition_source, status, budget_earned, budget_currency, invoiced_amount, invoiced_currency, collected_amount, collected_currency, recorded_at, created_at')
     .eq('organization_id', orgId)
     .limit(5000)
   if (filter?.repIds) query = query.in('owner_rep_id', filter.repIds)
@@ -499,7 +499,10 @@ export async function revenueSummary(
   let overContractCount = 0
 
   for (const row of (data ?? []) as Row[]) {
-    if (row.lead_id == null) continue
+    // A lead-linked contract is the canonical record. An Upwork-attributed
+    // contract has no lead but carries the unique upwork_job_id link; any other
+    // lead-less row is not revenue and stays excluded.
+    if (row.lead_id == null && row.upwork_job_id == null) continue
     const recorded = (row.recorded_at as string | null) ?? (row.created_at as string | null)
     if (since && (!recorded || Date.parse(recorded) < Date.parse(since))) continue
     if (until && (!recorded || Date.parse(recorded) > Date.parse(until))) continue
