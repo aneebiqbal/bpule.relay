@@ -1,9 +1,10 @@
 # Relay Ultra — completion matrix
 
-Baseline (application code): `main` `482c989e` (2026-12-16).
-Production `https://relay.bpulse.dev` — **`482c989ed708ff56946ff4e097a0fe98206019b1`**
-from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-16T15:53:36Z`).
-Deploy Relay run `49838017250` completed successfully.
+Baseline (application code): `main` `2aa72161` (2026-12-16).
+Production `https://relay.bpulse.dev` — **`74e0f3c9974ca4fd9420c9ef8adfe7e08f12bedf`**
+from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-16T18:06:58Z`).
+Deploy Relay run `49867012110` completed successfully. Production carries the
+`2aa72161` application code plus the completion-matrix documentation.
 
 Local acceptance environment: disposable `relay_staging_local` schema +
 `relay_local_mac` dev database, canonical live fixtures
@@ -94,7 +95,7 @@ The authenticated app now shares one material language:
 - `tsc --noEmit` clean; changed files lint **0 errors**; `next build` succeeded.
 - Targeted regressions: 68 + 122 + 64 + 50 tests pass across the rep surface,
   inbox, sender identity, lead detail, prospect, job quality, admin and reports.
-- Production `482c989e` live; `/`, `/login`, `/pricing`, `/docs` 200 and the
+- Production `74e0f3c9` live; `/`, `/login`, `/pricing`, `/docs` 200 and the
   authenticated routes redirect to login when signed out.
 
 ## Batch 3 — commercial intelligence (this cycle)
