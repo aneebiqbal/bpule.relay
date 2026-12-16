@@ -24,6 +24,9 @@ export default function CaptureJobPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<CaptureResponse | null>(null)
+  // The score is a statement about extracted job data, so it is gated on the
+  // extraction lifecycle: RAW paste never shows a score (BUG-007).
+  const [analysisState, setAnalysisState] = useState<'RAW' | 'EXTRACTING' | 'ANALYZED' | 'FAILED'>('RAW')
 
   async function submit(event?: FormEvent) {
     event?.preventDefault()
@@ -35,6 +38,7 @@ export default function CaptureJobPage() {
     setLoading(true)
     setError(null)
     setResult(null)
+    setAnalysisState('EXTRACTING')
     try {
       const res = await fetch('/api/upwork-os/capture', {
         method: 'POST',
@@ -44,8 +48,10 @@ export default function CaptureJobPage() {
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Capture failed.')
       setResult(data as CaptureResponse)
+      setAnalysisState('ANALYZED')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Capture failed.')
+      setAnalysisState('FAILED')
     } finally {
       setLoading(false)
     }
@@ -124,7 +130,7 @@ export default function CaptureJobPage() {
         </div>
       </form>
 
-      {result ? (
+      {analysisState === 'ANALYZED' && result ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             {result.duplicate ? (
