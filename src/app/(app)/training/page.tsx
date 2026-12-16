@@ -13,6 +13,7 @@ import {
 } from '@/lib/training/curriculum-service'
 import { curriculumWithProgress, listTrainingProgress } from '@/lib/training/service'
 import { TrainingWorkspace } from '@/components/training/training-workspace'
+import { RequiredCorrections } from '@/components/training/required-corrections'
 import { PageHeader } from '@/components/ui/page-header'
 
 export const dynamic = 'force-dynamic'
@@ -23,9 +24,19 @@ export default async function TrainingPage() {
   if (!auth) redirect('/login')
 
   const client = await createServerSupabase()
-  const [published, progress] = await Promise.all([
+  const [published, progress, corrections] = await Promise.all([
     getPublishedCurriculum(client, auth.orgId),
     listTrainingProgress(client, auth.orgId, auth.repId),
+    client
+      .from('assigned_tasks')
+      .select('id, title, description, due_at, lead_id, status')
+      .eq('organization_id', auth.orgId)
+      .eq('assignee_rep_id', auth.repId)
+      .eq('kind', 'REVIEW')
+      .in('status', ['OPEN', 'IN_PROGRESS', 'WAITING'])
+      .order('due_at', { ascending: true, nullsFirst: false })
+      .limit(20)
+      .then((res) => (res.error ? [] : (res.data ?? []))),
   ])
   // A fresh org before the seed falls back to the approved static program.
   const days = published ? toTrainingDays(published) : [...TRAINING_CURRICULUM]
@@ -42,6 +53,15 @@ export default async function TrainingPage() {
             {published ? trainingCurriculumStamp(published.key, published.version) : TRAINING_CURRICULUM_VERSION}
           </span>
         }
+      />
+      <RequiredCorrections
+        items={corrections.map((row) => ({
+          id: String(row.id),
+          title: String(row.title),
+          description: (row.description as string | null) ?? null,
+          dueAt: (row.due_at as string | null) ?? null,
+          leadId: (row.lead_id as string | null) ?? null,
+        }))}
       />
       <TrainingWorkspace
         version={published ? trainingCurriculumStamp(published.key, published.version) : TRAINING_CURRICULUM_VERSION}
