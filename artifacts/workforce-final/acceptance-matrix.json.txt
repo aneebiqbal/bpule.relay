@@ -1,0 +1,92 @@
+[final] work-setup 200 ok=true
+[final] recorded 12/12
+MATRIX {
+ "canonicalLane": {
+  "expected": "30/12/18",
+  "actual": "30/12/18",
+  "pass": true
+ },
+ "canonicalContribution": {
+  "expected": "Ibtihaj 12",
+  "actual": "[{\"repId\":\"aaaaaaaa-0000-0000-0000-000000000003\",\"completedCount\":12}]",
+  "pass": true
+ },
+ "repToday": {
+  "expected": "12/30, 18 remaining",
+  "actual": "12/30, 18 remaining",
+  "pass": true
+ },
+ "contributingRecords": {
+  "expected": "12 unique source ids",
+  "actual": "12 ids, completed=12, target=30",
+  "pass": true
+ },
+ "surfaces": {
+  "team": {
+   "expected": "email 12/30 + 18 remaining",
+   "actual": {
+    "email12of30": true,
+    "email18remaining": true,
+    "frac": true,
+    "remaining": true
+   },
+   "pass": true
+  },
+  "repDashboard": {
+   "expected": "email 12/30 + 18 remaining",
+   "actual": {
+    "email12of30": true,
+    "email18remaining": true,
+    "frac": true,
+    "remaining": true
+   },
+   "pass": true
+  },
+  "employee360": {
+   "expected": "email 12/30 + 18 remaining",
+   "actual": {
+    "email12of30": true,
+    "email18remaining": true,
+    "frac": true,
+    "remaining": true
+   },
+   "pass": true
+  },
+  "employee360Overview": {
+   "expected": "email 12/30 + 18 remaining",
+   "actual": {
+    "email12of30": false,
+    "email18remaining": false,
+    "frac": true,
+    "remaining": true
+   },
+   "pass": false
+  },
+  "profile360": {
+   "expected": "email 12/30 + 18 remaining",
+   "actual": {
+    "email12of30": true,
+    "email18remaining": true,
+    "frac": true,
+    "remaining": true
+   },
+   "pass": true
+  },
+  "performance": {
+   "expected": "email 12/30 + 18 remaining",
+   "actual": {
+    "email12of30": true,
+    "email18remaining": true,
+    "frac": true,
+    "remaining": true
+   },
+   "pass": true
+  }
+ },
+ "reloadPersists": {
+  "expected": true,
+  "actual": true,
+  "pass": true
+ }
+}
+VERDICT PASS
