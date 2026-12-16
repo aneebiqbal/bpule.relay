@@ -18,7 +18,7 @@ interface Policy {
  */
 export function PolicyPanel({ canEdit }: { canEdit: boolean }) {
   const [policy, setPolicy] = useState<Policy | null>(null)
-  const [fresh, setFresh] = useState({ enabled: true, freshMinutes: 10, priorityMinutes: 25, dailyBudget: '', monthlyBudget: '' })
+  const [fresh, setFresh] = useState({ enabled: true, freshMinutes: 10, priorityMinutes: 25, dailyBudget: '', weeklyBudget: '', monthlyBudget: '', warningPercent: '', approvalThreshold: '' })
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -36,7 +36,10 @@ export function PolicyPanel({ canEdit }: { canEdit: boolean }) {
           freshMinutes: data.policy.freshMinutes,
           priorityMinutes: data.policy.priorityMinutes,
           dailyBudget: data.policy.dailyBudget?.toString() ?? '',
+          weeklyBudget: data.policy.weeklyBudget?.toString() ?? '',
           monthlyBudget: data.policy.monthlyBudget?.toString() ?? '',
+          warningPercent: data.policy.warningPercent?.toString() ?? '',
+          approvalThreshold: data.policy.approvalThreshold?.toString() ?? '',
         })
       } catch {
         // Policy is a convenience; a load failure must not block the page.
@@ -58,7 +61,10 @@ export function PolicyPanel({ canEdit }: { canEdit: boolean }) {
           freshnessFreshMinutes: Number(fresh.freshMinutes),
           freshnessPriorityMinutes: Number(fresh.priorityMinutes),
           connectsDailyBudget: fresh.dailyBudget === '' ? null : Number(fresh.dailyBudget),
+          connectsWeeklyBudget: fresh.weeklyBudget === '' ? null : Number(fresh.weeklyBudget),
           connectsMonthlyBudget: fresh.monthlyBudget === '' ? null : Number(fresh.monthlyBudget),
+          connectsWarningPercent: fresh.warningPercent === '' ? null : Number(fresh.warningPercent),
+          connectsApprovalThreshold: fresh.approvalThreshold === '' ? null : Number(fresh.approvalThreshold),
         }),
       })
       const data = await res.json()
@@ -92,7 +98,10 @@ export function PolicyPanel({ canEdit }: { canEdit: boolean }) {
             <NumberField label="Fresh minutes" value={fresh.freshMinutes} onChange={(value) => setFresh({ ...fresh, freshMinutes: Number(value) || 0 })} />
             <NumberField label="Priority minutes" value={fresh.priorityMinutes} onChange={(value) => setFresh({ ...fresh, priorityMinutes: Number(value) || 0 })} />
             <NumberField label="Daily Connects budget" value={fresh.dailyBudget} onChange={(value) => setFresh({ ...fresh, dailyBudget: value })} />
+            <NumberField label="Weekly Connects budget" value={fresh.weeklyBudget} onChange={(value) => setFresh({ ...fresh, weeklyBudget: value })} />
             <NumberField label="Monthly Connects budget" value={fresh.monthlyBudget} onChange={(value) => setFresh({ ...fresh, monthlyBudget: value })} />
+            <NumberField label="Warning %" value={fresh.warningPercent} onChange={(value) => setFresh({ ...fresh, warningPercent: value })} />
+            <NumberField label="Approval threshold" value={fresh.approvalThreshold} onChange={(value) => setFresh({ ...fresh, approvalThreshold: value })} />
           </div>
           <div className="flex items-center gap-3">
             <button

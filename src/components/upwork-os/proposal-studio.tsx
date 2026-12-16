@@ -90,6 +90,9 @@ export function ProposalStudio(props: Props) {
   )
   const [profileId, setProfileId] = useState(props.bestProfileId ?? props.profileOptions[0]?.profileId ?? '')
   const [variantId, setVariantId] = useState('')
+  const [agencyAuthorized, setAgencyAuthorized] = useState(false)
+  const [agencyName, setAgencyName] = useState('')
+  const [deliveryProfileId, setDeliveryProfileId] = useState('')
   const [approach, setApproach] = useState('concise')
   const [instruction, setInstruction] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -264,7 +267,13 @@ export function ProposalStudio(props: Props) {
               applicationId: data.application?.id ?? null,
               profileId: profileId || null,
               profileVariantId: variantId || null,
+              proposalVersionId: data.application?.proposalVersionId ?? null,
+              proposalApproach: approach,
               connectsSpent: spent,
+              applicantProfileId: profileId || null,
+              agencyAuthorized,
+              agencyName: agencyName || null,
+              deliveryProfileId: deliveryProfileId || null,
             }),
           })
         } catch {
@@ -569,6 +578,47 @@ export function ProposalStudio(props: Props) {
                   <ScoreBar label="Evidence confidence" value={Math.round((selectedCandidate?.confidence ?? 0) * 100)} hint="%" />
                 </div>
               </div>
+            </div>
+          </section>
+
+          <section className="rounded-2xl bg-ops-surface p-1.5 ring-1 ring-ops-line">
+            <div className="rounded-[calc(1rem-0.375rem)] bg-ops-surface-2 p-4">
+              <h2 className="text-[12px] font-medium text-ops-ink">Attribution</h2>
+              <p className="mt-1 text-[11px] text-ops-stone">Record who actually applies and who delivers. Never impersonate another freelancer or share an account.</p>
+              <label className="mt-3 flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={agencyAuthorized}
+                  onChange={(e) => setAgencyAuthorized(e.target.checked)}
+                  className="size-4 accent-ops-ink"
+                />
+                <span className="text-[12px] text-ops-ink">Authorized agency submission</span>
+              </label>
+              {agencyAuthorized && (
+                <label className="mt-2 block">
+                  <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-ops-stone">Agency name</span>
+                  <input
+                    value={agencyName}
+                    onChange={(e) => setAgencyName(e.target.value)}
+                    placeholder="The authorized agency name"
+                    className="mt-1 w-full rounded-xl bg-ops-surface px-3 py-2 text-[12px] text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt"
+                  />
+                </label>
+              )}
+              <label className="mt-3 block">
+                <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-ops-stone">Assigned delivery professional (optional)</span>
+                <select
+                  value={deliveryProfileId}
+                  onChange={(e) => setDeliveryProfileId(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl bg-ops-surface px-3 py-2 text-[12px] text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt"
+                >
+                  <option value="">The applicant</option>
+                  {props.profileOptions.filter((option) => option.profileId !== profileId).map((option) => (
+                    <option key={option.profileId} value={option.profileId}>{option.name}</option>
+                  ))}
+                </select>
+              </label>
+              <p className="mt-2 text-[11px] text-ops-graphite">Individual experience stays attributed to the person; company capabilities stay labelled as company capabilities.</p>
             </div>
           </section>
 

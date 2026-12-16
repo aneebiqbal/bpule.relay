@@ -16,11 +16,13 @@ import type {
   CaptureVersion,
   CommercialOutcome,
   ConnectsBudgetPolicy,
+  ConnectsException,
   ConversationContext,
   Freshness,
   FreshnessPolicy,
   OrgMatchReport,
   OrgPolicy,
+  ProfileBudget,
   RepAction,
   SubmissionProfile,
 } from './types'
@@ -32,6 +34,8 @@ import { buildActionQueue, type ActionQueueInput } from './action-queue'
 import { summarizeConnects, type ConnectsApplication, type ConnectsLedgerRow } from './connects'
 import type { DemandSummary } from './market'
 import { isRelevantJob } from './relevance'
+import { analyzeApplications, compareProfileVariants, type LearningApplication } from './learning'
+import { isLearningCategory, recordCommunicationPreference } from '@/lib/relay/learning'
 
 // ── Row shapes ───────────────────────────────────────────────────────────────
 
@@ -149,7 +153,7 @@ export async function loadOrgPolicy(store: ScoutStore, organizationId: string): 
   const result = await store
     .getSupabaseClient()
     .from('upwork_os_org_policy')
-    .select('freshness_enabled, freshness_fresh_minutes, freshness_priority_minutes, connects_daily_budget, connects_monthly_budget')
+    .select('freshness_enabled, freshness_fresh_minutes, freshness_priority_minutes, connects_daily_budget, connects_weekly_budget, connects_monthly_budget, connects_warning_percent, connects_approval_threshold')
     .eq('organization_id', organizationId)
     .maybeSingle()
   const row = one<{
@@ -157,14 +161,20 @@ export async function loadOrgPolicy(store: ScoutStore, organizationId: string): 
     freshness_fresh_minutes: number
     freshness_priority_minutes: number
     connects_daily_budget: number | null
+    connects_weekly_budget: number | null
     connects_monthly_budget: number | null
+    connects_warning_percent: number | null
+    connects_approval_threshold: number | null
   }>(result as never)
   return {
     ...normalizePolicy(row
       ? { enabled: row.freshness_enabled, freshMinutes: row.freshness_fresh_minutes, priorityMinutes: row.freshness_priority_minutes }
       : DEFAULT_FRESHNESS_POLICY),
     dailyBudget: row?.connects_daily_budget ?? null,
+    weeklyBudget: row?.connects_weekly_budget ?? null,
     monthlyBudget: row?.connects_monthly_budget ?? null,
+    warningPercent: row?.connects_warning_percent ?? null,
+    approvalThreshold: row?.connects_approval_threshold ?? null,
   }
 }
 
@@ -179,7 +189,10 @@ export async function saveOrgPolicy(store: ScoutStore, organizationId: string, p
       freshness_fresh_minutes: normalized.freshMinutes,
       freshness_priority_minutes: normalized.priorityMinutes,
       connects_daily_budget: policy.dailyBudget ?? null,
+      connects_weekly_budget: policy.weeklyBudget ?? null,
       connects_monthly_budget: policy.monthlyBudget ?? null,
+      connects_warning_percent: policy.warningPercent ?? null,
+      connects_approval_threshold: policy.approvalThreshold ?? null,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'organization_id' })
   if (result.error) throw new Error(result.error.message)
@@ -188,13 +201,95 @@ export async function saveOrgPolicy(store: ScoutStore, organizationId: string, p
 /** Warn when confirmed spend has crossed a configured internal budget. */
 export function connectsBudgetWarnings(spend: number, budget: ConnectsBudgetPolicy): string[] {
   const warnings: string[] = []
-  if (budget.dailyBudget != null && spend > budget.dailyBudget) {
-    warnings.push(`Confirmed Connects spend ${spend} is over the internal daily budget of ${budget.dailyBudget}.`)
+  const limits: Array<[string, number | null]> = [
+    ['daily', budget.dailyBudget],
+    ['weekly', budget.weeklyBudget],
+    ['monthly', budget.monthlyBudget],
+  ]
+  for (const [label, limit] of limits) {
+    if (limit == null) continue
+    const percent = limit > 0 ? Math.round((spend / limit) * 100) : 0
+    if (spend > limit) {
+      warnings.push(`Confirmed Connects spend ${spend} is over the internal ${label} budget of ${limit} (${percent}%).`)
+    } else if (budget.warningPercent != null && percent >= budget.warningPercent) {
+      warnings.push(`Confirmed Connects spend ${spend} is at ${percent}% of the internal ${label} budget of ${limit} (warning threshold ${budget.warningPercent}%).`)
+    }
   }
-  if (budget.monthlyBudget != null && spend > budget.monthlyBudget) {
-    warnings.push(`Confirmed Connects spend ${spend} is over the internal monthly budget of ${budget.monthlyBudget}.`)
+  if (budget.approvalThreshold != null && spend > budget.approvalThreshold) {
+    warnings.push(`Confirmed Connects spend ${spend} is over the approval threshold of ${budget.approvalThreshold}; an authorized exception is required.`)
   }
   return warnings
+}
+
+// ── Profile Connects budgets and authorized exceptions ──────────────────────
+
+export async function loadProfileBudgets(store: ScoutStore, organizationId: string): Promise<ProfileBudget[]> {
+  const result = await store
+    .getSupabaseClient()
+    .from('upwork_os_profile_budgets')
+    .select('profile_id, daily_budget, weekly_budget, monthly_budget')
+    .eq('organization_id', organizationId)
+  return rows<{ profile_id: string; daily_budget: number | null; weekly_budget: number | null; monthly_budget: number | null }>(result as never)
+    .map((row) => ({ profileId: row.profile_id, dailyBudget: row.daily_budget, weeklyBudget: row.weekly_budget, monthlyBudget: row.monthly_budget }))
+}
+
+export async function saveProfileBudget(
+  store: ScoutStore,
+  organizationId: string,
+  input: { profileId: string; dailyBudget?: number | null; weeklyBudget?: number | null; monthlyBudget?: number | null },
+): Promise<void> {
+  const result = await store
+    .getSupabaseClient()
+    .from('upwork_os_profile_budgets')
+    .upsert({
+      profile_id: input.profileId,
+      organization_id: organizationId,
+      daily_budget: input.dailyBudget ?? null,
+      weekly_budget: input.weeklyBudget ?? null,
+      monthly_budget: input.monthlyBudget ?? null,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'profile_id' })
+  if (result.error) throw new Error(result.error.message)
+}
+
+export async function listConnectsExceptions(store: ScoutStore, organizationId: string): Promise<ConnectsException[]> {
+  const result = await store
+    .getSupabaseClient()
+    .from('upwork_os_connects_exceptions')
+    .select('*')
+    .eq('organization_id', organizationId)
+    .order('created_at', { ascending: false })
+    .limit(100)
+  return rows<Record<string, unknown>>(result as never).map((row) => ({
+    id: row.id as string,
+    profileId: (row.profile_id as string) ?? null,
+    repId: (row.rep_id as string) ?? null,
+    reason: (row.reason as string) ?? '',
+    amount: (row.amount as number) ?? null,
+    approvedBy: (row.approved_by as string) ?? null,
+    expiresAt: (row.expires_at as string) ?? null,
+    createdAt: (row.created_at as string) ?? new Date().toISOString(),
+  }))
+}
+
+export async function recordConnectsException(
+  store: ScoutStore,
+  organizationId: string,
+  input: { profileId?: string | null; repId?: string | null; reason: string; amount?: number | null; approvedBy?: string | null; expiresAt?: string | null },
+): Promise<void> {
+  const result = await store
+    .getSupabaseClient()
+    .from('upwork_os_connects_exceptions')
+    .insert({
+      organization_id: organizationId,
+      profile_id: input.profileId ?? null,
+      rep_id: input.repId ?? null,
+      reason: input.reason,
+      amount: input.amount ?? null,
+      approved_by: input.approvedBy ?? null,
+      expires_at: input.expiresAt ?? null,
+    })
+  if (result.error) throw new Error(result.error.message)
 }
 
 // ── Captures ─────────────────────────────────────────────────────────────────
@@ -662,8 +757,16 @@ interface SubmissionProfileRow {
   application_id: string | null
   profile_id: string | null
   profile_variant_id: string | null
+  proposal_version_id: string | null
+  proposal_approach: string | null
   connects_spent: number | null
   submitted_at: string
+  applicant_profile_id: string | null
+  preparer_rep_id: string | null
+  agency_name: string | null
+  agency_authorized: boolean
+  delivery_profile_id: string | null
+  attribution_note: string | null
 }
 
 /**
@@ -674,7 +777,21 @@ interface SubmissionProfileRow {
 export async function recordSubmissionProfile(
   store: ScoutStore,
   organizationId: string,
-  input: { jobId: string; applicationId?: string | null; profileId?: string | null; profileVariantId?: string | null; connectsSpent?: number | null },
+  input: {
+    jobId: string
+    applicationId?: string | null
+    profileId?: string | null
+    profileVariantId?: string | null
+    proposalVersionId?: string | null
+    proposalApproach?: string | null
+    connectsSpent?: number | null
+    applicantProfileId?: string | null
+    preparerRepId?: string | null
+    agencyName?: string | null
+    agencyAuthorized?: boolean
+    deliveryProfileId?: string | null
+    attributionNote?: string | null
+  },
 ): Promise<SubmissionProfile> {
   const client = store.getSupabaseClient()
   if (input.applicationId) {
@@ -693,7 +810,15 @@ export async function recordSubmissionProfile(
       application_id: input.applicationId ?? null,
       profile_id: input.profileId ?? null,
       profile_variant_id: input.profileVariantId ?? null,
+      proposal_version_id: input.proposalVersionId ?? null,
+      proposal_approach: input.proposalApproach ?? null,
       connects_spent: input.connectsSpent ?? null,
+      applicant_profile_id: input.applicantProfileId ?? input.profileId ?? null,
+      preparer_rep_id: input.preparerRepId ?? null,
+      agency_name: input.agencyName ?? null,
+      agency_authorized: input.agencyAuthorized ?? false,
+      delivery_profile_id: input.deliveryProfileId ?? null,
+      attribution_note: input.attributionNote ?? null,
     })
     .select('*')
     .single() as never)
@@ -712,6 +837,314 @@ export async function listSubmissionProfiles(store: ScoutStore, organizationId: 
   return rows<SubmissionProfileRow>(result as never).map(submissionProfile)
 }
 
+// ── Project Catalog preparation ─────────────────────────────────────────────
+
+interface CatalogProjectRow {
+  id: string
+  profile_id: string
+  source_key: string
+  version: number
+  title: string
+  description: string
+  category: string | null
+  skills: unknown[]
+  tags: unknown[]
+  packages: unknown[]
+  client_requirements: unknown[]
+  faqs: unknown[]
+  evidence: unknown[]
+  cover_brief: string | null
+  missing: unknown[]
+  status: string
+  applied_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export async function listCatalogProjects(store: ScoutStore, organizationId: string, profileId?: string) {
+  let query = store
+    .getSupabaseClient()
+    .from('upwork_os_catalog_projects')
+    .select('*')
+    .eq('organization_id', organizationId)
+    .order('created_at', { ascending: false })
+    .limit(200)
+  if (profileId) query = query.eq('profile_id', profileId)
+  return rows<CatalogProjectRow>(await query as never)
+}
+
+export async function saveCatalogProject(
+  store: ScoutStore,
+  organizationId: string,
+  input: {
+    profileId: string
+    sourceKey: string
+    title: string
+    description: string
+    category?: string | null
+    skills?: unknown[]
+    tags?: unknown[]
+    packages?: unknown[]
+    clientRequirements?: unknown[]
+    faqs?: unknown[]
+    evidence?: unknown[]
+    coverBrief?: string | null
+    missing?: unknown[]
+  },
+): Promise<void> {
+  const client = store.getSupabaseClient()
+  const existing = one<{ version: number }>(await client
+    .from('upwork_os_catalog_projects')
+    .select('version')
+    .eq('profile_id', input.profileId)
+    .eq('source_key', input.sourceKey)
+    .order('version', { ascending: false })
+    .limit(1)
+    .maybeSingle() as never)
+  const version = (existing?.version ?? 0) + 1
+  const result = await client.from('upwork_os_catalog_projects').insert({
+    organization_id: organizationId,
+    profile_id: input.profileId,
+    source_key: input.sourceKey,
+    version,
+    title: input.title,
+    description: input.description,
+    category: input.category ?? null,
+    skills: input.skills ?? [],
+    tags: input.tags ?? [],
+    packages: input.packages ?? [],
+    client_requirements: input.clientRequirements ?? [],
+    faqs: input.faqs ?? [],
+    evidence: input.evidence ?? [],
+    cover_brief: input.coverBrief ?? null,
+    missing: input.missing ?? [],
+    status: 'draft',
+  })
+  if (result.error) throw new Error(result.error.message)
+}
+
+export async function decideCatalogProject(
+  store: ScoutStore,
+  organizationId: string,
+  id: string,
+  status: 'draft' | 'in_review' | 'approved',
+): Promise<void> {
+  const result = await store
+    .getSupabaseClient()
+    .from('upwork_os_catalog_projects')
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('organization_id', organizationId)
+  if (result.error) throw new Error(result.error.message)
+}
+
+/** The external apply date is recorded only by a human. */
+export async function markCatalogApplied(store: ScoutStore, organizationId: string, id: string): Promise<void> {
+  const result = await store
+    .getSupabaseClient()
+    .from('upwork_os_catalog_projects')
+    .update({ applied_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('organization_id', organizationId)
+  if (result.error) throw new Error(result.error.message)
+}
+
+// ── Acquisition learning ────────────────────────────────────────────────────
+
+/**
+ * Build the learning report from confirmed applications only. A proposal that
+ * was generated or copied but never submitted is never analysed.
+ */
+export async function loadLearningReport(store: ScoutStore, organizationId: string) {
+  const [jobs, applications, submissionProfiles] = await Promise.all([
+    store.listUpworkJobs({ includeArchived: true, repIds: null }),
+    store.listUpworkApplications({ repIds: [], includeArchived: true }),
+    listSubmissionProfiles(store, organizationId),
+  ])
+  const jobById = new Map(jobs.map((job) => [job.id, job]))
+  const submissionByApplication = new Map(
+    submissionProfiles.filter((row) => row.applicationId).map((row) => [row.applicationId!, row]),
+  )
+  const versionIds = applications.map((app) => app.proposalVersionId).filter((id): id is string => Boolean(id))
+  const versionRows = versionIds.length > 0
+    ? rows<{ id: string; proof_refs: unknown[] }>(await store
+      .getSupabaseClient()
+      .from('upwork_proposal_versions')
+      .select('id, proof_refs')
+      .in('id', versionIds) as never)
+    : []
+  const proofByVersion = new Map(versionRows.map((row) => [row.id, row.proof_refs ?? []]))
+
+  const input: LearningApplication[] = []
+  for (const app of applications) {
+    const job = jobById.get(app.jobId)
+    if (!job) continue
+    const submission = app.id ? submissionByApplication.get(app.id) : null
+    input.push({
+      applicationId: app.id,
+      job,
+      profileId: app.personProfileId,
+      profileName: null,
+      profileVariantId: submission?.profileVariantId ?? null,
+      proposalVersionId: app.proposalVersionId ?? submission?.proposalVersionId ?? null,
+      proposalText: app.proposalText ?? '',
+      approach: submission?.proposalApproach ?? null,
+      proofRefs: app.proposalVersionId ? proofByVersion.get(app.proposalVersionId) ?? [] : [],
+      connectsSpent: app.connectsSpent,
+      submittedAt: app.submittedAt,
+      firstReplyAt: app.firstReplyAt,
+      interviewAt: app.interviewAt,
+      wonAt: app.wonAt,
+      lostAt: app.lostAt,
+      risks: Array.isArray(app.risks) ? app.risks : [],
+    })
+  }
+  return analyzeApplications(input)
+}
+
+interface LearningRecommendationRow {
+  id: string
+  code: string
+  category: string
+  severity: string
+  observed_count: number
+  hypothesis: string
+  recommendation: string
+  evidence: unknown[]
+  status: string
+  created_at: string
+  decided_at: string | null
+  decided_by: string | null
+}
+
+/**
+ * Persist the current findings as PROPOSED recommendations. Idempotent on
+ * (code, category): re-running never stacks duplicates. Existing decisions are
+ * never overwritten.
+ */
+export async function analyzeAndPersistRecommendations(store: ScoutStore, organizationId: string): Promise<number> {
+  const report = await loadLearningReport(store, organizationId)
+  const client = store.getSupabaseClient()
+  let saved = 0
+  for (const finding of report.findings) {
+    const existing = one<{ id: string }>(await client
+      .from('upwork_os_learning_recommendations')
+      .select('id')
+      .eq('organization_id', organizationId)
+      .eq('code', finding.code)
+      .eq('category', finding.category)
+      .maybeSingle() as never)
+    if (existing) continue
+    const insert = await client.from('upwork_os_learning_recommendations').insert({
+      organization_id: organizationId,
+      code: finding.code,
+      category: finding.category,
+      severity: finding.severity,
+      observed_count: finding.observedCount,
+      hypothesis: finding.hypothesis,
+      recommendation: finding.recommendation,
+      evidence: finding.examples,
+      status: 'proposed',
+    })
+    if (insert.error) throw new Error(insert.error.message)
+    saved += 1
+  }
+  return saved
+}
+
+/** Variant-level performance for one profile, for the optimization workspace. */
+export async function loadProfileVariantMetrics(store: ScoutStore, profileId: string) {
+  const [jobs, applications, submissionProfiles] = await Promise.all([
+    store.listUpworkJobs({ includeArchived: true, repIds: null }),
+    store.listUpworkApplications({ repIds: [], includeArchived: true }),
+    listSubmissionProfiles(store, store.organizationId),
+  ])
+  const jobById = new Map(jobs.map((job) => [job.id, job]))
+  const submissionByApplication = new Map(
+    submissionProfiles.filter((row) => row.applicationId).map((row) => [row.applicationId!, row]),
+  )
+  const input: LearningApplication[] = []
+  for (const app of applications) {
+    if (app.personProfileId !== profileId) continue
+    const job = jobById.get(app.jobId)
+    if (!job) continue
+    const submission = app.id ? submissionByApplication.get(app.id) : null
+    input.push({
+      applicationId: app.id,
+      job,
+      profileId: app.personProfileId,
+      profileName: null,
+      profileVariantId: submission?.profileVariantId ?? null,
+      proposalVersionId: app.proposalVersionId ?? submission?.proposalVersionId ?? null,
+      proposalText: app.proposalText ?? '',
+      approach: submission?.proposalApproach ?? null,
+      proofRefs: [],
+      connectsSpent: app.connectsSpent,
+      submittedAt: app.submittedAt,
+      firstReplyAt: app.firstReplyAt,
+      interviewAt: app.interviewAt,
+      wonAt: app.wonAt,
+      lostAt: app.lostAt,
+      risks: Array.isArray(app.risks) ? app.risks : [],
+    })
+  }
+  return compareProfileVariants(input)
+}
+
+export async function listLearningRecommendations(store: ScoutStore, organizationId: string) {
+  const result = await store
+    .getSupabaseClient()
+    .from('upwork_os_learning_recommendations')
+    .select('*')
+    .eq('organization_id', organizationId)
+    .order('created_at', { ascending: false })
+    .limit(100)
+  return rows<LearningRecommendationRow>(result as never)
+}
+
+/**
+ * Human decision on a recommendation. Approval of a writing-related finding
+ * records the advisory preference through the canonical learning authority;
+ * nothing is written silently and no profile fact is changed.
+ */
+export async function decideLearningRecommendation(
+  store: ScoutStore,
+  organizationId: string,
+  recommendationId: string,
+  decision: 'approved' | 'dismissed',
+  authCtx: AuthContext,
+) {
+  const client = store.getSupabaseClient()
+  const existing = one<LearningRecommendationRow>(await client
+    .from('upwork_os_learning_recommendations')
+    .select('*')
+    .eq('id', recommendationId)
+    .eq('organization_id', organizationId)
+    .maybeSingle() as never)
+  if (!existing) throw new Error('Recommendation not found.')
+
+  const updated = one<LearningRecommendationRow>(await client
+    .from('upwork_os_learning_recommendations')
+    .update({
+      status: decision === 'approved' ? 'approved' : 'dismissed',
+      decided_at: new Date().toISOString(),
+      decided_by: authCtx.repId,
+    })
+    .eq('id', recommendationId)
+    .eq('organization_id', organizationId)
+    .select('*')
+    .single() as never)
+
+  if (decision === 'approved' && isLearningCategory(existing.category)) {
+    await recordCommunicationPreference(client, authCtx, {
+      channel: 'upwork',
+      category: existing.category,
+      preference: existing.recommendation,
+    })
+  }
+  return updated
+}
+
 function submissionProfile(row: SubmissionProfileRow): SubmissionProfile {
   return {
     id: row.id,
@@ -719,8 +1152,16 @@ function submissionProfile(row: SubmissionProfileRow): SubmissionProfile {
     applicationId: row.application_id,
     profileId: row.profile_id,
     profileVariantId: row.profile_variant_id,
+    proposalVersionId: row.proposal_version_id,
+    proposalApproach: row.proposal_approach,
     connectsSpent: row.connects_spent,
     submittedAt: row.submitted_at,
+    applicantProfileId: row.applicant_profile_id,
+    preparerRepId: row.preparer_rep_id,
+    agencyName: row.agency_name,
+    agencyAuthorized: row.agency_authorized ?? false,
+    deliveryProfileId: row.delivery_profile_id,
+    attributionNote: row.attribution_note,
   }
 }
 

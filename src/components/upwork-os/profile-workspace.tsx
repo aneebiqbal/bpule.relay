@@ -50,6 +50,19 @@ interface Suggestion {
   missing: string[]
 }
 
+interface VariantMetric {
+  variantId: string | null
+  label: string
+  applications: number
+  replies: number
+  interviews: number
+  wins: number
+  connects: number
+  replyRate: number | null
+  observationDays: number
+  sampleAdequate: boolean
+}
+
 interface Props {
   profileId: string
   profileName: string
@@ -57,9 +70,10 @@ interface Props {
   variants: Variant[]
   suggestions: Suggestion[]
   market: Record<string, Array<{ key: string; count: number }>>
+  variantMetrics: VariantMetric[]
 }
 
-export function ProfileWorkspace({ profileId, profileName, dossier: initial, variants, suggestions, market }: Props) {
+export function ProfileWorkspace({ profileId, profileName, dossier: initial, variants, suggestions, market, variantMetrics }: Props) {
   const [dossier, setDossier] = useState<Dossier>(initial)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -341,6 +355,31 @@ export function ProfileWorkspace({ profileId, profileName, dossier: initial, var
               )}
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className="rounded-2xl bg-ops-surface p-1.5 ring-1 ring-ops-line">
+        <div className="rounded-[calc(1rem-0.375rem)] bg-ops-surface-2 p-4">
+          <h2 className="text-[13px] font-medium text-ops-ink">Performance by profile version</h2>
+          <p className="mt-1 text-[11px] text-ops-stone">Correlated observations, not proof a title caused a change. Job quality, proposal quality and sample size matter.</p>
+          {variantMetrics.length === 0 ? (
+            <p className="mt-3 text-[12px] text-ops-graphite">No confirmed submissions for this profile yet.</p>
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {variantMetrics.map((row) => (
+                <li key={row.label} className="rounded-xl bg-ops-surface px-3.5 py-3 ring-1 ring-ops-line">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-[12px] font-medium text-ops-ink">{row.label}</p>
+                    <span className="text-[11px] text-ops-stone">{row.observationDays}d observed</span>
+                  </div>
+                  <p className="mt-1 text-[12px] text-ops-graphite">
+                    {row.applications} application(s) · {row.replies} replies · {row.interviews} interviews · {row.wins} wins · {row.connects} Connects
+                    {row.sampleAdequate ? ` · ${row.replyRate}% reply rate` : ' · sample too small'}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </section>
 

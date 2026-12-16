@@ -146,6 +146,13 @@ const JSONB_COLUMNS = new Set([
   'upwork_os_conversations.agreed_requirements', 'upwork_os_conversations.unresolved_questions',
   'upwork_os_conversations.promises',
   'upwork_os_outcomes.milestones',
+  // Learning & release pass (mission/upwork-revenue-os).
+  'upwork_os_learning_recommendations.evidence',
+  'upwork_os_catalog_projects.skills', 'upwork_os_catalog_projects.tags',
+  'upwork_os_catalog_projects.packages', 'upwork_os_catalog_projects.client_requirements',
+  'upwork_os_catalog_projects.faqs', 'upwork_os_catalog_projects.evidence',
+  'upwork_os_catalog_projects.missing',
+  'upwork_os_lifecycle_recovery.provenance',
 ])
 
 /** Arrays/objects bound for a jsonb column must be sent as a JSON string. */

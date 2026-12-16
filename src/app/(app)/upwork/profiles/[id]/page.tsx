@@ -1,7 +1,7 @@
 import { redirect, notFound } from 'next/navigation'
 import { createScoutStore } from '@/lib/store'
 import { getAuthContext } from '@/lib/auth/organization'
-import { getDossier, listVariants, loadDemand } from '@/lib/upwork-os/service'
+import { getDossier, listVariants, loadDemand, loadProfileVariantMetrics } from '@/lib/upwork-os/service'
 import { assembleDossier } from '@/lib/upwork-os/dossier'
 import { suggestProfileTitles } from '@/lib/upwork-os/market'
 import { OsNav, OsPageHeader } from '@/components/upwork-os/os-nav'
@@ -19,11 +19,12 @@ export default async function ProfileDetailPage({ params }: { params: Promise<{ 
   const profile = profiles[0]
   if (!profile || profile.organizationId !== auth.orgId) notFound()
 
-  const [evidence, dossierRow, variants, demand] = await Promise.all([
+  const [evidence, dossierRow, variants, demand, variantMetrics] = await Promise.all([
     store.getProfileEvidence(id).catch(() => ({ proofCards: [], proofItems: [] })),
     getDossier(store, id),
     listVariants(store, id),
     loadDemand(store, auth.orgId, 30),
+    loadProfileVariantMetrics(store, id),
   ])
 
   const draft = assembleDossier({
@@ -114,6 +115,18 @@ export default async function ProfileDetailPage({ params }: { params: Promise<{ 
         }))}
         suggestions={suggestions.map((suggestion) => ({ title: suggestion.title, hypothesis: suggestion.hypothesis, demand: suggestion.demand, evidence: suggestion.evidence, missing: suggestion.missing }))}
         market={demand.top}
+        variantMetrics={variantMetrics.map((row) => ({
+          variantId: row.variantId,
+          label: row.label,
+          applications: row.applications,
+          replies: row.replies,
+          interviews: row.interviews,
+          wins: row.wins,
+          connects: row.connects,
+          replyRate: row.replyRate,
+          observationDays: row.observationDays,
+          sampleAdequate: row.sampleAdequate,
+        }))}
       />
     </div>
   )
