@@ -1,11 +1,9 @@
 # Relay Ultra — completion matrix
 
-Baseline (application code): `main` `19173ea7` (2026-12-16).
-Production `https://relay.bpulse.dev` — **`bb26a8efade99ca4e8d78ec7300a37de31faa516`**
-from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-16T12:04:54Z`).
-Deploy Relay run `49791937153` completed successfully after rebasing batch 3 onto
-the merged Upwork Revenue OS mission (`5ae0f5a5`). Production carries the
-`19173ea7` application code plus the matrix documentation.
+Baseline (application code): `main` `11ab550f` (2026-12-16).
+Production `https://relay.bpulse.dev` — **`11ab550ffb64c60b81e1a84fef5c3197fdf5cd9b`**
+from `/api/version` and `/api/deploy-status` (`state: live`, build `2026-12-16T13:33:53Z`).
+Deploy Relay run `49808381748` completed successfully.
 
 Local acceptance environment: disposable `relay_staging_local` schema +
 `relay_local_mac` dev database, canonical live fixtures
@@ -96,7 +94,7 @@ The authenticated app now shares one material language:
 - `tsc --noEmit` clean; changed files lint **0 errors**; `next build` succeeded.
 - Targeted regressions: 68 + 122 + 64 + 50 tests pass across the rep surface,
   inbox, sender identity, lead detail, prospect, job quality, admin and reports.
-- Production `19173ea7` live; `/`, `/login`, `/pricing`, `/docs` 200 and the
+- Production `11ab550f` live; `/`, `/login`, `/pricing`, `/docs` 200 and the
   authenticated routes redirect to login when signed out.
 
 ## Batch 3 — commercial intelligence (this cycle)
