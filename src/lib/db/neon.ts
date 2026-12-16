@@ -134,6 +134,18 @@ const JSONB_COLUMNS = new Set([
   'relay_reconciliation_v51_jobs_backup.screening_questions', 'responsibility_handoffs.plan',
   'responsibility_handoffs.result', 'retention_runs.preview', 'retention_runs.result',
   'upwork_jobs.screening_questions',
+  // Upwork Revenue OS (mission/upwork-revenue-os). Additive; keep in sync with
+  // 20261226000000_upwork_revenue_os.sql.
+  'upwork_os_captures.extracted_fields',
+  'upwork_os_referrals.evidence',
+  'upwork_os_profile_dossiers.skills', 'upwork_os_profile_dossiers.employment',
+  'upwork_os_profile_dossiers.portfolio', 'upwork_os_profile_dossiers.positioning',
+  'upwork_os_profile_dossiers.communication', 'upwork_os_profile_dossiers.sources',
+  'upwork_os_profile_dossiers.missing',
+  'upwork_os_profile_variants.skills',
+  'upwork_os_conversations.agreed_requirements', 'upwork_os_conversations.unresolved_questions',
+  'upwork_os_conversations.promises',
+  'upwork_os_outcomes.milestones',
 ])
 
 /** Arrays/objects bound for a jsonb column must be sent as a JSON string. */
