@@ -536,6 +536,98 @@ export function createFakeSupabase(
         }
         return { data: id, error: null }
       }
+      if (fn === 'transfer_assigned_tasks' && args) {
+        const org = args.p_org
+        const from = typeof args.p_from === 'string' ? args.p_from : null
+        const to = args.p_to
+        const actor = args.p_actor
+        const taskIds = Array.isArray(args.p_task_ids) ? (args.p_task_ids as string[]) : null
+        const businessDate = typeof args.p_business_date === 'string' ? args.p_business_date : null
+        const profileId = typeof args.p_profile_id === 'string' ? args.p_profile_id : null
+        const dryRun = Boolean(args.p_dry_run)
+        const policy = args.p_conflict_policy === 'SKIP' ? 'SKIP' : 'ABORT'
+        const tasks = (state.tables.assigned_tasks ??= [])
+        const active = (state.tables.reps ?? []).some(
+          (row) => row.id === to && row.organization_id === org && row.active,
+        )
+        if (!active) return { data: { status: 'invalid_target', transferred: 0 }, error: null }
+
+        const dueBefore = businessDate ? `${businessDate}T23:59:59.999Z` : null
+        const candidates = tasks.filter((row) =>
+          row.organization_id === org
+          && ['OPEN', 'IN_PROGRESS', 'WAITING'].includes(row.status)
+          && (profileId ? row.profile_id === profileId : from ? row.assignee_rep_id === from : true)
+          && (!taskIds || taskIds.includes(row.id))
+          && (!dueBefore || !row.due_at || String(row.due_at) <= dueBefore))
+
+        const conflicts: Row[] = []
+        const selected: Row[] = []
+        for (const row of candidates) {
+          const clash = row.kind === 'REVIEW' && tasks.some((other) =>
+            other.organization_id === org
+            && other.assignee_rep_id === to
+            && other.kind === 'REVIEW'
+            && ['OPEN', 'IN_PROGRESS'].includes(other.status)
+            && other.title === row.title)
+          if (clash) {
+            conflicts.push({ id: row.id, title: row.title, reason: 'open_review_exists' })
+            if (policy !== 'SKIP') {
+              return { data: { status: 'conflict', conflicts, transferred: 0 }, error: null }
+            }
+            continue
+          }
+          selected.push(row)
+        }
+
+        const shape = (row: Row) => ({
+          id: row.id,
+          title: row.title,
+          status: row.status,
+          kind: row.kind,
+          assignee_rep_id: row.assignee_rep_id,
+          profile_id: row.profile_id ?? null,
+          revenue_identity_id: row.revenue_identity_id ?? null,
+          lead_id: row.lead_id ?? null,
+          due_at: row.due_at ?? null,
+        })
+
+        if (dryRun) {
+          return {
+            data: { status: 'preview', tasks: selected.map(shape), conflicts, count: selected.length, transferred: 0 },
+            error: null,
+          }
+        }
+
+        let transferred = 0
+        for (const row of selected) {
+          const previous = row.assignee_rep_id
+          row.assignee_rep_id = to
+          row.previous_assignee_rep_id = previous
+          row.transfer_requested_by = null
+          row.transfer_requested_to = null
+          row.transfer_reason = null
+          row.updated_at = new Date().toISOString()
+          transferred += 1
+          ;(state.tables.task_events ??= []).push({
+            id: `evt-${state.rpcCalls.length}-${row.id}`,
+            organization_id: org,
+            task_id: row.id,
+            event_type: 'TASK_REASSIGNED',
+            actor_rep_id: actor,
+            metadata: {
+              previous_assignee_rep_id: previous,
+              new_assignee_rep_id: to,
+              reason: profileId ? 'Profile responsibility transfer' : 'Authorized backup transfer',
+              profile_id: profileId,
+              transfer: true,
+            },
+          })
+        }
+        return {
+          data: { status: 'applied', tasks: selected.map(shape), conflicts, count: transferred, transferred },
+          error: null,
+        }
+      }
       return { data: null, error: null }
     },
   }

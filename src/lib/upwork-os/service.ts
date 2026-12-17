@@ -1244,26 +1244,35 @@ export async function recordOutcome(
     revenueInvoiced?: number | null
     revenueCollected?: number | null
     notes?: string | null
+    /** Caller-supplied idempotency key; defaults to `${jobId}:${stage}`. */
+    eventKey?: string | null
   },
 ): Promise<void> {
+  // Stage history stays append-only (offer → negotiation → won/lost), but
+  // replaying the same event must not create a second row.
+  const outcomeEventKey = input.eventKey ?? `${input.jobId}:${input.stage}`
   const result = await store
     .getSupabaseClient()
     .from('upwork_os_outcomes')
-    .insert({
-      organization_id: organizationId,
-      job_id: input.jobId,
-      application_id: input.applicationId ?? null,
-      stage: input.stage,
-      agreed_rate: input.agreedRate ?? null,
-      agreed_currency: input.currency ?? 'USD',
-      agreed_scope: input.agreedScope ?? null,
-      milestones: input.milestones ?? [],
-      confirmed_at: input.stage === 'won' ? new Date().toISOString() : null,
-      revenue_agreed: input.revenueAgreed ?? null,
-      revenue_invoiced: input.revenueInvoiced ?? null,
-      revenue_collected: input.revenueCollected ?? null,
-      notes: input.notes ?? null,
-    })
+    .upsert(
+      {
+        organization_id: organizationId,
+        job_id: input.jobId,
+        application_id: input.applicationId ?? null,
+        stage: input.stage,
+        agreed_rate: input.agreedRate ?? null,
+        agreed_currency: input.currency ?? 'USD',
+        agreed_scope: input.agreedScope ?? null,
+        milestones: input.milestones ?? [],
+        confirmed_at: input.stage === 'won' ? new Date().toISOString() : null,
+        revenue_agreed: input.revenueAgreed ?? null,
+        revenue_invoiced: input.revenueInvoiced ?? null,
+        revenue_collected: input.revenueCollected ?? null,
+        notes: input.notes ?? null,
+        outcome_event_key: outcomeEventKey,
+      },
+      { onConflict: 'organization_id,outcome_event_key', ignoreDuplicates: true },
+    )
   if (result.error) throw new Error(result.error.message)
 }
 
