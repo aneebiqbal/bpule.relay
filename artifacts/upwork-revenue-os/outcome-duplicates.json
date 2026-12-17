@@ -1,0 +1,13 @@
+{
+  "mode": "dry-run",
+  "generatedAt": "2026-12-17T10:51:18.886Z",
+  "organizationId": "11111111-1111-1111-1111-111111111111",
+  "summary": {
+    "outcomes": "4",
+    "jobs": "4",
+    "unkeyed": "0"
+  },
+  "legitimateStageProgressions": [],
+  "accidentalSameStageDuplicates": [],
+  "note": "No row was modified. Same-stage repeats are historical evidence and require owner authorization before any merge."
+}
