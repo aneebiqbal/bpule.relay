@@ -28,6 +28,7 @@ async function reset() {
   const statements = [
     'delete from daily_plan_allocations',
     'delete from daily_target_plans',
+    'delete from task_events',
     'delete from assigned_tasks',
     'delete from messages',
     'delete from conversation_states',
