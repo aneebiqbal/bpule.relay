@@ -1,8 +1,11 @@
 # RELAY V20.2 — consolidated release record
 
-Branch `release/v20-integration` · candidate code SHA `0ff63d07` (this record:
-`ae991a27` + a final SHA pin) · certified `origin/main` `6c243ef4` (unchanged) ·
-production `883f497d` (unchanged).
+Branch `release/v20-integration` · **final certified main SHA `afd53999`** ·
+certified `origin/main` before this release `6c243ef4` · production `883f497d`
+(unchanged — deploy is owner-gated).
+
+CI on `afd53999`: `lint-typecheck-build` success · `test` success ·
+`release-gate` success (`rls-adversarial` skipped — needs Supabase secrets).
 
 This record consolidates the work completed on top of the accepted V20 P0 and
 channel-foundation checkpoints (`38b329e8`, `76a104dd`, `e55cce89`, `603710e4`).
@@ -93,14 +96,23 @@ owner-gated.
 | `tsc --noEmit` | pass |
 | `eslint` (changed files) | 0 errors |
 | `qa:contracts` | 80 pass |
-| Full unit suite | 8202 pass, 70 skipped, 3 failed — **all 3 fail identically at the baseline `603710e4`** (`daily-actions-contracts`, `v142-today-command-center`, `rep-day-surface`; `project.ts:220` reads `profile.channelNames[0]`, untouched here). The heavy `intelligence-v2-benchmark` passes in isolation (21/21). |
+| Full unit suite | **8206 pass, 70 skipped, 0 fail** (the three `project.ts:220` failures are fixed — root cause: `ProfileToday.channelNames` was read unguarded after the V20 channel work added it; the projection now falls back to the canonical `channels` enum, and the three fixtures carry the field) |
+| Live PostgreSQL suite (RLS / atomic transfer / seat authority / contracts) | **234 pass, 17 skipped, 0 fail** |
 | `next build` | pass |
 | Browser A–E | PASS |
 
 ## Final release SHA and owner action
 
-Candidate code SHA: `0ff63d07` (run `git rev-parse 0ff63d07` for the full SHA).
-Deploy the code SHA; the record commit carries this document.
+Candidate code SHA: `afd53999` (full
+`afd53999a061bdcd2ee119222bb1772b5ec36ed7`) — the exact `origin/main` SHA with
+green CI. **Deploy is blocked**: `Deploy Relay` dispatch returns
+`HTTP 403 Must have admin rights to Repository` for the authenticated account
+(`push: false`, `admin: false`). One attempt was made; it was not retried.
+
+Owner action: dispatch `Deploy Relay` on `aneebiqbal/bpule.relay` with
+`release_sha = afd53999a061bdcd2ee119222bb1772b5ec36ed7` and
+`confirm_production_release = I APPROVE`.
+Link: https://github.com/aneebiqbal/bpule.relay/actions/workflows/deploy.yml
 
 Deploy remains owner-gated. `Deploy Relay` requires a human dispatch with
 `confirm_production_release = "I APPROVE"` and the release-gate certification of
