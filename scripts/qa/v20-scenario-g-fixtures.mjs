@@ -20,16 +20,16 @@ if (/aivencloud|relay_prod/i.test(URL)) {
 }
 
 const PASSWORD = 'staging-password-1'
-const ORG = '0g000000-4000-8000-0000-000000000001'
-const ADMIN = '0g000000-4000-8000-0000-000000000004'
-const REP_A = '0g000000-4000-8000-0000-000000000005'
-const REP_B = '0g000000-4000-8000-0000-000000000006'
-const PERSON = '0g000000-4000-8000-0000-000000000011'
-const PROFILE_A = '0g000000-4000-8000-0000-000000000021'
-const PROFILE_B = '0g000000-4000-8000-0000-000000000022'
-const IDENTITY_A = '0g000000-4000-8000-0000-000000000031'
-const IDENTITY_B = '0g000000-4000-8000-0000-000000000032'
-const CHANNEL = '0g000000-4000-8000-0000-000000000041'
+const ORG = '0b000000-4000-8000-0000-000000000001'
+const ADMIN = '0b000000-4000-8000-0000-000000000004'
+const REP_A = '0b000000-4000-8000-0000-000000000005'
+const REP_B = '0b000000-4000-8000-0000-000000000006'
+const PERSON = '0b000000-4000-8000-0000-000000000011'
+const PROFILE_A = '0b000000-4000-8000-0000-000000000021'
+const PROFILE_B = '0b000000-4000-8000-0000-000000000022'
+const IDENTITY_A = '0b000000-4000-8000-0000-000000000031'
+const IDENTITY_B = '0b000000-4000-8000-0000-000000000032'
+const CHANNEL = '0b000000-4000-8000-0000-000000000041'
 
 const db = new pg.Client({ connectionString: URL })
 await db.connect()
@@ -96,9 +96,9 @@ async function provision() {
     )
   }
   for (const [id, person, role] of [
-    ['0g000000-4000-8000-0000-000000000009', ADMIN, 'OWNER'],
-    ['0g000000-4000-8000-0000-00000000000a', REP_A, 'MEMBER'],
-    ['0g000000-4000-8000-0000-00000000000b', REP_B, 'MEMBER'],
+    ['0b000000-4000-8000-0000-000000000009', ADMIN, 'OWNER'],
+    ['0b000000-4000-8000-0000-00000000000a', REP_A, 'MEMBER'],
+    ['0b000000-4000-8000-0000-00000000000b', REP_B, 'MEMBER'],
   ]) {
     await db.query(
       `insert into organization_roles (id, organization_id, person_id, role, granted_by)
@@ -107,29 +107,27 @@ async function provision() {
       [id, ORG, person, role],
     )
   }
-  await db.query(
-    `insert into voice_profiles (id, rep_id, organization_id, style_card, sample_source, calibrated_at)
-     values ($1, $2, $3, '{}', 'quiz', now()) on conflict (rep_id) do nothing`,
-    ['0g000000-4000-8000-0000-000000000008', REP_A, ORG],
-  )
-  await db.query(
-    `insert into voice_profiles (id, rep_id, organization_id, style_card, sample_source, calibrated_at)
-     values ($1, $2, $3, '{}', 'quiz', now()) on conflict (rep_id) do nothing`,
-    ['0g000000-4000-8000-0000-000000000018', REP_B, ORG],
-  )
-
-  await db.query(
-    `insert into profiles (id, platform, label, organization_id, person_id, display_name, full_name, readiness)
-     values ($1, 'linkedin', 'Template Person', $2, null, 'Template Person', 'Template Person', 'ready')
-     on conflict (id) do update set display_name = excluded.display_name, person_id = null`,
-    [PERSON, ORG],
-  )
+  // The shell requires a voice profile for every signed-in rep; without one the
+  // layout redirects to /onboarding and no admin surface is reachable.
+  for (const [id, rep] of [
+    ['0b000000-4000-8000-0000-000000000008', REP_A],
+    ['0b000000-4000-8000-0000-000000000018', REP_B],
+    ['0b000000-4000-8000-0000-000000000019', ADMIN],
+  ]) {
+    await db.query(
+      `insert into voice_profiles (id, rep_id, organization_id, style_card, sample_source, calibrated_at)
+       values ($1, $2, $3, '{}', 'quiz', now()) on conflict (rep_id) do nothing`,
+      [id, rep, ORG],
+    )
+  }
+  // Two distinct people: the V20 unique key is one active identity per
+  // (person, channel), so a shared person could not hold the same channel twice.
   for (const [profileId, label] of [[PROFILE_A, 'Template Person · A'], [PROFILE_B, 'Template Person · B']]) {
     await db.query(
       `insert into profiles (id, platform, label, organization_id, person_id, display_name, full_name, readiness)
-       values ($1, 'linkedin', $2, $3, $4, $2, $2, 'ready')
-       on conflict (id) do update set person_id = excluded.person_id, display_name = excluded.display_name`,
-      [profileId, label, ORG, PERSON],
+       values ($1, 'linkedin', $2, $3, null, $2, $2, 'ready')
+       on conflict (id) do update set person_id = null, display_name = excluded.display_name`,
+      [profileId, label, ORG],
     )
   }
 

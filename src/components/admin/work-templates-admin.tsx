@@ -51,9 +51,10 @@ interface CatalogChannel {
 }
 
 interface CatalogActivity {
+  channelId: string
   key: string
   label: string
-  evidence_policy: string
+  evidencePolicy: string
   targetable: boolean
 }
 
@@ -103,7 +104,8 @@ export function WorkTemplatesAdmin() {
     for (const channel of setup?.catalog.channels ?? []) {
       map.set(
         channel.id,
-        (setup?.catalog.definitions ?? []).filter((definition) => (definition as CatalogActivity & { channel_id?: string }).channel_id === channel.id),
+        // The catalog payload is camelCase (`channelId`), not the DB column name.
+        (setup?.catalog.definitions ?? []).filter((definition) => definition.channelId === channel.id),
       )
     }
     return map
@@ -295,7 +297,7 @@ function TemplateEditor({
         </div>
         <div>
           <label className={labelClass}>Channel</label>
-          <select className={inputClass} value={channelId} onChange={(event) => setChannelId(event.target.value)}>
+          <select aria-label="Channel" className={inputClass} value={channelId} onChange={(event) => setChannelId(event.target.value)}>
             <option value="">No default channel</option>
             {channels.map((channel) => (
               <option key={channel.id} value={channel.id}>{channel.name}</option>
@@ -320,12 +322,13 @@ function TemplateEditor({
               <div key={index} className="rounded-lg border border-line bg-bone p-2.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <select
+                    aria-label={`Activity for lane ${index + 1}`}
                     className={inputClass}
                     value={lane.activityKey}
                     onChange={(event) => {
                       const key = event.target.value
                       const definition = activities.find((item) => item.key === key)
-                      updateLane(index, { activityKey: key, evidencePolicy: definition?.evidence_policy ?? lane.evidencePolicy })
+                      updateLane(index, { activityKey: key, evidencePolicy: definition?.evidencePolicy ?? lane.evidencePolicy })
                     }}
                   >
                     <option value="">Choose an activity</option>
@@ -341,6 +344,7 @@ function TemplateEditor({
                     onChange={(event) => updateLane(index, { targetCount: Number(event.target.value) })}
                   />
                   <select
+                    aria-label={`Recurrence for lane ${index + 1}`}
                     className={`${inputClass} w-32`}
                     value={lane.recurrence}
                     onChange={(event) => updateLane(index, { recurrence: event.target.value as Lane['recurrence'] })}
@@ -350,6 +354,7 @@ function TemplateEditor({
                     <option value="WEEKDAYS">Weekdays</option>
                   </select>
                   <select
+                    aria-label={`Review policy for lane ${index + 1}`}
                     className={`${inputClass} w-32`}
                     value={lane.reviewPolicy ?? 'none'}
                     onChange={(event) => updateLane(index, { reviewPolicy: event.target.value as Lane['reviewPolicy'] })}
@@ -436,6 +441,7 @@ function ApplyDialog({
                   {selected[identity.identityId] && (
                     <span className="mt-1.5 flex flex-wrap gap-1.5">
                       <select
+                        aria-label={`Primary rep for ${identity.identityName}`}
                         className={`${inputClass} h-7 w-auto`}
                         value={selected[identity.identityId].primaryRepId}
                         onChange={(event) =>
@@ -448,6 +454,7 @@ function ApplyDialog({
                         {setup.reps.map((rep) => <option key={rep.id} value={rep.id}>{rep.name}</option>)}
                       </select>
                       <select
+                        aria-label={`Operators for ${identity.identityName}`}
                         className={`${inputClass} h-7 w-auto`}
                         multiple
                         size={1}
