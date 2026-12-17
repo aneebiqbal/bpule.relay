@@ -217,7 +217,7 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
   // ── Target shortfall, per profile ──────────────────────────────────────────
   for (const profile of input.data.profilesToday ?? []) {
     if (profile.remaining <= 0) continue
-    const channelName = profile.channelNames[0] ?? actionChannel(profile.channels[0])
+    const channelName = profile.channelNames?.[0] ?? actionChannel(profile.channels?.[0])
     const label = profile.name ? `${profile.name} · ${channelName}` : 'Profile'
     actions.push({
       id: `target:${profile.profileId}`,

@@ -296,6 +296,7 @@ describe('TODAY_DOES_NOT_REWARD_RAW_OUTREACH_VOLUME', () => {
             name: 'Profile',
             title: null,
             channels: ['linkedin'],
+            channelNames: ['LinkedIn'],
             identityIds: [],
             targetCount: 30,
             completedCount: 1,

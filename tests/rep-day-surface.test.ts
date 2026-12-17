@@ -83,6 +83,7 @@ function workspace(overrides: Partial<RepWorkspaceData> = {}): RepWorkspaceData 
         name: 'Mehak',
         title: null,
         channels: ['linkedin'],
+        channelNames: ['LinkedIn'],
         identityIds: ['id-1'],
         targetCount: 5,
         completedCount: 2,

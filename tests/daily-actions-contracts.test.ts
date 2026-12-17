@@ -84,6 +84,7 @@ describe('DAILY_ACTIONS_NO_SECOND_COUNT_AUTHORITY', () => {
           name: 'Hassan Saulat',
           title: null,
           channels: ['linkedin'],
+          channelNames: ['LinkedIn'],
           identityIds: [],
           targetCount: 30,
           completedCount: 18,
