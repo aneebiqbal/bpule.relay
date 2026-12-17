@@ -1,4 +1,4 @@
-import { classifyClientMessage, extractDeferralHorizon, resolveConversationIntent, type ConversationIntent, type ReplyIntent } from '@/lib/conversation/intent'
+import { classifyClientMessage, extractDeferralHorizon, extractImplicitQuestions, resolveConversationIntent, type ConversationIntent, type ReplyIntent } from '@/lib/conversation/intent'
 import type { ConversationStage, Message, OutreachStrategy } from '@/lib/domain/types'
 import {
   COMMERCIAL_OBJECTIVE_LABEL,
@@ -212,14 +212,23 @@ export function analyzeReply(replyText: string, context: ReplyContext): ReplyAna
     knowledge: emptyConversationKnowledge(),
   }
 
-  analysis.questions = (replyText.match(/[^.!?]+\?/g) ?? []).map((q) => q.trim())
+  analysis.questions = [
+    ...new Set([
+      ...(replyText.match(/[^.!?]+\?/g) ?? []).map((q) => q.trim()),
+      ...extractImplicitQuestions(replyText),
+    ]),
+  ]
 
   const canonical = classifyClientMessage(replyText)
   const thread = resolveConversationIntent(priorInboundTexts(context.priorMessages))
   const optOut = OPT_OUT.test(replyText)
   const buyers = BUYING_CONFIRMATION.test(replyText)
   const meeting = MEETING_REQUEST.test(replyText)
-  const reopen = canonical.class === 'POSITIVE' || canonical.class === 'QUESTION'
+  // A question only reopens a closed thread when it is an explicit buying cue;
+  // otherwise the decline/deferral stands and a human decides.
+  const questionReopens =
+    canonical.class === 'QUESTION' && (canonical.explicit || (!thread.declined && !thread.deferred))
+  const reopen = canonical.class === 'POSITIVE' || questionReopens
 
   const inHouse = IN_HOUSE_CAPABILITY.test(replyText)
   const humor = HUMOR.test(replyText)

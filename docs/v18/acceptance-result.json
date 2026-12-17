@@ -1,0 +1,81 @@
+{
+  "A_duplicate_write_idempotent": {
+    "firstStatus": 200,
+    "secondStatus": 200,
+    "firstOk": true,
+    "secondOk": true,
+    "singleConnectionLane": true,
+    "targetPreserved": true,
+    "sameRevision": true
+  },
+  "owner": {
+    "today": {
+      "path": "/dashboard",
+      "status": 200,
+      "found": true,
+      "sample": "Relay Today Search Relay K Create A Owner S Staging Org A ADMIN OPERATE Today 4 Team Sales Projects Studio SYSTEM Settings Admin Collapse TODAY Good afternoon, A My Team · 5 people"
+    },
+    "team": {
+      "path": "/team",
+      "status": 200,
+      "found": true,
+      "sample": "Relay Team / People Search Relay K Create A Owner S Staging Org A ADMIN OPERATE Today 4 Team Sales Projects Studio SYSTEM Settings Admin Collapse TEAM Team workspace 2026-12-17 · U"
+    },
+    "people": {
+      "path": "/team?tab=people",
+      "status": 200,
+      "found": true,
+      "sample": "Relay Team / People Search Relay K Create A Owner S Staging Org A ADMIN OPERATE Today 4 Team Sales Projects Studio SYSTEM Settings Admin Collapse TEAM Team workspace 2026-12-17 · U"
+    },
+    "profiles": {
+      "path": "/team/profiles",
+      "status": 200,
+      "found": true,
+      "sample": "Relay Team / Profiles Search Relay K Create A Owner S Staging Org A ADMIN OPERATE Today 4 Team Sales Projects Studio SYSTEM Settings Admin Collapse PEOPLE People Profiles Training "
+    },
+    "performance": {
+      "path": "/performance",
+      "status": 200,
+      "found": true,
+      "sample": "Relay Today Search Relay K Create A Owner S Staging Org A ADMIN OPERATE Today 4 Team Sales Projects Studio SYSTEM Settings Admin Collapse INBOX Needs reply Waiting Follow-ups All Y"
+    }
+  },
+  "C_chats_waiting_me": {
+    "path": "/chats?view=waiting_me",
+    "status": 200,
+    "found": true,
+    "sample": "Relay Today / Needs reply Search Relay K Create A Owner S Staging Org A ADMIN OPERATE Today 4 Team Sales Projects Studio SYSTEM Settings Admin Collapse Inbox 4 need reply All organ"
+  },
+  "D_upwork": {
+    "path": "/upwork",
+    "status": 200,
+    "found": true,
+    "sample": "Relay Sales / Upwork Search Relay K Create A Owner S Staging Org A ADMIN OPERATE Today 4 Team Sales Projects Studio SYSTEM Settings Admin Collapse PROSPECTING Prospects Leads Pipel"
+  },
+  "E_business_intelligence": {
+    "path": "/reports/business",
+    "status": 200,
+    "found": true,
+    "sample": "Relay Team / Business Search Relay K Create A Owner S Staging Org A ADMIN OPERATE Today 4 Team Sales Projects Studio SYSTEM Settings Admin Collapse PEOPLE People Profiles Training "
+  },
+  "A_rep_sees_assignment": {
+    "status": 200,
+    "mentionsIdentity": false,
+    "mentionsAllocation": true,
+    "sample": "{\"repName\":\"A Member\",\"isWorkingDay\":true,\"totalTarget\":6,\"totalCompleted\":0,\"totalRemaining\":6,\"overallStatus\":\"at_risk\",\"assignedIdentities\":[{\"assignmentId\":\"65373b22-61b8-459b-81fe-c793a50b9e0c\",\"identity\":{\"identity"
+  },
+  "A_rep_dashboard": {
+    "path": "/dashboard",
+    "status": 200,
+    "found": true,
+    "sample": "Relay Today Search Relay K Create 1 A Member S Staging Org A REP OPERATE Today 1 Sales Projects Studio SYSTEM Settings Collapse NEXT BEST ACTION Covered Client Contact 4 Client rep"
+  },
+  "mobile": {
+    "horizontalOverflowPx": 0
+  },
+  "consoleErrors": [
+    "owner.stg@org-a.test console: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "member.stg@org-a.test console: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ],
+  "org": "0a000000-4000-8000-0000-000000000001"
+}

@@ -115,8 +115,27 @@ const WEEKDAY = String.raw`(?:monday|tuesday|wednesday|thursday|friday|saturday|
 const COMMIT = new RegExp(String.raw`\b(?:send (?:me |us |over |across )*(?:a |an |the |your )?(?:proposal|contract|agreement|sow|statement of work|invoice|estimate|nda)|(?:ready|want|like|happy) to (?:sign|start|begin|proceed|kick ?off|move ahead)|where do (?:i|we) sign|sign (?:the|a|an) (?:contract|agreement|sow|nda|proposal)|(?:when|how soon) (?:can|could|would) (?:you|we) (?:start|begin|kick ?off)|(?:can|could) (?:we|you) (?:start|begin|kick ?off)|let'?s (?:kick ?off|start|begin|get started)|kick ?off (?:next|this|on|tomorrow|${WEEKDAY})|start (?:next|this|on) (?:week|month|${WEEKDAY})|you(?:'re| are) hired|what(?:'s| is| are) (?:the )?next steps?|next steps\?|(?:we'?d|we would|i'?d|i would) (?:take|go (?:with|for)|book|sign|be up for)|(?<!(?:n't|not|never|no longer)\s(?:\w+\s)?)(?:need|want|looking for) (?:someone|somebody|an? (?:team|developer|dev|agency|partner|freelancer|contractor|builder|designer|engineer)) to (?:build|develop|design|fix|make|ship|create|help|do|take))\b`)
 // A question about doing the work ("when can you start?", "could you build…?")
 // reopens even inside the rejecting sentence; "why do you ask?" or "when did
-// you get my number?" does not.
-const BUYING_QUESTION = /\b(?:(?:when|how soon) (?:can|could|would|will) (?:you|we)|(?:can|could|would) (?:we|you) (?:please )?(?:start|begin|do|build|help|handle|deliver|send|share|meet|talk|chat|jump|hop|schedule|set up|take on|quote|estimate|make|fix|design)|would you be able to)\b[^?]*\?/
+// you get my number?" does not. Clients often type these without a trailing
+// question mark ("when can you start"), so the same verb set matches bare.
+const BUYING_QUESTION =
+  /\b(?:(?:when|how soon) (?:can|could|would|will) (?:you|we)|(?:can|could|would) (?:we|you) (?:please )?(?:start|begin|do|build|help|handle|deliver|send|share|meet|talk|chat|jump|hop|schedule|set up|take on|quote|estimate|make|fix|design)|would you be able to)\b[^?]*\?/
+const BUYING_QUESTION_IMPLICIT = /\b(?:(?:when|how soon) (?:can|could|would|will) (?:you|we)|(?:can|could|would) (?:we|you) (?:please )?(?:start|begin|build|help|handle|deliver|meet|talk|chat|schedule|set up|take on|quote|estimate|kick off)|would you be able to)\b/
+
+// Curiosity / discovery phrased as a request, with or without "?". These never
+// reopen a rejection: "do you have case studies", "I was wondering if you
+// work with startups".
+const IMPLICIT_QUESTION =
+  /\b(?:can|could|would|will) you (?:please )?(?:send|share|tell|confirm|clarify|explain|walk|outline|provide|forward)\b|\bwould you be able to\b|\b(?:do|does|did) (?:you|we) (?:have|offer|support|work with|build|do|take)\b|\b(?:are|is) (?:you|we) (?:able|available|open|accepting|hiring|taking on)\b|\bi (?:was|am) wondering (?:if|whether)\b|\blet me know (?:if|whether|what|how|when)\b|\bwhat (?:is|are) your (?:availability|timeline|process|experience|approach)\b|\bhow (?:do|does|would|could) (?:you|we) (?:handle|approach|structure|scope)\b/i
+
+/** Natural questions that carry no "?" mark, so surfaces can answer them. */
+export function extractImplicitQuestions(text: string): string[] {
+  const normalized = normalize(stripSignature(text))
+  if (!normalized) return []
+  const sentences = normalized.split(/[.\n]+/).map((s) => s.trim()).filter(Boolean)
+  return sentences
+    .filter((s) => !s.includes('?') && (IMPLICIT_QUESTION.test(s) || BUYING_QUESTION_IMPLICIT.test(s)))
+    .slice(0, 3)
+}
 
 // "We'll do it ourselves / in-house" is a no, however keen it sounds.
 const SELF_SERVE_CLAUSE = /[^,.;!?]*\b(?:ourselves|myself|in[- ]house|internally|on our own|by ourselves)\b[^,.;!?]*/g
@@ -129,7 +148,7 @@ const CONTRAST = /\b(?:but|however|though|although|that said|instead)\b/
 const COURTESY = /\b(?:(?:many |a lot of )?thanks?(?: you)?(?: (?:so much|a lot|anyway|again|though|very much))?(?: for [^,.!?;]{0,40})?|(?:i |we |really )*appreciate(?:d)? (?:it|that|you|the [^,.!?;]{0,30}|your [^,.!?;]{0,30})|(?:good|best of) luck(?: with [^,.!?;]{0,40})?|all the best|best wishes|(?:i |we )?wish you (?:luck|well|the best|all the best|success)(?: [^,.!?;]{0,30})?|have a (?:good|nice|great|lovely|productive|wonderful) (?:day|week|weekend|one|call|meeting|chat|time)(?: with [^,.!?;]{0,40})?|cheers|take care|no worries|no hard feelings|(?:i'?m |we'?re )?sorry|kind regards|regards|(?:happy to )?(?:keep|stay) in touch|keep (?:it )?up the good work|nice (?:offer|of you|try)|hope you understand)\b/g
 
 // Questions that are not buying questions — they never reopen a rejection.
-const NON_BUYING_QUESTION = /\b(?:why (?:do|did|would) you (?:ask|want to know|reach out|message me|contact me)|how did you (?:get|find) (?:my|this|our) [^?]{0,30}|how did you (?:get|find) (?:me|us)\b[^?]{0,20}|(?:when|how|where) did you (?:get|find|see) [^?]{0,40}|who (?:are you|gave you [^?]{0,30}|is this)|where did you get [^?]{0,40})\?/g
+const NON_BUYING_QUESTION = /\b(?:why (?:do|did|would) you (?:ask|want to know|reach out|message me|contact me)|how did you (?:get|find) (?:my|this|our) [^?]{0,30}|how did you (?:get|find) (?:me|us)\b[^?]{0,20}|(?:when|how|where) did you (?:get|find|see) [^?]{0,40}|who (?:are you|gave you [^?]{0,30}|is this)|where did you get [^?]{0,40})\??/g
 
 // Sign-offs carry names, and a name can look like a cue ("Regards, Price").
 const ci = (w: string) => w.replace(/\b([a-z])/g, (_, c: string) => `[${c.toUpperCase()}${c}]`)
@@ -155,14 +174,24 @@ export function stripSignature(raw: string): string {
 }
 
 /** Interest/question/meeting cues, ignoring negated interest ("not interested"). */
-function engagementIn(text: string, opts: { bareQuestion?: boolean } = {}): MessageIntent | null {
+function engagementIn(
+  text: string,
+  opts: { bareQuestion?: boolean; implicitQuestion?: boolean } = {},
+): MessageIntent | null {
   const t = text.replace(NEGATED_INTEREST, ' ').replace(NON_BUYING_QUESTION, ' ').replace(SELF_SERVE_CLAUSE, ' ')
   if (PRICING.test(t)) return { class: 'QUESTION', explicit: false, intent: 'pricing', reason: 'asked about price' }
   if (MEETING.test(t)) return { class: 'POSITIVE', explicit: false, intent: 'meeting_request', reason: 'asked to talk' }
   if (COMMIT.test(t)) return { class: 'POSITIVE', explicit: false, intent: 'interested', reason: 'ready to move ahead' }
   if (POSITIVE.test(t)) return { class: 'POSITIVE', explicit: false, intent: 'interested', reason: 'expressed interest' }
-  if (BUYING_QUESTION.test(t)) return { class: 'QUESTION', explicit: false, intent: 'question', reason: 'asked about the work' }
+  if (BUYING_QUESTION.test(t) || (opts.implicitQuestion !== false && BUYING_QUESTION_IMPLICIT.test(t))) {
+    return { class: 'QUESTION', explicit: false, intent: 'question', reason: 'asked about the work' }
+  }
+  // Neither a bare nor an implicit question may reopen a rejection: both are
+  // gated off by the negative branch below.
   if (opts.bareQuestion !== false && /\?/.test(t)) return { class: 'QUESTION', explicit: false, intent: 'question', reason: 'asked a question' }
+  if (opts.implicitQuestion !== false && IMPLICIT_QUESTION.test(t)) {
+    return { class: 'QUESTION', explicit: false, intent: 'question', reason: 'asked a question' }
+  }
   return null
 }
 
@@ -204,9 +233,12 @@ export function classifyClientMessage(raw: string): MessageIntent {
       const engaged = engagementIn(tail.replace(COURTESY, ' '))
       if (engaged) return engaged
     }
-    // In the rejecting sentence itself, only a buying cue (price, call,
-    // interest) reopens; a bare or non-buying question ("Why do you ask?") does not.
-    const engaged = engagementIn(text.replace(COURTESY, ' '), { bareQuestion: false })
+    // In the rejecting sentence itself, only an explicit buying cue (price,
+    // call, interest, a "?"-marked work question) reopens; a bare or unmarked
+    // question — "why do you ask", "can you send a deck" — never does. A client
+    // who rejects and then asks something is left for human review, not for an
+    // automatic follow-up.
+    const engaged = engagementIn(text.replace(COURTESY, ' '), { bareQuestion: false, implicitQuestion: false })
     if (engaged) return engaged
     return { class: 'NEGATIVE', explicit: true, intent: 'not_interested', reason: 'explicit rejection' }
   }
@@ -304,8 +336,11 @@ export function resolveConversationIntent(clientMessages: string[]): Conversatio
     } else if (m.class === 'CLOSED' || m.class === 'NEUTRAL') {
       // A goodbye or "ok" after a rejection/deferral keeps that outcome.
       if (!closedState) state = from(text, m)
-    } else {
-      // POSITIVE / QUESTION reopens the conversation.
+    } else if (!closedState || m.class === 'POSITIVE' || (m.class === 'QUESTION' && m.explicit)) {
+      // A positive message always reopens. A question reopens only when it is
+      // an explicit buying cue (pricing); curiosity or an ambiguous unmarked
+      // question after a decline/deferral leaves the thread closed for human
+      // review rather than authorizing renewed outreach.
       state = from(text, m)
     }
   }
