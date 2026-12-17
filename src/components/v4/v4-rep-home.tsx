@@ -266,7 +266,7 @@ export function V4RepHome({
         rows.push({
           identityId: identity.revenueIdentityId,
           activityType: target.activityType,
-          label: `${identity.identityName} · ${target.activityType}`,
+          label: `${identity.identityName} · ${data.activityLabels?.[target.activityType] ?? target.activityType}`,
           remaining: target.remaining,
         })
       }

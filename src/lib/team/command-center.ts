@@ -79,6 +79,8 @@ export interface CommandTargetRow {
   identityId: string
   identityName: string
   channel: string
+  /** Canonical channel reference; wins over the legacy enum for naming. */
+  channelId?: string | null
   profileId: string | null
   profileName: string
   target: number
@@ -213,6 +215,7 @@ export function buildCommandTargets(
       identityId: row.identityId,
       identityName: row.identityName,
       channel: row.channel,
+      channelId: row.channelId ?? null,
       profileId: row.personId,
       profileName: row.personName,
       target: row.target,

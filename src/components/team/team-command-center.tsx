@@ -82,7 +82,7 @@ export interface TeamCommandCenterProps {
   options: {
     reps: Array<{ id: string; name: string }>
     profiles: Array<{ id: string; name: string }>
-    identities: Array<{ id: string; profileId: string; channel: string; name: string }>
+    identities: Array<{ id: string; profileId: string; channel: string; channelId?: string | null; name: string }>
     activeByRep: Record<string, boolean>
   }
   overview: TeamOverview
@@ -1510,7 +1510,7 @@ function ProfilesTab({
         </div>
       </V4Panel>
 
-      <TargetProgress data={data} />
+      <TargetProgress data={data} channelLabels={channelLabels} />
 
       <V4Drawer
         open={templateFor !== null}
@@ -1650,7 +1650,7 @@ export function ChannelTargetSection({
   )
 }
 
-function TargetProgress({ data }: { data: CommandCenterData }) {
+function TargetProgress({ data, channelLabels = {} }: { data: CommandCenterData; channelLabels?: Record<string, string> }) {
   const [query, setQuery] = useState('')
   const [channel, setChannel] = useState('')
   const targets = useMemo(() => {
@@ -1704,7 +1704,7 @@ function TargetProgress({ data }: { data: CommandCenterData }) {
               >
                 <span className="min-w-0">
                   <span className="font-medium text-ink">{row.profileName}</span>
-                  <span className="text-graphite"> · {row.identityName} · {row.channel}</span>
+                  <span className="text-graphite"> · {row.identityName} · {channelLabel(row.channelId ?? row.channel, channelLabels)}</span>
                   {row.allocated ? <V4Chip tone="info">Allocated</V4Chip> : row.shared ? <V4Chip>Shared</V4Chip> : null}
                 </span>
                 <span className="flex items-center gap-3 text-[12px] tabular-nums">

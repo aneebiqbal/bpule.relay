@@ -216,7 +216,7 @@ export interface TeamWorkspaceData {
   options: {
     reps: Array<{ id: string; name: string }>
     profiles: Array<{ id: string; name: string }>
-    identities: Array<{ id: string; profileId: string; channel: string; name: string }>
+    identities: Array<{ id: string; profileId: string; channel: string; channelId?: string | null; name: string }>
     /** Roster active flag per rep; absent means active (legacy rows). */
     activeByRep: Record<string, boolean>
   }
@@ -295,7 +295,7 @@ export async function loadTeamWorkspace(ctx: OpsPageContext, period?: TeamPeriod
   ])
   const progressByIdentity = new Map(progress.map((row) => [row.identityId, row]))
   const identityByProfile = new Map<string, TeamProfileChannel[]>()
-  const identityById = new Map<string, { id: string; profileId: string; channel: string; name: string }>()
+  const identityById = new Map<string, { id: string; profileId: string; channel: string; channelId: string | null; name: string }>()
   for (const row of (identityRows.data ?? []) as Array<{
     id: string
     profile_id: string | null
@@ -318,7 +318,7 @@ export async function loadTeamWorkspace(ctx: OpsPageContext, period?: TeamPeriod
     const list = identityByProfile.get(row.profile_id) ?? []
     list.push(entry)
     identityByProfile.set(row.profile_id, list)
-    identityById.set(row.id, { id: row.id, profileId: row.profile_id, channel: row.channel, name: row.identity_name })
+    identityById.set(row.id, { id: row.id, profileId: row.profile_id, channel: row.channel, channelId: row.channel_id ?? null, name: row.identity_name })
   }
 
   const canonicalByProfile = new Map((canonical?.profiles ?? []).map((profile) => [profile.profileId, profile]))

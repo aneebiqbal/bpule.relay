@@ -18,6 +18,7 @@ import { V4Chip, V4Drawer } from '@/components/v4/primitives'
 import { cn } from 'cn'
 import { activityLabel, type DefaultDailyTarget } from '@/lib/accountability/default-targets'
 import { channelLabel } from '@/lib/profiles/channel'
+import { legacyChannelSlug, type ActivityCatalog } from '@/lib/execution/activity-catalog'
 import { useChannelLabels } from '@/components/ui/channel-label-registry'
 import type { AssignmentRemovalPreview } from '@/lib/operations/assignment-admin'
 
@@ -34,6 +35,7 @@ interface WorkSetupRow {
   identityId: string
   identityName: string
   channel: string
+  channelId?: string | null
   profileId: string | null
   profileName: string | null
   primaryRepId: string | null
@@ -45,6 +47,7 @@ interface WorkSetupRow {
 interface WorkSetupPayload {
   rows?: WorkSetupRow[]
   presets?: Record<string, DefaultDailyTarget[]>
+  catalog?: ActivityCatalog
 }
 
 const TASK_KINDS = [
@@ -170,9 +173,22 @@ export function QuickAssignDrawer({
 
   const setupRow = setup?.rows?.find((row) => row.identityId === identityId) ?? null
   const presets = selectedIdentity ? setup?.presets?.[selectedIdentity.channel] ?? [] : []
-  const activityOptions = presets.length
-    ? presets.map((row) => ({ value: row.activityType, label: activityLabel(row.activityType as never) }))
+  // A configured channel's own activities come from the canonical catalog, so
+  // Fiverr / Contra / any custom channel is assignable here without a code
+  // change. The legacy enum presets remain the fallback for built-in channels.
+  const catalog = setup?.catalog ?? { channels: [], definitions: [], aliases: [] }
+  const catalogChannelId = setupRow?.channelId
+    ?? (selectedIdentity
+      ? catalog.channels.find((channel) => channel.organizationId === null && channel.slug === legacyChannelSlug(selectedIdentity.channel))?.id
+      : undefined)
+  const catalogActivities = catalogChannelId
+    ? catalog.definitions
+        .filter((definition) => definition.channelId === catalogChannelId && definition.enabled && definition.effectiveUntil === null)
+        .map((definition) => ({ value: definition.key, label: definition.label }))
     : []
+  const activityOptions = catalogActivities.length
+    ? catalogActivities
+    : presets.map((row) => ({ value: row.activityType, label: activityLabel(row.activityType as never) }))
 
   const requirementTotal = (setupRow?.lanes ?? []).reduce((sum, lane) => sum + (lane.targetCount > 0 ? lane.targetCount : 0), 0)
 
@@ -338,14 +354,19 @@ export function QuickAssignDrawer({
       }
       setBusy(true)
       try {
+        // Making the selected employee primary must not leave them seated as an
+        // operator too — the canonical writer rejects that combination.
+        const primaryRepId = setupRow?.primaryRepId ?? repId
+        const operators = (setupRow?.operators ?? []).filter((seat) => seat.repId !== primaryRepId)
+        const backups = (setupRow?.backups ?? []).filter((seat) => seat.repId !== primaryRepId)
         const res = await fetch('/api/admin/work-setup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             identityId,
-            primaryRepId: setupRow?.primaryRepId ?? repId,
-            operators: setupRow?.operators ?? [],
-            backups: setupRow?.backups ?? [],
+            primaryRepId,
+            operators,
+            backups,
             actorRepId: repId,
             targets: [{ activityType, targetCount }],
             allocations: [{ activityType, repId, targetCount }],
@@ -355,7 +376,8 @@ export function QuickAssignDrawer({
         const body = await res.json().catch(() => ({}))
         if (res.status === 409) throw new Error(typeof body.error === 'string' ? body.error : 'Changed by someone else. Refresh and retry.')
         if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Could not save the requirement.')
-        setNotice(`Saved. ${reps.find((r) => r.id === repId)?.name ?? 'Employee'} now carries ${targetCount} ${activityLabel(activityType as never)} on this channel.`)
+        const chosenLabel = activityOptions.find((row) => row.value === activityType)?.label ?? activityLabel(activityType as never)
+        setNotice(`Saved. ${reps.find((r) => r.id === repId)?.name ?? 'Employee'} now carries ${targetCount} ${chosenLabel} on this channel.`)
         router.refresh()
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Could not save the requirement.')
