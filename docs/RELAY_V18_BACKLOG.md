@@ -7,7 +7,7 @@ Items already closed during V18 are listed at the bottom with their evidence.
 
 | Item | State |
 |---|---|
-| Integration authority | `release/v18-integration` @ `22a29c90` (pushed to `origin`) |
+| Integration authority | `release/v18-integration` @ `9acaf8f8` (pushed to `origin`) |
 | Production | `883f497d` (`/api/version`, `state: live`) — **not this release** |
 | Owner action | open a PR / merge `release/v18-integration` into `main`, then dispatch `Deploy Relay` with `confirm_production_release == "I APPROVE"` |
 

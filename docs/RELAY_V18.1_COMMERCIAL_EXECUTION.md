@@ -1,7 +1,7 @@
 # Relay V18.1 — Commercial Execution & Intelligence
 
 Integration checkpoint carried in: `c988721d`.
-This sprint's tree: `22a29c90` on `release/v18-integration` (pushed to `origin`).
+This sprint's tree: `9acaf8f8` on `release/v18-integration` (pushed to `origin`).
 Production remains `883f497d` (`/api/version`, `state: live`) — unchanged by design.
 
 ## 0. Baseline and reported anomalies
@@ -10,7 +10,7 @@ Production remains `883f497d` (`/api/version`, `state: live`) — unchanged by d
 |---|---|---|
 | Production | `883f497deece4e61069d3d537ffceb7ce6228507` | `/api/version`, `/api/deploy-status` |
 | `origin/main` before V18.1 | `8ad37c0c` | `git rev-parse` |
-| Integration authority | `release/v18-integration` @ `22a29c90` | merge `f232a1e3` of `f6d9c8dc` onto `8ad37c0c` |
+| Integration authority | `release/v18-integration` @ `9acaf8f8` | merge `f232a1e3` of `f6d9c8dc` onto `8ad37c0c` |
 
 **Two browser 401s — resolved, no suppression.** Both were Chromium network
 entries for `GET /api/me/status` returning **401 on the signed-out `/login`
