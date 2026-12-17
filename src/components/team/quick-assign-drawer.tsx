@@ -13,10 +13,12 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { AlertTriangle, ChevronRight } from 'lucide-react'
 import { V4Chip, V4Drawer } from '@/components/v4/primitives'
 import { cn } from 'cn'
 import { activityLabel, type DefaultDailyTarget } from '@/lib/accountability/default-targets'
 import { channelLabel } from '@/lib/profiles/channel'
+import type { AssignmentRemovalPreview } from '@/lib/operations/assignment-admin'
 
 export interface QuickAssignIdentity {
   id: string
@@ -82,14 +84,14 @@ export function QuickAssignDrawer({
   profiles: Array<{ id: string; name: string }>
   identities: QuickAssignIdentity[]
   canManageTargets: boolean
-  initialMode?: 'requirement' | 'task'
+  initialMode?: 'requirement' | 'task' | 'manage'
   initialRepId?: string
   initialProfileId?: string
   initialIdentityId?: string
   initialTitle?: string
 }) {
   const router = useRouter()
-  const [mode, setMode] = useState<'requirement' | 'task'>(initialMode)
+  const [mode, setMode] = useState<'requirement' | 'task' | 'manage'>(initialMode)
   const [repId, setRepId] = useState(initialRepId ?? '')
   const [profileId, setProfileId] = useState(initialProfileId ?? '')
   const [identityId, setIdentityId] = useState(initialIdentityId ?? '')
@@ -104,6 +106,9 @@ export function QuickAssignDrawer({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [previews, setPreviews] = useState<Record<string, AssignmentRemovalPreview>>({})
+  const [previewError, setPreviewError] = useState<string | null>(null)
+  const [confirm, setConfirm] = useState<{ identityId: string; mode: 'end' | 'delete' } | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -121,6 +126,9 @@ export function QuickAssignDrawer({
     setError(null)
     setNotice(null)
     setSetup(null)
+    setPreviews({})
+    setPreviewError(null)
+    setConfirm(null)
   }, [open, initialMode, initialRepId, initialProfileId, initialIdentityId, initialTitle])
 
   const identitiesForProfile = useMemo(
@@ -160,10 +168,77 @@ export function QuickAssignDrawer({
 
   const requirementTotal = (setupRow?.lanes ?? []).reduce((sum, lane) => sum + (lane.targetCount > 0 ? lane.targetCount : 0), 0)
 
-  function switchMode(next: 'requirement' | 'task') {
+  function switchMode(next: 'requirement' | 'task' | 'manage') {
     setMode(next)
     setError(null)
     setNotice(null)
+  }
+
+  // Manage mode previews every channel this employee currently holds, so the
+  // owner sees the real dependency state before deleting anything.
+  useEffect(() => {
+    if (!open || mode !== 'manage' || !repId) {
+      setPreviews({})
+      setPreviewError(null)
+      return
+    }
+    let cancelled = false
+    void (async () => {
+      try {
+        const res = await fetch(`/api/admin/assignments/removal?repId=${encodeURIComponent(repId)}`, { cache: 'no-store' })
+        const body = (await res.json().catch(() => ({}))) as {
+          previews?: AssignmentRemovalPreview[]
+          error?: string
+        }
+        if (cancelled) return
+        if (!res.ok) {
+          setPreviewError(body.error ?? 'Could not load this employee’s assignments.')
+          return
+        }
+        const next: Record<string, AssignmentRemovalPreview> = {}
+        for (const preview of body.previews ?? []) next[preview.identityId] = preview
+        setPreviews(next)
+        setPreviewError(null)
+      } catch {
+        if (!cancelled) setPreviewError('Could not load this employee’s assignments.')
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [open, mode, repId])
+
+  async function applyRemoval(identityId: string, removalMode: 'end' | 'delete') {
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/admin/assignments/removal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identityId, repId, mode: removalMode }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (res.status === 409) throw new Error(typeof body.error === 'string' ? body.error : 'Resolve the dependencies first.')
+      if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Could not remove the assignment.')
+      setConfirm(null)
+      setNotice(
+        removalMode === 'delete'
+          ? 'Assignment deleted. No recorded work was affected.'
+          : 'Future work ended. Completed records are preserved.',
+      )
+      const reload = await fetch(`/api/admin/assignments/removal?repId=${encodeURIComponent(repId)}`, { cache: 'no-store' })
+      const reloaded = (await reload.json().catch(() => ({}))) as { previews?: AssignmentRemovalPreview[] }
+      if (reload.ok) {
+        const next: Record<string, AssignmentRemovalPreview> = {}
+        for (const preview of reloaded.previews ?? []) next[preview.identityId] = preview
+        setPreviews(next)
+      }
+      router.refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not remove the assignment.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function save() {
@@ -285,7 +360,8 @@ export function QuickAssignDrawer({
             [
               { key: 'requirement', label: 'Recurring requirement' },
               { key: 'task', label: 'One-off / client task' },
-            ] as const
+              ...(canManageTargets ? [{ key: 'manage', label: 'Manage / remove' }] : []),
+            ] as Array<{ key: 'requirement' | 'task' | 'manage'; label: string }>
           ).map((tab) => (
             <button
               key={tab.key}
@@ -318,8 +394,10 @@ export function QuickAssignDrawer({
               ))}
             </select>
           </label>
-          <label className="block">
-            <span className="text-[10px] uppercase tracking-[0.12em] text-stone">Professional identity</span>
+          {mode !== 'manage' && (
+            <>
+            <label className="block">
+              <span className="text-[10px] uppercase tracking-[0.12em] text-stone">Professional identity</span>
             <select
               aria-label="Professional identity"
               value={profileId}
@@ -356,6 +434,8 @@ export function QuickAssignDrawer({
               ))}
             </select>
           </label>
+            </>
+          )}
 
           {mode === 'requirement' ? (
             <>
@@ -463,6 +543,101 @@ export function QuickAssignDrawer({
           )}
         </div>
 
+        {mode === 'manage' && (
+          <div className="space-y-3">
+            <p className="text-[11px] leading-relaxed text-stone">
+              Review what an assignment actually affects before removing it. Completed records are never deleted.
+            </p>
+            {previewError ? (
+              <p role="alert" className="rounded-md bg-status-danger/10 px-3 py-2 text-[12px] text-status-danger ring-1 ring-status-danger/20">{previewError}</p>
+            ) : null}
+            {!repId ? (
+              <p className="rounded-xl border border-dashed border-line px-4 py-5 text-[13px] text-stone">Choose an employee to review their assignments.</p>
+            ) : Object.keys(previews).length === 0 && !busy ? (
+              <p className="rounded-xl border border-dashed border-line px-4 py-5 text-[13px] text-stone">This employee holds no channel assignments.</p>
+            ) : null}
+            {Object.values(previews).map((preview) => {
+              const laneText = preview.lanes
+                .map((lane) => `${activityLabel(lane.activityType as never)} ${lane.completedToday}/${lane.targetCount}`)
+                .join(' · ')
+              return (
+                <div key={preview.identityId} className="rounded-xl border border-line bg-bone-raised p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-medium text-ink">{preview.identityName}</p>
+                      <p className="truncate text-[11px] text-stone">
+                        {channelLabel(preview.channel)} · {preview.seat?.toLowerCase() ?? 'seat'} · {preview.lanes.length} lane{preview.lanes.length === 1 ? '' : 's'}
+                      </p>
+                    </div>
+                    <V4Chip tone={preview.classification === 'unstarted' ? 'success' : preview.classification === 'history' ? 'warning' : 'danger'}>
+                      {preview.classification === 'unstarted' ? 'No history' : preview.classification === 'history' ? 'History kept' : 'Commitments'}
+                    </V4Chip>
+                  </div>
+                  {laneText ? <p className="mt-1.5 truncate text-[11px] tabular-nums text-graphite">{laneText}</p> : null}
+                  <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-stone">
+                    <span>{preview.completedTotal} completed</span>
+                    <span>{preview.openTasks} open tasks</span>
+                    <span>{preview.activeConversations} conversations</span>
+                    <span>{preview.commercialCommitments} contracts</span>
+                  </div>
+                  {preview.blocking.length > 0 && (
+                    <ul className="mt-1.5 space-y-0.5 text-[11px] text-status-warning">
+                      {preview.blocking.map((line) => <li key={line}>{line}</li>)}
+                    </ul>
+                  )}
+                  {confirm?.identityId === preview.identityId && (
+                    <div className="mt-2 rounded-lg border border-status-warning/40 bg-status-warning/10 p-2.5 text-[12px] text-ink">
+                      <p className="flex items-start gap-1.5">
+                        <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-status-warning" aria-hidden />
+                        {confirm.mode === 'delete'
+                          ? 'Delete this assignment? Only allowed because nothing has been recorded against it.'
+                          : `End future work from ${preview.effectiveDate}? Completed records stay exactly as they are.`}
+                      </p>
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void applyRemoval(preview.identityId, confirm.mode)}
+                          className="rounded-md bg-solid px-2.5 py-1 text-[11px] font-medium text-on-solid transition-transform active:scale-[0.98] disabled:opacity-50"
+                        >
+                          {busy ? 'Working…' : confirm.mode === 'delete' ? 'Confirm delete' : 'Confirm end'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirm(null)}
+                          className="rounded-md border border-line px-2.5 py-1 text-[11px] text-graphite"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {confirm?.identityId !== preview.identityId && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setConfirm({ identityId: preview.identityId, mode: 'end' })}
+                        className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-[11px] font-medium text-graphite transition-colors hover:text-ink"
+                      >
+                        End future work <ChevronRight className="size-3" aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!preview.hardDeleteAllowed}
+                        title={preview.hardDeleteAllowed ? 'No recorded work — safe to delete' : 'Only an assignment with no recorded work can be deleted'}
+                        onClick={() => setConfirm({ identityId: preview.identityId, mode: 'delete' })}
+                        className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-[11px] font-medium text-status-danger transition-colors hover:bg-status-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Delete assignment
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+
         {mode === 'requirement' && identityId ? (
           <div className="rounded-xl border border-line bg-bone-raised p-3 text-[12px] text-graphite">
             <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">Existing workload on this channel</p>
@@ -487,21 +662,23 @@ export function QuickAssignDrawer({
         {error ? <p role="alert" className="rounded-md bg-status-danger/10 px-3 py-2 text-[12px] text-status-danger ring-1 ring-status-danger/20">{error}</p> : null}
         {notice ? <p className="rounded-md bg-status-success/10 px-3 py-2 text-[12px] text-status-success ring-1 ring-status-success/20">{notice}</p> : null}
 
-        <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
-          <p className="text-[11px] text-stone">
-            {mode === 'requirement'
-              ? 'The requirement lands on the rep’s dashboard, tasks and channel workspace.'
-              : 'The task lands on the assignee’s dashboard and task board.'}
-          </p>
-          <button
-            type="button"
-            onClick={() => void save()}
-            disabled={busy || !canSave}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-solid px-4 py-1.5 text-[12px] font-medium text-on-solid transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {busy ? 'Saving…' : 'Save assignment'}
-          </button>
-        </div>
+        {mode !== 'manage' && (
+          <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
+            <p className="text-[11px] text-stone">
+              {mode === 'requirement'
+                ? 'The requirement lands on the rep’s dashboard, tasks and channel workspace.'
+                : 'The task lands on the assignee’s dashboard and task board.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={busy || !canSave}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-solid px-4 py-1.5 text-[12px] font-medium text-on-solid transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {busy ? 'Saving…' : 'Save assignment'}
+            </button>
+          </div>
+        )}
       </div>
     </V4Drawer>
   )
