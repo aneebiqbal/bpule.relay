@@ -111,6 +111,8 @@ export interface TeamCommandCenterProps {
   currentRepId?: string
   /** Reusable task templates, for copying a shape onto another profile. */
   templates?: TaskTemplateRow[]
+  /** Registry channel id/slug → configured name, so Team never folds a custom channel into "Other". */
+  channelLabels?: Record<string, string>
 }
 
 export function TeamCommandCenter({
@@ -136,6 +138,7 @@ export function TeamCommandCenter({
   initialProfileId = null,
   currentRepId = '',
   templates = [],
+  channelLabels = {},
 }: TeamCommandCenterProps) {
   const router = useRouter()
   const refresh = () => router.refresh()
@@ -394,6 +397,7 @@ export function TeamCommandCenter({
           canManageTargets={canManageTargets}
           initialProfileId={initialProfileId}
           templates={templates}
+          channelLabels={channelLabels}
           onAssign={(profileIds, repIds, seat, primaryByProfile) =>
             setAssign({ profileIds, repIds, seat, primaryByProfile })
           }
@@ -1023,6 +1027,7 @@ function ProfilesTab({
   canManageTargets,
   initialProfileId,
   templates,
+  channelLabels = {},
   onAssign,
   onCompose,
   refresh,
@@ -1034,6 +1039,7 @@ function ProfilesTab({
   canManageTargets: boolean
   initialProfileId?: string | null
   templates?: TaskTemplateRow[]
+  channelLabels?: Record<string, string>
   onAssign: (
     profileIds: string[],
     repIds: string[],
@@ -1312,7 +1318,13 @@ function ProfilesTab({
                     </p>
                     <div className="mt-1 flex flex-wrap gap-1">
                       {profile.channels.length > 0
-                        ? profile.channels.map((channel) => <ChannelBadge key={channel.identityId} channel={channel.channel} />)
+                        ? profile.channels.map((channel) => (
+                            <ChannelBadge
+                              key={channel.identityId}
+                              channel={channel.channel}
+                              label={channel.channelId ? channelLabels[channel.channelId] : undefined}
+                            />
+                          ))
                         : <span className="text-[10px] text-stone">No channel</span>}
                     </div>
                   </div>
@@ -1438,6 +1450,7 @@ function ProfilesTab({
                           reps={options.reps}
                           canManageTargets={canManageTargets}
                           canManageTasks={permissions.canManageTasks}
+                          channelLabels={channelLabels}
                           onCompose={onCompose}
                           onSaved={refresh}
                         />
@@ -1561,6 +1574,7 @@ export function ChannelTargetSection({
   reps,
   canManageTargets,
   canManageTasks,
+  channelLabels = {},
   onCompose,
   onSaved,
 }: {
@@ -1572,6 +1586,7 @@ export function ChannelTargetSection({
   reps: Array<{ id: string; name: string }>
   canManageTargets: boolean
   canManageTasks: boolean
+  channelLabels?: Record<string, string>
   onCompose: (next: {
     assigneeIds: string[]
     kind: string
@@ -1586,7 +1601,10 @@ export function ChannelTargetSection({
     <div className="rounded-xl border border-line bg-bone p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <ChannelBadge channel={channel.channel} />
+          <ChannelBadge
+            channel={channel.channel}
+            label={channel.channelId ? channelLabels[channel.channelId] : undefined}
+          />
           <span className="truncate text-[13px] font-medium text-ink">{channel.name}</span>
           <span className="text-[11px] tabular-nums text-graphite">
             {channel.completed} / {channel.target || '—'}

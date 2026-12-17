@@ -8,6 +8,7 @@ import { DayDrilldown } from '@/components/performance/day-drilldown'
 import { OpsActivityChart, OpsPanel, OpsPanelHeader } from '@/components/ops/kit'
 import { EligibleLanes } from '@/components/performance/eligible-lanes'
 import { loadRepEligibleLanes } from '@/lib/targets/rep-eligible-lanes'
+import { catalogChannelLabels, loadActivityCatalog } from '@/lib/execution/activity-catalog'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import { currentInstant, orgDate } from '@/lib/org-clock'
 
@@ -41,6 +42,9 @@ export default async function PerformancePage({
     repId: user.rep.id,
     businessDate,
   })
+  const channelLabels = catalogChannelLabels(
+    await loadActivityCatalog(supabase).catch(() => ({ channels: [], definitions: [], aliases: [] })),
+  )
 
   const result = await getRepDailyActivity({
     repId: user.rep.id,
@@ -76,7 +80,7 @@ export default async function PerformancePage({
         <StatCard label="Current streak" value={result.summary.currentStreak} suffix=" days" />
       </div>
 
-      <EligibleLanes data={eligible} repId={user.rep.id} />
+      <EligibleLanes data={eligible} repId={user.rep.id} channelLabels={channelLabels} />
 
       {/* Heatmap */}
       <section className="rounded-lg border border-line bg-bone-raised p-4">

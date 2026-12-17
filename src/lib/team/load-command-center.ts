@@ -12,6 +12,7 @@ import { listTaskTemplates, type TaskTemplateRow } from '@/lib/tasks/assignment'
 import type { UnifiedTaskPriority, UnifiedTaskStatus } from '@/lib/tasks/types'
 import { listDossiers } from '@/lib/opportunities/service'
 import { activityLabel } from '@/lib/accountability/default-targets'
+import { catalogChannelLabels, loadActivityCatalog } from '@/lib/execution/activity-catalog'
 import {
   attachChannelTasks,
   buildTeamOverview,
@@ -128,6 +129,8 @@ export async function loadTeamCommandCenter(ctx: OpsPageContext, period?: TeamPe
 export interface TeamProfileChannel {
   identityId: string
   channel: string
+  /** Canonical channel reference; wins over the legacy enum for naming. */
+  channelId?: string | null
   name: string
   status: string
   /** Canonical plan progress for this channel identity today. */
@@ -229,6 +232,8 @@ export interface TeamWorkspaceData {
   currentRepId: string
   /** Reusable task templates, for copying a shape onto another profile. */
   templates: TaskTemplateRow[]
+  /** Registry channel id/slug → configured name, so Team never folds a custom channel into "Other". */
+  channelLabels: Record<string, string>
 }
 
 /**
@@ -253,7 +258,7 @@ export async function loadTeamWorkspace(ctx: OpsPageContext, period?: TeamPeriod
       .limit(2000),
     ctx.client
       .from('revenue_identities')
-      .select('id, profile_id, channel, identity_name, status')
+      .select('id, profile_id, channel, channel_id, identity_name, status')
       .eq('organization_id', ctx.auth.orgId)
       .limit(5000),
     ctx.client
@@ -295,6 +300,7 @@ export async function loadTeamWorkspace(ctx: OpsPageContext, period?: TeamPeriod
     id: string
     profile_id: string | null
     channel: string
+    channel_id?: string | null
     identity_name: string
     status: string
   }>) {
@@ -303,6 +309,7 @@ export async function loadTeamWorkspace(ctx: OpsPageContext, period?: TeamPeriod
     const entry = {
       identityId: row.id,
       channel: row.channel,
+      channelId: row.channel_id ?? null,
       name: row.identity_name,
       status: row.status,
       target: planProgress?.target ?? 0,
@@ -535,5 +542,8 @@ export async function loadTeamWorkspace(ctx: OpsPageContext, period?: TeamPeriod
     },
     currentRepId: ctx.auth.repId,
     templates: templateRows,
+    channelLabels: catalogChannelLabels(
+      await loadActivityCatalog(ctx.client).catch(() => ({ channels: [], definitions: [], aliases: [] })),
+    ),
   }
 }

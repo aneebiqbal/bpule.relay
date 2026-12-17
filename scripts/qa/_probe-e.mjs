@@ -1,0 +1,16 @@
+import { chromium } from 'playwright'
+const BASE = 'http://127.0.0.1:3219'
+const b = await chromium.launch()
+const ctx = await b.newContext({ viewport: { width: 1440, height: 1200 } })
+const p = await ctx.newPage()
+await p.goto(`${BASE}/login`, { waitUntil: 'networkidle' })
+await p.locator('#login-email').fill('admin.v20@org-b.test')
+await p.locator('#login-password').fill('staging-password-1')
+await p.locator('button.auth-submit').click()
+await p.waitForTimeout(2500)
+await p.goto(`${BASE}/team/0e000000-4000-8000-0000-000000000005`, { waitUntil: 'domcontentloaded' })
+await p.waitForTimeout(2500)
+console.log('url', p.url())
+const t = await p.evaluate(() => document.body.innerText)
+console.log(t.split('\n').filter(l => /Partner|Other|Madiha|Aneeb|channel|Channel/.test(l)).slice(0,30).join('\n'))
+await b.close()

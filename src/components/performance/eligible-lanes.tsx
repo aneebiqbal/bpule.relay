@@ -87,7 +87,15 @@ function LaneRow({ lane, repId }: { lane: RepEligibleLane; repId: string }) {
   )
 }
 
-export function EligibleLanes({ data, repId }: { data: RepEligibleLanes; repId: string }) {
+export function EligibleLanes({
+  data,
+  repId,
+  channelLabels,
+}: {
+  data: RepEligibleLanes
+  repId: string
+  channelLabels?: Record<string, string>
+}) {
   const hasLanes = data.identities.some((identity) => identity.lanes.length > 0)
   return (
     <OpsPanel>
@@ -126,7 +134,10 @@ export function EligibleLanes({ data, repId }: { data: RepEligibleLanes; repId: 
                     </p>
                   </div>
                   <span className="ml-auto">
-                    <ChannelBadge channel={identity.channel} />
+                    <ChannelBadge
+                      channel={identity.channel}
+                      label={identity.channelId ? channelLabels?.[identity.channelId] : undefined}
+                    />
                   </span>
                 </header>
                 <ul className="mt-2.5 space-y-2.5">

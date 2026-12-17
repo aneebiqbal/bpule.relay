@@ -18,12 +18,15 @@ import { V4Chip, V4Drawer } from '@/components/v4/primitives'
 import { cn } from 'cn'
 import { activityLabel, type DefaultDailyTarget } from '@/lib/accountability/default-targets'
 import { channelLabel } from '@/lib/profiles/channel'
+import { useChannelLabels } from '@/components/ui/channel-label-registry'
 import type { AssignmentRemovalPreview } from '@/lib/operations/assignment-admin'
 
 export interface QuickAssignIdentity {
   id: string
   profileId: string
   channel: string
+  /** Canonical channel reference; wins over the legacy enum for naming. */
+  channelId?: string | null
   name: string
 }
 
@@ -91,6 +94,7 @@ export function QuickAssignDrawer({
   initialTitle?: string
 }) {
   const router = useRouter()
+  const channelLabels = useChannelLabels()
   const [mode, setMode] = useState<'requirement' | 'task' | 'manage'>(initialMode)
   const [repId, setRepId] = useState(initialRepId ?? '')
   const [profileId, setProfileId] = useState(initialProfileId ?? '')
@@ -268,7 +272,7 @@ export function QuickAssignDrawer({
         // A one-date expectation is a task, not a daily lane.
         await saveTask({
           kind: 'CUSTOM',
-          title: `${activityLabel(activityType as never)} — ${channelLabel(selectedIdentity?.channel ?? 'other')}`,
+          title: `${activityLabel(activityType as never)} — ${channelLabel(selectedIdentity?.channelId ?? selectedIdentity?.channel ?? 'other', channelLabels)}`,
           dueAt: localDue(deadline),
           quantityTarget: targetCount,
         })
@@ -429,7 +433,7 @@ export function QuickAssignDrawer({
               <option value="">Choose…</option>
               {identitiesForProfile.map((row) => (
                 <option key={row.id} value={row.id}>
-                  {channelLabel(row.channel)} · {row.name}
+                  {channelLabel(row.channelId ?? row.channel, channelLabels)} · {row.name}
                 </option>
               ))}
             </select>
@@ -566,7 +570,7 @@ export function QuickAssignDrawer({
                     <div className="min-w-0">
                       <p className="truncate text-[13px] font-medium text-ink">{preview.identityName}</p>
                       <p className="truncate text-[11px] text-stone">
-                        {channelLabel(preview.channel)} · {preview.seat?.toLowerCase() ?? 'seat'} · {preview.lanes.length} lane{preview.lanes.length === 1 ? '' : 's'}
+                        {channelLabel(preview.channelId ?? preview.channel, channelLabels)} · {preview.seat?.toLowerCase() ?? 'seat'} · {preview.lanes.length} lane{preview.lanes.length === 1 ? '' : 's'}
                       </p>
                     </div>
                     <V4Chip tone={preview.classification === 'unstarted' ? 'success' : preview.classification === 'history' ? 'warning' : 'danger'}>

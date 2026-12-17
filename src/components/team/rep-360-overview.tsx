@@ -397,7 +397,7 @@ export async function RepOverview({
                     <span className="flex flex-wrap items-center gap-1.5">
                       {person.channels.map((channel) => (
                         <span key={channel.id} className="inline-flex items-center gap-1 rounded-full bg-ops-muted px-2 py-0.5 text-[10px] text-ops-graphite ring-1 ring-ops-line">
-                          <ChannelBadge channel={channel.channel} />
+                          <ChannelBadge channel={channel.channel} channelId={channel.channelId} />
                           {channel.channel ?? 'channel'}
                         </span>
                       ))}

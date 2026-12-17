@@ -16,6 +16,8 @@ export interface RepIdentity {
   name: string
   title: string | null
   channel: string | null
+  /** Canonical channel reference; wins over the legacy enum for naming. */
+  channelId?: string | null
   profileId: string | null
   /** Canonical professional-identity key — one person, several channels. */
   personKey: string | null
@@ -81,13 +83,14 @@ export async function loadRepBasics(
   if (identityIds.length > 0) {
     const { data: identityRows } = await client
       .from('revenue_identities')
-      .select('id, identity_name, title, channel, profile_id')
+      .select('id, identity_name, title, channel, channel_id, profile_id')
       .in('id', identityIds)
     const rows = (identityRows ?? []) as Array<{
       id: string
       identity_name: string
       title: string | null
       channel: string | null
+      channel_id?: string | null
       profile_id: string | null
     }>
     const profileIdsNeeded = [...new Set(rows.map((row) => row.profile_id).filter((id): id is string => Boolean(id)))]
@@ -113,6 +116,7 @@ export async function loadRepBasics(
         name: row.identity_name,
         title: row.title,
         channel: row.channel,
+        channelId: row.channel_id ?? null,
         profileId: row.profile_id,
         personKey: profile?.personKey ?? row.profile_id,
         personName: profile?.name ?? row.identity_name,

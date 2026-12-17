@@ -104,6 +104,33 @@ try {
     throw new Error('rename changed the stable slug')
   }
   results.rename = 'PASS'
+
+  // The configured channel name propagates to Team → Profiles, not just Rep Today.
+  await admin.page.goto(`${BASE}/team?tab=profiles`, { waitUntil: 'domcontentloaded', timeout: 60000 })
+  await admin.page.waitForTimeout(2500)
+  const teamText = await admin.page.evaluate(() => document.body.innerText)
+  if (!teamText.includes('Partner Research Renamed')) {
+    throw new Error('Team → Profiles does not show the configured channel name')
+  }
+  results.teamChannel = 'PASS'
+
+  // Employee 360 carries the same canonical channel reference.
+  await admin.page.goto(`${BASE}/team/0e000000-4000-8000-0000-000000000005`, { waitUntil: 'domcontentloaded', timeout: 60000 })
+  await admin.page.waitForTimeout(2500)
+  const employeeText = await admin.page.evaluate(() => document.body.innerText)
+  if (!employeeText.includes('Partner Research Renamed')) {
+    throw new Error('Employee 360 does not show the configured channel name')
+  }
+  results.employeeChannel = 'PASS'
+
+  // Profile 360 carries the same canonical channel reference.
+  await admin.page.goto(`${BASE}/team/profiles/0e000000-4000-8000-0000-000000000021`, { waitUntil: 'domcontentloaded', timeout: 60000 })
+  await admin.page.waitForTimeout(2500)
+  const profileText = await admin.page.evaluate(() => document.body.innerText)
+  if (!profileText.includes('Partner Research Renamed')) {
+    throw new Error('Profile 360 does not show the configured channel name')
+  }
+  results.profileChannel = 'PASS'
   await admin.context.close()
 
   // ── Representative ──────────────────────────────────────────────────────

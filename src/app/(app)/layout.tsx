@@ -18,6 +18,7 @@ import { channelLabel } from "@/lib/profiles/channel";
 import { currentInstant, orgDate } from "@/lib/org-clock";
 import { BusinessDayRefresh } from "@/components/clock/business-day-refresh";
 import { DeployStatusBanner } from "@/components/deploy-status-banner";
+import { ChannelLabelRegistry } from "@/components/ui/channel-label-registry";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,17 @@ export default async function AppLayout({
     getAuthContext().catch(() => null),
   ])
 
+  // Registry-backed channel names, shared by the shell and every surface through
+  // `ChannelLabelRegistry`. A configured channel is named by its canonical
+  // registry entry everywhere, never the "Other" fallback.
+  const channelLabels = catalogChannelLabels(
+    await loadActivityCatalog(store.getSupabaseClient()).catch(() => ({
+      channels: [],
+      definitions: [],
+      aliases: [],
+    })),
+  );
+
   // One workable-identity read feeds both the profile switcher and the sidebar
   // badge scope (primary + active coverage), so the badge and /chats agree.
   const identityDataPromise = (async (): Promise<{
@@ -65,15 +77,6 @@ export default async function AppLayout({
         ? await store.listRevenueIdentitiesAdmin()
         : await store.listMyWorkableIdentities();
       const active = workable.filter((identity) => identity.status === "active")
-      // Registry-backed channel names for the shell: a configured channel is
-      // named by its canonical registry entry, never the "Other" fallback.
-      const channelLabels = catalogChannelLabels(
-        await loadActivityCatalog(store.getSupabaseClient()).catch(() => ({
-          channels: [],
-          definitions: [],
-          aliases: [],
-        })),
-      )
       const profileIds = [...new Set(active.map((identity) => identity.profileId).filter((id): id is string => Boolean(id)))]
       const personIdByProfile = new Map<string, string>()
       const personNameById = new Map<string, string>()
@@ -198,7 +201,7 @@ export default async function AppLayout({
             dailyLimit={sendSummary.dailyLimit}
             sidebarCounts={sidebarCounts}
           >
-            {children}
+            <ChannelLabelRegistry labels={channelLabels}>{children}</ChannelLabelRegistry>
           </V4AppShell>
         </ActiveIdentityProvider>
       </AppIdentifyWrapper>

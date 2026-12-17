@@ -25,6 +25,8 @@ export interface RepEligibleLane {
   identityId: string
   identityName: string
   channel: string
+  /** Canonical channel reference; wins over the legacy enum for naming. */
+  channelId?: string | null
   personId: string | null
   personName: string
   profileId: string | null
@@ -49,6 +51,8 @@ export interface RepEligibleIdentity {
   identityId: string
   identityName: string
   channel: string
+  /** Canonical channel reference; wins over the legacy enum for naming. */
+  channelId?: string | null
   personName: string
   profileId: string | null
   lanes: RepEligibleLane[]
@@ -111,6 +115,7 @@ export function buildRepEligibleLanes(input: BuildInput): RepEligibleLanes {
         identityId: identity.identityId,
         identityName: identity.identityName,
         channel: identity.channel,
+        channelId: identity.channelId ?? null,
         personId: identity.personId,
         personName: identity.personName,
         profileId: identity.personId,
@@ -134,6 +139,7 @@ export function buildRepEligibleLanes(input: BuildInput): RepEligibleLanes {
       identityId: identity.identityId,
       identityName: identity.identityName,
       channel: identity.channel,
+      channelId: identity.channelId ?? null,
       personName: identity.personName,
       profileId: identity.personId,
       lanes,

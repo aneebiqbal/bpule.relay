@@ -177,7 +177,7 @@ export function ProfileOperatingCenter({
         meta={
           <>
             {model.channels.map((channel) => (
-              <ChannelBadge key={channel.identityId} channel={channel.channel} />
+              <ChannelBadge key={channel.identityId} channel={channel.channel} channelId={channel.channelId} />
             ))}
             <span className="text-[12px] tabular-nums text-ops-stone">{model.businessDate}</span>
             <span className="text-[12px] text-ops-stone">
@@ -473,6 +473,7 @@ export function ProfileOperatingCenter({
           id: channel.identityId,
           profileId: channel.profileId,
           channel: channel.channel,
+          channelId: channel.channelId,
           name: channel.identityName,
         }))}
         canManageTargets={canManageTargets}
@@ -534,7 +535,7 @@ function ChannelBlock({
     <OpsPanel>
       <OpsPanelHeader
         eyebrow="Channel"
-        title={<ChannelBadge channel={channel.channel} />}
+        title={<ChannelBadge channel={channel.channel} channelId={channel.channelId} />}
         hint={channel.identityName}
         action={
           <Link

@@ -440,7 +440,7 @@ export function ChannelTargetEditor({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
-            <ChannelBadge channel={activeRow.channel} />
+            <ChannelBadge channel={activeRow.channel} channelId={activeRow.channelId} />
             <span className="text-[12px] text-stone">{activeRow.identityName}</span>
           </div>
           <p className="text-[15px] font-medium text-ink">{activeRow.profileName ?? activeRow.identityName}</p>

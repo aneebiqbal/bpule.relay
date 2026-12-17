@@ -113,7 +113,7 @@ export function RepProfiles({
                           key={channel.id}
                           className="inline-flex items-center gap-1.5 rounded-full bg-ops-muted px-2 py-1 text-[11px] text-ops-graphite ring-1 ring-ops-line"
                         >
-                          <ChannelBadge channel={channel.channel} />
+                          <ChannelBadge channel={channel.channel} channelId={channel.channelId} />
                           <span className="max-w-[160px] truncate">{channel.name}</span>
                           {(() => {
                             const row = progressByIdentity.get(channel.id)

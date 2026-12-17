@@ -21,6 +21,8 @@ export interface ProfileChannelModel {
   /** The channel's own profile row — a child of the person. */
   profileId: string
   channel: string
+  /** Canonical channel reference; wins over the legacy enum for naming. */
+  channelId?: string | null
   identityId: string
   identityName: string
   title: string | null
@@ -199,7 +201,7 @@ export async function loadProfileOperatingModel(
   ] = await Promise.all([
     supabase
       .from('revenue_identities')
-      .select('id, profile_id, channel, identity_name, title, profile_url')
+      .select('id, profile_id, channel, channel_id, identity_name, title, profile_url')
       .eq('organization_id', orgId)
       .in('profile_id', profileIds)
       .limit(50),
@@ -307,6 +309,7 @@ export async function loadProfileOperatingModel(
     id: string
     profile_id: string | null
     channel: string
+    channel_id?: string | null
     identity_name: string
     title: string | null
     profile_url: string | null
@@ -416,6 +419,7 @@ export async function loadProfileOperatingModel(
     return {
       profileId: channelProfileId,
       channel: identity.channel,
+      channelId: identity.channel_id ?? null,
       identityId,
       identityName: identity.identity_name,
       title: identity.title,

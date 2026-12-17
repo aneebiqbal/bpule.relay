@@ -39,6 +39,7 @@ export default async function TeamPage({
       permissions={data.permissions}
       currentRepId={data.currentRepId}
       templates={data.templates}
+      channelLabels={data.channelLabels}
       canManageTargets={ctx.auth.isAdmin || ctx.auth.isOwner || ctx.auth.capabilities.has('MANAGE_TEAM_TARGETS')}
       initialTab={initialTab}
       initialRepId={rep ?? null}

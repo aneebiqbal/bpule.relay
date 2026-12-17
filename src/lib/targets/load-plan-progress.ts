@@ -33,6 +33,8 @@ export interface IdentityPlanProgress extends ProfilePlanProgress {
   identityId: string
   identityName: string
   channel: string
+  /** Canonical channel reference; wins over the legacy enum for naming. */
+  channelId?: string | null
   personId: string | null
   personName: string
   /** True when more than one rep contributed today. */
@@ -78,6 +80,7 @@ interface IdentityRow {
   id: string
   identity_name: string
   channel: string
+  channel_id?: string | null
   profile_id: string | null
 }
 
@@ -174,7 +177,7 @@ export async function loadDailyPlanProgress(
 
   const { data: identityRows } = await client
     .from('revenue_identities')
-    .select('id, identity_name, channel, profile_id')
+    .select('id, identity_name, channel, channel_id, profile_id')
     .eq('organization_id', query.orgId)
     .in('id', identityIds)
     .limit(500)
@@ -311,6 +314,7 @@ export async function loadDailyPlanProgress(
       identityId: identity.id,
       identityName: identity.identity_name,
       channel: identity.channel,
+      channelId: identity.channel_id ?? null,
       personId: identity.profile_id,
       personName: identity.profile_id
         ? (personNameById.get(identity.profile_id) ?? 'Profile')

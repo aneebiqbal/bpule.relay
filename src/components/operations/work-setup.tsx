@@ -625,7 +625,7 @@ export function WorkSetupManager() {
                           {group.rows.map((row) => (
                             <li key={row.identityId} className="rounded-xl bg-ops-surface-2 px-3 py-2.5 ring-1 ring-ops-line/70">
                               <div className="flex flex-wrap items-center gap-2">
-                                <ChannelBadge channel={row.channel} />
+                                <ChannelBadge channel={row.channel} channelId={row.channelId} />
                                 <span className="min-w-0 flex-1 truncate text-[13px] text-ops-ink">{row.identityName}</span>
                                 <span className="text-[11px] tabular-nums text-ops-stone">
                                   {row.completed}/{row.requirement} · {row.estimatedEffortMinutes}m
@@ -740,7 +740,7 @@ export function WorkSetupManager() {
                         <p className="truncate text-[11px] text-ops-stone">{row.profileName}</p>
                       )}
                     </td>
-                    <td className="px-3 py-3"><ChannelBadge channel={row.channel} /></td>
+                    <td className="px-3 py-3"><ChannelBadge channel={row.channel} channelId={row.channelId} /></td>
                     <td className="px-3 py-3">
                       {row.primaryRepName ? (
                         <span className="flex items-center gap-2 text-[12px] text-ops-ink">
@@ -802,7 +802,7 @@ export function WorkSetupManager() {
           <div className="min-w-0">
             <p className="truncate text-[15px] font-medium text-ops-ink">{selected?.identityName}</p>
             <p className="mt-0.5 flex items-center gap-2 text-[11px] text-ops-stone">
-              {selected && <ChannelBadge channel={selected.channel} />}
+              {selected && <ChannelBadge channel={selected.channel} channelId={selected.channelId} />}
               <span>{selected?.profileName}</span>
             </p>
           </div>

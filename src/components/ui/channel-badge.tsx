@@ -1,7 +1,10 @@
+'use client'
+
 import { Globe, Mail, type LucideIcon } from 'lucide-react'
 import { cn } from 'cn'
 import { channelLabel, normalizeChannel } from '@/lib/profiles/channel'
 import { LinkedInMark, UpworkMark } from '@/components/ui/channel-logo'
+import { useChannelLabels } from '@/components/ui/channel-label-registry'
 import type { RevenueIdentityChannel } from '@/lib/domain/types'
 
 /**
@@ -34,15 +37,20 @@ function ChannelMark({ channel, className }: { channel: RevenueIdentityChannel; 
 
 export function ChannelBadge({
   channel,
+  channelId,
   label,
   className,
 }: {
   channel: string | null | undefined
+  /** Canonical channel reference; when the registry holds it, its configured name wins. */
+  channelId?: string | null
   /** Registry name for a configured channel; overrides the legacy enum label. */
   label?: string
   className?: string
 }) {
   const key = normalizeChannel(channel)
+  const registry = useChannelLabels()
+  const resolved = label ?? (channelId ? registry[channelId] ?? channelLabel(channelId) : undefined) ?? channelLabel(channel)
 
   return (
     <span
@@ -53,7 +61,7 @@ export function ChannelBadge({
       )}
     >
       <ChannelMark channel={key} className="size-2.5" />
-      {label ?? channelLabel(channel)}
+      {resolved}
     </span>
   )
 }

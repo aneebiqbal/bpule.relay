@@ -45,6 +45,9 @@ Harness `scripts/qa/v20-scenario-b-browser.mjs`:
 [scenario-b] library: PASS        (researched Contra offered)
 [scenario-b] libraryAdd: PASS     (Add seeded Portfolio projects added …)
 [scenario-b] rename: PASS        (name persisted, slug partner-research unchanged)
+[scenario-b] teamChannel: PASS   (Team → Profiles shows the configured name)
+[scenario-b] employeeChannel: PASS (Employee 360 shows the configured name)
+[scenario-b] profileChannel: PASS (Profile 360 shows the configured name)
 [scenario-b] repLane: PASS        (Partner Research Renamed · 3 / 10 · 7 remaining, no Other)
 [scenario-b] sharedObligations: PASS (Emails sent · Shared executable requirement · 0 / 30)
 ```
@@ -82,6 +85,27 @@ canonical target view now carries `targetable`, `laneTarget`, `allocation` and
 These render in a separate **Shared team obligations** block with the lane
 requirement as the denominator. They never enter the personal totals, so shared
 work is neither hidden nor double-counted.
+
+## Dynamic propagation sweep (spec 9)
+
+The registry name now travels through the surfaces that manage work, not just
+Rep Today:
+
+- `ChannelLabelRegistry` (`src/components/ui/channel-label-registry.tsx`)
+  publishes the catalog's channel id/slug → name map through React context. The
+  previous module-level mirror was only populated in an effect, so
+  server-rendered badges still fell back to "Other"; context fixes SSR too.
+- `ChannelBadge` accepts `channelId` and resolves `registry[channelId]` first.
+- `channelId` is selected and carried by `loadDailyPlanProgress`
+  (`IdentityPlanProgress`), `buildRepEligibleLanes`, `loadTeamWorkspace`
+  (`TeamProfileChannel` + `channelLabels`), `loadRepBasics` (`RepIdentity`) and
+  `loadProfileOperatingModel` (`ProfileChannelModel`).
+- Rendered through the registry on Team → Profiles, Employee 360, Profile 360,
+  Admin → Work Setup, the channel target editor, Performance → Actual versus
+  eligible, and the Quick Assign channel selector.
+
+Browser acceptance B now asserts the configured name on Team → Profiles,
+Employee 360 and Profile 360 after a rename.
 
 ## Not done
 
