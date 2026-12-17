@@ -250,7 +250,43 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
     }
   }).filter((job) => upworkDailyAction(job, Date.now()) !== null).slice(0, 3)
 
-  const identityRows = sliceTargetSummaryForWorkspace(workspace.targetSummary.byIdentity, null)
+  // Attach the canonical person to every identity lane so Rep Today can group
+  // by professional profile without parsing a display string.
+  const personIds = [
+    ...new Set(
+      workspace.identities
+        .map((identity) => identity.personId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ]
+  const personNameById = new Map<string, string>()
+  if (personIds.length > 0) {
+    const { data: personRows } = await store
+      .getSupabaseClient()
+      .from('profiles')
+      .select('id, display_name, full_name')
+      .in('id', personIds)
+      .limit(200)
+    for (const row of (personRows ?? []) as Array<{
+      id: string
+      display_name: string | null
+      full_name: string | null
+    }>) {
+      personNameById.set(row.id, row.display_name ?? row.full_name ?? '')
+    }
+  }
+  const personByIdentity = new Map(
+    workspace.identities.map((identity) => [identity.revenueIdentityId, identity]),
+  )
+  const identityRows = sliceTargetSummaryForWorkspace(workspace.targetSummary.byIdentity, null).map((row) => {
+    const identity = personByIdentity.get(row.revenueIdentityId)
+    const personId = identity?.personId ?? null
+    return {
+      ...row,
+      personId,
+      personName: personId ? (personNameById.get(personId) ?? null) : null,
+    }
+  })
   // Every operator's combined completion for the same identities, so a shared
   // plan reads as the profile's progress rather than one rep's private target.
   // Also loads this rep's allocated share, when the admin set one.
@@ -517,6 +553,9 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
   const activityLabels = catalogKeyLabels(
     await loadActivityCatalog(store.getSupabaseClient()).catch(() => ({ channels: [], definitions: [], aliases: [] })),
   )
+  const activityLabelMap = Object.fromEntries(
+    Object.entries(activityLabels).map(([key, value]) => [key, value.label]),
+  )
   // V9 queue slice (dossiers + onboarding); a read failure must not take Today down.
   const v9Queue = await loadV9TodayQueue(
     store.getSupabaseClient(),
@@ -562,8 +601,9 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
       profileTotalsByIdentity.byIdentity,
       profileTotalsByIdentity.byActivity,
       profileTotalsByIdentity.allocations,
-      Object.fromEntries(Object.entries(activityLabels).map(([key, value]) => [key, value.label])),
+      activityLabelMap,
     ),
+    activityLabels: activityLabelMap,
     targetSummary: {
       ...workspace.targetSummary,
       totalTarget: scopedTargets.totalTarget,

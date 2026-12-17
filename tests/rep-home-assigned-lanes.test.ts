@@ -1,0 +1,187 @@
+/**
+ * Rep Today — assigned-work lanes (V20 P0 / acceptance scenario A).
+ *
+ * One representative operates four channel identities across two people. The
+ * default dashboard must expose every lane with its exact numerator, and the
+ * profile/channel filters must be optional views over that same population.
+ */
+import { describe, expect, it } from 'vitest'
+import {
+  buildAssignedLanes,
+  NO_ASSIGNED_LANE_FILTER,
+  type AssignedLaneRow,
+} from '@/lib/rep-home/assigned-lanes'
+
+const LABELS: Record<string, string> = {
+  connection_request: 'Qualified connections',
+  application: 'Confirmed applications',
+  email: 'Personalized email preparations',
+}
+
+function laneRow(overrides: Partial<AssignedLaneRow> & Pick<AssignedLaneRow, 'revenueIdentityId' | 'identityName' | 'channel'>): AssignedLaneRow {
+  return {
+    personId: null,
+    personName: null,
+    targets: [],
+    ...overrides,
+  }
+}
+
+const SCENARIO_A: AssignedLaneRow[] = [
+  laneRow({
+    revenueIdentityId: 'id-aneeb-linkedin',
+    identityName: 'Muhammad Aneeb · LinkedIn',
+    channel: 'linkedin',
+    personId: 'person-aneeb',
+    personName: 'Muhammad Aneeb',
+    targets: [
+      { activityType: 'connection_request', targetCount: 30, personalTargetCount: 30, completedCount: 18, remaining: 12, status: 'on_track' },
+    ],
+  }),
+  laneRow({
+    revenueIdentityId: 'id-hassan-upwork',
+    identityName: 'Hassan Saulat · Upwork',
+    channel: 'upwork',
+    personId: 'person-hassan',
+    personName: 'Hassan Saulat',
+    targets: [
+      { activityType: 'application', targetCount: 10, personalTargetCount: 10, completedCount: 6, remaining: 4, status: 'on_track' },
+    ],
+  }),
+  laneRow({
+    revenueIdentityId: 'id-aneeb-email',
+    identityName: 'Muhammad Aneeb · Email',
+    channel: 'email',
+    personId: 'person-aneeb',
+    personName: 'Muhammad Aneeb',
+    targets: [
+      { activityType: 'email', targetCount: 30, personalTargetCount: 30, completedCount: 12, remaining: 18, status: 'on_track' },
+    ],
+  }),
+  laneRow({
+    revenueIdentityId: 'id-hassan-direct-apply',
+    identityName: 'Hassan Saulat · Direct Apply',
+    channel: 'direct_apply',
+    personId: 'person-hassan',
+    personName: 'Hassan Saulat',
+    targets: [
+      { activityType: 'application', targetCount: 20, personalTargetCount: 20, completedCount: 5, remaining: 15, status: 'on_track' },
+    ],
+  }),
+]
+
+describe('REP_ASSIGNED_LANES — full authorized population', () => {
+  it('shows all four assigned channel lanes without any filter', () => {
+    const result = buildAssignedLanes(SCENARIO_A, LABELS)
+    expect(result.lanes).toHaveLength(4)
+    expect(result.lanes.map((lane) => `${lane.channel}:${lane.activityType}`).sort()).toEqual([
+      'direct_apply:application',
+      'email:email',
+      'linkedin:connection_request',
+      'upwork:application',
+    ])
+    expect(result.totals.channelCount).toBe(4)
+    expect(result.totals.profileCount).toBe(2)
+  })
+
+  it('reports the exact per-lane numerators and denominators', () => {
+    const result = buildAssignedLanes(SCENARIO_A, LABELS)
+    const byKey = new Map(result.lanes.map((lane) => [`${lane.channel}:${lane.activityType}`, lane]))
+    expect(byKey.get('linkedin:connection_request')).toMatchObject({ completed: 18, assigned: 30, remaining: 12 })
+    expect(byKey.get('upwork:application')).toMatchObject({ completed: 6, assigned: 10, remaining: 4 })
+    expect(byKey.get('email:email')).toMatchObject({ completed: 12, assigned: 30, remaining: 18 })
+    expect(byKey.get('direct_apply:application')).toMatchObject({ completed: 5, assigned: 20, remaining: 15 })
+    expect(result.totals).toMatchObject({ assigned: 90, completed: 41, remaining: 49 })
+  })
+
+  it('reconciles with the canonical headline required-activities total', () => {
+    const result = buildAssignedLanes(SCENARIO_A, LABELS)
+    const headline = SCENARIO_A.reduce(
+      (sum, row) => sum + row.targets.reduce((inner, target) => inner + target.personalTargetCount, 0),
+      0,
+    )
+    expect(result.totals.assigned).toBe(headline)
+  })
+
+  it('filters by professional profile without losing the other profile until reset', () => {
+    const aneeb = buildAssignedLanes(SCENARIO_A, LABELS, { profileId: 'person-aneeb', channel: null })
+    expect(aneeb.lanes.map((lane) => lane.channel).sort()).toEqual(['email', 'linkedin'])
+    expect(aneeb.totals.assigned).toBe(60)
+
+    const hassan = buildAssignedLanes(SCENARIO_A, LABELS, { profileId: 'person-hassan', channel: null })
+    expect(hassan.lanes.map((lane) => lane.channel).sort()).toEqual(['direct_apply', 'upwork'])
+
+    const all = buildAssignedLanes(SCENARIO_A, LABELS, NO_ASSIGNED_LANE_FILTER)
+    expect(all.lanes).toHaveLength(4)
+  })
+
+  it('filters by channel', () => {
+    const email = buildAssignedLanes(SCENARIO_A, LABELS, { profileId: null, channel: 'email' })
+    expect(email.lanes).toHaveLength(1)
+    expect(email.lanes[0]).toMatchObject({ channel: 'email', completed: 12, assigned: 30 })
+  })
+
+  it('groups by channel and by profile', () => {
+    const byChannel = buildAssignedLanes(SCENARIO_A, LABELS, NO_ASSIGNED_LANE_FILTER, 'channel')
+    expect(byChannel.groups).toHaveLength(4)
+    expect(byChannel.groups.map((group) => group.title).sort()).toEqual([
+      'Direct Apply',
+      'Email',
+      'LinkedIn',
+      'Upwork',
+    ])
+
+    const byProfile = buildAssignedLanes(SCENARIO_A, LABELS, NO_ASSIGNED_LANE_FILTER, 'profile')
+    expect(byProfile.groups).toHaveLength(2)
+    expect(byProfile.groups.map((group) => group.title).sort()).toEqual(['Hassan Saulat', 'Muhammad Aneeb'])
+  })
+})
+
+describe('REP_ASSIGNED_LANES — canonical personal-expectation rule', () => {
+  it('never presents a shared, unallocated lane as personal assigned work', () => {
+    const rows: AssignedLaneRow[] = [
+      laneRow({
+        revenueIdentityId: 'id-shared',
+        identityName: 'Shared · Upwork',
+        channel: 'upwork',
+        targets: [
+          { activityType: 'application', targetCount: 10, personalTargetCount: 0, completedCount: 4, remaining: 6, status: 'on_track' },
+        ],
+      }),
+    ]
+    const result = buildAssignedLanes(rows, LABELS)
+    expect(result.lanes).toHaveLength(0)
+    expect(result.totals.assigned).toBe(0)
+  })
+
+  it('shows over-completion separately instead of clamping it away', () => {
+    const rows: AssignedLaneRow[] = [
+      laneRow({
+        revenueIdentityId: 'id-over',
+        identityName: 'Aneeb · LinkedIn',
+        channel: 'linkedin',
+        targets: [
+          { activityType: 'connection_request', targetCount: 30, personalTargetCount: 30, completedCount: 34, remaining: 0, status: 'completed' },
+        ],
+      }),
+    ]
+    const result = buildAssignedLanes(rows, LABELS)
+    expect(result.lanes[0]).toMatchObject({ assigned: 30, completed: 34, remaining: 0, overCompleted: 4 })
+    expect(result.totals.overCompleted).toBe(4)
+  })
+
+  it('labels activities through the canonical catalog, never the raw key', () => {
+    const result = buildAssignedLanes(SCENARIO_A, LABELS)
+    expect(result.lanes.find((lane) => lane.channel === 'linkedin')?.label).toBe('Qualified connections')
+    const unlabelled = buildAssignedLanes(
+      [laneRow({
+        revenueIdentityId: 'id-x',
+        identityName: 'X · Email',
+        channel: 'email',
+        targets: [{ activityType: 'followup', targetCount: 5, personalTargetCount: 5, completedCount: 0, remaining: 5, status: 'on_track' }],
+      })],
+      {},
+    )
+    expect(unlabelled.lanes[0].label).toBe('followup')
+  })
+})

@@ -23,6 +23,7 @@ import { relativeWait } from '@/lib/rep-home/action-presentation'
 import { selectAssignedOpenTasks, selectAssignedOverdueTasks } from '@/lib/tasks/rank-unified-tasks'
 import { RepDayControl, repDayStartTime } from '@/components/coverage/rep-day-control'
 import { RepProfilesToday } from '@/components/coverage/rep-profiles-today'
+import { AssignedWorkLanes } from '@/components/rep/assigned-work-lanes'
 import { AcknowledgementBanner } from '@/components/coverage/acknowledgement-banner'
 import { UpworkRepHomeSummary } from '@/components/upwork/rep-home-summary'
 import { RepHomeTrend } from '@/components/rep/rep-home-trend'
@@ -517,6 +518,13 @@ export function V4RepHome({
               </div>
             )}
           </OpsPanel>
+
+          {/* ── Assigned work lanes ─────────────────────────────────────── */}
+          <AssignedWorkLanes
+            rows={data.targetSummary?.byIdentity ?? []}
+            labels={data.activityLabels ?? {}}
+            isWorkingDay={isWorkingDay}
+          />
 
           {/* ── Execution queue ────────────────────────────────────────── */}
           <OpsPanel>

@@ -32,6 +32,8 @@ export interface RepWorkspaceData {
   }>
   /** Per-profile daily completion, grouped from assigned channel identities. */
   profilesToday?: import('@/lib/rep-home/profile-completion').ProfileToday[]
+  /** Canonical activity-key → human label, shared by every Today section. */
+  activityLabels?: Record<string, string>
   targetSummary: {
     totalTarget: number
     totalCompleted: number
@@ -43,6 +45,10 @@ export interface RepWorkspaceData {
       identityName: string
       title: string | null
       channel: string
+      /** Canonical person key (`profiles.person_id ?? profiles.id`). */
+      personId?: string | null
+      /** Person display name, when the identity resolves to a profile. */
+      personName?: string | null
       targets: Array<{
         targetId: string
         activityType: string
