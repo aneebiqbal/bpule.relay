@@ -54,6 +54,8 @@ export function ChannelsAdmin() {
   const [busy, setBusy] = useState(false)
   const [channelForm, setChannelForm] = useState({ name: '', slug: '', description: '', template: 'custom' as ChannelTemplate, operationMode: 'manual_evidence' })
   const [activityForm, setActivityForm] = useState<Record<string, { key: string; label: string; countingMode: string; evidencePolicy: string; targetable: boolean; effortMinutes: number }>>({})
+  const [editing, setEditing] = useState<string | null>(null)
+  const [editForm, setEditForm] = useState({ name: '', description: '', operationMode: 'manual_evidence' })
 
   const load = useCallback(async () => {
     setError(null)
@@ -240,11 +242,61 @@ export function ChannelsAdmin() {
                     {channel.description && <p className="mt-1 text-[12px] text-graphite">{channel.description}</p>}
                   </div>
                   {!isSystem && (
-                    <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => post(`/api/admin/channels/${channel.id}`, 'DELETE')}>
-                      Disable
-                    </Button>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => {
+                          setEditing(channel.id)
+                          setEditForm({
+                            name: channel.name,
+                            description: channel.description ?? '',
+                            operationMode: channel.operation_mode,
+                          })
+                        }}
+                      >
+                        Rename / edit
+                      </Button>
+                      <Button type="button" size="xs" variant="ghost" disabled={busy || !channel.enabled} onClick={() => post(`/api/admin/channels/${channel.id}`, 'DELETE')}>
+                        Archive
+                      </Button>
+                    </div>
                   )}
                 </div>
+
+                {editing === channel.id && (
+                  <div className="mt-3 space-y-2 rounded-lg border border-dashed border-line p-2.5">
+                    <input aria-label={`Rename ${channel.name}`} className={inputClass} value={editForm.name} onChange={(event) => setEditForm({ ...editForm, name: event.target.value })} />
+                    <textarea aria-label={`Description for ${channel.name}`} className="min-h-14 w-full rounded-md border border-line bg-bone px-2 py-1.5 text-[12px] text-ink outline-none focus:border-orange/50" value={editForm.description} onChange={(event) => setEditForm({ ...editForm, description: event.target.value })} />
+                    <select aria-label={`Operation mode for ${channel.name}`} className={inputClass} value={editForm.operationMode} onChange={(event) => setEditForm({ ...editForm, operationMode: event.target.value })}>
+                      {OPERATION_MODES.map((mode) => <option key={mode} value={mode}>{mode.replace(/_/g, ' ')}</option>)}
+                    </select>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={busy || !editForm.name.trim()}
+                        onClick={async () => {
+                          const ok = await post(`/api/admin/channels/${channel.id}`, 'PATCH', {
+                            name: editForm.name.trim(),
+                            description: editForm.description.trim() || null,
+                            operationMode: editForm.operationMode,
+                          })
+                          if (ok) setEditing(null)
+                        }}
+                      >
+                        Save changes
+                      </Button>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                        Cancel
+                      </Button>
+                    </div>
+                    <p className="text-[10px] text-stone">The slug is stable and never changes; historical records keep their provenance.</p>
+                  </div>
+                )}
 
                 <div className="mt-3 space-y-1.5">
                   {rows.length === 0 && <p className="text-[11px] text-stone">No activities defined yet.</p>}

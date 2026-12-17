@@ -87,6 +87,23 @@ try {
   if (afterAdd.includes('Partner Research · Other')) throw new Error('custom channel still rendered as Other')
   await admin.page.screenshot({ path: `${OUT}/admin-channels-after-add.png`, fullPage: true })
   results.libraryAdd = 'PASS'
+
+  // Rename a configured channel through the actual admin interface. The slug is
+  // stable, so historical relationships keep resolving.
+  const slugLine = admin.page.getByText('partner-research · custom · manual evidence', { exact: true }).first()
+  const partnerCard = slugLine.locator('xpath=ancestor::div[.//button[contains(.,"Rename / edit")]][1]')
+  await partnerCard.getByRole('button', { name: 'Rename / edit' }).first().click()
+  const renameInput = admin.page.getByLabel('Rename Partner Research')
+  await renameInput.waitFor({ state: 'visible', timeout: 15000 })
+  await renameInput.fill('Partner Research Renamed')
+  await admin.page.getByRole('button', { name: 'Save changes' }).first().click()
+  await admin.page.getByText('Partner Research Renamed', { exact: true }).first().waitFor({ state: 'visible', timeout: 20000 })
+  const afterRename = await admin.page.evaluate(() => document.body.innerText)
+  if (!afterRename.includes('Partner Research Renamed')) throw new Error('rename did not persist the new channel name')
+  if (!afterRename.includes('partner-research · custom · manual evidence')) {
+    throw new Error('rename changed the stable slug')
+  }
+  results.rename = 'PASS'
   await admin.context.close()
 
   // ── Representative ──────────────────────────────────────────────────────
@@ -99,7 +116,7 @@ try {
   const laneText = await lanes.innerText()
   await rep.page.screenshot({ path: `${OUT}/rep-today-custom-channel.png`, fullPage: true })
 
-  for (const expected of ['Partner Research', 'Agencies researched', '3', '/ 10', '7 remaining']) {
+  for (const expected of ['Partner Research Renamed', 'Agencies researched', '3', '/ 10', '7 remaining']) {
     if (!laneText.includes(expected)) throw new Error(`rep Today is missing "${expected}"`)
   }
   if (laneText.includes('Other')) throw new Error('a configured channel rendered as "Other" on rep Today')

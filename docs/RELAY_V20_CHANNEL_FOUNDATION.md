@@ -20,7 +20,9 @@ system channels so the legacy enum values resolve to a canonical channel.
 renders the available channel library with capability metadata and an Add action.
 Adding a library channel creates the org-scoped channel and seeds its default
 activities through `POST /api/admin/channels` — no source-code change. Creating
-a fully custom channel and its activities remains supported.
+a fully custom channel and its activities remains supported, and a configured
+channel can be renamed / edited inline (stable slug) or archived (future work
+stops, history preserved).
 
 **Configured channels never render as "Other".** `channel_id` is carried from
 `revenue_identities` through the store, workspace, shell, profile cards and the
@@ -42,7 +44,8 @@ Harness `scripts/qa/v20-scenario-b-browser.mjs`:
 [scenario-b] adminChannel: PASS   (channel + activities, no Other)
 [scenario-b] library: PASS        (researched Contra offered)
 [scenario-b] libraryAdd: PASS     (Add seeded Portfolio projects added …)
-[scenario-b] repLane: PASS        (Partner Research · 3 / 10 · 7 remaining, no Other)
+[scenario-b] rename: PASS        (name persisted, slug partner-research unchanged)
+[scenario-b] repLane: PASS        (Partner Research Renamed · 3 / 10 · 7 remaining, no Other)
 [scenario-b] sharedObligations: PASS (Emails sent · Shared executable requirement · 0 / 30)
 ```
 
