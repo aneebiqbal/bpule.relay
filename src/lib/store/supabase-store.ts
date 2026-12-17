@@ -7570,6 +7570,10 @@ export class SupabaseStore implements ScoutStore {
           remaining: Math.max(0, personal - completed),
           status: ((acc?.status as AccountabilityStatus) ?? 'on_track'),
           accountabilityId: (acc?.id as string) ?? null,
+          targetable,
+          laneTarget,
+          allocation,
+          shared,
         }
       })
       return [{ assignmentId: assignment.assignmentId, identity, targets: targetViews }]

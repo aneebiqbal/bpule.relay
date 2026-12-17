@@ -252,3 +252,59 @@ describe('REP_ASSIGNED_LANES — configured channels use registry names', () => 
     expect(buildAssignedLanes(rows, LABELS).lanes[0].channelName).toBe('LinkedIn')
   })
 })
+
+describe('REP_ASSIGNED_LANES — authorized shared obligations', () => {
+  it('reports a shared executable requirement separately instead of dropping it', () => {
+    const rows: AssignedLaneRow[] = [
+      laneRow({
+        revenueIdentityId: 'id-shared',
+        identityName: 'Shared · Upwork',
+        channel: 'upwork',
+        targets: [
+          { activityType: 'application', targetCount: 10, personalTargetCount: 0, completedCount: 4, remaining: 6, status: 'on_track', targetable: true, laneTarget: 10, allocation: null, shared: true },
+        ],
+      }),
+    ]
+    const result = buildAssignedLanes(rows, LABELS)
+    expect(result.lanes).toHaveLength(0)
+    expect(result.totals.assigned).toBe(0)
+    expect(result.shared).toHaveLength(1)
+    expect(result.shared[0]).toMatchObject({
+      reason: 'shared_requirement',
+      reasonLabel: 'Shared executable requirement',
+      assigned: 10,
+      completed: 4,
+      remaining: 6,
+    })
+    expect(result.totals.sharedCount).toBe(1)
+  })
+
+  it('distinguishes tracked-only, unallocated and paused lanes', () => {
+    const rows: AssignedLaneRow[] = [
+      laneRow({
+        revenueIdentityId: 'id-tracked',
+        identityName: 'A · Email',
+        channel: 'email',
+        targets: [{ activityType: 'email_reply_handled', targetCount: 5, personalTargetCount: 0, completedCount: 1, remaining: 4, status: 'on_track', targetable: false, laneTarget: 5, allocation: null, shared: false }],
+      }),
+      laneRow({
+        revenueIdentityId: 'id-unallocated',
+        identityName: 'B · LinkedIn',
+        channel: 'linkedin',
+        targets: [{ activityType: 'connection_request', targetCount: 20, personalTargetCount: 0, completedCount: 0, remaining: 20, status: 'on_track', targetable: true, laneTarget: 20, allocation: 0, shared: false }],
+      }),
+      laneRow({
+        revenueIdentityId: 'id-paused',
+        identityName: 'C · Upwork',
+        channel: 'upwork',
+        targets: [{ activityType: 'application', targetCount: 10, personalTargetCount: 0, completedCount: 0, remaining: 0, status: 'on_track', targetable: true, laneTarget: 0, allocation: null, shared: false }],
+      }),
+    ]
+    const result = buildAssignedLanes(rows, LABELS)
+    const byIdentity = new Map(result.shared.map((lane) => [lane.identityId, lane.reason]))
+    expect(byIdentity.get('id-tracked')).toBe('tracked_only')
+    expect(byIdentity.get('id-unallocated')).toBe('unallocated')
+    expect(byIdentity.get('id-paused')).toBe('paused')
+    expect(result.lanes).toHaveLength(0)
+  })
+})

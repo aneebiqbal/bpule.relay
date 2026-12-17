@@ -43,6 +43,7 @@ Harness `scripts/qa/v20-scenario-b-browser.mjs`:
 [scenario-b] library: PASS        (researched Contra offered)
 [scenario-b] libraryAdd: PASS     (Add seeded Portfolio projects added …)
 [scenario-b] repLane: PASS        (Partner Research · 3 / 10 · 7 remaining, no Other)
+[scenario-b] sharedObligations: PASS (Emails sent · Shared executable requirement · 0 / 30)
 ```
 
 Artifacts: `artifacts/v20-scenario-b/admin-channels.png`,
@@ -60,6 +61,24 @@ Artifacts: `artifacts/v20-scenario-b/admin-channels.png`,
 | `next build` | pass |
 | Browser acceptance A (regression) | PASS |
 | Browser acceptance B | PASS |
+
+## Shared requirements (spec 1B)
+
+A lane with `personalTargetCount === 0` is no longer silently dropped. The
+canonical target view now carries `targetable`, `laneTarget`, `allocation` and
+`shared`, and the lane projection classifies each such lane:
+
+| Reason | Meaning |
+|---|---|
+| `shared_requirement` | Targetable lane with more than one executable seat and no personal allocation |
+| `unallocated` | Targetable lane with an explicit allocation of zero |
+| `paused` | Targetable lane whose effective requirement is zero |
+| `tracked_only` | Not targetable — tracked, never a requirement |
+| `no_target` | Targetable but no applicable target |
+
+These render in a separate **Shared team obligations** block with the lane
+requirement as the denominator. They never enter the personal totals, so shared
+work is neither hidden nor double-counted.
 
 ## Not done
 

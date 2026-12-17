@@ -29,6 +29,10 @@ export interface AssignedLaneRow {
     completedCount: number
     remaining: number
     status: string
+    targetable?: boolean
+    laneTarget?: number
+    allocation?: number | null
+    shared?: boolean
   }>
 }
 
@@ -70,8 +74,31 @@ export interface AssignedLaneFilter {
 
 export type AssignedLaneGrouping = 'channel' | 'profile'
 
+/** Why an authorized lane carries no personal expectation. */
+export type SharedLaneReason =
+  | 'shared_requirement'
+  | 'unallocated'
+  | 'paused'
+  | 'tracked_only'
+  | 'no_target'
+
+export const SHARED_LANE_REASON_LABELS: Record<SharedLaneReason, string> = {
+  shared_requirement: 'Shared executable requirement',
+  unallocated: 'Requirement with no personal allocation',
+  paused: 'Paused · no applicable target today',
+  tracked_only: 'Tracked only · not a requirement',
+  no_target: 'No applicable target',
+}
+
+export interface AssignedSharedLane extends AssignedLane {
+  reason: SharedLaneReason
+  reasonLabel: string
+}
+
 export interface AssignedLanesResult {
   lanes: AssignedLane[]
+  /** Authorized lanes with no personal expectation, shown separately. */
+  shared: AssignedSharedLane[]
   groups: AssignedLaneGroup[]
   profiles: Array<{ id: string; name: string }>
   channels: Array<{ id: string; name: string }>
@@ -83,6 +110,7 @@ export interface AssignedLanesResult {
     laneCount: number
     profileCount: number
     channelCount: number
+    sharedCount: number
   }
 }
 
@@ -104,6 +132,7 @@ export function buildAssignedLanes(
   channelLabels: Readonly<Record<string, string>> = {},
 ): AssignedLanesResult {
   const lanes: AssignedLane[] = []
+  const shared: AssignedSharedLane[] = []
   for (const row of rows) {
     const profileKey = profileKeyOf(row)
     const channelKey = row.channelId ?? row.channel
@@ -111,12 +140,7 @@ export function buildAssignedLanes(
     if (filter.channel && filter.channel !== channelKey) continue
 
     for (const target of row.targets) {
-      // Tracked-only and shared-without-allocation lanes carry no personal
-      // requirement; they are not assigned work for this rep.
-      if (target.personalTargetCount <= 0) continue
-      const assigned = target.personalTargetCount
-      const completed = target.completedCount
-      lanes.push({
+      const base = {
         identityId: row.revenueIdentityId,
         identityName: row.identityName,
         channel: row.channel,
@@ -126,11 +150,27 @@ export function buildAssignedLanes(
         profileName: profileNameOf(row),
         activityType: target.activityType,
         label: labels[target.activityType] ?? target.activityType,
-        assigned,
-        completed,
-        remaining: Math.max(0, assigned - completed),
-        overCompleted: Math.max(0, completed - assigned),
+        assigned: target.personalTargetCount,
+        completed: target.completedCount,
+        remaining: Math.max(0, target.personalTargetCount - target.completedCount),
+        overCompleted: Math.max(0, target.completedCount - target.personalTargetCount),
         status: target.status,
+      }
+
+      // A lane with a personal expectation is this rep's work. Everything else
+      // is reported separately — never silently dropped and never presented as
+      // a personal target.
+      if (target.personalTargetCount > 0) {
+        lanes.push(base)
+        continue
+      }
+      const reason = sharedReasonFor(target)
+      shared.push({
+        ...base,
+        assigned: target.laneTarget ?? target.targetCount,
+        remaining: Math.max(0, (target.laneTarget ?? target.targetCount) - target.completedCount),
+        reason,
+        reasonLabel: SHARED_LANE_REASON_LABELS[reason],
       })
     }
   }
@@ -141,6 +181,7 @@ export function buildAssignedLanes(
 
   return {
     lanes,
+    shared,
     groups,
     profiles,
     channels,
@@ -152,8 +193,23 @@ export function buildAssignedLanes(
       laneCount: lanes.length,
       profileCount: profiles.length,
       channelCount: channels.length,
+      sharedCount: shared.length,
     },
   }
+}
+
+function sharedReasonFor(target: {
+  targetable?: boolean
+  laneTarget?: number
+  targetCount?: number
+  allocation?: number | null
+  shared?: boolean
+}): SharedLaneReason {
+  if (target.targetable === false) return 'tracked_only'
+  if (target.shared && target.allocation == null) return 'shared_requirement'
+  if (target.allocation === 0) return 'unallocated'
+  if ((target.laneTarget ?? target.targetCount ?? 0) === 0) return 'paused'
+  return 'no_target'
 }
 
 function groupLanes(lanes: readonly AssignedLane[], grouping: AssignedLaneGrouping): AssignedLaneGroup[] {

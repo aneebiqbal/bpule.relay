@@ -247,6 +247,37 @@ export function AssignedWorkLanes({
         </div>
       )}
 
+      {result.shared.length > 0 && (
+        <div className="mt-4 rounded-xl ring-1 ring-ops-line">
+          <div className="flex items-start justify-between gap-3 bg-ops-surface px-3.5 py-3">
+            <div className="min-w-0">
+              <p className="text-[13px] font-medium text-ops-ink">Shared team obligations</p>
+              <p className="text-[11px] leading-relaxed text-ops-stone">
+                Authorized lanes with no personal allocation. They are not counted as your targets.
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-ops-surface-2 px-2 py-0.5 text-[11px] tabular-nums text-ops-graphite ring-1 ring-ops-line">
+              {result.shared.length}
+            </span>
+          </div>
+          <ul className="divide-y divide-ops-line/70 bg-ops-surface-2/40">
+            {result.shared.map((lane) => (
+              <li key={`shared:${lane.identityId}:${lane.activityType}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <div className="min-w-0">
+                  <p className="truncate text-[12px] font-medium text-ops-ink">{lane.label}</p>
+                  <p className="truncate text-[10px] text-ops-stone">
+                    {lane.channelName} · {lane.reasonLabel}
+                  </p>
+                </div>
+                <span className="shrink-0 text-[11px] tabular-nums text-ops-stone">
+                  {lane.completed} / {lane.assigned}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <p className="mt-4 text-[11px] leading-relaxed text-ops-stone">
         {isWorkingDay
           ? 'Each lane is a distinct requirement with its own unit. The overall count is a heterogeneous total of required activities, not a productivity score.'

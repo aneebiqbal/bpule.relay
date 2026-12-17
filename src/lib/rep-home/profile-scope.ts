@@ -52,6 +52,10 @@ export interface RepWorkspaceIdentityTargets {
     completedCount: number
     remaining: number
     status: string
+    targetable?: boolean
+    laneTarget?: number
+    allocation?: number | null
+    shared?: boolean
   }>
 }
 

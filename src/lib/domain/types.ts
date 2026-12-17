@@ -1671,6 +1671,14 @@ export interface TargetProgressView {
   remaining: number
   status: AccountabilityStatus
   accountabilityId: string | null
+  /** False for tracked-only lanes that never carry a requirement. */
+  targetable: boolean
+  /** The lane requirement before any shared/allocated split. */
+  laneTarget: number
+  /** Explicit per-rep allocation, when one exists. */
+  allocation: number | null
+  /** More than one executable seat on this lane. */
+  shared: boolean
 }
 
 export interface TeamAccountabilityView {

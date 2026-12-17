@@ -30,6 +30,10 @@ export interface RepWorkspaceData {
       completedCount: number
       remaining: number
       status: string
+      targetable?: boolean
+      laneTarget?: number
+      allocation?: number | null
+      shared?: boolean
     }>
   }>
   /** Per-profile daily completion, grouped from assigned channel identities. */
@@ -63,6 +67,10 @@ export interface RepWorkspaceData {
         completedCount: number
         remaining: number
         status: string
+        targetable?: boolean
+        laneTarget?: number
+        allocation?: number | null
+        shared?: boolean
       }>
     }>
   }

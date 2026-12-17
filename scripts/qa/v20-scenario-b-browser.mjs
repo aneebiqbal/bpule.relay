@@ -105,6 +105,14 @@ try {
   if (laneText.includes('Other')) throw new Error('a configured channel rendered as "Other" on rep Today')
   results.repLane = 'PASS'
 
+  // Authorized shared obligations are visible, classified, and not counted as
+  // personal targets.
+  for (const expected of ['Shared team obligations', 'Emails sent', 'Shared executable requirement']) {
+    if (!laneText.includes(expected)) throw new Error(`rep Today is missing the shared obligation "${expected}"`)
+  }
+  if (!laneText.includes('0 / 30')) throw new Error('shared obligation does not show its lane requirement')
+  results.sharedObligations = 'PASS'
+
   results.errors = []
   console.log('[scenario-b] PASS', JSON.stringify(results))
 } catch (error) {

@@ -93,6 +93,10 @@ function targetOf(value: unknown, index: number): TargetProgressView {
     remaining: number(row.remaining ?? Math.max(0, personalTargetCount - completedCount)),
     status: status as AccountabilityStatus,
     accountabilityId: text(row.accountabilityId) ?? text(row.accountability_id),
+    targetable: row.targetable !== false,
+    laneTarget: number(row.laneTarget ?? row.lane_target ?? targetCount),
+    allocation: row.allocation === null || row.allocation === undefined ? null : number(row.allocation),
+    shared: row.shared === true,
   }
 }
 

@@ -193,6 +193,10 @@ async function resolveDailyWorkspace(): Promise<{
         completedCount: number
         remaining: number
         status: string
+        targetable?: boolean
+        laneTarget?: number
+        allocation?: number | null
+        shared?: boolean
       }>
       outreachRemaining: number
     }>
@@ -282,6 +286,10 @@ async function resolveDailyWorkspace(): Promise<{
       completedCount: t.completedCount,
       remaining: t.remaining,
       status: t.status,
+      targetable: t.targetable ?? true,
+      laneTarget: t.laneTarget ?? t.targetCount,
+      allocation: t.allocation ?? null,
+      shared: t.shared ?? false,
     }))
     const outreachRemaining = targets
       .filter((t) => t.activityType === 'dm' || t.activityType === 'connection_request')
