@@ -57,8 +57,12 @@ describe('phase timer', () => {
     const done = finishPhases(t)
     expect(done!.phases.map((p) => p.name)).toEqual(['context', 'provider'])
     expect(done!.phases.every((p) => p.ms >= 0)).toBe(true)
-    // Tolerance: totalMs and the per-phase sum are separate float accumulations.
-    expect(done!.totalMs + 1e-9).toBeGreaterThanOrEqual(done!.phases.reduce((s, p) => s + p.ms, 0))
+    // totalMs and each phase are independently rounded to 2 decimals, so the
+    // sum of rounded phases can exceed the rounded total by up to one
+    // centisecond per measurement. Compare with that tolerance instead of
+    // asserting an exact float ordering.
+    const phaseSum = done!.phases.reduce((s, p) => s + p.ms, 0)
+    expect(done!.totalMs).toBeGreaterThanOrEqual(phaseSum - 0.01 * (done!.phases.length + 1))
   })
 })
 

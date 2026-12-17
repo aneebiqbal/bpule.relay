@@ -7,7 +7,7 @@ Items already closed during V18 are listed at the bottom with their evidence.
 
 | Item | State |
 |---|---|
-| Integration authority | `release/v18-integration` @ `c988721d` (pushed to `origin`) |
+| Integration authority | `release/v18-integration` @ `22a29c90` (pushed to `origin`) |
 | Production | `883f497d` (`/api/version`, `state: live`) — **not this release** |
 | Owner action | open a PR / merge `release/v18-integration` into `main`, then dispatch `Deploy Relay` with `confirm_production_release == "I APPROVE"` |
 
@@ -29,14 +29,22 @@ owner action is what keeps this release out of `main`.
 5. **Eval cron** — approve `RELAY_EVAL_ORGANIZATION_ID` + one pm2 restart.
 6. **Obsolete Vercel GitHub App integrations** — GitHub admin action.
 
-## Decisions needed (code-ready, policy-gated)
+## Decisions resolved in V18.1
 
-- **Intent classifier: question without `?`.** A genuine buying cue can keep a
-  decline. Either accept the deterministic resolver or extend the classifier and
-  re-run the full negative-intent matrix + golden set.
-- **Team “follow-ups” metric semantics.** Team shows a status-lane count; Today /
-  Chats show the canonical Inbox policy count. Either relabel the Team copy or
-  switch it to `getInboxCountsForRepIds`.
+- **Intent classifier: question without `?` — implemented (`7d619c3b`).**
+  Unmarked questions are recognized; only an explicit buying cue (pricing) or a
+  positive message reopens a closed thread, so an ambiguous question after a
+  decline stays with a human. Regression: `tests/conversation-implicit-questions.test.ts`.
+- **Team “follow-ups” semantics — verified canonical, no change needed.**
+  `people.ts` already threads `getInboxCountsForRepIds` into the directory and
+  separates stale historical outreach. See `docs/RELAY_V18.1_COMMERCIAL_EXECUTION.md`.
+- **`di-3-relay` concurrent UI work — evaluated, not integrated.** Patch conflicts
+  with the evolved files; its one verified a11y fix is already upstream; the
+  optimistic-send change stays unverified in its worktree.
+
+## Decisions still needed (policy-gated)
+
+- None code-ready at this time.
 
 ## Preserved, not integrated
 
