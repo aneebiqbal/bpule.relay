@@ -1,6 +1,6 @@
 # RELAY V20.2 — consolidated release record
 
-Branch `release/v20-integration` · candidate SHA `8197e6b1` ·
+Branch `release/v20-integration` · candidate SHA `a619fd8d` ·
 certified `origin/main` `6c243ef4` (unchanged) · production `883f497d` (unchanged).
 
 This record consolidates the work completed on top of the accepted V20 P0 and
@@ -14,8 +14,16 @@ channel-foundation checkpoints (`38b329e8`, `76a104dd`, `e55cce89`, `603710e4`).
 | C2 | `8197e6b1` | Bulk end/delete with affected-record preview and explicit partial results |
 | D6 | `55dc367f` | Confirmed Direct Apply submissions credit the canonical ledger exactly once; preparation never counts |
 | 9 | `15480eae` | Channel registry propagated through Team, Employee 360, Profile 360, Work Setup, Performance and the drawer (SSR-safe context, not an effect-only mirror) |
+| D7 | `5fb37da8` | Fiverr / Contra catalog activities assignable through Quick Assign; primary/operator seat fix; registry names in the completion list and Team plans |
 | D5 | pre-existing | Universal Record Work already existed (`RepCompletionButton` → `/api/accountability/event` → `record_activity_event`); preserved and exercised |
 | 1B/3 | `e55cce89`, `603710e4` | Shared-obligation lanes; channel rename/edit/archive |
+
+New migration:
+
+- `20261242000000_v20_channel_identity_unique.sql` — rebuilds the
+  one-active-channel-per-person index on `(person_key, coalesce(channel_id,
+  channel))` so two configured channels (Fiverr + Contra, both legacy `other`)
+  can coexist on one person. Applied locally; no existing row can conflict.
 
 New surfaces:
 
@@ -45,8 +53,9 @@ New surfaces:
 | B — admin channel authority + propagation (Team, Employee 360, Profile 360, Rep Today) | PASS |
 | C — safe removal: preview, delete guard, bulk delete, end, rep sync | PASS |
 | D — Direct Apply: prepare ≠ submit, submit counts once, duplicate idempotent, reply neutral | PASS |
+| E — Fiverr / Contra: assign from catalog, rep sees both, record, Team reconciles | PASS |
 
-Harnesses: `scripts/qa/v20-scenario-{a,b,c,d}-{fixtures,browser}.mjs`, isolated
+Harnesses: `scripts/qa/v20-scenario-{a,b,c,d,e}-{fixtures,browser}.mjs`, isolated
 id ranges with `--clean`. Fixtures cleaned; no SQL is used to simulate the
 workflow under test.
 
@@ -71,11 +80,10 @@ workflow under test.
 
 ## Migration evidence
 
-No new migration is required for this increment: it reuses
-`identity_assignments`, `daily_target_plans`, `daily_plan_allocations`,
-`schedule_overrides`, `daily_accountability`, `assigned_tasks`,
-`coverage_events`. Latest applied migration remains
-`20261241000000_v20_channel_library_templates.sql`.
+One new migration: `20261242000000_v20_channel_identity_unique.sql` (next free
+prefix after `20261241000000`). Applied to the local database; verified that the
+scenario E fixture can apply and clean it. Production migration remains
+owner-gated.
 
 ## Full regression results
 
@@ -86,7 +94,7 @@ No new migration is required for this increment: it reuses
 | `qa:contracts` | 80 pass |
 | Full unit suite | 8202 pass, 70 skipped, 3 failed — **all 3 fail identically at the baseline `603710e4`** (`daily-actions-contracts`, `v142-today-command-center`, `rep-day-surface`; `project.ts:220` reads `profile.channelNames[0]`, untouched here). The heavy `intelligence-v2-benchmark` passes in isolation (21/21). |
 | `next build` | pass |
-| Browser A–D | PASS |
+| Browser A–E | PASS |
 
 ## Final release SHA and owner action
 
@@ -103,8 +111,9 @@ was not modified.
 - Work templates as saved, customizable objects (the channel registry's default
   activity packs + Quick Assign already apply them; no new template store).
 - AI-assisted channel configuration (optional; not built).
-- Fiverr / Contra dedicated operational workflows (channels are configurable
-  and recordable through the generic manual path; no platform API access).
+- Fiverr / Contra have no platform API integration (neither offers a public
+  write API); work is assignable and recordable as human-verified evidence, but
+  there is no dedicated capture form for buyer replies / inquiry preparation.
 - Profile-optimization assignment from Profile 360 (assignable as a generic
-  task/requirement; no dedicated optimization surface).
+  task/requirement; no dedicated optimization surface with version history).
 - Independent security/RLS audit and the full release-gate certification.
