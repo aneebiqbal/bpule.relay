@@ -1,5 +1,7 @@
 import type { DbClient } from '@/lib/db/types'
 import { personNameFromProfile } from '@/lib/profiles/person-name'
+import { channelLabel } from '@/lib/profiles/channel'
+import { catalogChannelLabels, loadActivityCatalog } from '@/lib/execution/activity-catalog'
 import {
   acknowledgementStage,
   elapsedMinutes,
@@ -73,7 +75,7 @@ async function loadProfileLabels(
 ): Promise<Map<string, { name: string; channel: string | null }>> {
   const out = new Map<string, { name: string; channel: string | null }>()
   if (profileIds.length === 0) return out
-  const [profileRows, identityRows] = await Promise.all([
+  const [profileRows, identityRows, catalog] = await Promise.all([
     client
       .from('profiles')
       .select('id, display_name, full_name, label')
@@ -82,15 +84,19 @@ async function loadProfileLabels(
       .limit(500),
     client
       .from('revenue_identities')
-      .select('profile_id, channel')
+      .select('profile_id, channel, channel_id')
       .eq('organization_id', orgId)
       .in('profile_id', profileIds)
       .limit(500),
+    loadActivityCatalog(client).catch(() => ({ channels: [], definitions: [], aliases: [] })),
   ])
+  const channelLabels = catalogChannelLabels(catalog)
   const channelByProfile = new Map<string, string | null>()
-  for (const row of (identityRows.data ?? []) as Array<{ profile_id: string | null; channel: string | null }>) {
+  for (const row of (identityRows.data ?? []) as Array<{ profile_id: string | null; channel: string | null; channel_id?: string | null }>) {
     if (row.profile_id && !channelByProfile.has(row.profile_id)) {
-      channelByProfile.set(row.profile_id, row.channel ?? null)
+      // A configured channel renders its registry name; the legacy enum is only
+      // a fallback for genuinely unidentified historical rows.
+      channelByProfile.set(row.profile_id, channelLabel(row.channel_id ?? row.channel, channelLabels))
     }
   }
   for (const row of (profileRows.data ?? []) as Array<{
