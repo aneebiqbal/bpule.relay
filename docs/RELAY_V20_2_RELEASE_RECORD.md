@@ -1,8 +1,8 @@
 # RELAY V20.2 — consolidated release record
 
-Branch `release/v20-integration` · candidate code SHA `a619fd8d` (this record:
-`d8389d25`) · certified `origin/main` `6c243ef4` (unchanged) · production
-`883f497d` (unchanged).
+Branch `release/v20-integration` · candidate code SHA `0ff63d07` (this record:
+`ae991a27` + a final SHA pin) · certified `origin/main` `6c243ef4` (unchanged) ·
+production `883f497d` (unchanged).
 
 This record consolidates the work completed on top of the accepted V20 P0 and
 channel-foundation checkpoints (`38b329e8`, `76a104dd`, `e55cce89`, `603710e4`).
@@ -99,8 +99,8 @@ owner-gated.
 
 ## Final release SHA and owner action
 
-Candidate code SHA: `a619fd8d` (full `a619fd8d…`; run `git rev-parse a619fd8d`).
-The record commit `d8389d25` carries this document. Deploy the code SHA.
+Candidate code SHA: `0ff63d07` (run `git rev-parse 0ff63d07` for the full SHA).
+Deploy the code SHA; the record commit carries this document.
 
 Deploy remains owner-gated. `Deploy Relay` requires a human dispatch with
 `confirm_production_release = "I APPROVE"` and the release-gate certification of
