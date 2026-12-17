@@ -17,6 +17,7 @@ import {
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { ApplicationRecordsPanel } from '@/components/jobs/application-records-panel'
 import type { JobCard } from '@/lib/job-discovery/service'
 import { isSafeApplicationUrl } from '@/lib/job-discovery/url'
 import { SCORE_METRICS } from '@/lib/job-discovery/score-contract'
@@ -629,6 +630,8 @@ export function JobDetail({ job, detail, profiles, activeProfileId }: { job: Job
               ))}
             </div>
           </section>
+
+          <ApplicationRecordsPanel jobId={job.id} applicationId={applicationId} />
 
           <section className="rounded-2xl border border-line bg-bone-raised p-5">
             <h3 className="mb-2 text-sm font-semibold text-ink">Raw posting evidence</h3>
