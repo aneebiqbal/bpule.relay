@@ -575,7 +575,7 @@ export function QuickAssignDrawer({
                 />
               </label>
             </>
-          ) : (
+          ) : mode === 'task' ? (
             <>
               <label className="block sm:col-span-2">
                 <span className="text-[10px] uppercase tracking-[0.12em] text-stone">Task title</span>
@@ -624,7 +624,7 @@ export function QuickAssignDrawer({
                 />
               </label>
             </>
-          )}
+          ) : null}
         </div>
 
         {mode === 'manage' && (
