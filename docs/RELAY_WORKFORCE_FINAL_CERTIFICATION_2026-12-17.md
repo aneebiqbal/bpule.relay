@@ -103,10 +103,29 @@ deactivates the removed rep's legacy row in the same transaction.
 
 1. **Deploy dispatch.** `gh workflow run "Deploy Relay"` returns
    `HTTP 403 Must have admin rights to Repository`. Production stays at
-   `ed13ec25` until an owner dispatches `43873aa8` (or newer `main`) with
+   `11916d43` until an owner dispatches the approved `5d3b5c66` with
    `confirm_production_release == "I APPROVE"`. The release gate then certifies
    the exact SHA.
 2. **Production migrations** `20261229010000`, `20261230010000`,
    `20261234000000`, `20261235000000` apply through that deploy.
 3. **Historical remediation / backup** remain owner-authorized; no production
    history was read or changed.
+
+## 7. Production closure status (2026-12-17)
+
+| Item | Value | Evidence |
+|---|---|---|
+| Production SHA | `11916d43e3e513a200ed3087892bf2714253e100` | `/api/version`, `/api/deploy-status` (`state: live`, build `2026-12-16T23:16:23Z`) |
+| Approved release | `5d3b5c66f49ca92d971cd9f5222e60d2cbe0c99e` | `main` / `origin/main` |
+| Deployed? | **No** — production is one release behind the approval | `/api/version` |
+| Production migrations | `applied=0 skipped=279 failed=0` at the `11916d43` deploy | deploy run `49929176943` log |
+| Production release gate | `release gate certified for 11916d43…: lint-typecheck-build, test, release-gate all succeeded` | deploy run `49929176943` log |
+| Health | `/`, `/pricing`, `/docs` 200; `/dashboard`, `/team`, `/performance`, `/upwork`, `/reports/business` 307; `/api/upwork-os/overview` 401 | unauthenticated probes |
+| Approved-release gate | `release gate certified for 5d3b5c66…: lint-typecheck-build, test, release-gate all succeeded` | `scripts/release-gate-certification.mjs` |
+
+**Not certified in production:** the dynamic Performance lanes, the seat
+revocation fix and the duplicate-task 409 are not live because `5d3b5c66` has
+not been dispatched. Authenticated production surfaces could not be walked:
+no owner production credentials are available in this session, so verification
+is limited to unauthenticated routing plus the deploy-log migration/gate
+evidence. No production data was mutated and no prospect was contacted.
