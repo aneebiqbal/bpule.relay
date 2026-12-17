@@ -70,6 +70,8 @@ export interface CoverageProfileInput {
   personId?: string | null
   name: string
   channels: RevenueIdentityChannel[]
+  /** Canonical configured channels on this profile; empty for legacy-only rows. */
+  channelIds?: string[]
   /** Active revenue identities on this profile — the workspace deep link. */
   identityIds: string[]
 }
@@ -177,6 +179,8 @@ export interface CoverageProfileResult {
   personId: string | null
   name: string
   channels: RevenueIdentityChannel[]
+  /** Canonical configured channels on this profile; never rendered as "Other". */
+  channelIds: string[]
   identityIds: string[]
   primaryRepId: string | null
   primaryRepName: string | null
@@ -606,6 +610,7 @@ export function evaluateDailyCoverage(input: CoverageEngineInput): CoveragePlan 
       personId: profile.personId ?? null,
       name: profile.name,
       channels: profile.channels,
+      channelIds: profile.channelIds ?? [],
       identityIds: profile.identityIds,
       primaryRepId: primary?.repId ?? null,
       primaryRepName: primary ? primaryWorkload?.name ?? primary.repId : null,

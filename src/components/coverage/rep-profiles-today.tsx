@@ -214,7 +214,13 @@ export function RepProfilesToday({
           <div className="rounded-xl bg-bone px-4 py-3 ring-1 ring-line/70">
             <p className="text-[13px] font-medium text-ink">{current.name}</p>
             <p className="flex flex-wrap gap-1 text-[12px] text-graphite">
-              {current.channels.map((channel) => <ChannelBadge key={channel} channel={channel} />)}
+              {/* A configured channel always renders its registry name; the legacy
+                  enum is only the fallback when no registry id travelled. */}
+              {(current.channelIds ?? []).map((channelId) => (
+                <ChannelBadge key={channelId} channel={null} channelId={channelId} />
+              ))}
+              {(current.channelIds ?? []).length === 0 &&
+                current.channels.map((channel) => <ChannelBadge key={channel} channel={channel} />)}
             </p>
             {queue.length > 1 && (
               <p className="mt-1 text-[11px] text-stone">
@@ -385,23 +391,39 @@ function ProfileCard({ card, newSince, workingDay = true }: { card: ProfileCardM
         <p className="mt-3 text-[12px] text-stone">No daily plan</p>
       )}
 
+      {/* The per-activity numbers repeat the assigned-work lanes, so they stay
+          reachable through progressive disclosure rather than always-on. */}
       {breakdown.items.length > 0 && (
-        <dl className="mt-2.5 space-y-0.5">
-          {breakdown.items.map((item) => (
-            <div key={item.activityType} className="flex items-baseline justify-between gap-2 text-[12px]">
-              <dt className="text-graphite">{item.label}</dt>
-              <dd className="tabular-nums text-ink">
-                {item.profileCompletedCount} / {item.targetCount}
-                {isOperator && item.completedCount > 0 ? (
-                  <span className="ml-1 text-stone">· you {item.completedCount}</span>
-                ) : null}
-                {item.complete && <span className="ml-1 text-status-success">✓</span>}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <details className="mt-2.5 group">
+          <summary className="flex cursor-pointer list-none items-center gap-1 text-[11px] text-stone transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/40">
+            <ChevronRight className="size-3 transition-transform group-open:rotate-90" aria-hidden />
+            Activity detail
+            {breakdown.more > 0 ? ` · +${breakdown.more} more` : ''}
+          </summary>
+          <dl className="mt-1.5 space-y-0.5">
+            {breakdown.items.map((item) => (
+              <div key={item.activityType} className="flex items-baseline justify-between gap-2 text-[12px]">
+                <dt className="text-graphite">{item.label}</dt>
+                <dd className="tabular-nums text-ink">
+                  {item.profileCompletedCount} / {item.targetCount}
+                  {isOperator && item.completedCount > 0 ? (
+                    <span className="ml-1 text-stone">· you {item.completedCount}</span>
+                  ) : null}
+                  {item.complete && <span className="ml-1 text-status-success">✓</span>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {profile.identityIds[0] && (
+            <Link
+              href={`/reports/activity?profile=${encodeURIComponent(profile.identityIds[0])}&range=today`}
+              className="mt-1 inline-block text-[11px] text-stone underline-offset-2 hover:text-ink hover:underline"
+            >
+              View the exact records
+            </Link>
+          )}
+        </details>
       )}
-      {breakdown.more > 0 && <div className="mt-1 text-[11px] text-stone">+{breakdown.more} more</div>}
 
       <p
         className={cn(

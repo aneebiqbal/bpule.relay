@@ -54,7 +54,7 @@ export interface CoverageFacts {
   maxProfilesPerRep: number
   reps: CoverageRepRow[]
   availability: RepAvailabilityInput[]
-  profiles: Array<{ profileId: string; personId: string | null; name: string; channels: RevenueIdentityChannel[]; identityIds: string[] }>
+  profiles: Array<{ profileId: string; personId: string | null; name: string; channels: RevenueIdentityChannel[]; channelIds?: string[]; identityIds: string[] }>
   assignments: CoverageAssignmentInput[]
   coverage: CoverageConfigInput[]
   activeCoverage: ActiveCoverageInput[]
@@ -93,7 +93,7 @@ export async function loadCoverageFacts(
     await Promise.all([
       supabase.from('reps').select('id, name, active').eq('organization_id', orgId).limit(2000),
       supabase.from('profiles').select('id, display_name, full_name, label, person_id').eq('organization_id', orgId).limit(2000),
-      supabase.from('revenue_identities').select('id, profile_id, channel, status').eq('organization_id', orgId).eq('status', 'active').limit(4000),
+      supabase.from('revenue_identities').select('id, profile_id, channel, channel_id, status').eq('organization_id', orgId).eq('status', 'active').limit(4000),
       supabase.from('identity_assignments').select('rep_id, revenue_identity_id').eq('organization_id', orgId).limit(4000),
       supabase.from('identity_assignments').select('rep_id, revenue_identity_id, role, priority').eq('organization_id', orgId).limit(4000),
       supabase.from('profile_coverage').select('profile_id, rep_id, role, priority, active').eq('organization_id', orgId).eq('active', true).limit(4000),
@@ -137,6 +137,7 @@ export async function loadCoverageFacts(
     id: string
     profile_id: string | null
     channel: string
+    channel_id?: string | null
   }>
   const identityById = new Map(identities.map((identity) => [identity.id, identity]))
   const activeIdentityIds = new Set(identities.map((identity) => identity.id))
@@ -453,6 +454,12 @@ export async function loadCoverageFacts(
           .filter((identity) => identity.profile_id === profileId)
           .map((identity) => normalizeChannel(identity.channel)),
       )].sort(),
+      channelIds: [...new Set(
+        identities
+          .filter((identity) => identity.profile_id === profileId)
+          .map((identity) => identity.channel_id)
+          .filter((channelId): channelId is string => Boolean(channelId)),
+      )],
       identityIds: identities
         .filter((identity) => identity.profile_id === profileId)
         .map((identity) => identity.id),
@@ -542,11 +549,13 @@ function groupProfilesByPerson(profiles: CoverageProfileResult[]): CoverageProfi
         ...profile,
         profileId: key,
         channels: [...profile.channels],
+        channelIds: [...(profile.channelIds ?? [])],
         identityIds: [...profile.identityIds],
       })
       continue
     }
     existing.channels = [...new Set([...existing.channels, ...profile.channels])]
+    existing.channelIds = [...new Set([...(existing.channelIds ?? []), ...(profile.channelIds ?? [])])]
     existing.identityIds = [...new Set([...existing.identityIds, ...profile.identityIds])]
     existing.operatorRepIds = [...new Set([...existing.operatorRepIds, ...profile.operatorRepIds])]
     const profileIsCanonical = profile.personId === null || profile.personId === profile.profileId
