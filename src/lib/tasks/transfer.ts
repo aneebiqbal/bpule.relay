@@ -12,7 +12,7 @@
 import type { AuthContext } from '@/lib/auth/organization'
 import type { DbClient } from '@/lib/db/types'
 import { isActiveRep } from '@/lib/coverage/access'
-import { emitTaskEvent, resolveTaskAssigneeScope } from '@/lib/tasks/assigned-tasks'
+import { resolveTaskAssigneeScope } from '@/lib/tasks/assigned-tasks'
 import type { AssignedTaskKind, AssignedTaskRow, UnifiedTaskStatus } from '@/lib/tasks/types'
 
 /** Open work only. DONE/CANCELLED are never transferable. */
@@ -39,22 +39,38 @@ export interface TransferTask {
 export interface TransferPreview {
   tasks: TransferTask[]
   count: number
+  /** Open-REVIEW conflicts the move would hit; surfaced before confirmation. */
+  conflicts: TransferConflict[]
+}
+
+export interface TransferConflict {
+  id: string
+  title: string
+  reason: 'open_review_exists'
 }
 
 export interface TransferInput {
   client: DbClient
   auth: AuthContext
-  fromRepId: string
+  fromRepId: string | null
   toRepId: string
   /** Optional "as of" boundary: tasks due after this date stay put. */
   businessDate?: string
   /** Optional explicit subset, still narrowed by `businessDate`. */
   taskIds?: string[]
+  /**
+   * Conflict policy for open REVIEWs whose title already exists at the target.
+   * `ABORT` (default) leaves every original record unchanged; `SKIP` moves the
+   * remaining work and reports the skipped rows.
+   */
+  conflictPolicy?: 'ABORT' | 'SKIP'
 }
 
 export interface TransferResult {
   preview: TransferPreview
   transferred: number
+  status: 'applied' | 'conflict' | 'invalid_target' | 'invalid_request'
+  conflicts: TransferConflict[]
 }
 
 /**
@@ -100,31 +116,35 @@ export function planTransfer(
 async function assertTransferAllowed(
   client: DbClient,
   auth: AuthContext,
-  fromRepId: string,
+  fromRepId: string | null,
   toRepId: string,
 ): Promise<void> {
   if (!auth.isManager && !auth.isAdmin && !auth.isOwner) {
     throw new Error('Only managers and admins can transfer tasks')
   }
-  if (fromRepId === toRepId) throw new Error('Choose a different rep to transfer to')
+  if (fromRepId !== null && fromRepId === toRepId) throw new Error('Choose a different rep to transfer to')
 
+  const ids = fromRepId === null ? [toRepId] : [fromRepId, toRepId]
   const { data: reps, error } = await client
     .from('reps')
     .select('id, active')
     .eq('organization_id', auth.orgId)
-    .in('id', [fromRepId, toRepId])
+    .in('id', ids)
     .limit(2)
   if (error) throw error
-  const from = (reps ?? []).find((row) => row.id === fromRepId)
+  const from = fromRepId === null ? null : (reps ?? []).find((row) => row.id === fromRepId)
   const to = (reps ?? []).find((row) => row.id === toRepId)
-  if (!from) throw new Error('Source rep not found in organization')
+  if (fromRepId !== null && !from) throw new Error('Source rep not found in organization')
   if (!to || !isActiveRep(to)) {
     throw new Error('Target rep not found in organization or inactive')
   }
 
   const scope = await resolveTaskAssigneeScope(client, auth)
   if (scope.assigneeIds) {
-    if (!scope.assigneeIds.includes(fromRepId) || !scope.assigneeIds.includes(toRepId)) {
+    if (fromRepId !== null && !scope.assigneeIds.includes(fromRepId)) {
+      throw new Error('Transfer outside your team scope')
+    }
+    if (!scope.assigneeIds.includes(toRepId)) {
       throw new Error('Transfer outside your team scope')
     }
   }
@@ -139,9 +159,8 @@ async function loadTransferTasks(
     .from('assigned_tasks')
     .select('*')
     .eq('organization_id', orgId)
-    .eq('assignee_rep_id', input.fromRepId)
     .in('status', [...TRANSFERABLE_TASK_STATUSES])
-    .limit(500)
+  if (input.fromRepId !== null) query = query.eq('assignee_rep_id', input.fromRepId)
   if (input.taskIds && input.taskIds.length > 0) {
     query = query.in('id', input.taskIds.slice(0, 500))
   }
@@ -150,12 +169,75 @@ async function loadTransferTasks(
   return (data ?? []) as AssignedTaskRow[]
 }
 
+interface AtomicTransferResult {
+  status: 'applied' | 'preview' | 'conflict' | 'invalid_target' | 'invalid_request'
+  tasks?: Array<Record<string, unknown>>
+  conflicts?: Array<{ id?: unknown; title?: unknown; reason?: unknown }>
+  count?: number
+  transferred?: number
+}
+
+/**
+ * The canonical transfer writer. One database procedure performs the whole
+ * move in a single transaction, so a failure anywhere rolls every row back.
+ * `dryRun` only plans and reports conflicts.
+ */
+async function runAtomicTransfer(
+  client: DbClient,
+  args: {
+    p_org: string
+    p_from?: string | null
+    p_to: string
+    p_actor: string
+    p_task_ids?: string[]
+    p_business_date?: string
+    p_profile_id?: string
+    p_dry_run: boolean
+    p_conflict_policy: 'ABORT' | 'SKIP'
+  },
+): Promise<AtomicTransferResult> {
+  const { data, error } = await client.rpc('transfer_assigned_tasks', args)
+  if (error) throw new Error(error.message)
+  return (Array.isArray(data) ? data[0] : data) as AtomicTransferResult
+}
+
+function toTransferTasks(rows: Array<Record<string, unknown>> | undefined): TransferTask[] {
+  return (rows ?? []).map((row) => ({
+    id: String(row.id),
+    title: String(row.title ?? ''),
+    status: String(row.status) as TransferTask['status'],
+    kind: String(row.kind) as TransferTask['kind'],
+    assigneeRepId: String(row.assignee_rep_id ?? ''),
+    dueAt: (row.due_at as string | null) ?? null,
+    profileId: (row.profile_id as string | null) ?? null,
+    revenueIdentityId: (row.revenue_identity_id as string | null) ?? null,
+    leadId: (row.lead_id as string | null) ?? null,
+  }))
+}
+
+function toConflicts(rows: AtomicTransferResult['conflicts']): TransferConflict[] {
+  return (rows ?? []).map((row) => ({
+    id: String(row.id ?? ''),
+    title: String(row.title ?? ''),
+    reason: 'open_review_exists',
+  }))
+}
+
 /** Read-only preview of the outstanding work a transfer would move. */
 export async function previewTransfer(input: TransferInput): Promise<TransferPreview> {
   await assertTransferAllowed(input.client, input.auth, input.fromRepId, input.toRepId)
-  const rows = await loadTransferTasks(input.client, input.auth.orgId, input)
-  const tasks = planTransfer(rows, input.fromRepId, input.businessDate)
-  return { tasks, count: tasks.length }
+  const result = await runAtomicTransfer(input.client, {
+    p_org: input.auth.orgId,
+    p_from: input.fromRepId,
+    p_to: input.toRepId,
+    p_actor: input.auth.repId,
+    p_task_ids: input.taskIds,
+    p_business_date: input.businessDate,
+    p_dry_run: true,
+    p_conflict_policy: input.conflictPolicy ?? 'ABORT',
+  })
+  const tasks = toTransferTasks(result.tasks)
+  return { tasks, count: result.count ?? tasks.length, conflicts: toConflicts(result.conflicts) }
 }
 
 /**
@@ -166,48 +248,25 @@ export async function previewTransfer(input: TransferInput): Promise<TransferPre
 export async function applyTransfer(input: TransferInput): Promise<TransferResult> {
   const { client, auth } = input
   await assertTransferAllowed(client, auth, input.fromRepId, input.toRepId)
-  const rows = await loadTransferTasks(client, auth.orgId, input)
-  const tasks = planTransfer(rows, input.fromRepId, input.businessDate)
-
-  const now = new Date().toISOString()
-  let transferred = 0
-  for (const task of tasks) {
-    const { data, error } = await client
-      .from('assigned_tasks')
-      .update({
-        assignee_rep_id: input.toRepId,
-        previous_assignee_rep_id: input.fromRepId,
-        transfer_requested_by: null,
-        transfer_requested_to: null,
-        transfer_reason: null,
-        updated_at: now,
-      })
-      .eq('id', task.id)
-      .eq('organization_id', auth.orgId)
-      .eq('assignee_rep_id', input.fromRepId)
-      .in('status', [...TRANSFERABLE_TASK_STATUSES])
-      .select('*')
-      .maybeSingle()
-    if (error) throw error
-    if (!data) continue
-
-    transferred += 1
-    await emitTaskEvent(client, {
-      organizationId: auth.orgId,
-      taskId: task.id,
-      eventType: 'TASK_REASSIGNED',
-      actorRepId: auth.repId,
-      metadata: {
-        previous_assignee_rep_id: input.fromRepId,
-        new_assignee_rep_id: input.toRepId,
-        reason: 'Authorized backup transfer',
-        business_date: input.businessDate ?? null,
-        transfer: true,
-      },
-    })
+  const result = await runAtomicTransfer(client, {
+    p_org: auth.orgId,
+    p_from: input.fromRepId,
+    p_to: input.toRepId,
+    p_actor: auth.repId,
+    p_task_ids: input.taskIds,
+    p_business_date: input.businessDate,
+    p_dry_run: false,
+    p_conflict_policy: input.conflictPolicy ?? 'ABORT',
+  })
+  const tasks = toTransferTasks(result.tasks)
+  return {
+    preview: { tasks, count: result.count ?? tasks.length, conflicts: toConflicts(result.conflicts) },
+    transferred: result.transferred ?? 0,
+    status: result.status === 'applied' || result.status === 'conflict' || result.status === 'invalid_target' || result.status === 'invalid_request'
+      ? result.status
+      : 'applied',
+    conflicts: toConflicts(result.conflicts),
   }
-
-  return { preview: { tasks, count: tasks.length }, transferred }
 }
 
 /* ------------------------------------------------------------------ *
@@ -221,6 +280,8 @@ export interface ProfileTransferInput {
   profileId: string
   toRepId: string
   businessDate?: string
+  /** `ABORT` (default) or `SKIP`; see TransferInput.conflictPolicy. */
+  conflictPolicy?: 'ABORT' | 'SKIP'
 }
 
 /**
@@ -268,77 +329,41 @@ export async function loadProfileTransferTasks(
 /** Read-only preview of the profile's open work a transfer would move. */
 export async function previewProfileTransfer(input: ProfileTransferInput): Promise<TransferPreview> {
   await assertProfileTransferAllowed(input.client, input.auth, input.toRepId)
-  const rows = await loadProfileTransferTasks(input.client, input.auth.orgId, input)
-  const tasks = rows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    status: row.status,
-    kind: row.kind,
-    assigneeRepId: row.assignee_rep_id,
-    dueAt: row.due_at ?? null,
-    profileId: row.profile_id ?? null,
-    revenueIdentityId: row.revenue_identity_id ?? null,
-    leadId: row.lead_id ?? null,
-  }))
-  return { tasks, count: tasks.length }
+  const result = await runAtomicTransfer(input.client, {
+    p_org: input.auth.orgId,
+    p_to: input.toRepId,
+    p_actor: input.auth.repId,
+    p_business_date: input.businessDate,
+    p_profile_id: input.profileId,
+    p_dry_run: true,
+    p_conflict_policy: input.conflictPolicy ?? 'ABORT',
+  })
+  const tasks = toTransferTasks(result.tasks)
+  return { tasks, count: result.count ?? tasks.length, conflicts: toConflicts(result.conflicts) }
 }
 
-/** Move the profile's open work to one active rep. Idempotent per task. */
+/** Move the profile's open work to one active rep in one atomic transaction. */
 export async function applyProfileTransfer(
   input: ProfileTransferInput,
 ): Promise<TransferResult> {
   const { client, auth } = input
   await assertProfileTransferAllowed(client, auth, input.toRepId)
-  const rows = await loadProfileTransferTasks(client, auth.orgId, input)
-
-  const now = new Date().toISOString()
-  let transferred = 0
-  const moved: TransferTask[] = []
-  for (const task of rows) {
-    const { data, error } = await client
-      .from('assigned_tasks')
-      .update({
-        assignee_rep_id: input.toRepId,
-        previous_assignee_rep_id: task.assignee_rep_id,
-        transfer_requested_by: null,
-        transfer_requested_to: null,
-        transfer_reason: null,
-        updated_at: now,
-      })
-      .eq('id', task.id)
-      .eq('organization_id', auth.orgId)
-      .eq('assignee_rep_id', task.assignee_rep_id)
-      .in('status', [...TRANSFERABLE_TASK_STATUSES])
-      .select('*')
-      .maybeSingle()
-    if (error) throw error
-    if (!data) continue
-    transferred += 1
-    moved.push({
-      id: task.id,
-      title: task.title,
-      status: task.status,
-      kind: task.kind,
-      assigneeRepId: task.assignee_rep_id,
-      dueAt: task.due_at ?? null,
-      profileId: task.profile_id ?? null,
-      revenueIdentityId: task.revenue_identity_id ?? null,
-      leadId: task.lead_id ?? null,
-    })
-    await emitTaskEvent(client, {
-      organizationId: auth.orgId,
-      taskId: task.id,
-      eventType: 'TASK_REASSIGNED',
-      actorRepId: auth.repId,
-      metadata: {
-        previous_assignee_rep_id: task.assignee_rep_id,
-        new_assignee_rep_id: input.toRepId,
-        reason: 'Profile responsibility transfer',
-        profile_id: input.profileId,
-        transfer: true,
-      },
-    })
+  const result = await runAtomicTransfer(client, {
+    p_org: auth.orgId,
+    p_to: input.toRepId,
+    p_actor: auth.repId,
+    p_business_date: input.businessDate,
+    p_profile_id: input.profileId,
+    p_dry_run: false,
+    p_conflict_policy: input.conflictPolicy ?? 'ABORT',
+  })
+  const tasks = toTransferTasks(result.tasks)
+  return {
+    preview: { tasks, count: result.count ?? tasks.length, conflicts: toConflicts(result.conflicts) },
+    transferred: result.transferred ?? 0,
+    status: result.status === 'applied' || result.status === 'conflict' || result.status === 'invalid_target' || result.status === 'invalid_request'
+      ? result.status
+      : 'applied',
+    conflicts: toConflicts(result.conflicts),
   }
-
-  return { preview: { tasks: moved, count: moved.length }, transferred }
 }

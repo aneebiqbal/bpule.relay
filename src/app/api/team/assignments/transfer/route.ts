@@ -25,6 +25,7 @@ export async function POST(req: NextRequest) {
     businessDate?: unknown
     preview?: unknown
     taskIds?: unknown
+    conflictPolicy?: unknown
   }
   const fromRepId = typeof body.fromRepId === 'string' ? body.fromRepId : ''
   const toRepId = typeof body.toRepId === 'string' ? body.toRepId : ''
@@ -37,6 +38,8 @@ export async function POST(req: NextRequest) {
         body.taskIds.filter((id): id is string => typeof id === 'string' && id.length > 0),
       )].slice(0, 500)
     : undefined
+  const conflictPolicy: 'ABORT' | 'SKIP' =
+    body.conflictPolicy === 'SKIP' ? 'SKIP' : 'ABORT'
 
   if (!fromRepId || !toRepId) {
     return NextResponse.json({ error: 'fromRepId and toRepId are required.' }, { status: 400 })
@@ -48,10 +51,16 @@ export async function POST(req: NextRequest) {
   const supabase = await createServerSupabase()
   try {
     if (body.preview === true) {
-      const preview = await previewTransfer({ client: supabase, auth: ctx, fromRepId, toRepId, businessDate, taskIds })
+      const preview = await previewTransfer({ client: supabase, auth: ctx, fromRepId, toRepId, businessDate, taskIds, conflictPolicy })
       return NextResponse.json({ preview, transferred: 0 })
     }
-    const result = await applyTransfer({ client: supabase, auth: ctx, fromRepId, toRepId, businessDate, taskIds })
+    const result = await applyTransfer({ client: supabase, auth: ctx, fromRepId, toRepId, businessDate, taskIds, conflictPolicy })
+    if (result.status === 'conflict') {
+      return NextResponse.json({ error: 'Transfer blocked by conflicting open review tasks.', conflicts: result.conflicts }, { status: 409 })
+    }
+    if (result.status === 'invalid_target' || result.status === 'invalid_request') {
+      return NextResponse.json({ error: 'Transfer target is not an active rep in this organization.' }, { status: 403 })
+    }
     return NextResponse.json(result)
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Transfer failed'
