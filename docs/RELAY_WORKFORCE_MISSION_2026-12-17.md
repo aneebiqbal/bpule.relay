@@ -253,3 +253,57 @@ this branch, then apply production migration `20261217000000` through the
 authorized migration workflow.
 
 
+
+## 9. Sole-orchestrator consolidation (final)
+
+### 9.1 Verified starting reality
+- `origin/main` moved twice during integration: `5d3b5c66` → `3ac9f106`. The
+  final base is `3ac9f106`.
+- Production was `ed13ec25`, then re-verified at `11916d43`
+  (`state: live`).
+- Competing revisions inspected: `0519ce0e`, `985fd862`, `9b36609b`,
+  `69d6d984`, `ed13ec25`, `11916d43`, `5d3b5c66`. Main already superseded most
+  of them: `caebd016` introduced the eligible-lane Performance module,
+  `2e946996`/`69d6d984` the drawer + transfer, `3ac9f106` the atomic transfer +
+  outcome key. Duplicated implementations were dropped in favour of main's.
+
+### 9.2 What this branch adds on top of `3ac9f106`
+1. Employee 360 identity → channel → records tree.
+2. `loadTargets` allocation-id + org-timezone/effective-date correction.
+3. Profile 360 wired to the same universal drawer.
+4. Durable migration `20261239000000_identity_lifecycle_status.sql`
+   (pause/resume previously failed at the CHECK constraint).
+5. Migration prefix collision fixed (`20261235000000` was used twice).
+6. Live RLS suite extended to the full mandated matrix (13 cases) and registered
+   in `vitest.live.config.mts`.
+
+### 9.3 Gates on `84b74349`
+| Gate | Result |
+|---|---|
+| `npx tsc --noEmit` | clean |
+| `npm run lint` | 0 errors (warnings only) |
+| `npm test` | 613 files, **8165 passed**, 66 skipped |
+| Live PostgreSQL RLS | **13/13** |
+| Transfer/outcome regression | pass |
+| `npm run build` | green |
+| Browser acceptance | Team `12/30`, Employee 360 `12/30 · 18 left`, Profile 360 `12/30`, Rep Dashboard `12/30`, Performance `12/30 · 18 remaining`, Work Setup `12/30 today`, canonical remaining `18`; drill-down shows the 12 ledger records |
+
+Live-suite note: five failures remain in `studio-research-worker-live`,
+`responsibility-coverage-contracts` and `v631-email-target-contracts`. They
+reproduce identically on pristine `origin/main` and are unrelated to this work.
+
+### 9.4 External blockers (genuine)
+1. **No GitHub collaborator rights.** `gh pr create` returns
+   `must be a collaborator (createPullRequest)`, and pushes to `main` are
+   outside this account's authority. Therefore no GitHub check runs exist for
+   `84b74349`, and `release-gate-certification` cannot certify it.
+2. **`Deploy Relay` requires a manual dispatch with `I APPROVE`.** Only the owner
+   can authorize production.
+
+**One release SHA:** `84b74349b9f61244ec0bbdcb47ecbb21d51ceb2b`
+(branch `workforce/os-integration`, pushed to `origin`).
+**One owner action:** review and merge `workforce/os-integration` into `main`,
+confirm CI is green, then dispatch `Deploy Relay` with `release_sha`
+`84b74349b9f61244ec0bbdcb47ecbb21d51ceb2b` and `I APPROVE`, and apply pending
+migrations `20261237000000`, `20261238000000`→(already `20261236000000`),
+`20261239000000` through the authorized workflow.
