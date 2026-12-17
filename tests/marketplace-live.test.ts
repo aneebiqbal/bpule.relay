@@ -144,6 +144,26 @@ describeLive('Direct Apply records + marketplace preparations (V20.4)', () => {
     ).rejects.toThrow(/own application/i)
   })
 
+  it('org-scopes the profile and channel and sanitises portfolio evidence', async () => {
+    const strayProfile = 'dadada00-0000-4000-8000-0000000000c9'
+    await expect(
+      createPreparation(service, actor('ADMIN', ADMIN), {
+        kind: 'fiverr_gig',
+        title: `Cross org ${RUN}`,
+        repId: REP,
+        profileId: strayProfile,
+      }),
+    ).rejects.toThrow(/profile not found in this organization/i)
+
+    const draft = await createPreparation(service, actor('ADMIN', ADMIN), {
+      kind: 'fiverr_gig',
+      title: `Evidence ${RUN}`,
+      repId: REP,
+      portfolioEvidence: ['  https://example.test/a  ', '', 5, null, { nested: true }] as unknown as string[],
+    })
+    expect(draft.portfolio_evidence).toEqual(['https://example.test/a'])
+  })
+
   it('walks a Fiverr preparation to applied and records an outcome', async () => {
     const draft = await createPreparation(service, actor('ADMIN', ADMIN), {
       kind: 'fiverr_gig',

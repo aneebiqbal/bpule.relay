@@ -456,6 +456,17 @@ export async function saveWorkSetup(client: DbClient, input: WorkSetupInput): Pr
   // falls back to sequential writes — the fallback is explicit, never silent.
   const apply = async (c: DbClient): Promise<WorkSetupSaveResult> => {
     if (input.expectedRevision !== undefined) {
+      // Compare-and-set is only safe if the read and the writes are serialised
+      // against a concurrent save. Without a lock two transactions read the same
+      // revision and both write — a silent lost update. The advisory lock is
+      // transaction-scoped, so it is released even on rollback.
+      if (c.raw && c.provider !== 'supabase' && c.inTransaction) {
+        const locked = await c.raw(
+          'select pg_advisory_xact_lock(hashtextextended($1, 0)) as ok',
+          [`work_setup:${input.identityId}`],
+        )
+        if (locked.error) throw new Error(locked.error.message)
+      }
       const current = await computeAccountRevision(c, input.orgId, input.identityId, profileId)
       if (current && current !== input.expectedRevision) {
         return conflict(current, input.identityId, profileId)

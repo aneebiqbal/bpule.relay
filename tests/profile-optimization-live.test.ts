@@ -26,6 +26,7 @@ const RUN = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 const ORG = 'dadada00-0000-4000-8000-0000000000b1'
 const ADMIN = 'dadada00-0000-4000-8000-0000000000b2'
 const REP = 'dadada00-0000-4000-8000-0000000000b3'
+const MANAGER = 'dadada00-0000-4000-8000-0000000000b8'
 const PROFILE = 'dadada00-0000-4000-8000-0000000000b4'
 const IDENTITY = 'dadada00-0000-4000-8000-0000000000b5'
 const CHANNEL = 'dadada00-0000-4000-8000-0000000000b6'
@@ -60,8 +61,8 @@ describeLive('Profile optimization (V20.4)', () => {
       [ORG],
     )
     await service.raw(
-      `insert into reps (id, organization_id, name, role, timezone) values ($1, $2, 'Opt Admin', 'admin', 'UTC'), ($3, $2, 'Opt Rep', 'rep', 'UTC') on conflict (id) do nothing`,
-      [ADMIN, ORG, REP],
+      `insert into reps (id, organization_id, name, role, timezone) values ($1, $2, 'Opt Admin', 'admin', 'UTC'), ($3, $2, 'Opt Rep', 'rep', 'UTC'), ($4, $2, 'Opt Manager', 'manager', 'UTC') on conflict (id) do nothing`,
+      [ADMIN, ORG, REP, MANAGER],
     )
     await service.raw(
       `insert into profiles (id, organization_id, platform, display_name) values ($1, $2, 'linkedin', 'Opt Person') on conflict (id) do nothing`,
@@ -157,6 +158,26 @@ describeLive('Profile optimization (V20.4)', () => {
     await expect(
       transitionOptimizationItem(service, actor('REP', REP), revised.id, { action: 'approve' }),
     ).rejects.toThrow(/not allowed/i)
+
+    await service.raw(`delete from profile_optimization_versions where organization_id = $1`, [ORG])
+    await service.raw(`delete from profile_optimization_items where organization_id = $1`, [ORG])
+  })
+
+  it('refuses self-approval even when the assignee is a manager', async () => {
+    const item = await createOptimizationItem(service, actor('ADMIN', ADMIN), {
+      profileId: PROFILE,
+      channelId: CHANNEL,
+      fieldKey: 'headline',
+      currentValue: 'Engineer',
+      proposedValue: 'Staff Engineer',
+      repId: MANAGER,
+    })
+    await transitionOptimizationItem(service, actor('ADMIN', MANAGER), item.id, { action: 'start' })
+    await transitionOptimizationItem(service, actor('ADMIN', MANAGER), item.id, { action: 'prepare' })
+    await transitionOptimizationItem(service, actor('ADMIN', MANAGER), item.id, { action: 'submit' })
+    await expect(
+      transitionOptimizationItem(service, actor('ADMIN', MANAGER), item.id, { action: 'approve' }),
+    ).rejects.toThrow(/cannot approve or reject your own/i)
 
     await service.raw(`delete from profile_optimization_versions where organization_id = $1`, [ORG])
     await service.raw(`delete from profile_optimization_items where organization_id = $1`, [ORG])

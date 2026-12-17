@@ -416,6 +416,11 @@ export async function transitionOptimizationItem(
   if (transition.reasonRequired && !input.reason?.trim()) {
     throw new Error('A rejection needs a reason.')
   }
+  // Separation of duties: the approver may never be the assignee, even when
+  // the assignee is a manager (who otherwise holds the admin role here).
+  if ((input.action === 'approve' || input.action === 'reject') && isOwner) {
+    throw new Error('You cannot approve or reject your own optimization work')
+  }
 
   const patch: Record<string, unknown> = {
     status: transition.to,

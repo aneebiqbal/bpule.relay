@@ -826,6 +826,28 @@ export async function bulkEditAssignedTasks(
   const ids = [...new Set(taskIds)].filter(Boolean).slice(0, 100)
   const results: BulkTaskResult[] = []
   const onlyAssignee = patch.assigneeRepId !== undefined && Object.keys(patch).length === 1
+
+  // Fail closed before any write. A per-task loop reports partial success when
+  // one id is unknown, which reads as a completed bulk action that silently
+  // skipped half the selection.
+  if (ids.length > 0) {
+    const { data: rows, error } = await client
+      .from('assigned_tasks')
+      .select('id')
+      .eq('organization_id', auth.orgId)
+      .in('id', ids)
+      .limit(200)
+    if (error) throw error
+    const found = new Set(((rows ?? []) as Array<{ id: string }>).map((row) => row.id))
+    const missing = ids.filter((id) => !found.has(id))
+    if (missing.length > 0) {
+      return ids.map((id) => ({
+        taskId: id,
+        ok: false,
+        error: found.has(id) ? 'Bulk edit aborted: an unknown task was selected' : 'Task not found',
+      }))
+    }
+  }
   for (const taskId of ids) {
     try {
       if (onlyAssignee) {

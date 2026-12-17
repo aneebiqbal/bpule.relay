@@ -10,6 +10,7 @@ import type { AuthContext } from '@/lib/auth/organization'
 import type { DbClient } from '@/lib/db/types'
 import { saveWorkSetup, type WorkSetupAllocation } from '@/lib/operations/work-setup-write'
 import { createAssignedTask } from '@/lib/tasks/assigned-tasks'
+import { loadActivityCatalog } from '@/lib/execution/activity-catalog'
 
 export type WorkTemplateRecurrence = 'NONE' | 'DAILY' | 'WEEKDAYS'
 export type WorkTemplateReviewPolicy = 'none' | 'manager_review'
@@ -134,6 +135,35 @@ function canManage(auth: AuthContext): boolean {
   return auth.isOwner || auth.isAdmin || auth.isManager
 }
 
+/**
+ * A template names a channel, so its lanes must be real activities on that
+ * channel. Without this the shape boundary accepts any key and the failure only
+ * appears at apply time.
+ */
+async function assertLanesAllowed(
+  client: DbClient,
+  channelId: string | null,
+  lanes: WorkTemplateLane[],
+): Promise<void> {
+  if (!channelId) return
+  const catalog = await loadActivityCatalog(client).catch(() => null)
+  if (!catalog) return
+  const channel = catalog.channels.find((candidate) => candidate.id === channelId)
+  if (!channel) return
+  // Shape validation only: the key must be a real, enabled activity on the
+  // channel. The effective-window check belongs to the apply path, which
+  // resolves against the organization's business date.
+  const enabled = new Set(
+    catalog.definitions
+      .filter((definition) => definition.channelId === channel.id && definition.enabled)
+      .map((definition) => definition.key),
+  )
+  const unknown = lanes.map((lane) => lane.activityKey).filter((key) => !enabled.has(key))
+  if (unknown.length > 0) {
+    throw new Error(`${unknown.join(', ')} ${unknown.length === 1 ? 'is' : 'are'} not enabled activities on this channel`)
+  }
+}
+
 export async function createWorkTemplate(client: DbClient, auth: AuthContext, input: WorkTemplateInput): Promise<WorkTemplateRow> {
   if (!canManage(auth)) throw new Error('Only managers and admins can manage work templates')
   const name = input.name.trim()
@@ -150,6 +180,7 @@ export async function createWorkTemplate(client: DbClient, auth: AuthContext, in
       .maybeSingle()
     if (!channel) throw new Error('Channel not found in this organization')
   }
+  await assertLanesAllowed(client, input.channelId ?? null, lanes.lanes)
 
   const { data, error } = await client
     .from('work_templates')
@@ -227,6 +258,7 @@ export async function updateWorkTemplate(
   if (patch.lanes !== undefined) {
     const lanes = parseWorkTemplateLanes(patch.lanes)
     if (!lanes.ok) throw new Error(lanes.error)
+    await assertLanesAllowed(client, (next.channel_id as string | null) ?? existing.channel_id, lanes.lanes)
     // jsonb arrives as text through the provider-aware client; a raw JS array
     // would be bound as a Postgres array literal and rejected.
     next.lanes = JSON.stringify(lanes.lanes)
@@ -385,8 +417,12 @@ export async function applyWorkTemplate(
             reviewTasksCreated += 1
           } catch (error) {
             // 23505 is the open-review uniqueness index: the requirement already
-            // exists, which is the idempotent outcome we want.
-            if (!/23505|duplicate key|assigned_tasks_open_review_key/i.test(String(error))) throw error
+            // exists, which is the idempotent outcome we want. A provider error
+            // is an object with a message, so String(error) would miss it.
+            const message = error && typeof error === 'object'
+              ? String((error as { message?: unknown }).message ?? '')
+              : String(error)
+            if (!/23505|duplicate key|assigned_tasks_open_review_key/i.test(message)) throw error
           }
         }
       }

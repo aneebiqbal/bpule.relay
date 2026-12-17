@@ -51,6 +51,7 @@ export interface OutcomeInput {
 
 const KINDS: MarketplaceKind[] = ['fiverr_gig', 'contra_opportunity']
 const STATUSES: MarketplaceStatus[] = ['draft', 'prepared', 'review', 'approved', 'applied', 'rejected']
+const OUTCOME_KINDS: Array<OutcomeInput['kind']> = ['buyer_inquiry', 'interview', 'offer', 'won', 'lost', 'reply']
 
 function parseRow(row: Record<string, unknown>): MarketplacePreparationRow {
   return {
@@ -110,6 +111,28 @@ export async function createPreparation(
     .maybeSingle()
   if (!rep || !rep.active) throw new Error('Responsible representative not found or inactive')
 
+  // A client-supplied UUID is never trusted: the profile and channel must belong
+  // to this organization (a system channel has a null organization_id).
+  if (input.profileId) {
+    const { data: profile } = await client
+      .from('profiles')
+      .select('id')
+      .eq('id', input.profileId)
+      .eq('organization_id', auth.orgId)
+      .maybeSingle()
+    if (!profile) throw new Error('Profile not found in this organization')
+  }
+  if (input.channelId) {
+    const { data: channel } = await client
+      .from('execution_channels')
+      .select('id, organization_id')
+      .eq('id', input.channelId)
+      .maybeSingle()
+    if (!channel || (channel.organization_id !== null && channel.organization_id !== auth.orgId)) {
+      throw new Error('Channel not found in this organization')
+    }
+  }
+
   const { data, error } = await client
     .from('marketplace_preparations')
     .insert({
@@ -120,7 +143,10 @@ export async function createPreparation(
       channel_id: input.channelId ?? null,
       rep_id: input.repId,
       payload: JSON.stringify(input.payload ?? {}),
-      portfolio_evidence: JSON.stringify(input.portfolioEvidence ?? []),
+      // Evidence is a list of human-readable references, never arbitrary JSON.
+      portfolio_evidence: JSON.stringify(
+        (input.portfolioEvidence ?? []).filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0).map((entry) => entry.trim()).slice(0, 50),
+      ),
       status: 'draft',
       created_by: auth.repId,
     })
@@ -245,6 +271,7 @@ export async function recordPreparationOutcome(
   const item = await loadOwned(client, auth, id)
   const isOwner = item.rep_id === auth.repId
   if (!isOwner && !canManage(auth)) throw new Error('You are not allowed to record this outcome.')
+  if (!OUTCOME_KINDS.includes(input.kind)) throw new Error('Unknown outcome kind.')
   if (!input.note.trim()) throw new Error('Describe what happened.')
   if (input.valueAmount !== undefined && input.valueAmount !== null) {
     const amount = Number(input.valueAmount)
