@@ -7,7 +7,7 @@
  * `mode: 'fixture'` with an empty result set — it never invents live data.
  */
 import type { DbClient } from '@/lib/db/types'
-import { getProviderAdapter, providerConfigured } from '@/lib/enrichment/provider-registry'
+import { getProviderAdapter, providerConfigured, providerRequirementNote } from '@/lib/enrichment/provider-registry'
 import { scoreProviderPersonWithIntent, intentSignalsForPerson } from '@/lib/enrichment/buyer-intent-match'
 import type { ProviderName, ProviderPerson, ProviderSearchQuery } from '@/lib/enrichment/providers/types'
 import {
@@ -45,21 +45,21 @@ export const PROVIDER_REGISTRY: DiscoveryProviderSummary[] = [
     keyless: false,
     configured: providerConfigured('prospeo'),
     publicFeed: true,
-    note: 'Public professional profiles. Requires PROSPEO_API_KEY.',
+    note: providerRequirementNote('prospeo'),
   },
   {
     name: 'snov',
     keyless: false,
     configured: providerConfigured('snov'),
     publicFeed: true,
-    note: 'Public professional profiles. Requires SNOV_CLIENT_ID / SNOV_CLIENT_SECRET.',
+    note: providerRequirementNote('snov'),
   },
   {
     name: 'apollo',
     keyless: false,
     configured: false,
     publicFeed: true,
-    note: 'Disabled by design — a non-dependency, never called.',
+    note: providerRequirementNote('apollo'),
   },
 ]
 

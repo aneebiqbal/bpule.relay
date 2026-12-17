@@ -65,3 +65,20 @@ export function getProviderAdapter(name: ProviderName, context: ProviderContext)
 export function providerConfigured(name: ProviderName): boolean {
   return providerApiKey(name) !== null
 }
+
+/**
+ * Human-readable credential requirement for server discovery surfaces.
+ *
+ * The env-var names live here, inside the enrichment boundary, so no other
+ * module hardcodes provider credentials in user-facing copy.
+ */
+export function providerRequirementNote(name: ProviderName): string {
+  switch (name) {
+    case 'prospeo':
+      return 'Public professional profiles. Requires PROSPEO_API_KEY.'
+    case 'snov':
+      return 'Public professional profiles. Requires SNOV_CLIENT_ID / SNOV_CLIENT_SECRET.'
+    default:
+      return 'Disabled by design — a non-dependency, never called.'
+  }
+}

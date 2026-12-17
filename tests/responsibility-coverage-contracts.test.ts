@@ -199,8 +199,14 @@ describe('TARGET_PACK_SINGLE_AUTHORITY', () => {
   })
 
   it('the profile target editor derives the pack from the identity channel', () => {
-    const source = read('src/components/team/team-profile-detail.tsx')
-    expect(source).toMatch(/defaultTargetsForChannel\(normalizeChannel\(channel\.channel\)\)/)
+    // The detail view embeds the one reusable editor; that editor takes its
+    // presets from the canonical Work Setup payload, keyed by identity channel.
+    const detail = read('src/components/team/team-profile-detail.tsx')
+    expect(detail).toMatch(/<ChannelTargetEditor/)
+    const editor = read('src/components/team/channel-target-editor.tsx')
+    expect(editor).toMatch(/body\.presets\[found\.channel\]/)
+    const workSetup = read('src/lib/operations/work-setup.ts')
+    expect(workSetup).toMatch(/presets:\s*\{[^}]*defaultTargetsForChannel\('linkedin'\)/s)
   })
 })
 
