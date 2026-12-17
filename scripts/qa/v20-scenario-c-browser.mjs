@@ -81,11 +81,10 @@ try {
   if (!(await deleteButtons.nth(1).isDisabled())) throw new Error('a recorded assignment offered a hard delete')
   results.deleteGuard = 'PASS'
 
-  // Delete the unstarted assignment through the confirm dialog.
-  await deleteButtons.nth(0).click()
-  await admin.page.getByRole('button', { name: 'Confirm delete' }).waitFor({ state: 'visible', timeout: 15000 })
-  await admin.page.getByRole('button', { name: 'Confirm delete' }).click()
-  await admin.page.getByText('Assignment deleted. No recorded work was affected.').first().waitFor({ state: 'visible', timeout: 30000 })
+  // Delete the unstarted assignment through the bulk action (one selected).
+  await admin.page.getByLabel('Select Madiha · LinkedIn').check()
+  await admin.page.getByRole('button', { name: 'Delete selected' }).click()
+  await admin.page.getByRole('status').filter({ hasText: '1 assignment updated' }).waitFor({ state: 'visible', timeout: 30000 })
   if (await admin.page.getByText('No history', { exact: true }).count()) {
     throw new Error('the deleted assignment is still listed')
   }

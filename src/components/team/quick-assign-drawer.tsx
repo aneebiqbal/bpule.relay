@@ -113,6 +113,8 @@ export function QuickAssignDrawer({
   const [previews, setPreviews] = useState<Record<string, AssignmentRemovalPreview>>({})
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<{ identityId: string; mode: 'end' | 'delete' } | null>(null)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [bulkResult, setBulkResult] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -133,6 +135,8 @@ export function QuickAssignDrawer({
     setPreviews({})
     setPreviewError(null)
     setConfirm(null)
+    setSelected(new Set())
+    setBulkResult(null)
   }, [open, initialMode, initialRepId, initialProfileId, initialIdentityId, initialTitle])
 
   const identitiesForProfile = useMemo(
@@ -230,13 +234,7 @@ export function QuickAssignDrawer({
           ? 'Assignment deleted. No recorded work was affected.'
           : 'Future work ended. Completed records are preserved.',
       )
-      const reload = await fetch(`/api/admin/assignments/removal?repId=${encodeURIComponent(repId)}`, { cache: 'no-store' })
-      const reloaded = (await reload.json().catch(() => ({}))) as { previews?: AssignmentRemovalPreview[] }
-      if (reload.ok) {
-        const next: Record<string, AssignmentRemovalPreview> = {}
-        for (const preview of reloaded.previews ?? []) next[preview.identityId] = preview
-        setPreviews(next)
-      }
+      await reloadPreviews()
       router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not remove the assignment.')
@@ -244,6 +242,66 @@ export function QuickAssignDrawer({
       setBusy(false)
     }
   }
+
+  async function reloadPreviews() {
+    const reload = await fetch(`/api/admin/assignments/removal?repId=${encodeURIComponent(repId)}`, { cache: 'no-store' })
+    const reloaded = (await reload.json().catch(() => ({}))) as { previews?: AssignmentRemovalPreview[] }
+    if (reload.ok) {
+      const next: Record<string, AssignmentRemovalPreview> = {}
+      for (const preview of reloaded.previews ?? []) next[preview.identityId] = preview
+      setPreviews(next)
+    }
+    setSelected(new Set())
+    setBulkResult(null)
+  }
+
+  /**
+   * Bulk end/delete. Each row goes through the same canonical removal path, so
+   * one failure never blocks the rest; the owner sees the explicit partial
+   * result instead of a silent all-or-nothing.
+   */
+  async function applyBulk(mode: 'end' | 'delete') {
+    setBusy(true)
+    setError(null)
+    setBulkResult(null)
+    let ok = 0
+    const failures: string[] = []
+    for (const identityId of selected) {
+      try {
+        const res = await fetch('/api/admin/assignments/removal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ identityId, repId, mode }),
+        })
+        const body = await res.json().catch(() => ({}))
+        if (res.ok) ok += 1
+        else failures.push(`${previews[identityId]?.identityName ?? identityId}: ${typeof body.error === 'string' ? body.error : 'failed'}`)
+      } catch (err) {
+        failures.push(`${previews[identityId]?.identityName ?? identityId}: ${err instanceof Error ? err.message : 'failed'}`)
+      }
+    }
+    await reloadPreviews()
+    setBulkResult(
+      failures.length === 0
+        ? `${ok} assignment${ok === 1 ? '' : 's'} updated.`
+        : `${ok} updated · ${failures.length} need attention: ${failures.join(' · ')}`,
+    )
+    router.refresh()
+    setBusy(false)
+  }
+
+  function toggleSelected(identityId: string) {
+    setSelected((current) => {
+      const next = new Set(current)
+      if (next.has(identityId)) next.delete(identityId)
+      else next.add(identityId)
+      return next
+    })
+  }
+
+  const selectedDeletable = Object.values(previews).filter(
+    (preview) => selected.has(preview.identityId) && preview.hardDeleteAllowed,
+  ).length
 
   async function save() {
     setError(null)
@@ -567,11 +625,20 @@ export function QuickAssignDrawer({
               return (
                 <div key={preview.identityId} className="rounded-xl border border-line bg-bone-raised p-3">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-[13px] font-medium text-ink">{preview.identityName}</p>
-                      <p className="truncate text-[11px] text-stone">
-                        {channelLabel(preview.channelId ?? preview.channel, channelLabels)} · {preview.seat?.toLowerCase() ?? 'seat'} · {preview.lanes.length} lane{preview.lanes.length === 1 ? '' : 's'}
-                      </p>
+                    <div className="flex min-w-0 items-start gap-2">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${preview.identityName}`}
+                        checked={selected.has(preview.identityId)}
+                        onChange={() => toggleSelected(preview.identityId)}
+                        className="mt-0.5 size-4 shrink-0 accent-ink"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-[13px] font-medium text-ink">{preview.identityName}</p>
+                        <p className="truncate text-[11px] text-stone">
+                          {channelLabel(preview.channelId ?? preview.channel, channelLabels)} · {preview.seat?.toLowerCase() ?? 'seat'} · {preview.lanes.length} lane{preview.lanes.length === 1 ? '' : 's'}
+                        </p>
+                      </div>
                     </div>
                     <V4Chip tone={preview.classification === 'unstarted' ? 'success' : preview.classification === 'history' ? 'warning' : 'danger'}>
                       {preview.classification === 'unstarted' ? 'No history' : preview.classification === 'history' ? 'History kept' : 'Commitments'}
@@ -639,6 +706,38 @@ export function QuickAssignDrawer({
                 </div>
               )
             })}
+            {mode === 'manage' && Object.keys(previews).length > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-bone-raised p-3">
+                <p className="text-[12px] text-graphite">
+                  <span className="font-medium text-ink">{selected.size}</span> selected
+                  {selected.size > 0 ? ` · ${selectedDeletable} deletable` : ''}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busy || selected.size === 0}
+                    onClick={() => void applyBulk('end')}
+                    className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-[11px] font-medium text-graphite transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    End selected
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || selectedDeletable === 0}
+                    title={selectedDeletable === 0 ? 'Only assignments with no recorded work can be deleted' : 'Delete the selected unstarted assignments'}
+                    onClick={() => void applyBulk('delete')}
+                    className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-[11px] font-medium text-status-danger transition-colors hover:bg-status-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Delete selected
+                  </button>
+                </div>
+              </div>
+            )}
+            {bulkResult ? (
+              <p role="status" className="rounded-md bg-status-success/10 px-3 py-2 text-[12px] text-status-success ring-1 ring-status-success/20">
+                {bulkResult}
+              </p>
+            ) : null}
           </div>
         )}
 

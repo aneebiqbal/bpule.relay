@@ -73,6 +73,18 @@ Artifact: `artifacts/v20-scenario-c/admin-manage-preview.png`,
 | Browser acceptance B (regression) | PASS |
 | Browser acceptance C | PASS |
 
+## Bulk administration (spec 2)
+
+The Manage / remove tab also supports selecting several assignments. The owner
+sees `N selected · M deletable` before acting, then **End selected** or
+**Delete selected**. Each row goes through the same canonical removal path, so
+one blocked assignment never blocks the rest; the drawer reports the explicit
+partial result (`N updated · M need attention: …`). Delete-selected is disabled
+until at least one selected assignment is genuinely unstarted, and it can never
+select a recorded assignment.
+
+Browser acceptance C exercises the bulk delete path.
+
 ## Not done
 
 - Bulk requirement administration (bulk quantity / pause / transfer of lanes) —
