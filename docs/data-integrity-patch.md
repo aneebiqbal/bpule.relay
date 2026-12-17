@@ -11,9 +11,9 @@
 | Concurrent commits preserved | `caebd016` dynamic eligible-lane Performance / seat revocation / duplicate-task 409, `5d3b5c66` certification record, plus the owner's `ecabe651` closure note |
 | Reset / force-push | none. No older revision was redeployed by accident. |
 
-Final patched release SHA: **`ee264087`** (`fix/data-integrity`), descendant of
-`5d3b5c66`. Production before this patch was `11916d43`; the newer Workforce and
-integrity commits were behind it.
+Final patched release SHA: **`883f497deece4e61069d3d537ffceb7ce6228507`** (`883f497`),
+descendant of `5d3b5c66`. Production before this patch was `11916d43`; the newer
+Workforce and integrity commits were behind it.
 
 ## 2. Non-atomic responsibility transfers (P0) — fixed
 
@@ -96,3 +96,15 @@ and migrations verified after activation.
 
 External blocker carried forward: authenticated production inspection still
 requires an owner session; none was available in this session.
+
+## 6. Production closure
+
+- Deploy run `50038113648` **success**; log: `release gate certified for
+  883f497d…: lint-typecheck-build, test, release-gate all succeeded`.
+- Migrations: `applied=2 failed=0` — `20261236000000_upwork_outcome_event_key.sql`,
+  `20261237000000_transfer_atomic.sql`.
+- Production: `GET /api/version` → **`883f497`, `env=production`**, build
+  `2026-12-17T11:08:13Z`.
+- Routes: `/upwork` 307, `/upwork/catalog` 307, `/login` 200.
+- Authenticated production inspection remains credential-blocked.
+
