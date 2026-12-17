@@ -8,7 +8,7 @@
  * business category needs no application-code change.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowUpRight, Plus, ShieldCheck } from 'lucide-react'
+import { ArrowUpRight, Plus, ShieldCheck, Sparkles } from 'lucide-react'
 import { V4Empty, V4Error, V4Panel } from '@/components/v4/primitives'
 import { Button } from '@/components/ui/button'
 import {
@@ -54,6 +54,7 @@ export function ChannelsAdmin() {
   const [busy, setBusy] = useState(false)
   const [channelForm, setChannelForm] = useState({ name: '', slug: '', description: '', template: 'custom' as ChannelTemplate, operationMode: 'manual_evidence' })
   const [activityForm, setActivityForm] = useState<Record<string, { key: string; label: string; countingMode: string; evidencePolicy: string; targetable: boolean; effortMinutes: number }>>({})
+  const [proposalNotice, setProposalNotice] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [editForm, setEditForm] = useState({ name: '', description: '', operationMode: 'manual_evidence' })
 
@@ -336,19 +337,66 @@ export function ChannelsAdmin() {
                       </label>
                       <input aria-label={`Effort minutes for ${channel.name}`} className={inputClass} type="number" min={0} max={480} value={draft.effortMinutes} onChange={(event) => setActivityForm({ ...activityForm, [channel.id]: { ...draft, effortMinutes: Number(event.target.value) || 0 } })} />
                     </div>
-                    <Button type="button" size="sm" variant="secondary" className="mt-2" disabled={busy || !draft.key.trim() || !draft.label.trim()} onClick={async () => {
-                      const ok = await post(`/api/admin/channels/${channel.id}/activities`, 'POST', {
-                        key: draft.key.trim(),
-                        label: draft.label.trim(),
-                        countingMode: draft.countingMode,
-                        evidencePolicy: draft.evidencePolicy,
-                        targetable: draft.targetable,
-                        effortMinutes: draft.effortMinutes,
-                      })
-                      if (ok) setActivityForm({ ...activityForm, [channel.id]: { key: '', label: '', countingMode: 'unique_verified_event', evidencePolicy: 'internal_record', targetable: false, effortMinutes: 5 } })
-                    }}>
-                      Add activity
-                    </Button>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Button type="button" size="sm" variant="secondary" disabled={busy || !draft.key.trim() || !draft.label.trim()} onClick={async () => {
+                        const ok = await post(`/api/admin/channels/${channel.id}/activities`, 'POST', {
+                          key: draft.key.trim(),
+                          label: draft.label.trim(),
+                          countingMode: draft.countingMode,
+                          evidencePolicy: draft.evidencePolicy,
+                          targetable: draft.targetable,
+                          effortMinutes: draft.effortMinutes,
+                        })
+                        if (ok) setActivityForm({ ...activityForm, [channel.id]: { key: '', label: '', countingMode: 'unique_verified_event', evidencePolicy: 'internal_record', targetable: false, effortMinutes: 5 } })
+                      }}>
+                        Add activity
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={async () => {
+                          const description = window.prompt('Describe the work done on this channel:', channel.description || channel.name)
+                          if (!description) return
+                          setBusy(true)
+                          try {
+                            const response = await fetch('/api/admin/channels/ai-proposal', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ description }),
+                            })
+                            const data = await response.json().catch(() => ({}))
+                            if (!response.ok) throw new Error(data.error || 'Proposal failed')
+                            const activities = (data.proposal?.activities ?? []) as Array<Record<string, unknown>>
+                            let added = 0
+                            for (const activity of activities) {
+                              const ok = await post(`/api/admin/channels/${channel.id}/activities`, 'POST', {
+                                key: activity.key,
+                                label: activity.label,
+                                countingMode: activity.counting_mode,
+                                evidencePolicy: activity.evidence_policy,
+                                targetable: activity.targetable,
+                                effortMinutes: activity.effort_minutes,
+                              })
+                              if (ok) added += 1
+                            }
+                            setProposalNotice(
+                              data.source === 'ai'
+                                ? `AI proposed ${activities.length} activities; ${added} added. Review each one.`
+                                : `${data.reason ?? 'AI unavailable.'} ${added} fallback activit${added === 1 ? 'y' : 'ies'} added; review before use.`,
+                            )
+                          } catch (error) {
+                            setProposalNotice(error instanceof Error ? error.message : 'Proposal failed')
+                          } finally {
+                            setBusy(false)
+                          }
+                        }}
+                      >
+                        <Sparkles /> AI propose activities
+                      </Button>
+                    </div>
+                    {proposalNotice && <p className="mt-2 text-[11px] text-stone">{proposalNotice}</p>}
                   </div>
                 )}
               </V4Panel>
