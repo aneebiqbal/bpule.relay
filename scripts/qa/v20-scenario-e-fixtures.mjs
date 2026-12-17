@@ -44,10 +44,13 @@ async function clean() {
   await db.query(`delete from daily_plan_allocations where organization_id = $1`, [ORG])
   await db.query(`delete from daily_target_plans where organization_id = $1`, [ORG])
   await db.query(`delete from schedule_overrides where organization_id = $1`, [ORG])
-  await db.query(`delete from execution_activity_definitions where id = any($1)`, [[ACTIVITY_GIG, ACTIVITY_PORTFOLIO]])
-  await db.query(`delete from execution_channels where id = any($1)`, [[CHANNEL_FIVERR, CHANNEL_CONTRA]])
+  // Identities reference their channel with `on delete set null`; remove them
+  // before the channel so the unique person/channel key never sees two rows
+  // collapse onto the legacy enum at once.
   await db.query(`delete from identity_assignments where organization_id = $1`, [ORG])
   await db.query(`delete from revenue_identities where id = any($1)`, [[IDENTITY_FIVERR, IDENTITY_CONTRA]])
+  await db.query(`delete from execution_activity_definitions where id = any($1)`, [[ACTIVITY_GIG, ACTIVITY_PORTFOLIO]])
+  await db.query(`delete from execution_channels where id = any($1)`, [[CHANNEL_FIVERR, CHANNEL_CONTRA]])
   await db.query(`delete from profiles where id = any($1)`, [[PROFILE, PERSON]])
   await db.query(`delete from voice_profiles where organization_id = $1`, [ORG])
   await db.query(`delete from organization_roles where organization_id = $1`, [ORG])
