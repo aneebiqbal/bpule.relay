@@ -308,3 +308,19 @@ confirm CI is green, then dispatch `Deploy Relay` with `release_sha` set to
 the branch head (`git rev-parse workforce/os-integration`) and `I APPROVE`, and apply pending
 migrations `20261237000000`, `20261238000000`→(already `20261236000000`),
 `20261239000000` through the authorized workflow.
+
+### 9.5 Re-based final state
+`origin/main` advanced again during certification (`3342f263`, including the
+same transfer-migration prefix fix as `20261237000000` and the SQL-adapter
+unwrap), and production was deployed at `883f497d`. This branch was rebased onto
+`3342f263`; the delta is unchanged (Employee 360 tree, `loadTargets` correction,
+Profile 360 drawer, lifecycle-status migration, extended live RLS suite).
+
+Re-run on the rebased head: `tsc` clean, `eslint` 0 errors, full suite
+**8165 passed / 66 skipped**, live PostgreSQL **seat-authority 13/13** plus
+operator-visibility / work-setup / transfer / migration suites, `next build`
+green, and the browser acceptance again at Team `12/30`, Employee 360
+`12/30 · 18 left`, Profile 360 `12/30`, Rep Dashboard `12/30`, Performance
+`12/30 · 18 remaining`, Work Setup `12/30 today`, canonical email lane
+`30 / 12 / 18`, twelve linked ledger event ids, drill-down `RECORDED WORK (12)`,
+mobile horizontal overflow `0`.
