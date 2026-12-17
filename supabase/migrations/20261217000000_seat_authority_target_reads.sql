@@ -86,26 +86,8 @@ create policy "rs_select" on responsibility_schedules
     )
   );
 
-drop policy if exists "so_select" on schedule_overrides;
-create policy "so_select" on schedule_overrides
-  for select to authenticated using (
-    organization_id = current_org_id()
-    and (
-      is_org_admin()
-      or exists (
-        select 1 from identity_assignments ia
-        where ia.organization_id = schedule_overrides.organization_id
-          and ia.revenue_identity_id = schedule_overrides.revenue_identity_id
-          and ia.rep_id = current_rep_id()
-          and ia.role in ('PRIMARY', 'OPERATOR')
-      )
-      or exists (
-        select 1 from profile_coverage pc
-        join revenue_identities ri on ri.profile_id = pc.profile_id
-        where ri.id = schedule_overrides.revenue_identity_id
-          and pc.rep_id = current_rep_id()
-          and pc.active
-      )
-    )
-  );
+-- `so_select` is created in 20261225000000_v16_schedule_overrides.sql, the
+-- migration that creates `schedule_overrides`. Defining it here would forward-
+-- reference a table that does not exist at this version and break a clean
+-- install; that later migration carries the same canonical seat authority.
 

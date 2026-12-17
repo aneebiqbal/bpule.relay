@@ -8,7 +8,7 @@
  * versions so a collision fails the suite instead of the deploy.
  */
 import { describe, expect, it } from 'vitest'
-import { readdirSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { serviceDbClient } from '@/lib/db/client'
 
@@ -54,6 +54,31 @@ describe('MIGRATION_VERSION_UNIQUE', () => {
     const duplicated = [...collisions.entries()].filter(([, count]) => count > 1)
     expect(duplicated).toEqual([])
   }, 60_000)
+})
+
+describe('MIGRATION_DEPENDENCY_ORDER', () => {
+  it('no migration creates a policy on schedule_overrides before the table exists', () => {
+    // 20261217000000 forward-referenced schedule_overrides, which is created by
+    // the later 20261225000000. A clean install therefore failed until the
+    // policy moved to the creating migration.
+    const files = migrationVersions()
+    const reader = files.find((row) => row.file.includes('seat_authority_target_reads'))
+    const creator = files.find((row) => row.file.includes('v16_schedule_overrides'))
+    expect(reader?.version).toBe('20261217000000')
+    expect(creator?.version).toBe('20261225000000')
+    const readerSql = readFileSync(join(MIGRATIONS, reader!.file), 'utf8')
+    expect(readerSql).not.toMatch(/on\s+schedule_overrides/i)
+    const creatorSql = readFileSync(join(MIGRATIONS, creator!.file), 'utf8')
+    expect(creatorSql).toMatch(/create policy "so_select" on schedule_overrides/i)
+  })
+
+  it('the atomic transfer migration is uniquely versioned and ordered after the Upwork key', () => {
+    const files = migrationVersions()
+    const transfer = files.find((row) => row.file.includes('transfer_atomic'))
+    const upworkKey = files.find((row) => row.file.includes('upwork_outcome_event_key'))
+    expect(transfer?.version).toBe('20261237000000')
+    expect(Number(transfer!.version)).toBeGreaterThan(Number(upworkKey!.version))
+  })
 })
 
 describe('V6.1_PLAN_MIGRATION_ORDER', () => {

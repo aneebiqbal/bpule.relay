@@ -54,6 +54,13 @@ create policy "so_select" on schedule_overrides
     and (
       is_org_admin()
       or exists (
+        select 1 from identity_assignments ia
+        where ia.organization_id = schedule_overrides.organization_id
+          and ia.revenue_identity_id = schedule_overrides.revenue_identity_id
+          and ia.rep_id = current_rep_id()
+          and ia.role in ('PRIMARY', 'OPERATOR')
+      )
+      or exists (
         select 1 from profile_coverage pc
         join revenue_identities ri on ri.profile_id = pc.profile_id
         where ri.id = schedule_overrides.revenue_identity_id
