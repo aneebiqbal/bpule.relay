@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server'
-import { getAuthContext, can } from '@/lib/auth/organization'
+import { getAuthContext } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
-import { safeErrorResponse } from '@/lib/errors'
 import { recordPreparationOutcome, updatePreparation } from '@/lib/operations/marketplace-preparations'
 
 export const dynamic = 'force-dynamic'
