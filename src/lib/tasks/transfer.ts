@@ -198,7 +198,13 @@ async function runAtomicTransfer(
 ): Promise<AtomicTransferResult> {
   const { data, error } = await client.rpc('transfer_assigned_tasks', args)
   if (error) throw new Error(error.message)
-  return (Array.isArray(data) ? data[0] : data) as AtomicTransferResult
+  const payload = Array.isArray(data) ? data[0] : data
+  // The Postgres adapter returns the SELECT * FROM fn(...) row, whose single
+  // column is named after the function; PostgREST returns the jsonb directly.
+  const unwrapped = payload && typeof payload === 'object' && 'transfer_assigned_tasks' in payload
+    ? (payload as Record<string, unknown>).transfer_assigned_tasks
+    : payload
+  return (unwrapped ?? { status: 'invalid_request', transferred: 0 }) as AtomicTransferResult
 }
 
 function toTransferTasks(rows: Array<Record<string, unknown>> | undefined): TransferTask[] {
