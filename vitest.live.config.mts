@@ -37,6 +37,7 @@ export const LIVE_TEST_FILES = [
   'tests/seat-authority-live.test.ts',
   'tests/work-limits-live.test.ts',
   'tests/work-setup-allocations-live.test.ts',
+  'tests/work-templates-live.test.ts',
   'tests/admin-rep-journey-live.test.ts',
   'tests/manager-target-rls-live.test.ts',
   'tests/task-lifecycle-accounting-live.test.ts',
