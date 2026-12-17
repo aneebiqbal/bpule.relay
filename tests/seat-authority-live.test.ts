@@ -28,10 +28,16 @@ const OPERATOR = 'cacaca00-0000-4000-8000-000000000021'
 const COSEAT = 'cacaca00-0000-4000-8000-000000000022'
 const OUTSIDER = 'cacaca00-0000-4000-8000-000000000023'
 const BACKUP = 'cacaca00-0000-4000-8000-000000000024'
+const ALLOCATED = 'cacaca00-0000-4000-8000-000000000025'
+const TRANSFERRED = 'cacaca00-0000-4000-8000-000000000026'
+const EXPIRED = 'cacaca00-0000-4000-8000-000000000027'
 const OPERATOR_AUTH = 'cacaca00-0000-4000-8000-000000000031'
 const COSEAT_AUTH = 'cacaca00-0000-4000-8000-000000000032'
 const OUTSIDER_AUTH = 'cacaca00-0000-4000-8000-000000000033'
 const BACKUP_AUTH = 'cacaca00-0000-4000-8000-000000000034'
+const ALLOCATED_AUTH = 'cacaca00-0000-4000-8000-000000000035'
+const TRANSFERRED_AUTH = 'cacaca00-0000-4000-8000-000000000036'
+const EXPIRED_AUTH = 'cacaca00-0000-4000-8000-000000000037'
 
 let service: ReturnType<typeof serviceDbClient>
 
@@ -72,6 +78,9 @@ describeLive('Seat authority vs RLS (live)', () => {
       [COSEAT, COSEAT_AUTH, 'Co-seat'],
       [OUTSIDER, OUTSIDER_AUTH, 'Outsider'],
       [BACKUP, BACKUP_AUTH, 'Backup'],
+      [ALLOCATED, ALLOCATED_AUTH, 'Allocated'],
+      [TRANSFERRED, TRANSFERRED_AUTH, 'Transferred'],
+      [EXPIRED, EXPIRED_AUTH, 'Expired'],
     ] as const) {
       await addPerson(service, rep, auth, name)
     }
@@ -117,6 +126,19 @@ describeLive('Seat authority vs RLS (live)', () => {
        values ($1, $2, $3, 30, true) on conflict do nothing`,
       [ORG, plan!.id as string, OPERATOR],
     )
+    // A second allocated executor with an explicit share of the same lane.
+    await service.raw(
+      `insert into daily_plan_allocations (organization_id, plan_id, rep_id, target_count, active)
+        values ($1, $2, $3, 20, true) on conflict do nothing`,
+      [ORG, plan!.id as string, ALLOCATED],
+    )
+    // Expired temporary coverage: not executable, grants no read.
+    await service.raw(
+      `insert into coverage_assignments
+          (organization_id, profile_id, covering_rep_id, effective_from, effective_until, status, created_by)
+        values ($1, $2, $3, '2026-11-01', '2026-11-30', 'ACTIVE', $3) on conflict do nothing`,
+      [ORG, PROFILE, EXPIRED],
+    )
     await service.raw(
       `insert into schedule_overrides
          (organization_id, revenue_identity_id, activity_type, effective_from, effective_until, target_count, reason)
@@ -137,6 +159,7 @@ describeLive('Seat authority vs RLS (live)', () => {
       [OPERATOR, 'OPERATOR'],
       [COSEAT, 'OPERATOR'],
       [BACKUP, 'BACKUP'],
+      [ALLOCATED, 'OPERATOR'],
     ] as const) {
       await service.raw(
         `insert into identity_assignments (organization_id, revenue_identity_id, rep_id, role, priority)
@@ -148,6 +171,8 @@ describeLive('Seat authority vs RLS (live)', () => {
 
   afterAll(async () => {
     await service.raw(`delete from daily_accountability where organization_id = $1`, [ORG])
+    await service.raw(`delete from accountability_audit_log where organization_id = $1`, [ORG])
+    await service.raw(`delete from coverage_assignments where organization_id = $1`, [ORG])
     await service.raw(`delete from schedule_overrides where organization_id = $1`, [ORG])
     await service.raw(`delete from daily_plan_allocations where organization_id = $1`, [ORG])
     await service.raw(`delete from daily_target_plans where organization_id = any($1)`, [[ORG, ORG2]])
@@ -155,8 +180,8 @@ describeLive('Seat authority vs RLS (live)', () => {
     await service.raw(`delete from profile_coverage where organization_id = $1`, [ORG])
     await service.raw(`delete from revenue_identities where organization_id = any($1)`, [[ORG, ORG2]])
     await service.raw(`delete from profiles where organization_id = $1`, [ORG])
-    await service.raw(`delete from reps where id = any($1)`, [[OPERATOR, COSEAT, OUTSIDER, BACKUP]])
-    await service.raw(`delete from neon_auth."user" where id = any($1)`, [[OPERATOR_AUTH, COSEAT_AUTH, OUTSIDER_AUTH, BACKUP_AUTH]])
+    await service.raw(`delete from reps where id = any($1)`, [[OPERATOR, COSEAT, OUTSIDER, BACKUP, ALLOCATED, TRANSFERRED, EXPIRED]])
+    await service.raw(`delete from neon_auth."user" where id = any($1)`, [[OPERATOR_AUTH, COSEAT_AUTH, OUTSIDER_AUTH, BACKUP_AUTH, ALLOCATED_AUTH, TRANSFERRED_AUTH, EXPIRED_AUTH]])
     await service.raw(`delete from organizations where id = any($1)`, [[ORG, ORG2]])
     await closeDbPool()
   })
@@ -166,9 +191,9 @@ describeLive('Seat authority vs RLS (live)', () => {
     const plan = await client.from('daily_target_plans').select('id').eq('organization_id', ORG).eq('revenue_identity_id', IDENTITY)
     expect(plan.error).toBeNull()
     expect(plan.data).toHaveLength(1)
-    const allocation = await client.from('daily_plan_allocations').select('target_count').eq('organization_id', ORG)
+    const allocation = await client.from('daily_plan_allocations').select('rep_id, target_count').eq('organization_id', ORG)
     expect(allocation.error).toBeNull()
-    expect(allocation.data).toHaveLength(1)
+    expect(allocation.data).toContainEqual({ rep_id: OPERATOR, target_count: 30 })
     const override = await client.from('schedule_overrides').select('target_count').eq('organization_id', ORG).eq('revenue_identity_id', IDENTITY)
     expect(override.error).toBeNull()
     expect(override.data).toHaveLength(1)
@@ -287,5 +312,112 @@ describeLive('Seat authority vs RLS (live)', () => {
     expect(error).toBeNull()
     expect(data?.completed_count).toBe(12)
     expect(data?.source_event_ids).toContain('live-1')
+  })
+
+  it('an allocated executor reads their own allocation row', async () => {
+    // Earlier removal cases legitimately revoke seats; re-seat this executor the
+    // way Work Setup does (seat + explicit share) before asserting the read.
+    await service.raw(
+      `insert into identity_assignments (organization_id, revenue_identity_id, rep_id, role, priority)
+       values ($1, $2, $3, 'OPERATOR', 1) on conflict (revenue_identity_id, rep_id) do nothing`,
+      [ORG, IDENTITY, ALLOCATED],
+    )
+    const client = dbClientFor(ALLOCATED_AUTH)
+    const { data, error } = await client
+      .from('daily_plan_allocations')
+      .select('rep_id, target_count')
+      .eq('organization_id', ORG)
+      .eq('rep_id', ALLOCATED)
+    expect(error).toBeNull()
+    expect(data).toContainEqual({ rep_id: ALLOCATED, target_count: 20 })
+  })
+
+  it('a transferred operator gains the requirement and the source loses it', async () => {
+    const { saveResponsibilityChain } = await import('@/lib/profiles/assignment')
+    const result = await saveResponsibilityChain(service, {
+      orgId: ORG,
+      profileId: PROFILE,
+      identityId: IDENTITY,
+      primaryRepId: null,
+      operators: [{ repId: TRANSFERRED, priority: 1 }],
+      backups: [],
+      actorRepId: TRANSFERRED,
+      auditEventType: 'live_test_transfer',
+    })
+    expect(result.ok).toBe(true)
+
+    const target = await dbClientFor(TRANSFERRED_AUTH)
+      .from('daily_target_plans').select('id').eq('organization_id', ORG).eq('revenue_identity_id', IDENTITY)
+    expect(target.error).toBeNull()
+    expect(target.data).toHaveLength(1)
+
+    const source = await dbClientFor(COSEAT_AUTH)
+      .from('daily_target_plans').select('id').eq('organization_id', ORG).eq('revenue_identity_id', IDENTITY)
+    expect(source.error).toBeNull()
+    expect(source.data).toHaveLength(0)
+  })
+
+  it('expired temporary coverage grants neither read nor execution', async () => {
+    const client = dbClientFor(EXPIRED_AUTH)
+    const plan = await client.from('daily_target_plans').select('id').eq('organization_id', ORG)
+    expect(plan.error).toBeNull()
+    expect(plan.data).toHaveLength(0)
+
+    const { listExecutableIdentitiesForRep } = await import('@/lib/coverage/access')
+    const seen = await listExecutableIdentitiesForRep(service, ORG, EXPIRED, '2026-12-17')
+    expect(seen.some((row) => row.id === IDENTITY)).toBe(false)
+  })
+
+  it('seats never grant write access to plans or allocations', async () => {
+    for (const auth of [ALLOCATED_AUTH, TRANSFERRED_AUTH]) {
+      const client = dbClientFor(auth)
+      const planWrite = await client.from('daily_target_plans').insert({
+        organization_id: ORG,
+        revenue_identity_id: IDENTITY,
+        activity_type: 'connection_request',
+        target_count: 1,
+        active: true,
+        effective_from: '2026-01-01',
+      })
+      expect(planWrite.error).not.toBeNull()
+      const allocationWrite = await client.from('daily_plan_allocations').insert({
+        organization_id: ORG,
+        plan_id: 'cacaca00-0000-4000-8000-000000000099',
+        rep_id: TRANSFERRED,
+        target_count: 1,
+      })
+      expect(allocationWrite.error).not.toBeNull()
+    }
+  })
+
+  it('a paused identity is not executable and can be restored', async () => {
+    const { setIdentityLifecycle } = await import('@/lib/profiles/lifecycle')
+    const { listExecutableIdentitiesForRep } = await import('@/lib/coverage/access')
+    const { runWithRequestScope } = await import('@/lib/request-scope')
+    const visible = () => runWithRequestScope(() => listExecutableIdentitiesForRep(service, ORG, TRANSFERRED, '2026-12-17'))
+    const before = await visible()
+    expect(before.some((row) => row.id === IDENTITY)).toBe(true)
+
+    const suspended = await setIdentityLifecycle(service, {
+      organizationId: ORG,
+      identityId: IDENTITY,
+      to: 'SUSPENDED',
+      reason: 'live test pause',
+      actorRepId: TRANSFERRED,
+    })
+    expect(suspended.ok, suspended.error ?? 'no error').toBe(true)
+    const paused = await visible()
+    expect(paused.some((row) => row.id === IDENTITY)).toBe(false)
+
+    const restored = await setIdentityLifecycle(service, {
+      organizationId: ORG,
+      identityId: IDENTITY,
+      to: 'ACTIVE',
+      reason: '',
+      actorRepId: TRANSFERRED,
+    })
+    expect(restored.ok).toBe(true)
+    const after = await visible()
+    expect(after.some((row) => row.id === IDENTITY)).toBe(true)
   })
 })
