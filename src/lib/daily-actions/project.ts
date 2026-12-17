@@ -217,7 +217,8 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
   // ── Target shortfall, per profile ──────────────────────────────────────────
   for (const profile of input.data.profilesToday ?? []) {
     if (profile.remaining <= 0) continue
-    const label = profile.name ? `${profile.name} · ${actionChannel(profile.channels[0])}` : 'Profile'
+    const channelName = profile.channelNames[0] ?? actionChannel(profile.channels[0])
+    const label = profile.name ? `${profile.name} · ${channelName}` : 'Profile'
     actions.push({
       id: `target:${profile.profileId}`,
       type: 'TARGET',
@@ -225,7 +226,7 @@ export function projectDailyActions(input: ProjectDailyActionsInput): DailyActio
       urgencyRank: URGENCY_RANK.P5,
       source: 'Targets',
       profile: label,
-      channel: actionChannel(profile.channels[0]),
+      channel: channelName,
       subject: `${profile.remaining} of ${profile.targetCount} actions remaining`,
       reason: profile.targets
         .filter((t) => t.remaining > 0)

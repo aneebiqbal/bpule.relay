@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { getAuthContext, can } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { safeErrorResponse } from '@/lib/errors'
-import { parseChannelDraft } from '@/lib/execution/channel-admin'
+import { parseChannelDraft, libraryActivities } from '@/lib/execution/channel-admin'
+import { businessDateForOrg } from '@/lib/org-clock/load'
 
 export const dynamic = 'force-dynamic'
 
@@ -81,6 +82,38 @@ export async function POST(request: Request) {
       .select('*')
       .single()
     if (error) return safeErrorResponse(error, 500, 'Could not create the channel.', 'admin/channels')
+    const channel = data as { id: string }
+    // A library channel is usable the moment it exists: seed its researched
+    // default activities. Every field stays editable in the admin workspace.
+    if (body.seedActivities !== false) {
+      const drafts = libraryActivities(parsed.value.template)
+      if (drafts.length > 0) {
+        const effectiveFrom = await businessDateForOrg(auth.ctx.orgId).catch(() => new Date().toISOString().slice(0, 10))
+        const { error: activityError } = await auth.supabase
+          .from('execution_activity_definitions')
+          .insert(
+            drafts.map((draft) => ({
+              key: draft.key,
+              label: draft.label,
+              description: draft.description,
+              counting_mode: draft.countingMode,
+              evidence_policy: draft.evidencePolicy,
+              targetable: draft.targetable,
+              effort_minutes: draft.effortMinutes,
+              recording_modes: draft.recordingModes,
+              channel_id: channel.id,
+              organization_id: auth.ctx.orgId,
+              enabled: true,
+              version: 1,
+              effective_from: effectiveFrom,
+              created_by: auth.ctx.repId,
+            })),
+          )
+        if (activityError) {
+          return safeErrorResponse(activityError, 500, 'Channel created, but its default activities failed to load.', 'admin/channels')
+        }
+      }
+    }
     return NextResponse.json({ channel: data }, { status: 201 })
   } catch (error) {
     return safeErrorResponse(error, 500, 'Could not create the channel.', 'admin/channels')

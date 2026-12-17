@@ -1297,6 +1297,8 @@ export interface RevenueIdentity {
   proposalPositioning: string | null
   profileId: string | null
   channel: RevenueIdentityChannel
+  /** Canonical execution channel reference. Null = legacy enum channel. */
+  channelId?: string | null
   status: RevenueIdentityStatus
   sourceKind: string
   createdAt: string

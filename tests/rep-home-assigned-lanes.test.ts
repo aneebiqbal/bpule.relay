@@ -185,3 +185,70 @@ describe('REP_ASSIGNED_LANES — canonical personal-expectation rule', () => {
     expect(unlabelled.lanes[0].label).toBe('followup')
   })
 })
+
+describe('REP_ASSIGNED_LANES — configured channels use registry names', () => {
+  const CHANNEL_LABELS: Record<string, string> = {
+    'chan-partner': 'Partner Research',
+    'chan-agency': 'Agency Partnerships',
+  }
+
+  it('renders a configured channel by its registry name, never "Other"', () => {
+    const rows: AssignedLaneRow[] = [
+      laneRow({
+        revenueIdentityId: 'id-partner',
+        identityName: 'Aneeb · Partner Research',
+        channel: 'other',
+        channelId: 'chan-partner',
+        personId: 'person-aneeb',
+        personName: 'Muhammad Aneeb',
+        targets: [
+          { activityType: 'introduction_confirmed', targetCount: 10, personalTargetCount: 10, completedCount: 3, remaining: 7, status: 'on_track' },
+        ],
+      }),
+    ]
+    const result = buildAssignedLanes(rows, LABELS, NO_ASSIGNED_LANE_FILTER, 'channel', CHANNEL_LABELS)
+    expect(result.lanes[0]).toMatchObject({ channel: 'other', channelKey: 'chan-partner', channelName: 'Partner Research', completed: 3, assigned: 10 })
+    expect(result.lanes[0].channelName).not.toBe('Other')
+    expect(result.groups[0].title).toBe('Partner Research')
+    expect(result.channels).toEqual([{ id: 'chan-partner', name: 'Partner Research' }])
+  })
+
+  it('keeps two configured channels that share a legacy enum distinct', () => {
+    const rows: AssignedLaneRow[] = [
+      laneRow({
+        revenueIdentityId: 'id-partner',
+        identityName: 'Aneeb · Partner Research',
+        channel: 'other',
+        channelId: 'chan-partner',
+        targets: [{ activityType: 'introduction_confirmed', targetCount: 10, personalTargetCount: 10, completedCount: 0, remaining: 10, status: 'on_track' }],
+      }),
+      laneRow({
+        revenueIdentityId: 'id-agency',
+        identityName: 'Aneeb · Agency Partnerships',
+        channel: 'other',
+        channelId: 'chan-agency',
+        targets: [{ activityType: 'introduction_confirmed', targetCount: 4, personalTargetCount: 4, completedCount: 0, remaining: 4, status: 'on_track' }],
+      }),
+    ]
+    const result = buildAssignedLanes(rows, LABELS, NO_ASSIGNED_LANE_FILTER, 'channel', CHANNEL_LABELS)
+    expect(result.totals.channelCount).toBe(2)
+    expect(result.groups.map((group) => group.title).sort()).toEqual(['Agency Partnerships', 'Partner Research'])
+
+    const filtered = buildAssignedLanes(rows, LABELS, { profileId: null, channel: 'chan-agency' }, 'channel', CHANNEL_LABELS)
+    expect(filtered.lanes).toHaveLength(1)
+    expect(filtered.lanes[0].channelName).toBe('Agency Partnerships')
+  })
+
+  it('falls back to the legacy enum label only when the registry has no entry', () => {
+    const rows: AssignedLaneRow[] = [
+      laneRow({
+        revenueIdentityId: 'id-linkedin',
+        identityName: 'Aneeb · LinkedIn',
+        channel: 'linkedin',
+        targets: [{ activityType: 'connection_request', targetCount: 1, personalTargetCount: 1, completedCount: 0, remaining: 1, status: 'on_track' }],
+      }),
+    ]
+    expect(buildAssignedLanes(rows, LABELS, NO_ASSIGNED_LANE_FILTER, 'channel', CHANNEL_LABELS).lanes[0].channelName).toBe('LinkedIn')
+    expect(buildAssignedLanes(rows, LABELS).lanes[0].channelName).toBe('LinkedIn')
+  })
+})

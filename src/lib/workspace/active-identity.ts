@@ -24,6 +24,10 @@ export interface WorkspaceIdentity {
   identityName: string
   title: string | null
   channel: string
+  /** Canonical execution channel reference; null for a legacy enum channel. */
+  channelId?: string | null
+  /** Registry-resolved channel name, so a configured channel never reads "Other". */
+  channelName?: string
   profileId: string | null
   /** Canonical person key — the switcher groups channels under one person. */
   personId?: string | null

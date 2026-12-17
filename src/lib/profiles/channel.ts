@@ -22,7 +22,13 @@ export function normalizeChannel(value: string | null | undefined): RevenueIdent
   return 'other'
 }
 
-/** The one channel-name authority. Never render a raw lowercase channel. */
+/**
+ * The one channel-name authority. Never render a raw lowercase channel.
+ *
+ * `registry` is the canonical catalog label map (channel id or slug → name).
+ * When it holds the channel, its configured name wins: a custom channel must
+ * never be folded into "Other" by the legacy enum fallback.
+ */
 export const CHANNEL_LABELS: Record<RevenueIdentityChannel, string> = {
   linkedin: 'LinkedIn',
   upwork: 'Upwork',
@@ -32,6 +38,26 @@ export const CHANNEL_LABELS: Record<RevenueIdentityChannel, string> = {
   other: 'Other',
 }
 
-export function channelLabel(value: string | null | undefined): string {
+/**
+ * Client-side registry mirror. The dashboard loader already resolves the
+ * canonical channel labels; the shell and secondary surfaces read the same
+ * module, so a configured channel is named consistently everywhere instead of
+ * falling back to "Other" on surfaces that never received the label map.
+ */
+let clientRegistry: Record<string, string> | null = null
+
+export function setChannelLabelRegistry(next: Record<string, string> | null): void {
+  clientRegistry = next
+}
+
+export function channelLabel(value: string | null | undefined, registry?: Record<string, string>): string {
+  const sources = [registry, clientRegistry]
+  for (const source of sources) {
+    if (!source) continue
+    const raw = String(value ?? '').trim().toLowerCase()
+    if (raw && source[raw]) return source[raw]
+    const byNormalized = source[normalizeChannel(value)]
+    if (byNormalized) return byNormalized
+  }
   return CHANNEL_LABELS[normalizeChannel(value)]
 }

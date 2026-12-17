@@ -33,7 +33,7 @@ import { buildProfilesToday } from '@/lib/rep-home/profile-completion'
 import { upworkDailyAction } from '@/lib/daily-actions/project'
 import { EMPTY_V9_QUEUE } from '@/lib/daily-actions/v9-queue'
 import { loadV9TodayQueue } from '@/lib/daily-actions/v9-load'
-import { catalogKeyLabels, loadActivityCatalog } from '@/lib/execution/activity-catalog'
+import { catalogChannelLabels, catalogKeyLabels, loadActivityCatalog } from '@/lib/execution/activity-catalog'
 import { loadTimeline } from '@/lib/operations/activity'
 import type { OpenLeadFact } from '@/lib/team/admin-command-summary'
 import { businessDateRange, currentInstant, orgDate, addDays, isOrgWorkingDay, weekdayOfDate } from '@/lib/org-clock'
@@ -550,12 +550,18 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
     lastOutboundAt: null,
   }))
 
-  const activityLabels = catalogKeyLabels(
-    await loadActivityCatalog(store.getSupabaseClient()).catch(() => ({ channels: [], definitions: [], aliases: [] })),
-  )
+  const catalog = await loadActivityCatalog(store.getSupabaseClient()).catch(() => ({
+    channels: [],
+    definitions: [],
+    aliases: [],
+  }))
+  const activityLabels = catalogKeyLabels(catalog)
   const activityLabelMap = Object.fromEntries(
     Object.entries(activityLabels).map(([key, value]) => [key, value.label]),
   )
+  // Registry-backed channel names: a configured channel renders its own name,
+  // never the legacy "Other" fallback.
+  const channelLabelMap = catalogChannelLabels(catalog)
   // V9 queue slice (dossiers + onboarding); a read failure must not take Today down.
   const v9Queue = await loadV9TodayQueue(
     store.getSupabaseClient(),
@@ -602,8 +608,10 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
       profileTotalsByIdentity.byActivity,
       profileTotalsByIdentity.allocations,
       activityLabelMap,
+      channelLabelMap,
     ),
     activityLabels: activityLabelMap,
+    channelLabels: channelLabelMap,
     targetSummary: {
       ...workspace.targetSummary,
       totalTarget: scopedTargets.totalTarget,

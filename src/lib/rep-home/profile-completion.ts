@@ -2,6 +2,7 @@ import type { ActivityType } from '@/lib/domain/types'
 import type { AuthorizedIdentity } from '@/lib/auth/workspace'
 import type { WarningThresholds } from '@/lib/org-clock'
 import { activityLabel } from '@/lib/accountability/default-targets'
+import { channelLabel } from '@/lib/profiles/channel'
 import { computePace } from '@/lib/rep-day/pacing'
 
 /**
@@ -33,6 +34,8 @@ export interface ProfileToday {
   name: string
   title: string | null
   channels: string[]
+  /** Registry-resolved channel names, parallel to `channels`. */
+  channelNames: string[]
   identityIds: string[]
   targetCount: number
   completedCount: number
@@ -153,6 +156,8 @@ export function buildProfilesToday(
     identityName: string
     title: string | null
     channel: string
+    /** Canonical execution channel reference; null for a legacy enum channel. */
+    channelId?: string | null
     targets: Array<{
       activityType: string
       targetCount: number
@@ -172,6 +177,8 @@ export function buildProfilesToday(
   allocationsByRep?: Map<string, number>,
   /** Canonical display labels from the catalog; falls back to legacy labels. */
   activityLabels?: Record<string, string>,
+  /** Canonical channel id/slug → configured name; falls back to legacy labels. */
+  channelLabels?: Record<string, string>,
 ): ProfileToday[] {
   // Group by the canonical person, not the sender account: a person who sells
   // on two channels must see one card whose total is the sum of both lanes.
@@ -190,6 +197,7 @@ export function buildProfilesToday(
         name: row.identityName,
         title: row.title,
         channels: [],
+        channelNames: [],
         identityIds: [],
         targetCount: 0,
         completedCount: 0,
@@ -210,6 +218,8 @@ export function buildProfilesToday(
       .sort()[0]
     if (assignedAt && (!entry.assignedAt || assignedAt < entry.assignedAt)) entry.assignedAt = assignedAt
     if (!entry.channels.includes(row.channel)) entry.channels.push(row.channel)
+    const channelName = channelLabels?.[row.channelId ?? row.channel] ?? channelLabel(row.channel)
+    if (!entry.channelNames.includes(channelName)) entry.channelNames.push(channelName)
     if (!entry.identityIds.includes(row.revenueIdentityId)) entry.identityIds.push(row.revenueIdentityId)
     entry.targetCount += row.targets.reduce((sum, t) => sum + t.targetCount, 0)
     entry.completedCount += row.targets.reduce((sum, t) => sum + t.completedCount, 0)

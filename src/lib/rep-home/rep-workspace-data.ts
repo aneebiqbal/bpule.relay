@@ -20,6 +20,8 @@ export interface RepWorkspaceData {
     identityName: string
     title: string | null
     channel: string
+    /** Canonical execution channel reference; null for a legacy enum channel. */
+    channelId?: string | null
     targets: Array<{
       targetId: string
       activityType: string
@@ -34,6 +36,8 @@ export interface RepWorkspaceData {
   profilesToday?: import('@/lib/rep-home/profile-completion').ProfileToday[]
   /** Canonical activity-key → human label, shared by every Today section. */
   activityLabels?: Record<string, string>
+  /** Canonical channel id/slug → configured name, so custom channels never render as "Other". */
+  channelLabels?: Record<string, string>
   targetSummary: {
     totalTarget: number
     totalCompleted: number
@@ -45,6 +49,8 @@ export interface RepWorkspaceData {
       identityName: string
       title: string | null
       channel: string
+      /** Canonical execution channel reference; null for a legacy enum channel. */
+      channelId?: string | null
       /** Canonical person key (`profiles.person_id ?? profiles.id`). */
       personId?: string | null
       /** Person display name, when the identity resolves to a profile. */

@@ -34,9 +34,12 @@ function ChannelMark({ channel, className }: { channel: RevenueIdentityChannel; 
 
 export function ChannelBadge({
   channel,
+  label,
   className,
 }: {
   channel: string | null | undefined
+  /** Registry name for a configured channel; overrides the legacy enum label. */
+  label?: string
   className?: string
 }) {
   const key = normalizeChannel(channel)
@@ -50,7 +53,7 @@ export function ChannelBadge({
       )}
     >
       <ChannelMark channel={key} className="size-2.5" />
-      {channelLabel(channel)}
+      {label ?? channelLabel(channel)}
     </span>
   )
 }

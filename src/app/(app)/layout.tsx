@@ -13,6 +13,8 @@ import { ActiveIdentityProvider } from "@/components/workspace/active-identity-p
 import { ACTIVE_IDENTITY_COOKIE, isIdentityId, type WorkspaceIdentity } from "@/lib/workspace/active-identity";
 import { loadSidebarCounts, type SidebarCounts } from "@/lib/operations/sidebar-counts";
 import { loadOperatingPolicy } from "@/lib/org-clock/load";
+import { catalogChannelLabels, loadActivityCatalog } from "@/lib/execution/activity-catalog";
+import { channelLabel } from "@/lib/profiles/channel";
 import { currentInstant, orgDate } from "@/lib/org-clock";
 import { BusinessDayRefresh } from "@/components/clock/business-day-refresh";
 import { DeployStatusBanner } from "@/components/deploy-status-banner";
@@ -63,6 +65,15 @@ export default async function AppLayout({
         ? await store.listRevenueIdentitiesAdmin()
         : await store.listMyWorkableIdentities();
       const active = workable.filter((identity) => identity.status === "active")
+      // Registry-backed channel names for the shell: a configured channel is
+      // named by its canonical registry entry, never the "Other" fallback.
+      const channelLabels = catalogChannelLabels(
+        await loadActivityCatalog(store.getSupabaseClient()).catch(() => ({
+          channels: [],
+          definitions: [],
+          aliases: [],
+        })),
+      )
       const profileIds = [...new Set(active.map((identity) => identity.profileId).filter((id): id is string => Boolean(id)))]
       const personIdByProfile = new Map<string, string>()
       const personNameById = new Map<string, string>()
@@ -99,6 +110,10 @@ export default async function AppLayout({
             identityName: identity.identityName,
             title: identity.title,
             channel: identity.channel,
+            channelId: identity.channelId ?? null,
+            channelName:
+              channelLabels[identity.channelId ?? identity.channel] ??
+              channelLabel(identity.channel),
             profileId: identity.profileId,
             personId,
             personName: personId ? (personNameById.get(personId) ?? null) : null,

@@ -81,7 +81,7 @@ export function ProfileSwitcher({ role, compact, className }: ProfileSwitcherPro
             <>
               <p className="truncate text-[13px] font-medium text-ink">{activeIdentity.identityName}</p>
               <p className="flex flex-wrap items-center gap-1.5 text-[10px] text-stone">
-                <ChannelBadge channel={activeIdentity.channel} />
+                <ChannelBadge channel={activeIdentity.channel} label={activeIdentity.channelName} />
                 {identities.length > 1 ? <span>{identities.length} profiles assigned</span> : null}
               </p>
             </>
@@ -125,7 +125,7 @@ export function ProfileSwitcher({ role, compact, className }: ProfileSwitcherPro
                           <p className="truncate text-[12px] font-medium">{identity.identityName}</p>
                           <p className={cn('flex flex-wrap items-center gap-1.5 text-[10px]', selected ? 'text-on-solid/70' : 'text-graphite')}>
                             {identity.title ? <span className="truncate">{identity.title}</span> : null}
-                            <ChannelBadge channel={identity.channel} />
+                            <ChannelBadge channel={identity.channel} label={identity.channelName} />
                           </p>
                         </div>
                       </button>

@@ -40,6 +40,8 @@ export interface RepWorkspaceIdentityTargets {
   identityName: string
   title: string | null
   channel: string
+  /** Canonical execution channel reference; null for a legacy enum channel. */
+  channelId?: string | null
   targets: Array<{
     targetId: string
     activityType: string

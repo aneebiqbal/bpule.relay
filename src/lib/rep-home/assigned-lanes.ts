@@ -18,6 +18,8 @@ export interface AssignedLaneRow {
   revenueIdentityId: string
   identityName: string
   channel: string
+  /** Canonical execution channel reference; wins over `channel` for naming. */
+  channelId?: string | null
   personId?: string | null
   personName?: string | null
   targets: Array<{
@@ -34,6 +36,8 @@ export interface AssignedLane {
   identityId: string
   identityName: string
   channel: string
+  /** Stable channel key: the canonical id when configured, else the enum. */
+  channelKey: string
   channelName: string
   /** Grouping key for the profile (person) filter. */
   profileKey: string
@@ -97,12 +101,14 @@ export function buildAssignedLanes(
   labels: Readonly<Record<string, string>>,
   filter: AssignedLaneFilter = NO_ASSIGNED_LANE_FILTER,
   grouping: AssignedLaneGrouping = 'channel',
+  channelLabels: Readonly<Record<string, string>> = {},
 ): AssignedLanesResult {
   const lanes: AssignedLane[] = []
   for (const row of rows) {
     const profileKey = profileKeyOf(row)
+    const channelKey = row.channelId ?? row.channel
     if (filter.profileId && filter.profileId !== profileKey) continue
-    if (filter.channel && filter.channel !== row.channel) continue
+    if (filter.channel && filter.channel !== channelKey) continue
 
     for (const target of row.targets) {
       // Tracked-only and shared-without-allocation lanes carry no personal
@@ -114,7 +120,8 @@ export function buildAssignedLanes(
         identityId: row.revenueIdentityId,
         identityName: row.identityName,
         channel: row.channel,
-        channelName: channelLabel(row.channel),
+        channelKey,
+        channelName: channelLabels[channelKey] ?? channelLabel(row.channel),
         profileKey,
         profileName: profileNameOf(row),
         activityType: target.activityType,
@@ -130,7 +137,7 @@ export function buildAssignedLanes(
 
   const groups = groupLanes(lanes, grouping)
   const profiles = uniqueKeys(lanes.map((lane) => ({ id: lane.profileKey, name: lane.profileName })))
-  const channels = uniqueKeys(lanes.map((lane) => ({ id: lane.channel, name: lane.channelName })))
+  const channels = uniqueKeys(lanes.map((lane) => ({ id: lane.channelKey, name: lane.channelName })))
 
   return {
     lanes,
@@ -152,7 +159,7 @@ export function buildAssignedLanes(
 function groupLanes(lanes: readonly AssignedLane[], grouping: AssignedLaneGrouping): AssignedLaneGroup[] {
   const byKey = new Map<string, AssignedLane[]>()
   for (const lane of lanes) {
-    const key = grouping === 'channel' ? lane.channel : lane.profileKey
+    const key = grouping === 'channel' ? lane.channelKey : lane.profileKey
     const list = byKey.get(key) ?? []
     list.push(lane)
     byKey.set(key, list)

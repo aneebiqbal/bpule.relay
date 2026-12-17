@@ -34,6 +34,8 @@ export interface AuthorizedIdentity {
   identityName: string
   title: string | null
   channel: string
+  /** Canonical execution channel reference; null for a legacy enum channel. */
+  channelId?: string | null
   profileId: string | null
   /** Canonical person key (`profiles.person_id ?? profiles.id`). */
   personId: string | null
@@ -90,6 +92,7 @@ async function resolveAuthorizedIdentities(): Promise<AuthorizedIdentity[]> {
     identityName: identity.identityName,
     title: identity.title,
     channel: identity.channel,
+    channelId: identity.channelId ?? null,
     profileId: identity.profileId,
     personId: identity.profileId ? (personIdByProfile.get(identity.profileId) ?? identity.profileId) : null,
     profileUrl: identity.profileUrl,
@@ -181,6 +184,7 @@ async function resolveDailyWorkspace(): Promise<{
       identityName: string
       title: string | null
       channel: string
+      channelId?: string | null
       targets: Array<{
         targetId: string
         activityType: string
@@ -288,6 +292,7 @@ async function resolveDailyWorkspace(): Promise<{
       identityName: ai.identity.identityName,
       title: ai.identity.title,
       channel: ai.identity.channel,
+      channelId: ai.identity.channelId ?? null,
       targets,
       outreachRemaining,
     }

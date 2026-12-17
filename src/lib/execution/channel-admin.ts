@@ -16,6 +16,36 @@ import {
   type EvidencePolicy,
   type OperationMode,
 } from './activity-catalog'
+import { channelCapability } from './channel-library'
+
+/**
+ * Default measurable activities for a researched library template. Creating a
+ * channel from the library yields a usable channel immediately; every field
+ * stays editable in the admin workspace.
+ */
+export function libraryActivities(template: string): Array<{
+  key: string
+  label: string
+  description: string | null
+  countingMode: CountingMode
+  evidencePolicy: EvidencePolicy
+  targetable: boolean
+  effortMinutes: number
+  recordingModes: string[]
+}> {
+  const capability = channelCapability(template)
+  if (!capability) return []
+  return capability.activities.map((row) => ({
+    key: row.key,
+    label: row.label,
+    description: null,
+    countingMode: row.countingMode,
+    evidencePolicy: row.evidencePolicy,
+    targetable: row.targetable,
+    effortMinutes: row.effortMinutes,
+    recordingModes: ['manual'],
+  }))
+}
 
 export const CHANNEL_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,63}$/
 export const ACTIVITY_KEY_PATTERN = /^[a-z][a-z0-9_]{1,63}$/

@@ -6914,6 +6914,7 @@ export class SupabaseStore implements ScoutStore {
       proposalPositioning: (r.proposal_positioning as string) ?? null,
       profileId: (r.profile_id as string) ?? null,
       channel: (r.channel as RevenueIdentityChannel) ?? this.inferChannel(r.slug as string),
+      channelId: (r.channel_id as string | null) ?? null,
       status: (r.status as RevenueIdentityStatus) ?? 'active',
       sourceKind: (r.source_kind as string) ?? 'manual',
       createdAt: r.created_at as string,

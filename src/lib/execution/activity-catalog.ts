@@ -11,6 +11,7 @@
  * reported as unknown — they are never folded into "other" and never credited.
  */
 
+import { CHANNEL_LIBRARY_TEMPLATES } from './channel-library'
 import type { DbClient } from '@/lib/db/types'
 
 export const COUNTING_MODES = [
@@ -40,7 +41,12 @@ export const OPERATION_MODES = [
 ] as const
 export type OperationMode = (typeof OPERATION_MODES)[number]
 
-export const CHANNEL_TEMPLATES = ['linkedin', 'direct_apply', 'easy_apply', 'upwork', 'email', 'direct_replies', 'custom'] as const
+/**
+ * The closed set of channel templates. The researched library is the source of
+ * truth; `direct_replies` and `custom` are the built-in Relay templates that
+ * predate it.
+ */
+export const CHANNEL_TEMPLATES = ['direct_replies', 'custom', ...CHANNEL_LIBRARY_TEMPLATES] as const
 export type ChannelTemplate = (typeof CHANNEL_TEMPLATES)[number]
 
 export interface ExecutionChannel {
@@ -122,11 +128,26 @@ export function catalogKeyLabels(catalog: ActivityCatalog): Record<string, { lab
   return out
 }
 
+/**
+ * Channel id/slug → display name, for surfaces that must render a configured
+ * channel by its canonical registry name instead of folding it into "other".
+ */
+export function catalogChannelLabels(catalog: ActivityCatalog): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const channel of catalog.channels) {
+    out[channel.id] = channel.name
+    out[channel.slug] = channel.name
+  }
+  return out
+}
+
 /** Legacy enum value → built-in system channel slug. */
 const LEGACY_CHANNEL_BY_ENUM: Record<string, string> = {
   linkedin: 'linkedin',
   upwork: 'upwork',
   email: 'email',
+  direct_apply: 'direct-apply',
+  easy_apply: 'easy-apply',
   other: 'general',
 }
 

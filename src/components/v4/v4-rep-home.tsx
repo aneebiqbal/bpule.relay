@@ -523,6 +523,7 @@ export function V4RepHome({
           <AssignedWorkLanes
             rows={data.targetSummary?.byIdentity ?? []}
             labels={data.activityLabels ?? {}}
+            channelLabels={data.channelLabels ?? {}}
             isWorkingDay={isWorkingDay}
           />
 

@@ -8,7 +8,7 @@
  * business category needs no application-code change.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Plus, ShieldCheck } from 'lucide-react'
+import { ArrowUpRight, Plus, ShieldCheck } from 'lucide-react'
 import { V4Empty, V4Error, V4Panel } from '@/components/v4/primitives'
 import { Button } from '@/components/ui/button'
 import {
@@ -17,6 +17,7 @@ import {
   OPERATION_MODES,
   type ChannelTemplate,
 } from '@/lib/execution/activity-catalog'
+import { CHANNEL_CAPABILITIES, CHANNEL_CATEGORY_LABELS, channelCapability } from '@/lib/execution/channel-library'
 
 interface ChannelRow {
   id: string
@@ -96,9 +97,93 @@ export function ChannelsAdmin() {
     return activities.filter((row) => row.channel_id === channelId && row.effective_until === null)
   }
 
+  const presentChannels = new Set(channels.flatMap((row) => [row.slug, row.template]))
+  const libraryAvailable = CHANNEL_CAPABILITIES.filter(
+    (capability) => !presentChannels.has(capability.slug) && !presentChannels.has(capability.template),
+  )
+
+  async function addFromLibrary(slug: string): Promise<void> {
+    const capability = channelCapability(slug)
+    if (!capability) return
+    await post('/api/admin/channels', 'POST', {
+      slug: capability.slug,
+      name: capability.name,
+      description: capability.description,
+      template: capability.template,
+      operationMode:
+        capability.integration === 'manual'
+          ? 'manual_evidence'
+          : capability.integration === 'relay_native'
+            ? 'relay_native'
+            : capability.integration === 'import_webhook'
+              ? 'import_webhook'
+              : 'connected_provider',
+      seedActivities: true,
+    })
+  }
+
   return (
     <div className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8">
       {error && <div className="mt-4"><V4Error message={error} /></div>}
+
+      <section aria-label="Channel library" className="mt-8">
+        <div className="flex items-baseline justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-medium text-ink">Available channel library</h2>
+            <p className="mt-0.5 text-[11px] text-stone">
+              Researched capabilities. Adding one creates a configurable channel with its default activities — no code change.
+            </p>
+          </div>
+          <span className="text-[11px] text-stone">{libraryAvailable.length} available</span>
+        </div>
+        {libraryAvailable.length === 0 ? (
+          <p className="mt-3 rounded-lg border border-line bg-bone-raised px-3 py-2.5 text-[12px] text-stone">
+            Every researched channel is already configured for this organization.
+          </p>
+        ) : (
+          <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {libraryAvailable.map((capability) => (
+              <div key={capability.slug} className="flex flex-col rounded-lg border border-line bg-bone-raised p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-[12px] font-medium text-ink">{capability.name}</p>
+                    <p className="text-[10px] uppercase tracking-wide text-stone">
+                      {CHANNEL_CATEGORY_LABELS[capability.category]}
+                    </p>
+                  </div>
+                  <Button type="button" size="xs" variant="secondary" disabled={busy} onClick={() => addFromLibrary(capability.slug)}>
+                    <Plus className="size-3" aria-hidden /> Add
+                  </Button>
+                </div>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-graphite">{capability.description}</p>
+                <dl className="mt-2 space-y-1 text-[10px] text-stone">
+                  <div className="flex gap-1.5">
+                    <dt className="shrink-0 font-medium text-graphite">Eligibility</dt>
+                    <dd className="min-w-0">{capability.eligibility}</dd>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <dt className="shrink-0 font-medium text-graphite">Accounts</dt>
+                    <dd className="min-w-0">{capability.accountTypes.join(', ')}</dd>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <dt className="shrink-0 font-medium text-graphite">Integration</dt>
+                    <dd className="min-w-0">{capability.integration.replace(/_/g, ' ')}</dd>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <dt className="shrink-0 font-medium text-graphite">Verified</dt>
+                    <dd className="min-w-0">
+                      <a href={capability.officialUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-ink underline decoration-line underline-offset-2 hover:decoration-ink">
+                        {capability.verifiedAt} <ArrowUpRight className="size-2.5" aria-hidden />
+                      </a>
+                    </dd>
+                  </div>
+                </dl>
+                <p className="mt-2 text-[10px] leading-relaxed text-stone">{capability.restrictions}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <div className="mt-8 grid gap-4 lg:grid-cols-3">
         <V4Panel className="lg:col-span-1">

@@ -1,0 +1,81 @@
+# RELAY V20 — dynamic channel foundation (Workstream B)
+
+Checkpoint on `release/v20-integration`. Preserves the certified V18.1/V19
+baseline and the accepted P0 representative-visibility fix.
+
+## What changed
+
+**One researched channel registry.** `src/lib/execution/channel-library.ts` is
+the single source of truth for what a business channel is: commercial category,
+official documentation URL, verification date, eligibility, supported account
+types, integration mode, restrictions, and default measurable activities. It is
+data-only, so the admin workspace and every surface read the same registry.
+
+**Templates are data, not code.** `CHANNEL_TEMPLATES` is derived from the
+library. Migration `20261241000000_v20_channel_library_templates.sql` widens the
+closed template vocabulary and adds the built-in `direct-apply` / `easy-apply`
+system channels so the legacy enum values resolve to a canonical channel.
+
+**Admin → Channels & Integrations is the configuration workspace.** It now
+renders the available channel library with capability metadata and an Add action.
+Adding a library channel creates the org-scoped channel and seeds its default
+activities through `POST /api/admin/channels` — no source-code change. Creating
+a fully custom channel and its activities remains supported.
+
+**Configured channels never render as "Other".** `channel_id` is carried from
+`revenue_identities` through the store, workspace, shell, profile cards and the
+assigned-work lanes. `channelLabel` resolves a registry name before the legacy
+enum fallback, and `ChannelBadge` accepts an explicit registry label. Verified
+on the working-profile badge, the lane group, the execution-queue item and the
+profile card.
+
+## Acceptance scenario B — PASS (real browser, real PostgreSQL)
+
+Fixture `scripts/qa/v20-scenario-b-fixtures.mjs` (isolated `0e…` id range):
+one organization, an administrator, a representative, and a custom channel
+"Partner Research" with two targetable activities, attached to an identity whose
+legacy enum is `other`. Canonical plan 10, accountability 3.
+
+Harness `scripts/qa/v20-scenario-b-browser.mjs`:
+
+```
+[scenario-b] adminChannel: PASS   (channel + activities, no Other)
+[scenario-b] library: PASS        (researched Contra offered)
+[scenario-b] libraryAdd: PASS     (Add seeded Portfolio projects added …)
+[scenario-b] repLane: PASS        (Partner Research · 3 / 10 · 7 remaining, no Other)
+```
+
+Artifacts: `artifacts/v20-scenario-b/admin-channels.png`,
+`admin-channels-after-add.png`, `rep-today-custom-channel.png`.
+
+## Gates
+
+| Gate | Result |
+|---|---|
+| `tsc --noEmit` | pass |
+| `eslint` (changed files) | 0 errors |
+| channel-library + assigned-lane unit tests | 13 pass |
+| rep-home / profile-card unit suite | 106 pass |
+| `qa:contracts` | 80 pass |
+| `next build` | pass |
+| Browser acceptance A (regression) | PASS |
+| Browser acceptance B | PASS |
+
+## Not done
+
+- Workstreams C–F (safe removal, bulk administration, templates, Direct Apply
+  end-to-end, Contra/Fiverr adapters, profile optimization, dynamic Team /
+  Profile 360 / reporting, independent security + migration audit).
+- Per-surface registry labels in the access-confirmation dialog and a few
+  secondary projections still read the legacy enum when no `channel_id` is
+  carried; they fall back to "Other" only where a custom channel is not
+  identified.
+
+## Reproduce
+
+```bash
+psql "$LOCAL_DB" -f supabase/migrations/20261241000000_v20_channel_library_templates.sql
+node scripts/qa/v20-scenario-b-fixtures.mjs
+BASE=http://127.0.0.1:3219 node scripts/qa/v20-scenario-b-browser.mjs
+node scripts/qa/v20-scenario-b-fixtures.mjs --clean
+```

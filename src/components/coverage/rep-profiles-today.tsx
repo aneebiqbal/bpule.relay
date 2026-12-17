@@ -305,8 +305,14 @@ function ProfileCard({ card, newSince, workingDay = true }: { card: ProfileCardM
           <div className="min-w-0">
             <p className="truncate text-[13px] font-medium text-ink">{profile.name}</p>
             <p className="flex flex-wrap gap-1 text-[11px] text-stone">
-              {profile.channels.length > 0
-                ? profile.channels.map((channel) => <ChannelBadge key={channel} channel={channel} />)
+              {(progress?.channelNames ?? profile.channels).length > 0
+                ? (progress?.channelNames ?? profile.channels).map((channel, index) => (
+                    <ChannelBadge
+                      key={channel}
+                      channel={profile.channels[index] ?? channel}
+                      label={progress?.channelNames ? channel : undefined}
+                    />
+                  ))
                 : 'No channel'}
             </p>
             <p className="mt-0.5 text-[11px] text-graphite">{ownershipLine(card, coveringUntil)}</p>

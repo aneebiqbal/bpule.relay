@@ -31,6 +31,7 @@ export async function resolveAccessibleIdentity(identityId: string): Promise<Wor
     identityName: identity.identityName,
     title: identity.title,
     channel: identity.channel,
+    channelId: identity.channelId ?? null,
     profileId: identity.profileId,
   }
 }
@@ -54,6 +55,7 @@ export async function resolveActiveWorkspace(): Promise<WorkspaceIdentity | null
     identityName: identity.identityName,
     title: identity.title,
     channel: identity.channel,
+    channelId: identity.channelId ?? null,
     profileId: identity.profileId,
   }
 }

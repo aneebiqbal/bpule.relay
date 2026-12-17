@@ -35,17 +35,22 @@ const LANE_ACTION =
 export function AssignedWorkLanes({
   rows,
   labels,
+  channelLabels,
   isWorkingDay,
 }: {
   rows: AssignedLaneRow[]
   labels: Record<string, string>
+  channelLabels?: Record<string, string>
   isWorkingDay: boolean
 }) {
   const [filter, setFilter] = useState<AssignedLaneFilter>(NO_ASSIGNED_LANE_FILTER)
   const [grouping, setGrouping] = useState<AssignedLaneGrouping>('channel')
   const [expanded, setExpanded] = useState<ReadonlySet<string> | null>(null)
 
-  const result = useMemo(() => buildAssignedLanes(rows, labels, filter, grouping), [rows, labels, filter, grouping])
+  const result = useMemo(
+    () => buildAssignedLanes(rows, labels, filter, grouping, channelLabels),
+    [rows, labels, filter, grouping, channelLabels],
+  )
   const isFiltered = Boolean(filter.profileId || filter.channel)
 
   function reset() {
@@ -155,7 +160,10 @@ export function AssignedWorkLanes({
                   aria-expanded={isOpen}
                   className="flex w-full items-center gap-3 bg-ops-surface px-3.5 py-3 text-left transition-colors hover:bg-ops-surface-2/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ops-accent/40"
                 >
-                  <ChannelBadge channel={grouping === 'channel' ? group.key : group.lanes[0]?.channel} />
+                  <ChannelBadge
+                    channel={grouping === 'channel' ? group.key : group.lanes[0]?.channel}
+                    label={group.lanes[0]?.channelName}
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] font-medium text-ops-ink">{group.title}</span>
                     <span className="block truncate text-[11px] text-ops-stone">{group.subtitle}</span>
