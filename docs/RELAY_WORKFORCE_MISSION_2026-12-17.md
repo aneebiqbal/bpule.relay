@@ -300,10 +300,11 @@ reproduce identically on pristine `origin/main` and are unrelated to this work.
 2. **`Deploy Relay` requires a manual dispatch with `I APPROVE`.** Only the owner
    can authorize production.
 
-**One release SHA:** `84b74349b9f61244ec0bbdcb47ecbb21d51ceb2b`
-(branch `workforce/os-integration`, pushed to `origin`).
+**Release branch:** `workforce/os-integration` (pushed to `origin`).
+All gates in §9.3 ran on code commit `84b74349`; the only later commit on the
+branch is this documentation, so the certified tree is unchanged.
 **One owner action:** review and merge `workforce/os-integration` into `main`,
-confirm CI is green, then dispatch `Deploy Relay` with `release_sha`
-`84b74349b9f61244ec0bbdcb47ecbb21d51ceb2b` and `I APPROVE`, and apply pending
+confirm CI is green, then dispatch `Deploy Relay` with `release_sha` set to
+the branch head (`git rev-parse workforce/os-integration`) and `I APPROVE`, and apply pending
 migrations `20261237000000`, `20261238000000`→(already `20261236000000`),
 `20261239000000` through the authorized workflow.
