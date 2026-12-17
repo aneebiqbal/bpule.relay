@@ -9,7 +9,7 @@ Items already closed during V18 are listed at the bottom with their evidence.
 |---|---|
 | Integration authority | `release/v18-integration` @ `9acaf8f8` (pushed to `origin`) |
 | Production | `883f497d` (`/api/version`, `state: live`) — **not this release** |
-| Owner action | open a PR / merge `release/v18-integration` into `main`, then dispatch `Deploy Relay` with `confirm_production_release == "I APPROVE"` |
+| Owner action | **merge done** — `origin/main` is `6c243ef4`; dispatch `Deploy Relay` with `release_sha=6c243ef4…` and `confirm_production_release == "I APPROVE"` (dispatch is admin-gated for this account) |
 
 Branch push works from this account; **PR creation does not**
 (`gh pr create` → `must be a collaborator (createPullRequest)`). That single
