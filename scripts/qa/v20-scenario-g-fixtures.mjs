@@ -20,16 +20,16 @@ if (/aivencloud|relay_prod/i.test(URL)) {
 }
 
 const PASSWORD = 'staging-password-1'
-const ORG = '0b000000-4000-8000-0000-000000000001'
-const ADMIN = '0b000000-4000-8000-0000-000000000004'
-const REP_A = '0b000000-4000-8000-0000-000000000005'
-const REP_B = '0b000000-4000-8000-0000-000000000006'
-const PERSON = '0b000000-4000-8000-0000-000000000011'
-const PROFILE_A = '0b000000-4000-8000-0000-000000000021'
-const PROFILE_B = '0b000000-4000-8000-0000-000000000022'
-const IDENTITY_A = '0b000000-4000-8000-0000-000000000031'
-const IDENTITY_B = '0b000000-4000-8000-0000-000000000032'
-const CHANNEL = '0b000000-4000-8000-0000-000000000041'
+const ORG = '07000000-4000-8000-0000-000000000001'
+const ADMIN = '07000000-4000-8000-0000-000000000004'
+const REP_A = '07000000-4000-8000-0000-000000000005'
+const REP_B = '07000000-4000-8000-0000-000000000006'
+const PERSON = '07000000-4000-8000-0000-000000000011'
+const PROFILE_A = '07000000-4000-8000-0000-000000000021'
+const PROFILE_B = '07000000-4000-8000-0000-000000000022'
+const IDENTITY_A = '07000000-4000-8000-0000-000000000031'
+const IDENTITY_B = '07000000-4000-8000-0000-000000000032'
+const CHANNEL = '07000000-4000-8000-0000-000000000041'
 
 const db = new pg.Client({ connectionString: URL })
 await db.connect()
@@ -72,10 +72,11 @@ async function provision() {
     [ORG],
   )
 
+  const RUN = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   for (const [id, name, email] of [
-    [ADMIN, 'V20.4 Admin G', 'admin.v204@org-g.test'],
-    [REP_A, 'V20.4 Rep A', 'repa.v204@org-g.test'],
-    [REP_B, 'V20.4 Rep B', 'repb.v204@org-g.test'],
+    [ADMIN, 'V20.4 Admin G', `admin.v204-${RUN}@org-g.test`],
+    [REP_A, 'V20.4 Rep A', `repa.v204-${RUN}@org-g.test`],
+    [REP_B, 'V20.4 Rep B', `repb.v204-${RUN}@org-g.test`],
   ]) {
     await db.query(
       `insert into neon_auth."user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
@@ -96,9 +97,9 @@ async function provision() {
     )
   }
   for (const [id, person, role] of [
-    ['0b000000-4000-8000-0000-000000000009', ADMIN, 'OWNER'],
-    ['0b000000-4000-8000-0000-00000000000a', REP_A, 'MEMBER'],
-    ['0b000000-4000-8000-0000-00000000000b', REP_B, 'MEMBER'],
+    ['07000000-4000-8000-0000-000000000009', ADMIN, 'OWNER'],
+    ['07000000-4000-8000-0000-00000000000a', REP_A, 'MEMBER'],
+    ['07000000-4000-8000-0000-00000000000b', REP_B, 'MEMBER'],
   ]) {
     await db.query(
       `insert into organization_roles (id, organization_id, person_id, role, granted_by)
@@ -110,9 +111,9 @@ async function provision() {
   // The shell requires a voice profile for every signed-in rep; without one the
   // layout redirects to /onboarding and no admin surface is reachable.
   for (const [id, rep] of [
-    ['0b000000-4000-8000-0000-000000000008', REP_A],
-    ['0b000000-4000-8000-0000-000000000018', REP_B],
-    ['0b000000-4000-8000-0000-000000000019', ADMIN],
+    ['07000000-4000-8000-0000-000000000008', REP_A],
+    ['07000000-4000-8000-0000-000000000018', REP_B],
+    ['07000000-4000-8000-0000-000000000019', ADMIN],
   ]) {
     await db.query(
       `insert into voice_profiles (id, rep_id, organization_id, style_card, sample_source, calibrated_at)
@@ -158,6 +159,14 @@ async function provision() {
   }
 
   await db.query('commit')
+  // The browser journey reads these; a fresh run must not reuse stale emails.
+  const fs = await import('node:fs')
+  fs.mkdirSync('artifacts/v20-scenario-g', { recursive: true })
+  fs.writeFileSync('artifacts/v20-scenario-g/emails.json', JSON.stringify({
+    admin: `admin.v204-${RUN}@org-g.test`,
+    repA: `repa.v204-${RUN}@org-g.test`,
+    repB: `repb.v204-${RUN}@org-g.test`,
+  }, null, 2))
   console.log('provisioned V20.4 scenario G fixture')
 }
 

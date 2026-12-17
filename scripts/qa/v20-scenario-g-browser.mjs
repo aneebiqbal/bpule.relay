@@ -16,13 +16,14 @@ import pg from 'pg'
 
 const BASE = process.env.BASE || 'http://127.0.0.1:3219'
 const PASSWORD = process.env.PASSWORD || 'staging-password-1'
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin.v204@org-g.test'
-const REP_A_EMAIL = process.env.REP_A_EMAIL || 'repa.v204@org-g.test'
+const EMAILS = JSON.parse(fs.readFileSync('artifacts/v20-scenario-g/emails.json', 'utf8'))
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL || EMAILS.admin
+const REP_A_EMAIL = process.env.REP_A_EMAIL || EMAILS.repA
 const OUT = process.env.OUT || 'artifacts/v20-scenario-g'
 const DB_URL = process.env.RELAY_STAGING_DATABASE_URL ?? 'postgres://mac@127.0.0.1:5433/relay_staging_local'
-const ORG = '0b000000-4000-8000-0000-000000000001'
-const IDENTITY_A = '0b000000-4000-8000-0000-000000000031'
-const IDENTITY_B = '0b000000-4000-8000-0000-000000000032'
+const ORG = '07000000-4000-8000-0000-000000000001'
+const IDENTITY_A = '07000000-4000-8000-0000-000000000031'
+const IDENTITY_B = '07000000-4000-8000-0000-000000000032'
 fs.mkdirSync(OUT, { recursive: true })
 
 const browser = await chromium.launch({ ignoreHTTPSErrors: true })
