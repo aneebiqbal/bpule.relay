@@ -188,6 +188,8 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       { id: 'admin-channels', label: 'Channels', href: '/admin/channels', group: 'Operations' },
       // Reusable requirement shapes applied through the canonical Work Setup writer.
       { id: 'admin-work-templates', label: 'Work Templates', href: '/admin/work-templates', group: 'Operations' },
+      // Assigned profile-field improvements, driven from Profile 360.
+      { id: 'admin-profile-optimization', label: 'Profile Optimization', href: '/admin/profile-optimization', group: 'Operations' },
       // Departure / reassignment transfer of operational ownership.
       { id: 'admin-handoff', label: 'Handoffs', href: '/admin/handoff', group: 'Operations' },
       { id: 'revenue-intelligence', label: 'Revenue Intelligence', href: '/admin/revenue-intelligence', group: 'Intelligence' },

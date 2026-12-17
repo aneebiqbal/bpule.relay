@@ -583,8 +583,14 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
       }).catch(() => []),
     ))
 
+  const optimization = await perfTrace('rep:optimization', () =>
+    import('@/lib/operations/profile-optimization').then((m) =>
+      m.loadRepOptimization(store.getSupabaseClient(), user.organization.id, repId).catch(() => []),
+    ))
+
   return {
     rep: workspace.rep,
+    optimization,
     activeWorkspace: activeWorkspace
       ? {
           id: activeWorkspace.id,

@@ -146,4 +146,9 @@ export interface RepWorkspaceData {
   coverage?: import('@/lib/coverage/load').RepCoverageView | null
   /** V9 intelligence slice: open dossiers and the first untouched training day. */
   v9?: import('@/lib/daily-actions/v9-queue').V9TodayQueue
+  /**
+   * Profile 360 optimization assigned to this rep. Deliberately independent of
+   * channel selection: an improvement belongs to the profile, not one lane.
+   */
+  optimization?: import('@/lib/operations/profile-optimization').OptimizationItemRow[]
 }

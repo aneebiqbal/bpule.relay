@@ -23,6 +23,7 @@ import { relativeWait } from '@/lib/rep-home/action-presentation'
 import { selectAssignedOpenTasks, selectAssignedOverdueTasks } from '@/lib/tasks/rank-unified-tasks'
 import { RepDayControl, repDayStartTime } from '@/components/coverage/rep-day-control'
 import { RepProfilesToday } from '@/components/coverage/rep-profiles-today'
+import { ProfileOptimizationCard } from '@/components/coverage/profile-optimization-card'
 import { AssignedWorkLanes } from '@/components/rep/assigned-work-lanes'
 import { AcknowledgementBanner } from '@/components/coverage/acknowledgement-banner'
 import { UpworkRepHomeSummary } from '@/components/upwork/rep-home-summary'
@@ -772,6 +773,9 @@ export function V4RepHome({
           <section id="profiles" aria-label="My assigned profiles" className="space-y-4">
             <AcknowledgementBanner acknowledgements={(coverage ?? data.coverage)?.acknowledgements ?? []} />
             <RepProfilesToday coverage={coverage ?? data.coverage} profilesToday={data.profilesToday} role={role} />
+            {(data.optimization?.length ?? 0) > 0 && (
+              <ProfileOptimizationCard items={data.optimization ?? []} />
+            )}
           </section>
 
           {/* ── Recent activity ────────────────────────────────────────── */}
