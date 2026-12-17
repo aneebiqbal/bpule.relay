@@ -569,3 +569,26 @@ Screenshots: `docs/qa-shots/analyzer-01-selector.png`,
 | PR creation denied: `fizza04` can **push** but is not a collaborator (`must be a collaborator (createPullRequest)`) | The focused branch `fix/analyzer-selected-profile` @ `1773cb44` is on `origin`; no PR exists | Open https://github.com/aneebiqbal/bpule.relay/pull/new/fix/analyzer-selected-profile as a collaborator, or grant `fizza04` the **Triage** role |
 | Production migration `20261202150000` not applied | Research-run inserts that omit `id` still fail in production | Owner reviews and applies the migration |
 | Dev-only proxy artifact | Unauthenticated `/dashboard` over plain-HTTP dev returns 500 instead of redirecting to `/login`; production returns 307 correctly | Decide whether to harden the dev path |
+
+---
+
+## 10. V20.2 increment (2026-12-18)
+
+Branch `release/v20-integration` @ `8197e6b1`. Certified `origin/main`
+`6c243ef4` unchanged; production `883f497d` unchanged.
+
+| Item | Status |
+|---|---|
+| Safe assignment removal (preview, classification, transactional end/delete) | Done (`6e292beb`) |
+| Bulk end/delete with partial results | Done (`8197e6b1`) |
+| Direct Apply submission crediting (idempotent) | Done (`55dc367f`) |
+| Channel registry propagation (Team / Employee 360 / Profile 360 / Work Setup / Performance) | Done (`15480eae`) |
+| Browser journeys A–D | PASS |
+| Full unit suite | 8202 pass; 3 pre-existing failures also present at `603710e4` |
+| Work templates as saved objects | Open — registry packs + Quick Assign apply them |
+| AI-assisted channel configuration | Open (optional) |
+| Fiverr / Contra dedicated workflows | Open — manual record path exists |
+| Profile-optimization assignment from Profile 360 | Open — generic assignment exists |
+| Independent security/RLS audit + release-gate certification | Open (owner-gated) |
+
+Resumable: `git checkout release/v20-integration && git log --oneline -1`.
