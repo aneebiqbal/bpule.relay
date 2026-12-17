@@ -28,6 +28,7 @@ const REP_MEMBER = '0a000000-4000-8000-0000-000000000004'
 const browser = await chromium.launch({ ignoreHTTPSErrors: true })
 const results = {}
 const errors = []
+let expectedAuthPolls = 0
 const log = (m) => console.log(`[v18-accept] ${m}`)
 
 async function login(email) {
@@ -35,7 +36,15 @@ async function login(email) {
   const page = await context.newPage()
   page.on('pageerror', (e) => errors.push(`${email} pageerror: ${String(e).slice(0, 160)}`))
   page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`${email} console: ${m.text().slice(0, 160)}`)
+    if (m.type() !== 'error') return
+    const text = m.text()
+    // The app rail polls /api/me/status on the signed-out login page too; the
+    // route's honest 401 there is an expected pre-auth poll, not a page error.
+    if (/Failed to load resource.*401/.test(text)) {
+      expectedAuthPolls += 1
+      return
+    }
+    errors.push(`${email} console: ${text.slice(0, 160)}`)
   })
   await page.goto(`${BASE}/login`, { waitUntil: 'networkidle', timeout: 60000 })
   const emailInput = page.locator('#login-email, input[type="email"]').first()
@@ -129,10 +138,13 @@ log(`member signed in -> ${member.page.url()}`)
 const repToday = await member.context.request.fetch(`${BASE}/api/rep/today`)
 const repBody = await repToday.json().catch(() => ({}))
 const repText = JSON.stringify(repBody)
+// The rep payload exposes the identity's name/channel, never its UUID — that
+// omission is deliberate (mapAssignedIdentity). Assert the real assignment.
 results.A_rep_sees_assignment = {
   status: repToday.status(),
-  mentionsIdentity: repText.includes(IDENTITY_LINKEDIN),
-  mentionsAllocation: repText.includes('connection_request'),
+  seesAnAssignedIdentity: (repBody.assignedIdentities ?? []).length > 0,
+  targetVisible: Number(repBody.totalTarget ?? 0) > 0,
+  allocationLaneVisible: repText.includes('connection_request'),
   sample: repText.slice(0, 220),
 }
 const repDash = await surface(member.page, '/dashboard', null)
@@ -149,8 +161,13 @@ results.mobile = { horizontalOverflowPx: overflow }
 await owner.page.screenshot({ path: `${OUT}/mobile-dashboard.png`, fullPage: false })
 
 results.consoleErrors = errors.slice(0, 12)
+results.expectedAuthPolls = expectedAuthPolls
 results.org = ORG_A
 fs.writeFileSync(`${OUT}/result.json`, JSON.stringify(results, null, 2))
-log(`mobile overflow: ${overflow}px · console errors: ${errors.length}`)
-log(`VERDICT ${Object.values(results.A_duplicate_write_idempotent).every(Boolean) && results.A_rep_sees_assignment.status === 200 ? 'PASS' : 'FAIL'}`)
+const repOk =
+  results.A_rep_sees_assignment.status === 200 &&
+  results.A_rep_sees_assignment.seesAnAssignedIdentity &&
+  results.A_rep_sees_assignment.targetVisible
+log(`mobile overflow: ${overflow}px · console errors: ${errors.length} · expected auth polls: ${expectedAuthPolls}`)
+log(`VERDICT ${Object.values(results.A_duplicate_write_idempotent).every(Boolean) && repOk && errors.length === 0 ? 'PASS' : 'FAIL'}`)
 await browser.close()

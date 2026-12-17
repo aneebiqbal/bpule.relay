@@ -79,7 +79,10 @@ describe('Hardening regression — Elijah Gutman / Hartford AI Partners', () => 
     expect(intel.intelligence.person.fullName).toBe('Elijah Gutman')
     // Role and employer are separated by design (PRO-002): the title is the
     // role, the employer is its own field. Asserting the company twice hid that.
-    expect(intel.intelligence.person.title?.toLowerCase()).toContain('ceo')
+    // The model may expand the acronym; both are the same role. Asserting one
+    // exact phrasing made this live-model regression flaky.
+    const title = intel.intelligence.person.title?.toLowerCase() ?? ''
+    expect(title.includes('ceo') || title.includes('chief executive officer')).toBe(true)
     expect(intel.intelligence.company.name?.toLowerCase()).toContain('hartford ai partners')
   })
 
