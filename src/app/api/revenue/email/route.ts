@@ -2,6 +2,7 @@ import { createServerSupabase } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { createScoutStore } from '@/lib/store'
 import { mapPreparedEmailDraft, mapEmailMessage } from '@/lib/email/mappers'
+import { isInferredEmailSource, isValidEmail } from '@/lib/email/contact-points'
 import { safeErrorResponse } from '@/lib/errors'
 
 type Row = Record<string, unknown>
@@ -120,6 +121,51 @@ export async function GET() {
       })
     }
 
+    // The execution funnel is deliberately separated: a prepared draft is not a
+    // send, and a send is not a reply. Each stage has its own canonical source.
+    const leadIds = [...new Set([
+      ...(draftsResult.data ?? []).map((row) => row.lead_id as string),
+      ...(messagesResult.data ?? []).map((row) => row.lead_id as string),
+    ].filter(Boolean))]
+
+    const contactRows = leadIds.length > 0
+      ? ((await client
+          .from('contact_points')
+          .select('id, lead_id, type, value, source, verification_status, is_primary, updated_at')
+          .eq('organization_id', store.organizationId)
+          .in('lead_id', leadIds)
+          .limit(2000)).data ?? [])
+      : []
+
+    const discovered = contactRows.filter((row) => row.type === 'email').length
+    const qualified = contactRows.filter((row) =>
+      row.type === 'email'
+      && isValidEmail(String(row.value ?? ''))
+      && !isInferredEmailSource(String(row.source ?? '')),
+    ).length
+
+    const messages = (messagesResult.data ?? []).map((row) => mapEmailMessage(row))
+    const counts = {
+      discovered,
+      qualified,
+      prepared: (draftsResult.data ?? []).length,
+      approved: (draftsResult.data ?? []).filter((row) => row.draft_status === 'READY').length,
+      confirmedSent: messages.filter((m) => m.direction === 'OUTBOUND' && (m.deliveryStatus === 'SENT' || m.deliveryStatus === 'DELIVERED')).length,
+      replies: messages.filter((m) => m.deliveryStatus === 'REPLIED').length,
+      failed: messages.filter((m) => m.deliveryStatus === 'FAILED' || m.deliveryStatus === 'BOUNCED' || m.deliveryStatus === 'SUPPRESSED').length,
+    }
+
+    const contactCountByLead = new Map<string, number>()
+    for (const row of contactRows) {
+      contactCountByLead.set(row.lead_id, (contactCountByLead.get(row.lead_id) ?? 0) + 1)
+    }
+    const emailLeads = leadIds.map((leadId) => ({
+      id: leadId,
+      company: leadMap.get(leadId)?.company ?? 'Unknown company',
+      contactName: leadMap.get(leadId)?.contactName ?? null,
+      contactPoints: contactCountByLead.get(leadId) ?? 0,
+    }))
+
     return NextResponse.json({
       configured: true,
       tabs,
@@ -130,6 +176,8 @@ export async function GET() {
         REPLIES: tabs.REPLIES.length,
         FAILED: tabs.FAILED.length,
       },
+      leads: emailLeads,
+      counts,
     })
   } catch (error) {
     return safeErrorResponse(error, 500, 'Failed to load revenue email workspace.', 'revenue/email')
