@@ -1,10 +1,11 @@
 /**
  * Job freshness — a configurable company policy, not a hardcoded guess.
  *
- * The owner's rapid-application workflow prioritizes jobs captured within
- * roughly 20–25 minutes of posting. This module is the single source for that
- * policy and for the difference between a source-reported posting time and the
- * moment Relay captured the text.
+ * The owner's rapid-application workflow prioritises jobs captured within
+ * roughly 20–25 minutes of posting, and blocks new applications once a post is
+ * past the 30-minute cutoff. This module is the single source for that policy
+ * and for the difference between a source-reported posting time and the moment
+ * Relay captured the text.
  *
  * Pure: same inputs in → same freshness out. No clock, no database.
  */
@@ -12,8 +13,11 @@ import type { Freshness, FreshnessPolicy, FreshnessState } from './types'
 
 export const DEFAULT_FRESHNESS_POLICY: FreshnessPolicy = {
   enabled: true,
+  // 0–10 min is the priority window; 10–30 min is still actionable ("active",
+  // then "approaching cutoff"). Past 30 min the job moves to the research
+  // library and new applications are blocked unless an override is active.
   freshMinutes: 10,
-  priorityMinutes: 25,
+  priorityMinutes: 30,
 }
 
 export const FRESHNESS_POLICY_VERSION = 'upwork_freshness_v1'
