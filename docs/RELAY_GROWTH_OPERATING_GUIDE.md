@@ -9,12 +9,15 @@ Engineering is only needed for the one-time setup in section 8.
 
 | Surface | URL | Access |
 |---|---|---|
-| Growth Dashboard | `https://relay.bpulse.dev/admin/growth-dashboard` | Admin / Owner |
-| SEO Metadata | `https://relay.bpulse.dev/admin/seo` | Admin / Owner |
-| Integrations | `https://relay.bpulse.dev/admin/integrations` | Admin / Owner |
+| Growth Dashboard | `https://relay.bpulse.dev/admin/growth-dashboard` | Growth capability |
+| Marketing Ops | `https://relay.bpulse.dev/admin/marketing` | Growth capability |
+| SEO Metadata | `https://relay.bpulse.dev/admin/seo` | Growth capability |
+| Integrations | `https://relay.bpulse.dev/admin/integrations` | Growth capability |
 | Docs (public) | `https://relay.bpulse.dev/docs` | Anyone |
 
-All three admin surfaces are under **Admin → Intelligence** in the sidebar.
+All four surfaces live under the **Growth** domain in the sidebar. Access needs
+the `ACCESS_RELAY_GROWTH` capability — an Admin/Owner has it, and a Member can be
+granted it (Madiha is a Member, not an Admin).
 
 ---
 
@@ -38,8 +41,9 @@ traffic with no UTM and no external referrer.
 **Campaign performance** groups by `utm_campaign`. A campaign row only appears
 once a link carrying `utm_campaign` has been visited.
 
-**Week-1 retention** cohorts visitors by the week they first appeared and counts
-how many returned within 7 days.
+**Visitor return (7 days)** cohorts anonymous visitors by the week they first
+appeared and counts how many came back within 7 days. It is site return, not
+product-user retention.
 
 ### Ranges and comparisons
 
@@ -162,17 +166,36 @@ bodies, drafts, email addresses, passwords or tokens are ever sent.
 These are environment variables. Set them in `.env.production` and redeploy
 through the approved workflow.
 
-| Variable | Purpose |
-|---|---|
-| `RELAY_GROWTH_HASH_SECRET` | Salt for visitor hashes. Set once, never rotate. |
-| `RELAY_ANALYTICS_EXCLUDE_HOSTNAMES` | Staging/internal hostnames to exclude. |
-| `RELAY_INTERNAL_IPS` | Internal IPv4 ranges (CIDR) to exclude. |
-| `RELAY_GROWTH_TEST_EMAIL_DOMAINS` | Test account domains. |
-| `NEXT_PUBLIC_GA4_MEASUREMENT_ID` | GA4 web stream id. |
-| `NEXT_PUBLIC_GTM_CONTAINER_ID` | Google Tag Manager container id. |
-| `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` | Search Console meta token. |
-| `NEXT_PUBLIC_BING_SITE_VERIFICATION` | Bing Webmaster meta token. |
-| `NEXT_POSTHOG_KEY` / `NEXT_POSTHOG_HOST` | Product analytics (already present). |
+| Variable | Purpose | Status |
+|---|---|---|
+| `RELAY_GROWTH_HASH_SECRET` | Salt for visitor hashes. Set once, never rotate. | **Owner must set** — until then the dev-salt fallback is in force. |
+| `RELAY_ANALYTICS_EXCLUDE_HOSTNAMES` | Staging/internal hostnames to exclude. | Owner |
+| `RELAY_INTERNAL_IPS` | Internal IPv4 ranges (CIDR) to exclude. | Owner |
+| `RELAY_GROWTH_TEST_EMAIL_DOMAINS` | Test account domains. | Optional (defaults to `bpulse.dev`) |
+| `NEXT_PUBLIC_GA4_MEASUREMENT_ID` | GA4 web stream id. | Pending credential |
+| `NEXT_PUBLIC_GTM_CONTAINER_ID` | Google Tag Manager container id. | Pending credential |
+| `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` | Search Console meta token. | Pending credential |
+| `NEXT_PUBLIC_BING_SITE_VERIFICATION` | Bing Webmaster meta token. | Pending credential |
+| `NEXT_POSTHOG_KEY` / `NEXT_POSTHOG_HOST` | Product analytics. | Already present |
+
+### Integration connections — owner checklist
+
+Each integration is opt-in. Until its value is set, the Integrations page shows
+**Not configured** and no data is invented.
+
+| Integration | Where to create it | Relay env var | Notes |
+|---|---|---|---|
+| PostHog | posthog.com project | `NEXT_POSTHOG_KEY`, `NEXT_POSTHOG_HOST` | Already configured; identified-only, autocapture off, DNT respected. |
+| Google Analytics 4 | analytics.google.com → web stream | `NEXT_PUBLIC_GA4_MEASUREMENT_ID` | Loads gtag.js in production only. |
+| Google Tag Manager | tagmanager.google.com → container | `NEXT_PUBLIC_GTM_CONTAINER_ID` | Use the same GA4 id inside GTM to avoid double page views. |
+| Google Search Console | search.google.com → property | `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` | Verify the domain, then submit `/sitemap.xml`. |
+| Bing Webmaster Tools | bing.com/webmasters | `NEXT_PUBLIC_BING_SITE_VERIFICATION` | Can import from Search Console; reads the same sitemap. |
+| App Store Connect | appstoreconnect.apple.com → API key | `ASC_ISSUER_ID`, `ASC_KEY_ID`, `ASC_PRIVATE_KEY` (Mythos Railway) | Store reporting only; no fabricated downloads. |
+| Google Play Console | play.google.com/console → service account | `PLAY_SERVICE_ACCOUNT_JSON` (Mythos Railway) | Store reporting only. |
+
+Do not paste any of these values into chat or commit them. Set them in the VPS
+`.env.production` (Relay) or the Railway service variables (Mythos), then
+redeploy.
 
 Database: migration `20261260000000_growth_analytics_foundation.sql` creates
 `growth_events`, `growth_snapshots` and `seo_page_metadata`. It is applied by
