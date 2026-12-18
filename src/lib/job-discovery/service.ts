@@ -395,7 +395,9 @@ export async function getJobDetail(db: DbClient, jobId: string): Promise<Record<
 }
 
 export async function ensureJobMatches(db: DbClient, orgId: string, profileId: string, jobIds?: string[]): Promise<number> {
-  const profileResult = await db.from('profile').select('*').eq('id', profileId).eq('organization_id', orgId).single()
+  // `profiles` is the canonical table. Querying the singular `profile` made
+  // every match computation silently return 0, leaving the feed empty.
+  const profileResult = await db.from('profiles').select('*').eq('id', profileId).eq('organization_id', orgId).single()
   if (profileResult.error || !profileResult.data) return 0
   const profileRow = profileResult.data as Row
   const timezoneResult = await db.from('reps').select('timezone').eq('id', profileRow.rep_id).maybeSingle()
@@ -455,6 +457,32 @@ export async function ensureJobMatches(db: DbClient, orgId: string, profileId: s
       { onConflict: 'organization_id,job_id,profile_id' },
     )
     computed++
+  }
+  return computed
+}
+
+/**
+ * Drop a profile's cached matches. Profile/evidence changes call this so the
+ * next read recomputes against current approved context instead of serving a
+ * score derived from removed skills or proof.
+ */
+export async function invalidateJobMatches(db: DbClient, orgId: string, profileId: string): Promise<void> {
+  const result = await db.from('job_matches').delete()
+    .eq('organization_id', orgId)
+    .eq('profile_id', profileId)
+  if (result.error) throw new Error(result.error.message)
+}
+
+/** Compute matches for every eligible profile, not only the selected one. */
+export async function ensureJobMatchesForProfiles(
+  db: DbClient,
+  orgId: string,
+  profileIds: string[],
+  jobIds?: string[],
+): Promise<number> {
+  let computed = 0
+  for (const profileId of profileIds) {
+    computed += await ensureJobMatches(db, orgId, profileId, jobIds)
   }
   return computed
 }

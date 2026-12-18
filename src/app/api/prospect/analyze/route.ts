@@ -755,7 +755,9 @@ async function handlePost(request: Request) {
       requestedIdentityId: requestedWorkspaceId,
       candidates: profiles.map((profile) => ({
         profileId: profile.id,
-        platform: normalizeChannel(profile.platform),
+        // This analyzer works the LinkedIn channel; the profiles above are
+        // already filtered to an active LinkedIn identity.
+        channel: 'linkedin',
         identities: (assignedById.get(profile.id)?.identities ?? []).map((row) => ({
           id: row.id,
           channel: row.channel,
@@ -848,6 +850,7 @@ async function handlePost(request: Request) {
           name: top.name,
           role: top.role,
           platform: top.platform,
+          channels: top.channels,
           score: top.profileMatch,
           currentBestScore: currentMatch,
           currentSenderName,

@@ -304,16 +304,16 @@ export function matchProfilesToJob(
   const industries = detectIndustries(facts.descriptionText)
   const candidates = eligibleProfileIds
     ? senders.filter((sender) => eligibleProfileIds.has(sender.id))
-    : senders.filter((sender) => !sender.platform || sender.platform === 'upwork')
+    : senders
   return rankSendersForLead({
     capabilities: facts.skills,
     industries,
     buyerRequestProbability: 0.9,
     fitLevel: facts.skills.length ? 'STRONG' : 'MEDIUM',
     rawTerms: [...new Set([...facts.skills, ...industries, ...title])],
-    // With an explicit eligible set the assignment is the authority; the
-    // profile's platform column is not (it defaults to linkedin on import).
-    platform: eligibleProfileIds ? null : 'upwork',
+    // Eligibility is the active Upwork channel identity, never the legacy
+    // `profiles.platform` column.
+    channel: 'upwork',
   }, candidates, currentSenderId)
 }
 

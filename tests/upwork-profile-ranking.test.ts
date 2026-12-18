@@ -71,13 +71,14 @@ describe('Upwork profile ranking uses structured knowledge (BUG-53)', () => {
 describe('the ranked set equals the selectable set (BUG-53d)', () => {
   const facts = { title: 'React Storefront', descriptionText: 'React and Node work', skills: ['React', 'Node'] } as never
 
-  function sender(id: string, platform: 'linkedin' | 'upwork'): SenderProfile {
+  function sender(id: string, platform: 'linkedin' | 'upwork', channels?: SenderProfile['channels']): SenderProfile {
     return {
       id,
       personId: id,
       name: id,
       role: null,
       platform,
+      channels: channels ?? [platform],
       skills: ['React', 'Node'],
       industries: [],
       proof: [],
@@ -87,9 +88,9 @@ describe('the ranked set equals the selectable set (BUG-53d)', () => {
     }
   }
 
-  it('includes an assigned profile even when its platform column says linkedin', () => {
+  it('includes an assigned Upwork identity even when its platform column says linkedin', () => {
     const eligible = new Set(['p-assigned'])
-    const result = matchProfilesToJob(facts, [sender('p-assigned', 'linkedin'), sender('p-other', 'upwork')], null, eligible)
+    const result = matchProfilesToJob(facts, [sender('p-assigned', 'linkedin', ['upwork']), sender('p-other', 'upwork')], null, eligible)
     expect(result.rankings.map((row) => row.senderId)).toEqual(['p-assigned'])
   })
 

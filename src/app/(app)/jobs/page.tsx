@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { createScoutStore } from '@/lib/store'
 import { getAuthContext } from '@/lib/auth/organization'
 import { listJobs, listApplications, listDocuments, listSources, listPreparedJobs, ensureJobMatches, resolveFreshnessWindow, getJobsFeedStatus, type JobsView, type JobFilters, type PreparedCard } from '@/lib/job-discovery/service'
+import { analysisEligibility, listAnalysisEligibleProfiles, isAnalysisEligibleProfile } from '@/lib/profiles/analysis-eligibility'
 import { JobsWorkspace } from '@/components/jobs/jobs-workspace'
 
 export const dynamic = 'force-dynamic'
@@ -45,8 +46,15 @@ export default async function JobsPage({
     matchCategory: typeof params.matchCategory === 'string' ? params.matchCategory : undefined,
     sort: (typeof params.sort === 'string' ? params.sort : undefined) as JobFilters['sort'],
   }
-  const profiles = await store.listProfiles()
-  const profileId = typeof params.profileId === 'string' ? params.profileId : (profiles[0]?.id ?? undefined)
+  // Eligibility is the actor's canonical executable scope, never the legacy
+  // `profiles.platform` flag: a professional identity works across channels.
+  const eligibility = await analysisEligibility(store.getSupabaseClient(), auth)
+  const eligible = await listAnalysisEligibleProfiles(store, auth, eligibility)
+  const profiles = eligible.map((entry) => entry.profile)
+  const requestedProfileId = typeof params.profileId === 'string' ? params.profileId : undefined
+  const profileId = requestedProfileId && isAnalysisEligibleProfile(eligibility, requestedProfileId)
+    ? requestedProfileId
+    : (profiles[0]?.id ?? undefined)
 
   if (view === 'sources' && !(auth.isAdmin || auth.isOwner)) {
     redirect('/jobs?view=latest')

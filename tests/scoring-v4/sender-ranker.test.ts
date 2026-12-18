@@ -9,7 +9,7 @@ import type { SenderProfile } from '@/lib/relay/sender-routing-engine'
 const REF = new Date('2026-10-20T00:00:00Z')
 
 const sender = (id: string, skills: string[], proof: SenderProfile['proof'] = [], extra: Partial<SenderProfile> = {}): SenderProfile => ({
-  id, name: id, role: 'Engineer', platform: 'linkedin', skills, industries: [], proof, holders: [{ repId: 'rep-1', name: 'Rep' }], accessibleToRep: true, ...extra,
+  id, name: id, role: 'Engineer', platform: 'linkedin', channels: ['linkedin'], skills, industries: [], proof, holders: [{ repId: 'rep-1', name: 'Rep' }], accessibleToRep: true, ...extra,
 })
 
 const aiSaas = li({

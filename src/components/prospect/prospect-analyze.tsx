@@ -35,6 +35,7 @@ interface SenderProfileOption {
   id: string
   label: string
   platform: 'linkedin' | 'upwork'
+  channels: SenderContextEntry['channels']
   identities: SenderContextEntry['identities']
 }
 
@@ -261,20 +262,20 @@ export function ProspectAnalyze() {
     () =>
       profiles.map((profile) => ({
         profileId: profile.id,
-        platform: profile.platform,
+        channels: profile.channels,
         identities: profile.identities,
       })),
     [profiles],
   )
   const identityForProfile = useCallback(
     (profileId: string | null) =>
-      resolveSenderContext(senderOptions, profileId, workspace.active?.id ?? null)?.identity.id
+      resolveSenderContext(senderOptions, profileId, workspace.active?.id ?? null, 'linkedin')?.identity.id
       ?? workspace.active?.id
       ?? null,
     [senderOptions, workspace.active?.id],
   )
   const senderContext = useMemo(
-    () => resolveSenderContext(senderOptions, selectedProfileId, workspace.active?.id ?? null),
+    () => resolveSenderContext(senderOptions, selectedProfileId, workspace.active?.id ?? null, 'linkedin'),
     [senderOptions, selectedProfileId, workspace.active?.id],
   )
 
@@ -404,6 +405,7 @@ export function ProspectAnalyze() {
             label?: unknown
             displayName?: unknown
             platform?: unknown
+            channels?: unknown
             identities?: Array<{ id?: unknown; channel?: unknown }>
           }>)
             .map((profile) => ({
@@ -415,6 +417,11 @@ export function ProspectAnalyze() {
                     ? profile.displayName
                     : 'Profile',
               platform: profile.platform === 'upwork' ? ('upwork' as const) : ('linkedin' as const),
+              channels: Array.isArray(profile.channels)
+                ? profile.channels.flatMap((channel) =>
+                    typeof channel === 'string' && channel ? [normalizeChannel(channel)] : [],
+                  )
+                : [],
               identities: Array.isArray(profile.identities)
                 ? profile.identities.flatMap((identity) =>
                     typeof identity.id === 'string' && identity.id

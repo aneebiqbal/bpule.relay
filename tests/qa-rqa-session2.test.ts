@@ -56,6 +56,7 @@ describe('RQA-009/010/011 — the lead surfaces sender match and mismatch action
     name: 'Aneeb',
     role: 'Full-stack Developer',
     platform: 'linkedin',
+    channels: ['linkedin'],
     skills: ['react', 'node.js'],
     industries: ['saas'],
     proof: [],

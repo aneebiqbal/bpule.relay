@@ -16,6 +16,7 @@
 import { capabilityOverlap, type CapabilityFamily, DEFAULT_ORG_CAPABILITY_FAMILIES, CAPABILITY_FAMILY_LABEL } from './capability-taxonomy'
 import type { OpportunityFeatures } from './opportunity-features'
 import type { SenderCapabilityProfile } from './sender-capability-profile'
+import { normalizeChannel } from '@/lib/profiles/channel'
 
 export const SENDER_RANKER_VERSION = 'sender_ranker_v2'
 
@@ -109,7 +110,10 @@ function scoreSender(f: OpportunityFeatures, s: SenderCapabilityProfile): Omit<S
   }
   if (s.history.meetingRate.reliable && s.history.meetingRate.rate >= 0.08) score += 3
 
-  if (f.platform === 'upwork' && s.platform && s.platform !== 'upwork') { score = Math.min(score, 20); risks.push('Identity is not an Upwork profile') }
+  if (f.platform === 'upwork' && (s.channels?.length ?? 0) > 0 && !s.channels!.includes('upwork')) {
+    score = Math.min(score, 20)
+    risks.push('Identity has no active Upwork channel')
+  }
   if (!s.accessibleToRep) risks.push(`Not accessible — held by ${s.ownerReps.length} other rep${s.ownerReps.length === 1 ? '' : 's'}`)
 
   const proofMatch: SenderRankV2['proofMatch'] = verifiedNeeds.matched.length > 0 || verifiedCtx.matched.length > 0 ? 'VERIFIED'
@@ -133,7 +137,8 @@ function scoreSender(f: OpportunityFeatures, s: SenderCapabilityProfile): Omit<S
 }
 
 export function rankSendersV2(f: OpportunityFeatures, senders: SenderCapabilityProfile[], currentSenderId: string | null = null, org: readonly CapabilityFamily[] = DEFAULT_ORG_CAPABILITY_FAMILIES): SenderRankingV2 {
-  const eligible = f.platform === 'linkedin' ? senders.filter((s) => !s.platform || s.platform === 'linkedin') : senders
+  const channel = normalizeChannel(f.platform)
+  const eligible = channel ? senders.filter((s) => (s.channels ?? []).includes(channel)) : senders
   const scored = eligible.map((s) => scoreSender(f, s)).sort((a, b) => b.match - a.match || b.confidence - a.confidence || a.identityId.localeCompare(b.identityId))
   const rankings: SenderRankV2[] = scored.map((r, i) => ({ ...r, rank: i + 1 }))
   const best = rankings[0] ?? null

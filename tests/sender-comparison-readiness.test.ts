@@ -18,6 +18,7 @@ function sender(over: Partial<SenderProfile>): SenderProfile {
     name: 'Aneeb',
     role: null,
     platform: 'linkedin',
+    channels: ['linkedin'],
     skills: SKILLS,
     industries: [],
     proof: [],

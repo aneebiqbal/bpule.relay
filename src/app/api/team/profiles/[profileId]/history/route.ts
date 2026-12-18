@@ -51,7 +51,7 @@ export async function GET(
   const identityIds = (identityRows ?? []).map((row) => row.id as string)
 
   const [knowledge, identityAudit, coverage, acknowledgements] = await Promise.all([
-    client.from('accountability_audit_log').select('*').eq('organization_id', ctx.orgId).eq('target_table', 'profile_knowledge').in('target_id', profileIds).order('created_at', { ascending: false }).limit(200),
+    client.from('accountability_audit_log').select('*').eq('organization_id', ctx.orgId).eq('event_type', 'profile_knowledge_changed').order('created_at', { ascending: false }).limit(500),
     identityIds.length > 0
       ? client.from('accountability_audit_log').select('*').eq('organization_id', ctx.orgId).in('revenue_identity_id', identityIds).order('created_at', { ascending: false }).limit(200)
       : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
@@ -77,20 +77,20 @@ export async function GET(
   const events: Array<Record<string, unknown>> = []
 
   for (const row of (knowledge.data ?? []) as Array<Record<string, unknown>>) {
-    const before = (row.previous_value ?? null) as Record<string, unknown> | null
-    const after = (row.new_value ?? null) as Record<string, unknown> | null
-    const detail = after ?? before
+    const detail = (row.detail ?? {}) as Record<string, unknown>
+    // The audit row is org-scoped; keep only the events for this person.
+    if (!profileIds.includes(String(detail.profile_id ?? ''))) continue
     events.push({
       id: row.id,
       at: row.created_at,
       kind: 'knowledge',
-      actor: actor(row.actor_id as string | null),
-      action: String(detail?.action ?? 'update'),
-      entity: String(detail?.entity ?? 'profile'),
-      target: detail?.field ? String(detail.field) : null,
-      before: before?.value ?? null,
-      after: after?.value ?? null,
-      reason: detail?.reason ? String(detail.reason) : null,
+      actor: actor((row.actor_id ?? row.rep_id) as string | null),
+      action: String(detail.action ?? 'update'),
+      entity: String(detail.entity ?? 'profile'),
+      target: detail.field ? String(detail.field) : (detail.target_id ? String(detail.target_id) : null),
+      before: detail.before ?? null,
+      after: detail.after ?? null,
+      reason: detail.reason ? String(detail.reason) : null,
     })
   }
   for (const row of (identityAudit.data ?? []) as Array<Record<string, unknown>>) {

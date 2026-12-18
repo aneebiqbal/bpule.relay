@@ -18,7 +18,7 @@ import {
 } from '@/lib/intelligence-v3/source-facts-model'
 import { COMMERCIAL_OBJECTIVE_LABEL, type CommercialObjective } from '@/lib/sales/relationship-intelligence'
 import { freshnessStatus, isActionableEvidence } from '@/lib/research/freshness'
-import type { OutreachStrategy } from '@/lib/domain/types'
+import type { OutreachStrategy, RevenueIdentityChannel } from '@/lib/domain/types'
 
 export interface RoutingLeadLike {
   company?: string | null
@@ -47,7 +47,7 @@ export function parsePacket(ci: unknown): V3LeadDecisionPacket | null {
  * stack, their industry and the terms a sender's proof can match. Reads the
  * packet's SourceFacts only — never the raw source.
  */
-export function buildRoutingLeadContext(lead: RoutingLeadLike, packet: V3LeadDecisionPacket | null, platform: string | null = null): RoutingLeadContext {
+export function buildRoutingLeadContext(lead: RoutingLeadLike, packet: V3LeadDecisionPacket | null, channel: RevenueIdentityChannel | null = null): RoutingLeadContext {
   const facts = packet?.sourceFacts ?? null
   const capabilities = new Set<string>()
   for (const c of facts?.capabilityNeeds ?? []) capabilities.add(c)
@@ -70,7 +70,7 @@ export function buildRoutingLeadContext(lead: RoutingLeadLike, packet: V3LeadDec
     buyerRequestProbability: packet?.decision?.buyerRequestProbability ?? 0,
     fitLevel: packet?.resolved?.fit ?? packet?.decision?.fit ?? 'UNKNOWN',
     rawTerms: [...rawTerms],
-    platform,
+    channel,
   }
 }
 
@@ -123,8 +123,8 @@ export async function loadSenderProfiles(
   }))}
 
 /** Rank the org's senders for a stored lead. The one call every surface makes. */
-export function routeLead(lead: RoutingLeadLike, packet: V3LeadDecisionPacket | null, senders: SenderProfile[], platform: string | null = null): RoutingResult {
-  return rankSendersForLead(buildRoutingLeadContext(lead, packet, platform), senders, lead.senderProfileId ?? null)
+export function routeLead(lead: RoutingLeadLike, packet: V3LeadDecisionPacket | null, senders: SenderProfile[], channel: RevenueIdentityChannel | null = null): RoutingResult {
+  return rankSendersForLead(buildRoutingLeadContext(lead, packet, channel), senders, lead.senderProfileId ?? null)
 }
 
 // ── Objective-scoped evidence selection ─────────────────────────────────────

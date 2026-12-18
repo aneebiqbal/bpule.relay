@@ -48,6 +48,7 @@ function sender(over: Partial<SenderProfile>): SenderProfile {
     name: 'Aneeb',
     role: 'Developer',
     platform: 'upwork',
+    channels: ['upwork'],
     skills: ['react', 'typescript'],
     industries: [],
     proof: [{ text: 'Built a React dashboard', tags: ['react'], strong: true, verified: true }],

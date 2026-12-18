@@ -41,6 +41,7 @@ function sender(overrides: Partial<SenderProfile> = {}): SenderProfile {
     name: 'Aneeb',
     role: 'Senior AI Product Engineer',
     platform: 'upwork',
+    channels: ['upwork'],
     skills: ['react', 'typescript', 'node', 'aws'],
     industries: ['saas'],
     proof: [],

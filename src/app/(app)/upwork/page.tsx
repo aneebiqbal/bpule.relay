@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react'
 import { createScoutStore } from '@/lib/store'
 import { getAuthContext } from '@/lib/auth/organization'
 import { loadSenderProfiles } from '@/lib/relay/routing-context'
+import { filterSendersByChannel } from '@/lib/relay/sender-routing-engine'
 import { loadOrgPolicy, buildRepQueue, listDossiers, loadConnectsLedger, summarizeApplications, matchJobOrgWide } from '@/lib/upwork-os/service'
 import { freshnessOf } from '@/lib/upwork-os/freshness'
 import { OsNav, OsPageHeader } from '@/components/upwork-os/os-nav'
@@ -20,7 +21,7 @@ export default async function UpworkPage() {
   const isAdmin = Boolean(auth.isAdmin || auth.isOwner)
   const policy = await loadOrgPolicy(store, auth.orgId)
   const senders = await loadSenderProfiles(store.getSupabaseClient(), auth.orgId, auth.repId, null)
-  const upworkSenders = senders.filter((s) => !s.platform || s.platform === 'upwork')
+  const upworkSenders = filterSendersByChannel(senders, 'upwork')
 
   const [jobs, applications, dossiers, ledger] = await Promise.all([
     store.listUpworkJobs({ includeArchived: true, repIds: isAdmin ? null : undefined }),

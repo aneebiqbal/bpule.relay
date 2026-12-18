@@ -8,17 +8,19 @@
  * never a default. Callers render `error`; they never substitute a profile.
  */
 
+import type { RevenueIdentityChannel } from '@/lib/domain/types'
+
 export interface SenderCandidate {
   profileId: string
-  platform: string
-  identities: Array<{ id: string; channel: string }>
+  /** The channel this analysis is being run on. */
+  channel: RevenueIdentityChannel
+  identities: Array<{ id: string; channel: RevenueIdentityChannel }>
 }
 
 export interface SelectedSender {
   profileId: string
-  platform: string
   identityId: string
-  channel: string
+  channel: RevenueIdentityChannel
 }
 
 export type SenderSelectionError =
@@ -54,8 +56,10 @@ export function resolveAnalysisSender(input: {
     const profile = candidates.find((row) => row.profileId === requestedProfileId)
     if (!profile) return { sender: null, error: 'PROFILE_NOT_ACCESSIBLE' }
 
+    // The sending identity must be on the channel being worked, never whichever
+    // identity the legacy `profiles.platform` column happens to name.
     const identity =
-      profile.identities.find((row) => row.channel === profile.platform) ?? profile.identities[0] ?? null
+      profile.identities.find((row) => row.channel === profile.channel) ?? profile.identities[0] ?? null
     if (!identity) return { sender: null, error: 'PROFILE_NOT_EXECUTABLE' }
 
     if (requestedIdentityId && requestedIdentityId !== identity.id) {
@@ -65,7 +69,6 @@ export function resolveAnalysisSender(input: {
     return {
       sender: {
         profileId: profile.profileId,
-        platform: profile.platform,
         identityId: identity.id,
         channel: identity.channel,
       },
@@ -80,7 +83,6 @@ export function resolveAnalysisSender(input: {
         return {
           sender: {
             profileId: profile.profileId,
-            platform: profile.platform,
             identityId: identity.id,
             channel: identity.channel,
           },

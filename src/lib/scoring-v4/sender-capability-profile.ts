@@ -10,6 +10,7 @@
  */
 
 import type { SenderProfile, SenderProof } from '@/lib/relay/sender-routing-engine'
+import type { RevenueIdentityChannel } from '@/lib/domain/types'
 import { mapToCapabilities, type CapabilityFamily } from './capability-taxonomy'
 
 export const SENDER_CAPABILITY_PROFILE_VERSION = 'sender_capability_profile_v1'
@@ -35,7 +36,10 @@ export interface SenderCapabilityProfile {
   identityId: string
   name: string | null
   role: string | null
+  /** Legacy metadata only. */
   platform: string | null
+  /** Active channel identities. The eligibility authority. */
+  channels: RevenueIdentityChannel[]
   ownerReps: string[]
   accessibleToRep: boolean
   /** Families the identity can credibly deliver (skills + proof + portfolio). */
@@ -91,6 +95,7 @@ export function buildSenderCapabilityProfile(sender: SenderProfile): SenderCapab
     name: sender.name,
     role: sender.role,
     platform: sender.platform,
+    channels: sender.channels ?? [],
     ownerReps: sender.holders.map((x) => x.repId),
     accessibleToRep: sender.accessibleToRep,
     capabilities,

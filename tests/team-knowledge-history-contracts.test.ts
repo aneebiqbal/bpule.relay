@@ -29,11 +29,14 @@ describe('KNOWLEDGE WRITES EXISTING TABLES', () => {
     expect(source).not.toContain('profile_knowledge_audit')
   })
 
-  it('audits every change with before and after values', () => {
+  it('audits every change with the canonical event_type/detail shape', () => {
     expect(source).toContain('accountability_audit_log')
-    expect(source).toContain('previous_value')
-    expect(source).toContain('new_value')
-    expect(source).toContain('actor_id')
+    expect(source).toContain("event_type: 'profile_knowledge_changed'")
+    expect(source).toContain('detail: {')
+    expect(source).toContain('actor_id: ctx.repId')
+    // The out-of-band columns are not part of the canonical audit insert.
+    expect(source).not.toContain('target_table')
+    expect(source).not.toContain("action: 'knowledge'")
   })
 
   it('is org-scoped and capability-gated', () => {
@@ -51,9 +54,10 @@ describe('HISTORY READS EXISTING AUDIT AUTHORITIES', () => {
     expect(source).toContain('responsibility_acknowledgements')
   })
 
-  it('carries before/after and actor through to the timeline', () => {
-    expect(source).toContain('before:')
-    expect(source).toContain('after:')
+  it('reads the canonical audit event and carries before/after and actor through', () => {
+    expect(source).toContain("event_type', 'profile_knowledge_changed'")
+    expect(source).toContain('detail.before')
+    expect(source).toContain('detail.after')
     expect(source).toContain('actor:')
   })
 })

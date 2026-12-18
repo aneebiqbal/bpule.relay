@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthContext, can } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { recordHumanEdits } from '@/lib/profile-intelligence/enrichment-service'
+import { invalidateJobMatches } from '@/lib/job-discovery/service'
+import { markProfileAiContextStale } from '@/lib/profile-intelligence/ai-context'
+import type { DbClient } from '@/lib/db/types'
 
 export const dynamic = 'force-dynamic'
 
@@ -78,7 +81,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pro
 
   const now = new Date().toISOString()
   const audit: Array<Record<string, unknown>> = []
-  const apply = async (operation: Operation, index: number): Promise<void> => {
+  const apply = async (db: DbClient, operation: Operation, index: number): Promise<void> => {
     const entity = operation.entity as Entity
     const action = operation.action
     const data = (operation.data ?? {}) as Record<string, unknown>
@@ -92,7 +95,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pro
 
     if (entity === 'profile') {
       if (action === 'delete') throw new Error('Operation: profile cannot be deleted here; archive the profile instead.')
-      const { data: before } = await client.from('profiles').select('*').eq('id', id).maybeSingle()
+      const { data: before } = await db.from('profiles').select('*').eq('id', id).maybeSingle()
       const updates: Record<string, unknown> = { updated_at: now }
       for (const field of EDITABLE_PROFILE_FIELDS) {
         if (data[field] !== undefined) {
@@ -108,9 +111,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pro
           updates[field] = value
         }
       }
-      const { error: updateError } = await client.from('profiles').update(updates).eq('id', id).eq('organization_id', ctx.orgId)
+      const { error: updateError } = await db.from('profiles').update(updates).eq('id', id).eq('organization_id', ctx.orgId)
       if (updateError) throw new Error(updateError.message)
-      await recordHumanEdits(client as never, { orgId: ctx.orgId, profileId: id, repId: ctx.repId, before: before ?? {}, after: updates })
+      await recordHumanEdits(db as never, { orgId: ctx.orgId, profileId: id, repId: ctx.repId, before: before ?? {}, after: updates })
       audit.push({
         organization_id: ctx.orgId, profile_id: id, actor_id: ctx.repId, entity: 'profile', action: 'update',
         field: Object.keys(updates).filter((key) => key !== 'updated_at').join(','),
@@ -178,20 +181,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pro
     let previous: Record<string, unknown> | null = null
     if (action === 'delete') {
       if (!targetId) throw new Error('Operation: delete requires an id')
-      const { data: beforeRow } = await client.from(config.table).select('*').eq('id', targetId).eq('profile_id', id).maybeSingle()
-      const { error: deleteError } = await client.from(config.table).delete().eq('id', targetId).eq('profile_id', id)
+      const { data: beforeRow } = await db.from(config.table).select('*').eq('id', targetId).eq('profile_id', id).maybeSingle()
+      const { error: deleteError } = await db.from(config.table).delete().eq('id', targetId).eq('profile_id', id)
       if (deleteError) throw new Error(deleteError.message)
       previous = (beforeRow as Record<string, unknown>) ?? null
     } else if (action === 'update') {
       if (!targetId) throw new Error('Operation: update requires an id')
-      const { data: beforeRow } = await client.from(config.table).select('*').eq('id', targetId).eq('profile_id', id).maybeSingle()
+      const { data: beforeRow } = await db.from(config.table).select('*').eq('id', targetId).eq('profile_id', id).maybeSingle()
       const patch: Record<string, unknown> = { ...row }
       if (config.timestamp) patch.updated_at = now
-      const { error: updateError } = await client.from(config.table).update(patch).eq('id', targetId).eq('profile_id', id)
+      const { error: updateError } = await db.from(config.table).update(patch).eq('id', targetId).eq('profile_id', id)
       if (updateError) throw new Error(updateError.message)
       previous = (beforeRow as Record<string, unknown>) ?? null
     } else {
-      const { error: insertError } = await client.from(config.table).insert({ ...row, profile_id: id, organization_id: ctx.orgId, created_at: now })
+      const { error: insertError } = await db.from(config.table).insert({ ...row, profile_id: id, organization_id: ctx.orgId, created_at: now })
       if (insertError) throw new Error(insertError.message)
     }
 
@@ -201,42 +204,46 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pro
     })
   }
 
-  try {
+  // Business rows and their audit rows commit together. A failed audit must
+  // roll the edit back rather than silently lose history.
+  const run = async (db: DbClient): Promise<number> => {
     for (const [index, operation] of operations.entries()) {
-      await apply(operation, index)
+      await apply(db, operation, index)
     }
+    if (audit.length > 0) {
+      const rows = audit.map((row) => ({
+        organization_id: ctx.orgId,
+        rep_id: ctx.repId,
+        actor_id: ctx.repId,
+        event_type: 'profile_knowledge_changed',
+        detail: {
+          profile_id: id,
+          entity: row.entity,
+          action: row.action,
+          field: row.field ?? null,
+          target_id: row.target_id ?? null,
+          before: row.previous_value ?? null,
+          after: row.new_value ?? null,
+          reason: row.reason ?? null,
+        },
+      }))
+      const { error: auditError } = await db.from('accountability_audit_log').insert(rows)
+      if (auditError) throw new Error(`Audit write failed: ${auditError.message}`)
+    }
+    // Approved dossier changed: the derived AI context is now stale.
+    await markProfileAiContextStale(db, id)
+    return audit.length
+  }
+
+  try {
+    const applied = typeof client.transaction === 'function'
+      ? await client.transaction(run)
+      : await run(client)
+    // A cached match is only valid for the profile revision it was computed
+    // from. Drop it so the next read recomputes against current approved context.
+    await invalidateJobMatches(client, ctx.orgId, id)
+    return NextResponse.json({ ok: true, applied })
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Knowledge update failed.' }, { status: 400 })
   }
-
-  if (audit.length > 0) {
-    // Reuse the existing audit authority. The rich detail (entity, field,
-    // before/after, reason) travels in the jsonb columns; target_id scopes the
-    // row to the person so the History timeline can query by profile.
-    const rows = audit.map((row) => ({
-      organization_id: ctx.orgId,
-      actor_id: ctx.repId,
-      action: 'knowledge',
-      target_table: 'profile_knowledge',
-      target_id: id,
-      previous_value: {
-        entity: row.entity,
-        field: row.field ?? null,
-        action: row.action,
-        value: row.previous_value ?? null,
-        reason: row.reason ?? null,
-      },
-      new_value: {
-        entity: row.entity,
-        field: row.field ?? null,
-        action: row.action,
-        value: row.new_value ?? null,
-        reason: row.reason ?? null,
-      },
-    }))
-    const { error: auditError } = await client.from('accountability_audit_log').insert(rows)
-    if (auditError) console.warn('[knowledge] audit write failed', auditError.message)
-  }
-
-  return NextResponse.json({ ok: true, applied: audit.length })
 }

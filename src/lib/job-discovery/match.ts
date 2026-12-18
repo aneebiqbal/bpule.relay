@@ -123,11 +123,25 @@ export function computeJobMatch(job: DiscoveryJob, profile: MatchProfile, verifi
     .slice(0, 4)
     .map((card) => ({ id: card.id, title: card.capability, claim: card.safeClaim }))
 
+  // Skill gaps use the filtered technical requirements, not the raw feed tags
+  // (which contain noise like "admin", "api", "backend").
+  const requiredSkills = requirements.requiredSkills.length > 0 ? requirements.requiredSkills : (job.skills ?? [])
+  const cvTokens = new Set(cv.skills.flatMap(tokenizeSkill))
+  const matchedSkills = requiredSkills.filter((skill) => tokenizeSkill(skill).some((token) => cvTokens.has(token)))
+  const missingSkills = requiredSkills.filter((skill) => !tokenizeSkill(skill).some((token) => cvTokens.has(token)))
+  // A mandatory-requirement mismatch is a hard incompatibility. Generic feed
+  // vocabulary ("marketing", "business") must never rescue it.
+  const mandatoryMismatch = requiredSkills.length > 0 && matchedSkills.length === 0
+
   let score = base.score
   let category: ComputedMatch['category']
   const reasons: string[] = []
 
-  if (!verdict.eligible && verdict.confidence === 'confirmed') {
+  if (mandatoryMismatch) {
+    score = Math.min(score, 15)
+    category = 'not_eligible'
+    reasons.push(`No required technical skill is evidenced (${requiredSkills.slice(0, 3).join(', ')})`)
+  } else if (!verdict.eligible && verdict.confidence === 'confirmed') {
     score = Math.min(score, 15)
     category = 'not_eligible'
     reasons.push(...verdict.reasons)
@@ -158,14 +172,6 @@ export function computeJobMatch(job: DiscoveryJob, profile: MatchProfile, verifi
     eligibility?.explanation ?? 'Eligibility was not classified.',
     ...reasons,
   ].filter(Boolean).join(' ')
-
-  // Skill gaps use the filtered technical requirements, not the raw feed tags
-  // (which contain noise like "admin", "api", "backend").
-  const requiredSkills = requirements.requiredSkills.length > 0 ? requirements.requiredSkills : (job.skills ?? [])
-  const gapSource = requiredSkills
-  const cvTokens = new Set(cv.skills.flatMap(tokenizeSkill))
-  const matchedSkills = gapSource.filter((skill) => tokenizeSkill(skill).some((token) => cvTokens.has(token)))
-  const missingSkills = gapSource.filter((skill) => !tokenizeSkill(skill).some((token) => cvTokens.has(token)))
 
   return {
     score: Math.round(score),

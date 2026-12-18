@@ -10,7 +10,7 @@ import { runOffline } from '../helpers/score-source'
 import { li } from '../golden/builder'
 
 const sender = (id: string, over: Partial<SenderProfile> = {}): SenderProfile => ({
-  id, name: id, role: null, platform: 'linkedin', skills: [], industries: [], proof: [], holders: [{ repId: 'r1', name: 'Rep' }], accessibleToRep: true, ...over,
+  id, name: id, role: null, platform: 'linkedin', channels: ['linkedin'], skills: [], industries: [], proof: [], holders: [{ repId: 'r1', name: 'Rep' }], accessibleToRep: true, ...over,
 })
 
 const ANEEB = sender('Aneeb', { skills: ['react', 'next.js', 'node', 'typescript', 'aws', 'postgres', 'ai', 'llm'], industries: ['fintech', 'saas'], proof: [{ text: 'Built a React/Node merchant dashboard for a payments startup', tags: ['react', 'node', 'fintech', 'dashboard'], strong: true, verified: true }, { text: 'LLM copilot for a bank', tags: ['ai', 'llm', 'fintech'], strong: true, verified: true }] })
@@ -68,9 +68,9 @@ describe('routing result shape and mismatch', () => {
     expect((r.mismatchDelta ?? 0) > 0).toBe(true)
   })
 
-  it('platform filter excludes channel-incompatible senders', () => {
-    const upwork = sender('Upworker', { platform: 'upwork', skills: ['react', 'node', 'fintech'] })
-    const r = rankSendersForLead({ ...leadCtx(['react'], ['fintech']), platform: 'linkedin' }, [...SENDERS, upwork], null)
+  it('channel filter excludes senders without an active identity on that channel', () => {
+    const upwork = sender('Upworker', { platform: 'upwork', channels: ['upwork'], skills: ['react', 'node', 'fintech'] })
+    const r = rankSendersForLead({ ...leadCtx(['react'], ['fintech']), channel: 'linkedin' }, [...SENDERS, upwork], null)
     expect(r.rankings.some((x) => x.senderId === 'Upworker')).toBe(false)
   })
 

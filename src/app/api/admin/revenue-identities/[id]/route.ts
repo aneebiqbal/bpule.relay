@@ -123,6 +123,7 @@ export async function PATCH(
   await supabase.from('accountability_audit_log').insert({
     organization_id: authCtx.orgId,
     rep_id: authCtx.repId,
+    actor_id: authCtx.repId,
     revenue_identity_id: id,
     event_type: 'identity_edited',
     detail: { fields: Object.keys(update) },
@@ -183,6 +184,7 @@ export async function DELETE(
   await supabase.from('accountability_audit_log').insert({
     organization_id: authCtx.orgId,
     rep_id: authCtx.repId,
+    actor_id: authCtx.repId,
     revenue_identity_id: id,
     event_type: 'identity_deleted',
     detail: {},

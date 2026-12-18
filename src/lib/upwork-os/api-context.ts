@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server'
 import { createScoutStore } from '@/lib/store'
 import { getAuthContext, type AuthContext } from '@/lib/auth/organization'
 import { loadSenderProfiles } from '@/lib/relay/routing-context'
-import type { SenderProfile } from '@/lib/relay/sender-routing-engine'
+import { filterSendersByChannel, type SenderProfile } from '@/lib/relay/sender-routing-engine'
 
 export interface OsContext {
   store: Awaited<ReturnType<typeof createScoutStore>>
@@ -38,7 +38,7 @@ export function badRequest(message: string) {
  */
 export async function loadOrgUpworkSenders(store: OsContext['store'], authCtx: AuthContext): Promise<SenderProfile[]> {
   const senders = await loadSenderProfiles(store.getSupabaseClient(), authCtx.orgId, authCtx.repId, null)
-  return senders.filter((sender) => !sender.platform || sender.platform === 'upwork')
+  return filterSendersByChannel(senders, 'upwork')
 }
 
 export function serverError(error: unknown) {

@@ -12,13 +12,16 @@
  * Routing version invalidates cached rankings when the algorithm changes.
  */
 
-import type { Lead } from '@/lib/domain/types'
+import type { Lead, RevenueIdentityChannel } from '@/lib/domain/types'
 
 export interface SenderProfile {
   id: string
   name: string | null
   role: string | null
+  /** Legacy single-platform metadata. Never use for eligibility. */
   platform: string | null
+  /** Active channel identities. The eligibility authority. */
+  channels: RevenueIdentityChannel[]
   skills: string[]
   industries: string[]
   proof: SenderProof[]
@@ -48,15 +51,23 @@ export interface RoutingLeadContext {
   buyerRequestProbability: number
   fitLevel: string
   rawTerms: string[]           // extracted lead terms (title, company, signals)
-  platform?: string | null
+  /** Channel the opportunity is being worked on; resolved from its revenue identity. */
+  channel?: RevenueIdentityChannel | null
 }
 
 export interface SenderRanking {
   senderId: string
   name: string | null
   role: string | null
+  /** Legacy metadata only. */
   platform: string | null
-  profileMatch: number         // 0-100
+  channels: RevenueIdentityChannel[]
+  /** Relative ranking score for this candidate set (0–100). */
+  profileMatch: number
+  /** Absolute suitability for this role (0–100), independent of candidate count. */
+  suitability: number
+  /** False when a mandatory requirement is not evidenced. */
+  eligible: boolean
   confidence: number           // 0-1
   reasons: string[]
   risks: string[]
@@ -91,6 +102,18 @@ export interface RoutingResult {
 /** Bumped when ranking algorithm changes. Cached results with older versions are stale. */
 export const ROUTING_VERSION = 'routing_v1'
 
+/**
+ * The one channel-eligibility authority for sender profiles. A profile works a
+ * channel when it has an active identity on it; the legacy `profiles.platform`
+ * column is display metadata and must never decide eligibility.
+ */
+export function filterSendersByChannel(
+  senders: SenderProfile[],
+  channel: RevenueIdentityChannel,
+): SenderProfile[] {
+  return senders.filter((sender) => (sender.channels ?? []).includes(channel))
+}
+
 const norm = (s: string) =>
   s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}.+#\s]/gu, ' ').replace(/\s+/g, ' ').trim()
 
@@ -102,8 +125,8 @@ export function rankSendersForLead(
   senders: SenderProfile[],
   currentSenderId?: string | null,
 ): RoutingResult {
-  const eligible = lead.platform
-    ? senders.filter((s) => !s.platform || s.platform === lead.platform)
+  const eligible = lead.channel
+    ? senders.filter((s) => (s.channels ?? []).includes(lead.channel!))
     : senders
 
   const rankings: SenderRanking[] = eligible.map((sender) => {
@@ -113,7 +136,10 @@ export function rankSendersForLead(
       name: sender.name,
       role: sender.role,
       platform: sender.platform,
+      channels: sender.channels,
       profileMatch: result.matchScore,
+      suitability: result.suitability,
+      eligible: result.eligible,
       confidence: result.confidence,
       reasons: result.reasons,
       risks: result.risks,
@@ -152,11 +178,34 @@ export function rankSendersForLead(
 
 interface SenderScoreResult {
   matchScore: number
+  /** Absolute suitability for this specific role, 0–100. Independent of how many candidates exist. */
+  suitability: number
+  /** False when a mandatory requirement is absent. Never rescued by generic keyword overlap. */
+  eligible: boolean
   confidence: number
   reasons: string[]
   risks: string[]
   primaryProof: string | null
 }
+
+/**
+ * Terms that carry no discriminating capability signal. They appear in almost
+ * every post ("and", "business", "communication", "experience") and must not
+ * produce skill overlap, proof relevance or a 100% single-candidate score.
+ */
+const NON_DISCRIMINATING_TERMS = new Set([
+  'and', 'the', 'for', 'with', 'from', 'that', 'this', 'into', 'onto', 'over',
+  'under', 'about', 'through', 'during', 'within', 'across', 'around',
+  'business', 'professional', 'team', 'communication', 'communications',
+  'experience', 'experienced', 'working', 'work', 'company', 'companies',
+  'client', 'clients', 'customer', 'customers', 'services', 'service',
+  'solutions', 'solution', 'management', 'managing', 'requirements',
+  'requirement', 'responsibilities', 'responsibility', 'skills', 'skill',
+  'role', 'position', 'job', 'looking', 'help', 'needed', 'ability', 'able',
+  'strong', 'proven', 'solid', 'plus', 'years', 'year', 'using', 'related',
+  'relevant', 'etc', 'own', 'build', 'built', 'building', 'develop', 'developed',
+  'developing', 'design', 'designed', 'designing', 'lead', 'leading', 'led',
+])
 
 function scoreSenderAgainstLead(
   sender: SenderProfile,
@@ -166,21 +215,19 @@ function scoreSenderAgainstLead(
   const risks: string[] = []
   let score = 0
 
-  // A term is a technology or capability token, never a sentence fragment:
-  // "i am a freelance react developer with" is message text, not a skill,
-  // and must not appear in a "skill overlap" reason.
-  const isSkillToken = (t: string) => t.length > 1 && t.split(' ').length <= 4 && !/^(?:i|we|you|my|our)\b|\b(?:am|are|is|with|looking|currently)\b/.test(t)
+  // A term is a technology or capability token, never a sentence fragment or a
+  // generic business word.
+  const isSkillToken = (t: string) =>
+    t.length >= 2
+    && t.split(' ').length <= 4
+    && !NON_DISCRIMINATING_TERMS.has(t)
+    && !/^(?:i|we|you|my|our)\b|\b(?:am|are|is|with|looking|currently|have|has|had|will|would|should|could)\b/.test(t)
   const leadTerms = [...new Set(lead.rawTerms.map(norm).filter(isSkillToken))]
   const capabilityTerms = [...new Set(lead.capabilities.map(norm).filter(isSkillToken))]
   const allTerms = [...leadTerms, ...capabilityTerms]
   const matched = new Set<string>()
 
   const skillSet = new Set(sender.skills.map(norm))
-  let skillHits = 0
-  // A sender skill matches a lead term when they are equal, when the skill
-  // contains the whole term as a word, or when the term contains the skill
-  // as a word AND the skill is not a shorter compound: "react" never counts
-  // as "react native", "java" never as "javascript".
   const wordIn = (needle: string, hay: string) => new RegExp(`(^|[^a-z0-9])${needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`).test(hay)
   const skillMatches = (skill: string, term: string) => {
     if (skill === term) return true
@@ -188,8 +235,16 @@ function scoreSenderAgainstLead(
     if (skill.length > term.length) return wordIn(term, skill)
     return wordIn(skill, term) && skill.split(' ').length === term.split(' ').length
   }
+  const matchesTerm = (term: string) =>
+    skillSet.has(term) || [...skillSet].some((s) => skillMatches(s, term))
+    || sender.proof.some((p) => {
+      const hay = norm(`${p.text} ${p.tags.join(' ')}`)
+      return new RegExp(`(^|\\s)${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(hay)
+    })
+
+  let skillHits = 0
   for (const t of allTerms) {
-    if (skillSet.has(t) || [...skillSet].some((s) => skillMatches(s, t))) {
+    if (matchesTerm(t)) {
       score += 4
       matched.add(t)
       skillHits++
@@ -198,8 +253,17 @@ function scoreSenderAgainstLead(
   if (skillHits >= 3) reasons.push(`Strong skill overlap: ${[...matched].slice(0, 3).join(', ')}`)
   else if (skillHits >= 1) reasons.push(`Skill overlap: ${[...matched].slice(0, 3).join(', ')}`)
 
+  // Mandatory requirement gate: a role that names required capabilities and a
+  // sender who evidences none of them is ineligible, no matter how much generic
+  // vocabulary overlaps.
+  const requiredHits = capabilityTerms.filter((term) => matchesTerm(term))
+  const eligible = capabilityTerms.length === 0 || requiredHits.length > 0
+  if (!eligible) {
+    risks.push(`No evidenced required capability (${capabilityTerms.slice(0, 3).join(', ')})`)
+  }
+
   // Proof relevance — proof outweighs self-declared skills
-  let bestProof: { text: string; points: number } | null = null
+  let bestProof: { text: string; points: number; verified: boolean } | null = null
   for (const p of sender.proof) {
     const hay = norm(`${p.text} ${p.tags.join(' ')}`)
     const hits = allTerms.filter((t) =>
@@ -209,10 +273,12 @@ function scoreSenderAgainstLead(
     const points = hits.length * 5 + (p.strong ? 4 : 0) + (p.verified ? 4 : 0)
     score += points
     hits.forEach((h) => matched.add(h))
-    if (!bestProof || points > bestProof.points) bestProof = { text: p.text, points }
+    if (!bestProof || points > bestProof.points) bestProof = { text: p.text, points, verified: p.verified }
   }
   if (bestProof) {
-    reasons.push('Verified proof directly relevant to lead needs')
+    reasons.push(bestProof.verified
+      ? 'Verified proof directly relevant to lead needs'
+      : 'Relevant proof directly relevant to lead needs (not independently verified)')
   }
 
   // Industry match
@@ -244,8 +310,27 @@ function scoreSenderAgainstLead(
     risks.push(`Not accessible — held by ${sender.holders.map((h) => (typeof h === 'string' ? h : h.name)).join(', ')}`)
   }
 
-  // Cap at 100
-  const matchScore = Math.min(100, score)
+  // Relative ranking score. A mandatory-ineligible sender can never outrank a
+  // qualified one, regardless of generic keyword volume.
+  const matchScore = eligible ? Math.min(100, score) : Math.min(score, 20)
+
+  // Absolute suitability: required-capability coverage, then evidence quality.
+  // It is deliberately not "the best candidate = 100%".
+  let suitability: number
+  if (capabilityTerms.length > 0) {
+    const coverage = requiredHits.length / capabilityTerms.length
+    const evidenceBonus = requiredHits.some((term) => sender.proof.some((p) => p.verified && norm(`${p.text} ${p.tags.join(' ')}`).includes(term)))
+      ? 0.3
+      : bestProof
+        ? 0.15
+        : 0
+    suitability = Math.round(Math.min(0.95, coverage * 0.7 + evidenceBonus) * 100)
+  } else {
+    const coverage = skillHits === 0 ? 0 : Math.min(1, skillHits / 6)
+    const evidenceBonus = bestProof ? (bestProof.verified ? 0.25 : 0.12) : 0
+    suitability = Math.round(Math.min(0.9, coverage * 0.6 + evidenceBonus) * 100)
+  }
+  if (!eligible) suitability = Math.min(suitability, 15)
 
   // Confidence from evidence richness
   const confidence = Math.min(
@@ -261,9 +346,11 @@ function scoreSenderAgainstLead(
 
   return {
     matchScore,
+    suitability,
+    eligible,
     confidence,
     reasons: reasons.slice(0, 4),
-    risks: risks.slice(0, 2),
+    risks: risks.slice(0, 3),
     primaryProof: bestProof?.text ?? null,
   }
 }
