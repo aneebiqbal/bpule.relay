@@ -111,19 +111,21 @@ returns 500 against the accumulated staging state.
 
 ## Final release SHA and owner action
 
-**Certified code + record SHA: `304d8d833e883f8f81f00308a589f97edb717fa5`**
+**Certified release SHA: `304d8d833e883f8f81f00308a589f97edb717fa5`** (code +
+this record). The record HEAD `2f2d7dcf` is the same code and is also certified.
 
-`node scripts/release-gate-certification.mjs --sha 304d8d83… --require
-lint-typecheck-build,test,release-gate` → **certified: all three succeeded**.
-Production is still `883f497d` (verified through `/api/version`); nothing was
-deployed.
+`node scripts/release-gate-certification.mjs --sha <sha> --require
+lint-typecheck-build,test,release-gate` → **certified: all three succeeded** for
+both SHAs. Production is still `883f497d` (verified through `/api/version`);
+nothing was deployed.
 
 Deploy remains owner-gated. `Deploy Relay` dispatch returns
 `HTTP 403 Must have admin rights to Repository` for the authenticated account
 (`push: false`, `admin: false`). One attempt was made; it was not retried.
 
 Owner action: dispatch `Deploy Relay` on `aneebiqbal/bpule.relay` with
-`release_sha = 304d8d833e883f8f81f00308a589f97edb717fa5` and
+`release_sha = 304d8d833e883f8f81f00308a589f97edb717fa5` (code; the record HEAD
+`2f2d7dcf` is the same tree plus this document) and
 `confirm_production_release = I APPROVE`.
 Link: https://github.com/aneebiqbal/bpule.relay/actions/workflows/deploy.yml
 
