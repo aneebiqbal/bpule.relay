@@ -39,9 +39,9 @@ export const PUBLIC_PAGES: PublicPage[] = [
     path: "/",
     label: "Home",
     group: "Core",
-    title: "Relay — Know what to do next",
+    title: "Relay — The operating system for business growth",
     description:
-      "Relay connects your leads, conversations, opportunities and team activity, and turns them into the next useful action.",
+      "Relay connects your profiles, people, channels and opportunities in one system for business development teams, agencies and founders. AI prepares. People make the move.",
     changeFrequency: "weekly",
     priority: 1,
   },

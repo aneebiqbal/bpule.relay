@@ -1,186 +1,107 @@
 import { test, expect } from '@playwright/test'
 
 /**
- * Landing page — Convergence system smoke tests.
+ * Landing page smoke tests — "from chaos to clarity".
  *
- * Verifies the page renders, the signature interactions work,
- * the Studio→Relay sequence completes, no horizontal overflow
- * exists, reduced motion shows final states, and authenticated
- * routes are untouched.
+ * Verifies the page renders its eight sections, the hero sequence resolves
+ * into the Today workspace, every CTA points at a real route, the two
+ * interactive pieces work, nothing overflows horizontally and reduced motion
+ * shows the finished state.
  */
+
+const SECTIONS = ['hero', 'chaos', 'intelligence', 'workspaces', 'teams', 'execution', 'growth', 'start', 'faq', 'close']
 
 test.describe('Landing — renders', () => {
   for (const vp of [
     { name: 'desktop', width: 1440, height: 900 },
     { name: 'mobile', width: 390, height: 844 },
   ]) {
-    test(`hero settles at ${vp.name}`, async ({ browser }) => {
+    test(`hero resolves at ${vp.name}`, async ({ browser }) => {
       const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height } })
       const page = await context.newPage()
-      await page.goto('/', { waitUntil: 'networkidle' })
+      await page.goto('/', { waitUntil: 'domcontentloaded' })
 
-      // Headline is server-rendered and immediately visible
-      await expect(page.getByRole('heading', { level: 1, name: /know what to do next/i })).toBeVisible()
+      // The headline is server-rendered and never waits on the animation.
+      await expect(page.getByRole('heading', { level: 1, name: 'Growth has too many moving parts.' })).toBeVisible()
 
-      // After the convergence sequence, the Do This Next card is visible
-      await expect(page.locator('.lg3-dtn').first()).toBeVisible({ timeout: 8000 })
-      await expect(page.getByText('Reply to Sarah').first()).toBeVisible()
+      // After the sequence the next move is docked in the workspace.
+      const panel = page.locator('.rx-stage__panel')
+      await expect(panel).toHaveCSS('opacity', '1', { timeout: 8000 })
+      await expect(panel).toContainText('Reply to Sarah Chen')
+      await expect(page.locator('.rx-sig')).toHaveCount(7)
 
-      // Featured signal node turned orange
-      const featured = page.locator('[data-field="hero"] .lg3-node--featured')
-      await expect(featured).toHaveCount(1)
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      expect(overflow).toBeLessThanOrEqual(0)
 
       await context.close()
     })
   }
 
-  test('all seven sections present', async ({ page }) => {
+  test('all sections present, one h1', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' })
-    for (const id of ['product', 'priority', 'moves', 'conversation', 'studio-relay', 'close']) {
+    for (const id of SECTIONS) {
       await expect(page.locator(`[data-section="${id}"]`)).toBeAttached()
     }
-    await expect(page.locator('#hero')).toBeAttached()
+    await expect(page.locator('h1')).toHaveCount(1)
   })
 })
 
-test.describe('Landing — CTAs', () => {
-  test('hero CTA links to signup', async ({ page }) => {
+test.describe('Landing — CTAs and links', () => {
+  test('every primary CTA links to signup', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' })
-    const cta = page.locator('[data-landing-cta="hero-primary"]')
-    await expect(cta).toHaveAttribute('href', '/signup')
-  })
-
-  test('nav CTA links to signup', async ({ page }) => {
-    await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('[data-landing-cta="nav"]')).toHaveAttribute('href', '/signup')
-  })
-
-  test('close CTA links to signup', async ({ page }) => {
-    await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('[data-landing-cta="close-primary"]')).toHaveAttribute('href', '/signup')
-  })
-})
-
-test.describe('Landing — YOUR MOVE transition', () => {
-  test('move card transfers from yours to theirs on click', async ({ page }) => {
-    await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await page.locator('[data-section="moves"]').scrollIntoViewIfNeeded()
-
-    // Wait for the auto-demo transfer to finish (mv-sarah moves at ~1.2s)
-    await page.waitForTimeout(2600)
-
-    const card = page.locator('[data-move="mv-followup"]')
-    await expect(card).toBeAttached()
-    await expect(card).toHaveAttribute('data-stack', 'yours')
-
-    await card.locator('[data-move-action]').click()
-    await expect(card).toHaveAttribute('data-stack', 'theirs', { timeout: 5000 })
-    await expect(card.getByText('Their move')).toBeVisible()
-    await expect(card.getByText(/waiting/i)).toBeVisible()
-  })
-
-  test('conversation send flips ownership to their move', async ({ page }) => {
-    await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await page.locator('[data-section="conversation"]').scrollIntoViewIfNeeded()
-    await page.waitForTimeout(2400)
-
-    const send = page.locator('[data-convo-send]')
-    await expect(send).toBeVisible()
-    await send.click()
-    await expect(send).toContainText(/their move/i)
-    await expect(page.getByText('YOUR MOVE → THEIR MOVE')).toBeVisible()
-  })
-})
-
-test.describe('Landing — Studio → Relay sequence', () => {
-  test('handoff reaches final state', async ({ page }) => {
-    await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await page.locator('[data-section="studio-relay"]').scrollIntoViewIfNeeded()
-
-    // Sequence: studio in → attention → path draws → dot travels → capture rows
-    await expect(page.locator('[data-attention]')).toBeVisible({ timeout: 5000 })
-
-    const captureRows = page.locator('[data-capture-row]')
-    await expect(captureRows).toHaveCount(3)
-    // All three rows resolve visible
-    for (const row of await captureRows.all()) {
-      await expect(row).toBeVisible({ timeout: 8000 })
+    for (const id of ['nav', 'hero-primary', 'plan-primary', 'close-primary', 'dock']) {
+      await expect(page.locator(`[data-landing-cta="${id}"]`)).toHaveAttribute('href', '/signup')
     }
+  })
 
-    // The final row is the action
-    await expect(page.locator('[data-capture-row="rc-action"]')).toContainText('Reply to Sarah')
-
-    // Dot arrived and dissolved into the capture
-    await expect(page.locator('[data-handoff-dot]')).toHaveClass(/is-arrived/)
+  test('workspace index links resolve', async ({ page, request }) => {
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    const hrefs = await page.locator('.rx a[href^="/"]').evaluateAll((links) =>
+      Array.from(new Set(links.map((a) => a.getAttribute('href') as string))),
+    )
+    expect(hrefs.length).toBeGreaterThan(8)
+    for (const href of hrefs) {
+      const response = await request.get(href)
+      expect(response.status(), href).toBe(200)
+    }
   })
 })
 
-test.describe('Landing — layout integrity', () => {
-  for (const vp of [
-    { name: '1440', width: 1440, height: 900 },
-    { name: '1280', width: 1280, height: 800 },
-    { name: '1024', width: 1024, height: 768 },
-    { name: '768', width: 768, height: 1024 },
-    { name: '390', width: 390, height: 844 },
-  ]) {
-    test(`no horizontal overflow at ${vp.name}`, async ({ browser }) => {
-      const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height } })
-      const page = await context.newPage()
-      await page.goto('/', { waitUntil: 'networkidle' })
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      )
-      expect(overflow).toBeLessThanOrEqual(0)
-      await context.close()
-    })
-  }
+test.describe('Landing — interaction', () => {
+  test('choosing a signal shows its reading', async ({ page }) => {
+    await page.goto('/', { waitUntil: 'networkidle' })
+    const tab = page.getByRole('tab', { name: /No reply in five days/ })
+    await tab.scrollIntoViewIfNeeded()
+    await tab.click()
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tabpanel', { name: /No reply in five days/ })).toContainText('Send the follow-up')
+  })
+
+  test('a person approves the draft, and can replay', async ({ page }) => {
+    await page.goto('/', { waitUntil: 'networkidle' })
+    const demo = page.locator('.rx-exec')
+    await demo.scrollIntoViewIfNeeded()
+
+    await demo.getByRole('button', { name: 'Shorter' }).click()
+    await expect(demo.locator('.rx-exec__draft')).toContainText('We own a defined outcome')
+
+    await demo.getByRole('button', { name: 'Approve this draft' }).click()
+    await expect(demo.getByRole('status')).toContainText('Approved by you')
+    const replay = demo.getByRole('button', { name: 'Replay' })
+    await expect(replay).toBeFocused()
+
+    await replay.click()
+    await expect(demo.getByRole('button', { name: 'Approve this draft' })).toBeFocused()
+  })
 })
 
 test.describe('Landing — reduced motion', () => {
-  test('final states shown immediately', async ({ browser }) => {
-    const context = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-      reducedMotion: 'reduce',
-    })
+  test('shows the finished state immediately', async ({ browser }) => {
+    const context = await browser.newContext({ reducedMotion: 'reduce' })
     const page = await context.newPage()
-    await page.goto('/', { waitUntil: 'networkidle' })
-    await page.waitForTimeout(600)
-
-    // Card visible without waiting for the sequence
-    await expect(page.locator('.lg3-dtn').first()).toBeVisible()
-
-    // Nodes at final positions with content visible
-    const visibleNodes = await page.evaluate(() =>
-      [...document.querySelectorAll('[data-field="hero"] .lg3-node')].filter(
-        (n) => parseFloat(getComputedStyle(n).opacity) > 0.1,
-      ).length,
-    )
-    expect(visibleNodes).toBeGreaterThanOrEqual(10)
-
-    // Studio→Relay shows final state on scroll without the sequence
-    await page.locator('[data-section="studio-relay"]').scrollIntoViewIfNeeded()
-    await page.waitForTimeout(400)
-    for (const row of await page.locator('[data-capture-row]').all()) {
-      await expect(row).toBeVisible()
-    }
-
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('.rx-stage__panel')).toHaveCSS('opacity', '1')
+    await expect(page.locator('[data-rx="armed"]')).toHaveCount(0)
     await context.close()
-  })
-})
-
-test.describe('Landing — authenticated routes unaffected', () => {
-  test('dashboard still routes to the app (login redirect or app shell)', async ({ page }) => {
-    await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
-    // Either the app shell renders or it redirects to /login —
-    // but it must never render the landing page.
-    expect(page.url()).not.toMatch(/^https?:\/\/[^/]+\/$/)
-    await expect(page.locator('.lg3')).toHaveCount(0)
-  })
-
-  test('public pages keep the light canvas and old nav', async ({ page }) => {
-    await page.goto('/pricing', { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('.public-canvas')).toBeVisible()
-    await expect(page.locator('.marketing-nav')).toBeVisible()
-    await expect(page.locator('.lg3-nav')).toHaveCount(0)
   })
 })

@@ -23,6 +23,21 @@ export function RelayStructuredData() {
     applicationCategory: "BusinessApplication",
     description: siteConfig.description,
     operatingSystem: "Web",
+    featureList: [
+      "Daily queue of prioritized next actions",
+      "One inbox for conversations across channels",
+      "Lead pipeline with evidence-backed fit scores",
+      "Prospect research against a published rubric",
+      "Job discovery, fit matching and proposal preparation",
+      "Voice-calibrated outreach drafts with human review before sending",
+      "Content creation with Studio",
+      "Team ownership, workload and oversight",
+    ],
+    audience: {
+      "@type": "BusinessAudience",
+      audienceType:
+        "Business development teams, agencies, founders, sales operations and client acquisition teams",
+    },
     offers: {
       "@type": "Offer",
       price: "0",
