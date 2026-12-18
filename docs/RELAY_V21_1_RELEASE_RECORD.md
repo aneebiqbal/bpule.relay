@@ -73,7 +73,21 @@ are ancestors of this branch.
   `upwork-competitor`, plus freshness cutoff/countdown assertions in
   `upwork-revenue-os`.
 
+## Remote certification
+
+`main` was pushed at `a520ec4cfa226fa2efb6eae135b739a5d736f9b7`; GitHub CI run
+`50335727057` on that exact SHA completed **success** (`lint-typecheck-build`
+green: lint, `tsc --noEmit`, `next build`). The adversarial RLS job is skipped
+without Supabase secrets, as designed.
+
 ## Owner action
 
-Push `mission/v211-workspaces`, certify the exact SHA in remote CI, then deploy
-through the authorized `Deploy Relay` workflow. Production remains `883f497d`.
+Deploy is owner-gated and unchanged. Dispatch `Deploy Relay` on
+`aneebiqbal/bpule.relay` with:
+
+- `release_sha = a520ec4cfa226fa2efb6eae135b739a5d736f9b7`
+- `confirm_production_release = I APPROVE`
+
+Then verify `/api/version` equals `a520ec4c`, `/login` returns 200, the
+Proposal Studio screening tab renders all three states, and the sidebar shows
+the assigned channels. Production currently runs `883f497d`.
