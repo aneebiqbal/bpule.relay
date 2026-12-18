@@ -14,6 +14,7 @@ import {
   requiresRequalification,
   overrideActive,
   submittedBeforeCutoff,
+  isPastRapidCutoff,
 } from '@/lib/upwork-os/freshness'
 import { canonicalJobIdentity, captureSourceHash, isDuplicateCapture } from '@/lib/upwork-os/identity'
 import { detectRole, matchOrgWide, evaluateEligibility, evaluateSuitability } from '@/lib/upwork-os/matching'
@@ -128,8 +129,15 @@ describe('freshness policy', () => {
     expect(submittedBeforeCutoff(cutoff, null, NOW, DEFAULT_FRESHNESS_POLICY)).toBe(false)
   })
 
-  it('requires requalification only for stale jobs without an override', () => {
+  it('blocks a provably stale job but never an undated one', () => {
     const stale = freshnessOf(iso(31), iso(31), NOW, DEFAULT_FRESHNESS_POLICY)
+    const undated = freshnessOf(null, iso(0), NOW, DEFAULT_FRESHNESS_POLICY)
+    expect(isPastRapidCutoff(stale, false)).toBe(true)
+    expect(isPastRapidCutoff(stale, true)).toBe(false) // an active override restores eligibility
+    expect(isPastRapidCutoff(undated, false)).toBe(false) // unknown is not claimed stale
+  })
+
+  it('requires requalification only for stale jobs without an override', () => {    const stale = freshnessOf(iso(31), iso(31), NOW, DEFAULT_FRESHNESS_POLICY)
     expect(requiresRequalification(stale, false)).toBe(true)
     expect(requiresRequalification(stale, true)).toBe(false)
     expect(isRapidEligible(stale, true)).toBe(true)

@@ -113,6 +113,16 @@ export function requiresRequalification(freshness: Freshness, overrideActive: bo
 }
 
 /**
+ * True when a job is provably past the rapid cutoff and may not take a new
+ * application without an override or an attested pre-cutoff submission.
+ * Unverified stays eligible: the source did not state a time, so Relay must
+ * not claim it is stale — but it is never labelled fresh either.
+ */
+export function isPastRapidCutoff(freshness: Freshness, overrideActive: boolean): boolean {
+  return freshness.state === 'stale' && !overrideActive
+}
+
+/**
  * True when an attested submission time proves the application went in before
  * the rapid cutoff. Logging late is allowed; claiming a time after the cutoff
  * (or in the future) is not.

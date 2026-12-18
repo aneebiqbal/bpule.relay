@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { createScoutStore } from '@/lib/store'
 import { getAuthContext } from '@/lib/auth/organization'
 import { loadOrgPolicy, activeOverride } from '@/lib/upwork-os/service'
-import { freshnessOf, isRapidEligible, submittedBeforeCutoff } from '@/lib/upwork-os/freshness'
+import { freshnessOf, isPastRapidCutoff, submittedBeforeCutoff, DEFAULT_FRESHNESS_POLICY } from '@/lib/upwork-os/freshness'
 import {
   filterAssignedProfilesByChannel,
   listAssignedProfiles,
@@ -131,10 +131,12 @@ export async function POST(
   // NEW applications. A rep who actually submitted before the cutoff may still
   // record it by attesting the real submission time — logging late is not the
   // same as applying late.
-  const policy = await loadOrgPolicy(store, authCtx.orgId)
+  // A policy-read failure must never silently disable the rapid gate, so it
+  // falls back to the strict default rather than skipping the check.
+  const policy = await loadOrgPolicy(store, authCtx.orgId).catch(() => DEFAULT_FRESHNESS_POLICY)
   const freshness = freshnessOf(job.postedAt, job.createdAt, new Date(), policy)
-  const override = await activeOverride(store, job.id)
-  if (!isRapidEligible(freshness, Boolean(override))) {
+  const override = await activeOverride(store, job.id).catch(() => null)
+  if (isPastRapidCutoff(freshness, Boolean(override))) {
     const attestedBeforeCutoff = submittedBeforeCutoff(
       typeof body.submittedAt === 'string' ? body.submittedAt : null,
       job.postedAt,
