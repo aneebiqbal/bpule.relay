@@ -15,6 +15,7 @@ import {
   Settings,
   ShieldCheck,
   Briefcase,
+  ChartLine,
   type LucideIcon,
 } from 'lucide-react'
 import { INBOX_PRIMARY_VIEWS, inboxViewHref } from '@/lib/navigation/inbox-nav'
@@ -25,6 +26,7 @@ export type RelayNavDomain =
   | 'sales'
   | 'jobs'
   | 'content'
+  | 'growth'
   | 'settings'
   | 'admin'
 
@@ -32,6 +34,8 @@ export interface RelayNavRoleFlags {
   isOwner: boolean
   isAdmin: boolean
   isManager: boolean
+  /** Growth marketing access without unrestricted admin rights. */
+  canGrowth: boolean
 }
 
 export interface RelaySecondaryItem {
@@ -197,6 +201,9 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       { id: 'revenue-intelligence', label: 'Revenue Intelligence', href: '/admin/revenue-intelligence', group: 'Intelligence' },
       { id: 'ai-operations', label: 'AI Operations', href: '/admin/ai-operations', group: 'Intelligence' },
       { id: 'admin-intelligence', label: 'Executive Brief', href: '/admin/intelligence', group: 'Intelligence' },
+      // Marketing analytics: visitors, sources, conversions, activation,
+      // retention and campaigns. Reached through the Growth domain, which a
+      // marketing specialist can hold without admin rights.
       { id: 'admin-knowledge', label: 'Knowledge', href: '/admin/knowledge', group: 'Intelligence' },
       // Engineering / quality tooling lives behind one secondary entry, never
       // beside the daily operating surfaces.
@@ -204,11 +211,26 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       { id: 'admin-deployments', label: 'Deployment', href: '/admin/deployments', group: 'System' },
     ],
   },
+  {
+    // Dedicated marketing workspace. Visible to anyone holding the growth
+    // capability, so a marketing specialist never needs admin rights.
+    id: 'growth',
+    label: 'Growth',
+    href: '/admin/growth-dashboard',
+    icon: ChartLine,
+    visible: (role) => role.canGrowth,
+    secondary: [
+      { id: 'growth-dashboard', label: 'Growth Dashboard', href: '/admin/growth-dashboard', group: 'Analytics' },
+      { id: 'growth-marketing', label: 'Marketing Ops', href: '/admin/marketing', group: 'Analytics' },
+      { id: 'seo', label: 'SEO Metadata', href: '/admin/seo', group: 'Analytics' },
+      { id: 'integrations', label: 'Integrations', href: '/admin/integrations', group: 'Analytics' },
+    ],
+  },
 ]
 
-/** Primary domains shown above the divider; Settings and Admin sit below it. */
+/** Primary domains shown above the divider; Settings, Admin and Growth sit below it. */
 export const PRIMARY_MAIN_IDS: RelayNavDomain[] = ['home', 'team', 'sales', 'jobs', 'content']
-export const PRIMARY_UTILITY_IDS: RelayNavDomain[] = ['settings', 'admin']
+export const PRIMARY_UTILITY_IDS: RelayNavDomain[] = ['settings', 'admin', 'growth']
 
 // ─── Domain resolution ──────────────────────────────────────────────────────
 
@@ -260,7 +282,18 @@ export function domainForPathname(pathname: string): RelayNavDomain | null {
   ) {
     return 'sales'
   }
-  if (pathname.startsWith('/admin') || pathname.startsWith('/facts') || pathname.startsWith('/workspace')) {
+  if (
+    pathname === '/admin/growth-dashboard' ||
+    pathname === '/admin/marketing' ||
+    pathname === '/admin/seo' ||
+    pathname === '/admin/integrations'
+  ) {
+    return 'growth'
+  }
+  // /workspace/[id] is a rep's assigned-channel workspace, not an Admin
+  // surface: the derived "My workspaces" rail owns its active state, so the
+  // domain resolver stays silent and never highlights Admin for a rep.
+  if (pathname.startsWith('/admin') || pathname.startsWith('/facts')) {
     return 'admin'
   }
   return null

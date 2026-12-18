@@ -1,3 +1,4 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import { RelayStructuredData } from "@/components/structured-data";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
@@ -7,7 +8,7 @@ const TITLE = `${siteConfig.name} — The operating system for business growth`;
 const DESCRIPTION =
   "Relay connects your profiles, people, channels and opportunities in one system for business development teams, agencies and founders. AI prepares. People make the move.";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   // Absolute: the root template would append the product name a second time.
   title: { absolute: TITLE },
   description: DESCRIPTION,
@@ -35,6 +36,10 @@ export const metadata: Metadata = {
     images: [canonicalUrl("/og")],
   },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/", baseMetadata);
+}
 
 export default function LandingPage() {
   return (

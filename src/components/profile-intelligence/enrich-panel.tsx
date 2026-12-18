@@ -51,9 +51,10 @@ function show(v: unknown): string {
   return typeof v === 'string' ? v : JSON.stringify(v)
 }
 
-export function EnrichPanel({ profileId, onApplied, onClose }: { profileId: string; onApplied: () => void; onClose: () => void }) {
+export function EnrichPanel({ profileId, onApplied, onClose, allowPaste = false }: { profileId: string; onApplied: () => void; onClose: () => void; allowPaste?: boolean }) {
   const [phase, setPhase] = useState<Phase>('pick')
   const [files, setFiles] = useState<File[]>([])
+  const [paste, setPaste] = useState('')
   const [run, setRun] = useState<RunState | null>(null)
   const [progress, setProgress] = useState<{ done: number; total: number }>({ done: 0, total: 0 })
   const [decisions, setDecisions] = useState<Record<string, Decision>>({})
@@ -191,6 +192,33 @@ export function EnrichPanel({ profileId, onApplied, onClose }: { profileId: stri
             <p className="mt-1 text-[11px] text-graphite">PDF, DOCX, TXT, Markdown, CSV, XLSX · up to {MAX_FILES} files</p>
             {files.length > 0 && <p className="mt-2 text-[12px] font-medium text-orange-ink">{files.length} file{files.length > 1 ? 's' : ''} selected</p>}
           </div>
+          {allowPaste && (
+            <div className="mt-3">
+              <label htmlFor={`enrich-paste-${profileId}`} className="text-[11px] font-medium text-graphite">
+                Or paste professional context
+              </label>
+              <textarea
+                id={`enrich-paste-${profileId}`}
+                value={paste}
+                onChange={(event) => setPaste(event.target.value)}
+                rows={4}
+                placeholder="Paste an updated CV, service descriptions or portfolio notes."
+                className="mt-1 w-full rounded-lg border border-line bg-bone px-3 py-2 text-[12px] text-ink outline-none placeholder:text-stone focus:border-orange/40"
+              />
+              <button
+                type="button"
+                disabled={paste.trim().length === 0 || files.length >= MAX_FILES}
+                onClick={() => {
+                  const file = new File([paste.trim()], `pasted-context-${Date.now()}.txt`, { type: 'text/plain' })
+                  setFiles((current) => [...current, file].slice(0, MAX_FILES))
+                  setPaste('')
+                }}
+                className="mt-2 rounded bg-bone-raised px-3 py-1.5 text-[12px] font-medium text-ink ring-1 ring-line transition-colors hover:bg-bone disabled:opacity-50"
+              >
+                Add pasted text as a source
+              </button>
+            </div>
+          )}
           {files.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <ul className="text-[11px] text-graphite">

@@ -1,14 +1,20 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Studio | ${siteConfig.name}`,
   description:
     "Relay Studio turns your team's expertise into consistent, authoritative content. Radar, interview, draft, approve.",
   alternates: { canonical: canonicalUrl("/docs/studio") },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/docs/studio", baseMetadata)
+}
+
 
 export default function StudioPage() {
   return (

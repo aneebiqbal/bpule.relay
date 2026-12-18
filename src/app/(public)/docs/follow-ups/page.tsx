@@ -1,14 +1,20 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Follow-ups & Replies | ${siteConfig.name}`,
   description:
     "Relay's follow-up rule: up to three follow-ups, five working days after each send with no reply, then never again.",
   alternates: { canonical: canonicalUrl("/docs/follow-ups") },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/docs/follow-ups", baseMetadata)
+}
+
 
 export default function FollowUpsPage() {
   return (

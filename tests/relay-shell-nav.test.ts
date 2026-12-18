@@ -17,10 +17,10 @@ import {
   type RelayNavRoleFlags,
 } from '@/lib/navigation/relay-shell-nav'
 
-const rep: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: false }
-const manager: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: true }
-const admin: RelayNavRoleFlags = { isOwner: false, isAdmin: true, isManager: true }
-const owner: RelayNavRoleFlags = { isOwner: true, isAdmin: true, isManager: true }
+const rep: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: false, canGrowth: false }
+const manager: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: true, canGrowth: false }
+const admin: RelayNavRoleFlags = { isOwner: false, isAdmin: true, isManager: true, canGrowth: true }
+const owner: RelayNavRoleFlags = { isOwner: true, isAdmin: true, isManager: true, canGrowth: true }
 
 const search = (query = '') => new URLSearchParams(query)
 
@@ -36,17 +36,19 @@ describe('V15_IA_FIVE_DOMAINS', () => {
       ['Studio', '/content'],
       ['Settings', '/settings'],
       ['Admin', '/admin/command'],
+      ['Growth', '/admin/growth-dashboard'],
     ])
   })
 
-  it('splits the five operating domains from the two utility domains', () => {
+  it('splits the five operating domains from the utility domains', () => {
     expect(PRIMARY_MAIN_IDS).toEqual(['home', 'team', 'sales', 'jobs', 'content'])
-    expect(PRIMARY_UTILITY_IDS).toEqual(['settings', 'admin'])
+    expect(PRIMARY_UTILITY_IDS).toEqual(['settings', 'admin', 'growth'])
   })
 
   it('keeps every secondary destination inside its own domain', () => {
+    const growth: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: false, canGrowth: true }
     const roleFor = (domain: RelayNavDomain): RelayNavRoleFlags =>
-      domain === 'team' ? manager : domain === 'admin' ? admin : rep
+      domain === 'team' ? manager : domain === 'admin' ? admin : domain === 'growth' ? growth : rep
     for (const domain of NAV_DOMAINS) {
       const role = roleFor(domain.id)
       for (const item of secondaryItems(domain.id, role)) {
@@ -303,6 +305,14 @@ describe('V3_NAV_ROLE_VISIBILITY', () => {
     expect(visibleDomains(owner).map((d) => d.id)).toContain('admin')
   })
 
+  it('growth access is independent of admin rights', () => {
+    const growthOnly: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: false, canGrowth: true }
+    const ids = visibleDomains(growthOnly).map((d) => d.id)
+    expect(ids).toContain('growth')
+    expect(ids).not.toContain('admin')
+    expect(visibleDomains(rep).map((d) => d.id)).not.toContain('growth')
+  })
+
   it('Team carries the consolidated operating surfaces', () => {
     const hrefs = secondaryItems('team', owner).map((i) => i.href)
     for (const href of ['/team', '/team/profiles', '/tasks', '/reports/sales', '/team/performance']) {
@@ -435,7 +445,7 @@ describe('V3_NAV_MOBILE', () => {
     }
 
     expect(moreSheetSections(manager).map((s) => s.id)).toEqual(['jobs', 'content', 'settings'])
-    expect(moreSheetSections(owner).map((s) => s.id)).toEqual(['jobs', 'content', 'settings', 'admin'])
+    expect(moreSheetSections(owner).map((s) => s.id)).toEqual(['jobs', 'content', 'settings', 'admin', 'growth'])
   })
 
   it('More sheet never lists a domain the role cannot open', () => {

@@ -1,14 +1,20 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `AI Policy | ${siteConfig.name}`,
   description:
     "How Relay uses AI: what data is sent to providers, how models are selected, and what we do not claim about AI capabilities.",
   alternates: { canonical: "/ai-policy" },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/ai-policy", baseMetadata)
+}
+
 
 export default function AIPolicyPage() {
   return (

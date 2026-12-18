@@ -8,12 +8,12 @@ import { createScoutStore } from "@/lib/store";
 import { getAuthProvider } from "@/lib/auth/provider";
 import { V4AppShell } from "@/components/v4/v4-app-shell";
 import { AppIdentifyWrapper } from "@/components/app-identify-wrapper";
-import { AnalyticsProvider } from "@/components/analytics-provider";
 import { ActiveIdentityProvider } from "@/components/workspace/active-identity-provider";
 import { ACTIVE_IDENTITY_COOKIE, isIdentityId, type WorkspaceIdentity } from "@/lib/workspace/active-identity";
 import { loadSidebarCounts, type SidebarCounts } from "@/lib/operations/sidebar-counts";
 import { loadOperatingPolicy } from "@/lib/org-clock/load";
 import { catalogChannelLabels, loadActivityCatalog } from "@/lib/execution/activity-catalog";
+import { workspaceNavItems, type WorkspaceNavItem } from "@/lib/navigation/workspace-nav";
 import { channelLabel } from "@/lib/profiles/channel";
 import { currentInstant, orgDate } from "@/lib/org-clock";
 import { BusinessDayRefresh } from "@/components/clock/business-day-refresh";
@@ -157,6 +157,7 @@ export default async function AppLayout({
     })(),
   ]);
   const revenueIdentities = identityData.identities;
+  const workspaceItems: WorkspaceNavItem[] = workspaceNavItems(revenueIdentities, channelLabels);
 
   const cookieStore = await cookies();
   const savedIdentityId = cookieStore.get(ACTIVE_IDENTITY_COOKIE)?.value ?? null;
@@ -175,7 +176,6 @@ export default async function AppLayout({
           })}`,
         }}
       />
-      <AnalyticsProvider />
       <BusinessDayRefresh
         timezone={policy.timezone}
         dailyResetTime={policy.dailyResetTime}
@@ -196,10 +196,12 @@ export default async function AppLayout({
             isOwner={authCtx?.isOwner ?? false}
             isAdmin={authCtx?.isAdmin ?? false}
             isManager={authCtx?.isManager ?? false}
+            canGrowth={authCtx?.capabilities.has('ACCESS_RELAY_GROWTH') ?? false}
             demo={isDemoMode()}
             todaySends={sendSummary.todaySends}
             dailyLimit={sendSummary.dailyLimit}
             sidebarCounts={sidebarCounts}
+            workspaces={workspaceItems}
           >
             <ChannelLabelRegistry labels={channelLabels}>{children}</ChannelLabelRegistry>
           </V4AppShell>

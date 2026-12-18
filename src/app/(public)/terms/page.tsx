@@ -1,13 +1,19 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Terms of Service | ${siteConfig.name}`,
   description: `${siteConfig.name}'s terms of service. By using our service you agree to these terms. You remain responsible for all messages sent and content published.`,
   alternates: { canonical: canonicalUrl("/terms") },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/terms", baseMetadata)
+}
+
 
 export default function TermsPage() {
   return (

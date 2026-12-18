@@ -17,7 +17,8 @@ import {
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import type { JobCard, JobFilters, JobsView, PreparedCard } from '@/lib/job-discovery/service'
+import type { JobCard, JobFilters, JobsView, PreparedCard, SourceHealthRow } from '@/lib/job-discovery/service'
+import { sourceHealth } from '@/lib/job-discovery/service'
 import { isSafeApplicationUrl } from '@/lib/job-discovery/url'
 import { SCORE_METRICS } from '@/lib/job-discovery/score-contract'
 
@@ -41,7 +42,7 @@ interface JobsWorkspaceProps {
   applications: Array<Record<string, unknown>>
   documents: Array<Record<string, unknown>>
   prepared: PreparedCard[]
-  sources: Array<Record<string, unknown>>
+  sources: SourceHealthRow[]
   isAdmin: boolean
   /** Last successful source sync; null when no source has completed a run. */
   lastSyncAt: string | null
@@ -794,7 +795,7 @@ function DocumentsView({ documents, profileId }: { documents: Array<Record<strin
   )
 }
 
-function SourcesView({ sources }: { sources: Array<Record<string, unknown>> }) {
+function SourcesView({ sources }: { sources: SourceHealthRow[] }) {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -825,8 +826,28 @@ function SourcesView({ sources }: { sources: Array<Record<string, unknown>> }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sourceIds: [id] }),
       })
-      const data = (await response.json()) as { ok: boolean; summaries?: Array<Record<string, unknown>> }
-      setNotice(data.ok ? `Refreshed ${data.summaries?.length ?? 0} source(s).` : 'Refresh skipped (worker busy).')
+      const data = (await response.json()) as {
+        ok?: boolean
+        sources?: number
+        found?: number
+        inserted?: number
+        updated?: number
+        expired?: number
+        failedSources?: number
+        errors?: string[]
+      }
+      if (!response.ok) {
+        // A 423 means nothing usable was checked: no enabled source, or every
+        // source failed. Say that plainly instead of "refreshed".
+        setNotice(data.sources === 0
+          ? 'No enabled sources to check. Add or enable a source first.'
+          : `Sync failed · ${data.failedSources ?? 0} of ${data.sources ?? 0} source(s) failed${data.errors?.[0] ? ` · ${data.errors[0]}` : ''}`)
+        return
+      }
+      setNotice(
+        `Checked ${data.sources ?? 0} source(s) · ${data.inserted ?? 0} new · ${data.updated ?? 0} updated · ${data.expired ?? 0} closed` +
+        `${data.failedSources ? ` · ${data.failedSources} failed` : ''}`,
+      )
     } catch {
       setNotice('Refresh failed.')
     } finally {
@@ -837,15 +858,35 @@ function SourcesView({ sources }: { sources: Array<Record<string, unknown>> }) {
   return (
     <div className="space-y-3">
       {notice && <p className="rounded-lg bg-bone px-3 py-2 text-xs text-graphite ring-1 ring-line">{notice}</p>}
+      <div className="flex flex-wrap gap-1.5" role="status" aria-label="Source sync summary">
+        {(() => {
+          const states = sources.map((row) => sourceHealth(row).state)
+          const count = (s: string) => states.filter((x) => x === s).length
+          const chips: Array<{ label: string; value: number; tone: string }> = [
+            { label: 'Synced', value: count('ok'), tone: 'bg-success/10 text-success ring-success/20' },
+            { label: 'Synced · 0 jobs', value: count('ok_empty'), tone: 'bg-bone text-graphite ring-line' },
+            { label: 'Partial failure', value: count('partial'), tone: 'bg-warning/10 text-warning ring-warning/20' },
+            { label: 'Failed', value: count('failed'), tone: 'bg-danger/10 text-danger ring-danger/20' },
+            { label: 'Never run', value: count('never_run'), tone: 'bg-bone text-graphite ring-line' },
+            { label: 'Disabled', value: count('disabled'), tone: 'bg-bone text-stone ring-line' },
+          ]
+          return chips.map((chip) => (
+            <span key={chip.label} className={`rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ${chip.tone}`}>
+              {chip.label} · {chip.value}
+            </span>
+          ))
+        })()}
+      </div>
       <div className="overflow-hidden rounded-2xl border border-line bg-bone-raised">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-line text-[11px] uppercase tracking-wide text-stone">
             <tr>
               <th className="px-4 py-3 font-medium">Source</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 font-medium">Jobs</th>
+              <th className="px-4 py-3 font-medium">Sync state</th>
               <th className="px-4 py-3 font-medium">Last run</th>
-              <th className="px-4 py-3 font-medium">Failures</th>
+              <th className="px-4 py-3 font-medium">Jobs</th>
+              <th className="px-4 py-3 font-medium">Last result</th>
+              <th className="px-4 py-3 font-medium">Next retry</th>
               <th className="px-4 py-3 font-medium">Actions</th>
             </tr>
           </thead>
@@ -853,11 +894,20 @@ function SourcesView({ sources }: { sources: Array<Record<string, unknown>> }) {
             {sources.map((row) => {
               const config = (row.config ?? {}) as Record<string, unknown>
               const isAts = String(row.kind) === 'ats'
+              const health = sourceHealth(row)
               return (
                 <tr key={String(row.id)} className="border-b border-line/60 align-top last:border-0">
                   <td className="px-4 py-3">
                     <p className="font-medium text-ink">{String(row.name)}</p>
                     <p className="text-xs text-stone">{String(row.kind)} · every {Math.round(Number(row.interval_secs) / 60)}m</p>
+                    <label className="mt-2 flex items-center gap-2 text-[11px] text-graphite">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(row.enabled)}
+                        onChange={(event) => updateSource(String(row.id), { enabled: event.target.checked })}
+                      />
+                      {row.enabled ? 'enabled' : 'disabled'}
+                    </label>
                     {isAts && (
                       <div className="mt-2 flex flex-col gap-1">
                         <input aria-label="board slug"
@@ -876,18 +926,49 @@ function SourcesView({ sources }: { sources: Array<Record<string, unknown>> }) {
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <label className="flex items-center gap-2 text-xs text-graphite">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(row.enabled)}
-                        onChange={(event) => updateSource(String(row.id), { enabled: event.target.checked })}
-                      />
-                      {row.enabled ? 'enabled' : 'disabled'}
-                    </label>
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ${
+                        health.state === 'failed'
+                          ? 'bg-danger/10 text-danger ring-danger/20'
+                          : health.state === 'partial'
+                            ? 'bg-warning/10 text-warning ring-warning/20'
+                            : health.state === 'ok_empty'
+                              ? 'bg-bone text-graphite ring-line'
+                              : health.state === 'never_run'
+                                ? 'bg-bone text-graphite ring-line'
+                                : health.state === 'disabled'
+                                  ? 'bg-bone text-stone ring-line'
+                                  : 'bg-success/10 text-success ring-success/20'
+                      }`}
+                    >
+                      {health.label}
+                    </span>
+                    <p className="mt-1 max-w-[16rem] text-[11px] leading-snug text-stone">{health.hint}</p>
                   </td>
-                  <td className="px-4 py-3 tabular-nums text-graphite">{Number(row.jobCount ?? 0)}</td>
-                  <td className="px-4 py-3 text-graphite"><RelativeTime value={String(row.last_run_at ?? '')} /></td>
-                  <td className="px-4 py-3 text-graphite">{Number(row.consecutive_failures ?? 0)}</td>
+                  <td className="px-4 py-3 text-graphite">
+                    <RelativeTime value={String(row.last_run_at ?? row.lastRunStartedAt ?? '')} />
+                    {row.last_error ? <p className="mt-0.5 max-w-[14rem] truncate text-[11px] text-danger" title={String(row.last_error)}>{String(row.last_error)}</p> : null}
+                  </td>
+                  <td className="px-4 py-3 tabular-nums text-graphite">
+                    {Number(row.jobCount ?? 0)}
+                    <p className="mt-0.5 text-[11px] text-stone">
+                      {Number(row.jobsInserted ?? 0)} new · {Number(row.jobsUpdated ?? 0)} upd · {Number(row.duplicateCount ?? 0)} dup · {Number(row.rejectedCount ?? 0)} rej · {Number(row.closedCount ?? 0)} closed
+                    </p>
+                  </td>
+                  <td className="px-4 py-3 text-graphite">
+                    {row.jobsFound != null ? (
+                      <span className="tabular-nums">{Number(row.jobsFound)} received</span>
+                    ) : (
+                      <span className="text-stone">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-graphite">
+                    {row.enabled && row.last_run_at ? (
+                      <RelativeTime value={new Date(Date.parse(String(row.last_run_at)) + Number(row.interval_secs) * 1000).toISOString()} />
+                    ) : (
+                      <span className="text-stone">—</span>
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1.5">
                       <Button

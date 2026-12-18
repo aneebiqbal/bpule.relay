@@ -19,8 +19,8 @@ import {
 import { buildGlobalCreateItems } from '@/lib/navigation/global-create-items'
 import { toRelayNotification } from '@/lib/notifications/model'
 
-const rep: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: false }
-const admin: RelayNavRoleFlags = { isOwner: false, isAdmin: true, isManager: true }
+const rep: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: false, canGrowth: false }
+const admin: RelayNavRoleFlags = { isOwner: false, isAdmin: true, isManager: true, canGrowth: true }
 
 describe('V13_OWNED_SURFACES_RESOLVE_TO_ONE_DOMAIN', () => {
   const cases: Array<[string, string]> = [

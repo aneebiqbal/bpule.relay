@@ -2,13 +2,15 @@
 
 import { use } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, ExternalLink } from 'lucide-react'
+import { ArrowLeft, ChevronRight, ExternalLink } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DailyJobs, jobsFromTargets } from '@/components/rep/daily-jobs'
 import { isOrgWorkingDay, type OperatingPolicy } from '@/lib/org-clock'
 import { normalizeExternalUrl } from '@/lib/profiles/display'
 import { ChannelLogo } from '@/components/ui/channel-logo'
 import { ChannelBadge } from '@/components/ui/channel-badge'
+import { V4Panel, V4PanelHeader } from '@/components/v4/primitives'
+import type { WorkspaceAction } from '@/lib/workspace/workspace-actions'
 
 interface TargetView {
   targetId: string
@@ -20,12 +22,44 @@ interface TargetView {
   status: string
 }
 
+function relativeTime(iso: string): string {
+  const then = Date.parse(iso)
+  if (Number.isNaN(then)) return '—'
+  const minutes = Math.max(0, Math.floor((Date.now() - then) / 60_000))
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  return days === 1 ? '1d ago' : `${days}d ago`
+}
+
+interface WorkspaceTaskView {
+  id: string
+  title: string
+  kind: string
+  status: string
+  priority: string
+  dueAt: string | null
+  href: string
+}
+
+interface WorkspaceActivityView {
+  id: string
+  at: string
+  event: string
+  category: string
+  result: string | null
+  href: string | null
+}
+
 interface WorkspaceDetailData {
   identity: {
     id: string
     identityName: string
     title: string | null
     channel: string
+    channelId?: string | null
     positioning: string | null
     skills: string[]
     expertise: string[]
@@ -43,6 +77,10 @@ interface WorkspaceDetailData {
     status: string
     createdAt: string
   }>
+  leadCounts: Record<string, number>
+  tasks: WorkspaceTaskView[]
+  activity: WorkspaceActivityView[]
+  actions: WorkspaceAction[]
   today: string
   policy: OperatingPolicy
 }
@@ -53,7 +91,7 @@ export function ResponsibilityWorkspaceDetail({
   dataPromise: Promise<WorkspaceDetailData>
 }) {
   const data = use(dataPromise)
-  const { identity, targets, leads, policy, today } = data
+  const { identity, targets, leads, leadCounts, tasks, activity, actions, policy, today } = data
 
   // The organization's configured working days, never a hard-coded weekend.
   const workingDay = isOrgWorkingDay(policy, today)
@@ -92,7 +130,7 @@ export function ResponsibilityWorkspaceDetail({
           <p className="flex flex-wrap items-center gap-1.5 text-[13px] text-graphite">
             <span>{identity.title || 'No title set'}</span>
             <span>·</span>
-            <ChannelBadge channel={identity.channel} />
+            <ChannelBadge channel={identity.channel} channelId={identity.channelId} />
           </p>
           <p className="mt-0.5 text-[11px] text-stone">Assigned to you</p>
           {profileUrl && (
@@ -108,12 +146,130 @@ export function ResponsibilityWorkspaceDetail({
         </div>
       </header>
 
+      <V4Panel>
+        <V4PanelHeader
+          eyebrow="Execute"
+          title="Work this channel"
+          hint={`${actions.length} action${actions.length === 1 ? '' : 's'} · each opens the surface that owns the work`}
+        />
+        <div className="grid gap-2.5 p-3 sm:grid-cols-2">
+          {actions.map((action) => (
+            <Link
+              key={action.id}
+              href={action.href}
+              className={`group flex items-start gap-3 rounded-xl px-3.5 py-3 ring-1 transition-colors active:scale-[0.99] ${
+                action.primary
+                  ? 'bg-ink text-bone ring-ink hover:bg-ink/90'
+                  : 'bg-bone-raised text-ink ring-line hover:bg-bone'
+              }`}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                  {action.label}
+                  <ChevronRight
+                    className="size-3.5 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5"
+                    aria-hidden
+                  />
+                </span>
+                <span className={`mt-0.5 block text-[11px] ${action.primary ? 'text-bone/70' : 'text-stone'}`}>
+                  {action.hint}
+                </span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      </V4Panel>
+
       <DailyJobs jobs={jobsFromTargets([{ targets }])} workingDay={workingDay} policy={policy} />
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <V4Panel>
+          <V4PanelHeader
+            eyebrow="Pending"
+            title="Your open tasks"
+            hint={tasks.length > 0 ? `${tasks.length} open` : 'Nothing assigned'}
+          />
+          {tasks.length === 0 ? (
+            <p className="px-4 py-4 text-[13px] text-graphite">
+              No open tasks on this channel. Use Record work or the execution actions above.
+            </p>
+          ) : (
+            <ul className="divide-y divide-line/70">
+              {tasks.slice(0, 8).map((task) => (
+                <li key={task.id}>
+                  <Link href={task.href} className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-bone-raised">
+                    <span className="min-w-0">
+                      <span className="block truncate text-[13px] text-ink">{task.title}</span>
+                      <span className="block text-[11px] text-stone">
+                        {task.kind}
+                        {task.dueAt ? ` · due ${relativeTime(task.dueAt)}` : ''}
+                      </span>
+                    </span>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ring-1 ${
+                        task.priority === 'CRITICAL' || task.priority === 'HIGH'
+                          ? 'bg-orange-faint text-orange-ink ring-orange/20'
+                          : 'bg-bone text-graphite ring-line'
+                      }`}
+                    >
+                      {task.priority}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </V4Panel>
+
+        <V4Panel>
+          <V4PanelHeader
+            eyebrow="History"
+            title="Activity"
+            hint={activity.length > 0 ? `Latest ${activity.length} events` : 'No recorded activity'}
+          />
+          {activity.length === 0 ? (
+            <p className="px-4 py-4 text-[13px] text-graphite">
+              No activity recorded on this channel yet. Sent messages, replies and outcomes appear here.
+            </p>
+          ) : (
+            <ul className="divide-y divide-line/70">
+              {activity.slice(0, 8).map((row) => {
+                const body = (
+                  <span className="min-w-0">
+                    <span className="block truncate text-[13px] text-ink">{row.event}</span>
+                    <span className="block truncate text-[11px] text-stone">
+                      {row.result ?? row.category} · {relativeTime(row.at)}
+                    </span>
+                  </span>
+                )
+                return (
+                  <li key={row.id} className="px-4 py-2.5">
+                    {row.href ? (
+                      <Link href={row.href} className="block hover:bg-bone-raised">
+                        {body}
+                      </Link>
+                    ) : (
+                      body
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </V4Panel>
+      </div>
 
       <section className="overflow-hidden rounded-lg border border-line bg-bone-raised">
         <div className="px-4 py-3">
           <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-stone">People to work</p>
-          <p className="mt-1 text-[13px] text-graphite">Reply first, then follow up, then send.</p>
+          <p className="mt-1 text-[13px] text-graphite">
+            Reply first, then follow up, then send.
+            {leads.length > 0 && (
+              <span className="ml-1 text-stone">
+                · {leadCounts.replied ?? 0} replied · {leadCounts.followed_up ?? 0} followed up · {leadCounts.new ?? 0} new
+              </span>
+            )}
+          </p>
         </div>
         {orderedLeads.length === 0 ? (
           <p className="border-t border-line px-4 py-4 text-[13px] text-graphite">No open people on this profile. Pull more.</p>

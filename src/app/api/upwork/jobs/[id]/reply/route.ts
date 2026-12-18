@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getCurrentUser } from '@/lib/auth/current'
 import { getAuthContext } from '@/lib/auth/organization'
 import { getKnowledgeVersionBlock } from '@/lib/knowledge/service'
+import { resolveScreeningQuestions } from '@/lib/upwork/screening-state'
 import { createScoutStore } from '@/lib/store'
 import { generate } from '@/lib/ai/runtime'
 import { simpleHash } from '@/lib/ai/cache'
@@ -145,7 +146,7 @@ export async function POST(
       requiredSkills: job.requiredSkills ?? [],
       budget,
       timeline: job.duration ?? job.weeklyHours ?? null,
-      screeningQuestions: job.screeningQuestions ?? [],
+      screeningQuestions: resolveScreeningQuestions(job.screeningQuestionsState, job.screeningQuestions).asked,
       tags: job.tags ?? [],
     },
     conversation: {

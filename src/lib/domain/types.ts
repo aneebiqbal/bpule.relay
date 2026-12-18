@@ -210,6 +210,12 @@ export interface Outcome {
 
 export type UpworkJobVerdict = 'apply' | 'apply_if_connects' | 'skip'
 
+/**
+ * `unknown` is not "none": the source never showed the application form, so
+ * Relay must neither invent questions nor promise that none exist.
+ */
+export type ScreeningQuestionsState = 'known_absent' | 'known_present' | 'unknown'
+
 export interface UpworkJob {
   id: string
   organizationId: string
@@ -238,6 +244,7 @@ export interface UpworkJob {
   rawInput: string | null
   tags: string[]
   screeningQuestions: string[]
+  screeningQuestionsState?: ScreeningQuestionsState
   applicationRequirements: string[]
   engagementType: string | null
   weeklyHours: string | null

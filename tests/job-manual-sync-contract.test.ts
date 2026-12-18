@@ -17,7 +17,7 @@ describe('summarizeSyncRun', () => {
         { status: 'ok', found: 3, inserted: 1, updated: 2, expired: 0 },
       ],
     })
-    expect(summary).toMatchObject({ ok: true, locked: false, sources: 2, found: 15, inserted: 6, updated: 8, expired: 1, failedSources: 0 })
+    expect(summary).toMatchObject({ ok: true, locked: false, sources: 2, found: 15, inserted: 6, updated: 8, expired: 1, failedSources: 0, sourcesSucceeded: 2 })
     expect(summary.errors).toEqual([])
   })
 
@@ -31,7 +31,21 @@ describe('summarizeSyncRun', () => {
     })
     expect(summary.ok).toBe(true) // the worker completed; the source did not
     expect(summary.failedSources).toBe(1)
+    expect(summary.sourcesSucceeded).toBe(1)
     expect(summary.errors).toEqual(['timeout'])
+  })
+
+  it('counts zero succeeded sources, so an all-failed run is never a clean sync', () => {
+    const summary = summarizeSyncRun({
+      ok: true,
+      summaries: [
+        { status: 'failed', found: 0, inserted: 0, updated: 0, expired: 0, error: 'ENOTFOUND' },
+        { status: 'failed', found: 0, inserted: 0, updated: 0, expired: 0, error: 'timeout' },
+      ],
+    })
+    expect(summary.sources).toBe(2)
+    expect(summary.sourcesSucceeded).toBe(0)
+    expect(summary.failedSources).toBe(2)
   })
 
   it('marks a lock collision as not-ok', () => {

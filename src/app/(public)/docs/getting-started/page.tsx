@@ -1,14 +1,20 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Getting Started | ${siteConfig.name}`,
   description:
     "Create your Relay account, configure your organization, and invite your first team members.",
   alternates: { canonical: canonicalUrl("/docs/getting-started") },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/docs/getting-started", baseMetadata)
+}
+
 
 export default function GettingStartedPage() {
   return (

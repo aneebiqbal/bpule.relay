@@ -4,7 +4,14 @@ import { PostWorkspace } from '@/components/post-workspace'
 import { redirect } from 'next/navigation'
 import { generateVisualConcept } from '@/lib/writing/visual'
 
+import type { Metadata } from 'next'
+
 export const dynamic = 'force-dynamic'
+
+export const metadata: Metadata = {
+  title: 'Draft - Relay',
+  robots: { index: false, follow: false },
+}
 
 export default async function DraftWorkspacePage({
   params,

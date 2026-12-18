@@ -1,14 +1,20 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Outreach | ${siteConfig.name}`,
   description:
     "How Relay drafts outreach in each rep's voice, grounded in real proof, with human review before every send.",
   alternates: { canonical: canonicalUrl("/docs/outreach") },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/docs/outreach", baseMetadata)
+}
+
 
 export default function OutreachPage() {
   return (

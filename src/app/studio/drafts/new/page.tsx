@@ -3,8 +3,15 @@ import { getCurrentUser } from '@/lib/auth/current'
 import { redirect } from 'next/navigation'
 import { draftSourceFromIdea } from '@/lib/content/ideas-v3'
 
+import type { Metadata } from 'next'
+
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
+
+export const metadata: Metadata = {
+  title: 'New draft - Relay',
+  robots: { index: false, follow: false },
+}
 
 function isToday(iso: string, now: Date): boolean {
   const t = Date.parse(iso)

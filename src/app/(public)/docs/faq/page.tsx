@@ -1,14 +1,21 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
+import { FaqStructuredData } from "@/components/seo/faq-structured-data";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `FAQ | ${siteConfig.name}`,
   description:
     "Frequently asked questions about Relay: how it works, data privacy, AI usage, and getting started.",
   alternates: { canonical: canonicalUrl("/docs/faq") },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/docs/faq", baseMetadata)
+}
+
 
 const FAQ = [
   {
@@ -63,7 +70,9 @@ const FAQ = [
 
 export default function FAQPage() {
   return (
-    <div className="space-y-10">
+    <>
+      <FaqStructuredData faqs={FAQ} />
+      <div className="space-y-10">
       <div>
         <h1 className="text-display text-3xl text-ink sm:text-4xl">FAQ</h1>
         <p className="mt-4 text-[16px] leading-relaxed text-graphite">
@@ -94,6 +103,7 @@ export default function FAQPage() {
           for the full product walkthrough.
         </p>
       </section>
-    </div>
+      </div>
+    </>
   );
 }

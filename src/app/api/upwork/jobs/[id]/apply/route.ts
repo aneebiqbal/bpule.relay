@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
-import { isActionableJob } from '@/lib/research/freshness'
 import { createScoutStore } from '@/lib/store'
 import { getAuthContext } from '@/lib/auth/organization'
+import { loadOrgPolicy, activeOverride } from '@/lib/upwork-os/service'
+import { freshnessOf, isPastRapidCutoff, submittedBeforeCutoff, DEFAULT_FRESHNESS_POLICY } from '@/lib/upwork-os/freshness'
 import {
   filterAssignedProfilesByChannel,
   listAssignedProfiles,
@@ -126,19 +127,30 @@ export async function POST(
   if (job.status === 'ARCHIVED' || job.status === 'WON' || job.status === 'LOST') {
     return NextResponse.json({ error: 'This job is closed and cannot be applied to.' }, { status: 400 })
   }
-  // ENH-04: a job older than the actionable window is historical, not a live
-  // opportunity. Undated jobs stay eligible rather than being guessed stale.
-  const postedHours = (job.jobFacts as { posted?: { hoursAgo?: number | null } } | null)?.posted?.hoursAgo ?? null
-  const jobAgeDays = postedHours !== null
-    ? Math.floor(postedHours / 24)
-    : job.postedAt
-      ? Math.floor((Date.now() - Date.parse(job.postedAt)) / 86_400_000)
-      : null
-  if (!isActionableJob({ ageDays: jobAgeDays, status: job.status })) {
-    return NextResponse.json(
-      { error: `This job was posted ${jobAgeDays}d ago, beyond the actionable window — Relay does not recommend spending a Connect here.` },
-      { status: 400 },
+  // Rapid cutoff: a job past the organization's rapid window is historical for
+  // NEW applications. A rep who actually submitted before the cutoff may still
+  // record it by attesting the real submission time — logging late is not the
+  // same as applying late.
+  // A policy-read failure must never silently disable the rapid gate, so it
+  // falls back to the strict default rather than skipping the check.
+  const policy = await loadOrgPolicy(store, authCtx.orgId).catch(() => DEFAULT_FRESHNESS_POLICY)
+  const freshness = freshnessOf(job.postedAt, job.createdAt, new Date(), policy)
+  const override = await activeOverride(store, job.id).catch(() => null)
+  if (isPastRapidCutoff(freshness, Boolean(override))) {
+    const attestedBeforeCutoff = submittedBeforeCutoff(
+      typeof body.submittedAt === 'string' ? body.submittedAt : null,
+      job.postedAt,
+      new Date(),
+      policy,
     )
+    if (!attestedBeforeCutoff) {
+      return NextResponse.json(
+        {
+          error: `This job was posted ${freshness.ageMinutes ?? 'an unknown number of'} minutes ago, past the ${policy.priorityMinutes}-minute rapid window. Record it only with the actual submission time if it was submitted before the cutoff.`,
+        },
+        { status: 400 },
+      )
+    }
   }
 
   // The applied proposal must carry the sender the rep selected. A client-

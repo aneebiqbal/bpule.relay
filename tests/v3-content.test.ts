@@ -34,8 +34,8 @@ import {
   FIXTURE_TRENDS,
 } from './fixtures/v3-content-fixtures'
 
-const rep: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: false }
-const admin: RelayNavRoleFlags = { isOwner: false, isAdmin: true, isManager: false }
+const rep: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: false, canGrowth: false }
+const admin: RelayNavRoleFlags = { isOwner: false, isAdmin: true, isManager: false, canGrowth: false }
 
 function trendItem(over: Partial<TrendItem> & Pick<TrendItem, 'id' | 'title'>): TrendItem {
   return {

@@ -226,6 +226,12 @@ export async function listJobs(db: DbClient, orgId: string, options: ListJobsOpt
     // History is profile-scoped (a person's applications and saved jobs).
     return { jobs: [], hasMore: false }
   }
+  if (options.view === 'for-you' && !profileId) {
+    // For You recommends *for a person*. Without a profile the left join would
+    // emit every feed job with a NULL score, which reads as "0% match" rather
+    // than "not evaluated", so the view stays empty until one is chosen.
+    return { jobs: [], hasMore: false }
+  }
 
   const feedView = options.view === 'latest' || options.view === 'verified-remote' || options.view === 'for-you' || options.view === 'shortlist'
   // For You and a profile-scoped Ready Today are driven by the stored match, not
@@ -774,11 +780,73 @@ export interface SourceHealthRow {
   enabled: boolean
   interval_secs: number
   cursor: string | null
+  config?: Record<string, unknown>
   last_run_at: string | null
   last_ok_at: string | null
   last_error: string | null
   consecutive_failures: number
   jobCount: number
+  /** Jobs in a duplicate group from this source. */
+  duplicateCount?: number
+  /** Jobs the quality screen quarantined (suspected scam / duplicate). */
+  rejectedCount?: number
+  /** Jobs whose posting is closed or expired. */
+  closedCount?: number
+  /** Latest ingestion run status; null when the source never ran. */
+  lastRunStatus?: 'running' | 'ok' | 'partial' | 'failed' | null
+  jobsFound?: number
+  jobsInserted?: number
+  jobsUpdated?: number
+  jobsExpired?: number
+  lastRunError?: string | null
+  lastRunStartedAt?: string | null
+}
+
+export type SourceHealthState =
+  | 'disabled'
+  | 'never_run'
+  | 'ok'
+  | 'ok_empty'
+  | 'partial'
+  | 'failed'
+
+export interface SourceHealth {
+  state: SourceHealthState
+  label: string
+  hint: string
+}
+
+/**
+ * The one honest label for a source's latest sync. These states are deliberately
+ * not collapsible: a clean sync that found nothing, a partial provider failure,
+ * an all-failed run and a source that has never run are different facts.
+ */
+export function sourceHealth(row: SourceHealthRow): SourceHealth {
+  if (!row.enabled) return { state: 'disabled', label: 'Disabled', hint: 'Not polled until re-enabled.' }
+  if (!row.last_run_at && !row.lastRunStartedAt) {
+    return { state: 'never_run', label: 'Never run', hint: 'No sync attempt yet.' }
+  }
+  if (row.lastRunStatus === 'failed') {
+    return {
+      state: 'failed',
+      label: 'Last sync failed',
+      hint: row.lastRunError ?? row.last_error ?? 'The last attempt did not complete.',
+    }
+  }
+  if (row.lastRunStatus === 'partial') {
+    return { state: 'partial', label: 'Partial failure', hint: row.lastRunError ?? 'Some records could not be read.' }
+  }
+  if (row.lastRunStatus === 'running') {
+    return { state: 'ok', label: 'Syncing', hint: 'A run is in progress.' }
+  }
+  if (row.jobsFound === 0) {
+    return { state: 'ok_empty', label: 'Synced · 0 jobs', hint: 'The source was read successfully and returned nothing new.' }
+  }
+  return {
+    state: 'ok',
+    label: 'Synced',
+    hint: `${row.jobsInserted ?? 0} new · ${row.jobsUpdated ?? 0} updated · ${row.jobsExpired ?? 0} closed`,
+  }
 }
 
 export interface JobsFeedStatus {
@@ -812,8 +880,26 @@ export async function getJobsFeedStatus(db: DbClient): Promise<JobsFeedStatus> {
 
 export async function listSources(db: DbClient): Promise<SourceHealthRow[]> {
   const result = await db.raw!<SourceHealthRow[]>(
-    `select s.*, (select count(*) from jobs j where j.source_id = s.id) as "jobCount"
-     from job_sources s order by s.id`,
+    `select s.*,
+        (select count(*) from jobs j where j.source_id = s.id) as "jobCount",
+        (select count(*) from jobs j where j.source_id = s.id and j.duplicate_group_id is not null) as "duplicateCount",
+        (select count(*) from jobs j where j.source_id = s.id
+           and j.quality_classification in ('suspected_scam','suspected_duplicate')) as "rejectedCount",
+        (select count(*) from jobs j where j.source_id = s.id
+           and j.verification_status in ('closed','expired')) as "closedCount",
+        r.status as "lastRunStatus",
+        r.jobs_found as "jobsFound",
+        r.jobs_inserted as "jobsInserted",
+        r.jobs_updated as "jobsUpdated",
+        r.jobs_expired as "jobsExpired",
+        r.error as "lastRunError",
+        r.started_at as "lastRunStartedAt"
+       from job_sources s
+       left join lateral (
+         select status, jobs_found, jobs_inserted, jobs_updated, jobs_expired, error, started_at
+         from ingestion_runs where source_id = s.id order by started_at desc limit 1
+       ) r on true
+       order by s.id`,
     [],
   )
   if (result.error) throw new Error(result.error.message)

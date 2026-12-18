@@ -4,7 +4,7 @@ import { cn } from 'cn'
 import type { RepAction } from '@/lib/upwork-os/types'
 import type { UpworkJob } from '@/lib/domain/types'
 
-export function FreshnessBadge({ freshness }: { freshness: { state: string; reason: string; ageMinutes: number | null } }) {
+export function FreshnessBadge({ freshness }: { freshness: { state: string; reason: string; ageMinutes: number | null; minutesRemaining?: number | null } }) {
   const map: Record<string, { cls: string; icon: typeof CheckCircle2; label: string }> = {
     fresh: { cls: 'bg-ops-success/10 text-ops-success ring-ops-success/20', icon: CheckCircle2, label: 'Fresh' },
     priority: { cls: 'bg-ops-warning/10 text-ops-warning ring-ops-warning/20', icon: Clock3, label: 'Priority review' },
@@ -13,11 +13,15 @@ export function FreshnessBadge({ freshness }: { freshness: { state: string; reas
   }
   const item = map[freshness.state] ?? map.unverified
   const Icon = item.icon
+  const remaining = freshness.minutesRemaining
   return (
     <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1', item.cls)} title={freshness.reason}>
       <Icon className="size-3.5" aria-hidden />
       {item.label}
       {freshness.ageMinutes != null ? <span className="tabular-nums opacity-70">{freshness.ageMinutes}m</span> : null}
+      {remaining != null && remaining > 0 ? (
+        <span className="tabular-nums opacity-70">· closes in {remaining}m</span>
+      ) : null}
     </span>
   )
 }
@@ -148,8 +152,9 @@ export function ActionQueueList({ actions }: { actions: RepAction[] }) {
   )
 }
 
-export function OpportunityCard({ job, freshness, best }: { job: UpworkJob; freshness: { state: string; reason: string; ageMinutes: number | null } | null; best: CandidateDisplay | null }) {
+export function OpportunityCard({ job, freshness, best }: { job: UpworkJob; freshness: { state: string; reason: string; ageMinutes: number | null; minutesRemaining?: number | null } | null; best: CandidateDisplay | null }) {
   const score = job.canonicalScore ?? (job.score != null ? Math.round(job.score * 10) : null)
+  const preparation = preparationLabel(job.status)
   return (
     <Link
       href={`/upwork/${job.id}`}
@@ -161,6 +166,11 @@ export function OpportunityCard({ job, freshness, best }: { job: UpworkJob; fres
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {freshness ? <FreshnessBadge freshness={freshness} /> : null}
+        {preparation ? (
+          <span className="rounded-full bg-ops-surface-2 px-2.5 py-1 text-[11px] font-medium text-ops-graphite ring-1 ring-ops-line">
+            {preparation}
+          </span>
+        ) : null}
         {payLabel(job) ? <span className="text-[11px] text-ops-graphite">{payLabel(job)}</span> : null}
         {job.requiredSkills.slice(0, 3).map((skill) => (
           <span key={skill} className="rounded-full bg-ops-surface-2 px-2 py-0.5 text-[10px] text-ops-graphite ring-1 ring-ops-line">{skill}</span>
@@ -203,8 +213,31 @@ export function EmptyState({ title, body, action }: { title: string; body?: stri
   )
 }
 
-export function payLabel(job: { budgetMin: number | null; budgetMax: number | null; hourlyRateMin: number | null; hourlyRateMax: number | null }): string | null {
-  if (job.hourlyRateMin && job.hourlyRateMax) {
+/** The canonical lifecycle status as a human preparation state. */
+export function preparationLabel(status: string | null | undefined): string | null {
+  switch (status) {
+    case 'DRAFT_READY':
+      return 'Prepared'
+    case 'APPLIED':
+      return 'Applied'
+    case 'CLIENT_REPLIED':
+      return 'Client replied'
+    case 'INTERVIEW':
+      return 'Interview'
+    case 'WON':
+      return 'Won'
+    case 'LOST':
+      return 'Lost'
+    case 'ARCHIVED':
+      return 'Archived'
+    case 'SAVED':
+      return 'Saved'
+    default:
+      return null
+  }
+}
+
+export function payLabel(job: { budgetMin: number | null; budgetMax: number | null; hourlyRateMin: number | null; hourlyRateMax: number | null }): string | null {  if (job.hourlyRateMin && job.hourlyRateMax) {
     return job.hourlyRateMin === job.hourlyRateMax ? `$${job.hourlyRateMin}/hr` : `$${job.hourlyRateMin}–$${job.hourlyRateMax}/hr`
   }
   if (job.budgetMin && job.budgetMax) {

@@ -1,13 +1,19 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Privacy Policy | ${siteConfig.name}`,
   description: `How ${siteConfig.name} collects, uses, and protects your data. We never sell your data. Tenant isolation is enforced at the database level.`,
   alternates: { canonical: canonicalUrl("/privacy") },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/privacy", baseMetadata)
+}
+
 
 export default function PrivacyPage() {
   return (

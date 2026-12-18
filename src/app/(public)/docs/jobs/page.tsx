@@ -1,14 +1,20 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Jobs & Proposals | ${siteConfig.name}`,
   description:
     "How Relay handles Upwork jobs: browse, import, qualify, and draft proposals.",
   alternates: { canonical: canonicalUrl("/docs/jobs") },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/docs/jobs", baseMetadata)
+}
+
 
 export default function JobsPage() {
   return (
