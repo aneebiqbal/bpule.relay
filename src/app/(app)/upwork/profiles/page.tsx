@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createScoutStore } from '@/lib/store'
 import { getAuthContext } from '@/lib/auth/organization'
-import { loadSenderProfiles } from '@/lib/relay/routing-context'
+import { loadOrgUpworkSenders } from '@/lib/upwork-os/api-context'
 import { listDossiers } from '@/lib/upwork-os/service'
 import { OsNav, OsPageHeader } from '@/components/upwork-os/os-nav'
 import { EmptyState, ScoreBar } from '@/components/upwork-os/display'
@@ -14,7 +14,7 @@ export default async function ProfilesPage() {
   const store = await createScoutStore()
   const auth = await getAuthContext()
   if (!auth) redirect('/login')
-  const senders = (await loadSenderProfiles(store.getSupabaseClient(), auth.orgId, auth.repId, null)).filter((s) => !s.platform || s.platform === 'upwork')
+  const senders = await loadOrgUpworkSenders(store, auth)
   const dossiers = await listDossiers(store, auth.orgId)
   const dossierByProfile = new Map(dossiers.map((d) => [d.profile_id, d]))
 

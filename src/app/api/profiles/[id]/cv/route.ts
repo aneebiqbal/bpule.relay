@@ -4,6 +4,7 @@ import { getAuthContext, can } from '@/lib/auth/organization'
 import { safeErrorResponse } from '@/lib/errors'
 import { createServiceSupabase } from '@/lib/supabase/service'
 import { createPostgresStorage } from '@/lib/storage/postgres-storage'
+import { bumpProfileRevision } from '@/lib/profiles/revision'
 
 const MAX_BYTES = 5 * 1024 * 1024
 const ALLOWED: Record<string, string> = {
@@ -186,6 +187,16 @@ export async function POST(
         headline: profile.headline,
         cvPath: path,
       })
+
+  // A replacement document changes the dossier. Record the before/after path,
+  // invalidate the derived context and cached matches, and flag the dossier for
+  // re-approval so an approved Upwork dossier cannot silently describe an older
+  // CV.
+  await bumpProfileRevision(createServiceSupabase(), profile.organizationId ?? '', profile.id, {
+    eventType: 'profile_cv_replaced',
+    actorId: authCtx.repId,
+    metadata: { previousCvPath: profile.cvPath ?? null, nextCvPath: path },
+  }).catch((err) => console.warn('[profiles/[id]/cv] failed to bump profile revision:', err))
 
   return NextResponse.json({ profile: updated, signedUrl: objectUrl(id, admin) })
 }

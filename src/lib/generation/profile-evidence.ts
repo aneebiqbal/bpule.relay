@@ -17,18 +17,48 @@ import type {
 
 const LIMIT = 50
 
+/**
+ * The approved AI context only while it still describes the current dossier.
+ * A missing context, a revision mismatch, or a profile edit after generation
+ * makes it stale. Discovery, matching and proposals read this instead of the
+ * raw `profiles.ai_context` column, so a stale synthesis can never be presented
+ * as current.
+ */
+export function approvedAiContext(profile: {
+  ai_context?: unknown
+  revision?: number | null
+  ai_context_revision?: number | null
+  ai_context_generated_at?: string | null
+  updated_at?: string | null
+} | null | undefined): Record<string, unknown> | null {
+  if (!profile) return null
+  const context = profile.ai_context
+  if (!context || typeof context !== 'object' || Array.isArray(context)) return null
+  if (Object.keys(context as Record<string, unknown>).length === 0) return null
+  const revision = Number(profile.revision ?? 1)
+  const generatedRevision = profile.ai_context_revision == null ? null : Number(profile.ai_context_revision)
+  if (generatedRevision != null && generatedRevision !== revision) return null
+  const generatedAt = profile.ai_context_generated_at ? Date.parse(profile.ai_context_generated_at) : null
+  const updatedAt = profile.updated_at ? Date.parse(profile.updated_at) : null
+  if (generatedAt != null && updatedAt != null && updatedAt > generatedAt) return null
+  return context as Record<string, unknown>
+}
+
 export async function loadProfileEvidence(
   client: DbClient,
   profileId: string,
 ): Promise<ProfileEvidence> {
-  const [proofCards, proofItems, portfolioProjects, experience, reviews, claims] = await Promise.all([
+  const [proofCards, proofItems, portfolioProjects, experience, reviews, claims, profileRow] = await Promise.all([
     client.from('proof_cards').select('*').eq('profile_id', profileId).limit(LIMIT),
     client.from('proof_items').select('*').eq('profile_id', profileId).limit(LIMIT),
     client.from('portfolio_projects').select('*').eq('profile_id', profileId).limit(LIMIT),
     client.from('profile_experience').select('*').eq('profile_id', profileId).limit(LIMIT),
     client.from('profile_reviews').select('*').eq('profile_id', profileId).limit(LIMIT),
     client.from('profile_claims').select('*').eq('profile_id', profileId).limit(LIMIT),
+    client.from('profiles').select('ai_context, positioning, positioning_by_channel, revision, ai_context_revision, ai_context_generated_at, updated_at')
+      .eq('id', profileId).maybeSingle(),
   ])
+
 
   return {
     proofCards: (proofCards.data ?? []).map(
@@ -105,5 +135,8 @@ export async function loadProfileEvidence(
         userRejected: Boolean(row.user_rejected),
       }),
     ),
+    aiContext: approvedAiContext(profileRow.data as Record<string, unknown> | null),
+    positioning: (profileRow.data?.positioning as string | null) ?? null,
+    positioningByChannel: (profileRow.data?.positioning_by_channel as Record<string, unknown> | null) ?? null,
   }
 }

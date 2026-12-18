@@ -107,7 +107,7 @@ const JSONB_COLUMNS = new Set([
   'profile_merge_log.target_snapshot_before', 'profile_opportunity_matches.matching_capabilities', 'profile_opportunity_matches.missing_capabilities', 'profile_opportunity_matches.relevant_proof',
   'profile_reviews.relevant_skills', 'profile_sources.detected_people', 'profile_sources.extraction_result', 'profiles.ai_context',
   'profiles.audience_client_fit', 'profiles.communication_style', 'profiles.differentiators', 'profiles.industries',
-  'profiles.languages', 'profiles.preferred_engagement_types', 'profiles.primary_skills', 'profiles.secondary_skills',
+  'profiles.languages', 'profiles.positioning_by_channel', 'profiles.preferred_engagement_types', 'profiles.primary_skills', 'profiles.secondary_skills',
   'profiles.service_capabilities', 'profiles.specialties', 'profiles.technologies', 'relay_events.metadata',
   'relay_events.payload', 'relay_growth_drafts.post_plan', 'relay_growth_experiments.results', 'relay_reconciliation_v51_applications_backup.risks',
   'relay_reconciliation_v51_applications_backup.screening_answers', 'relay_reconciliation_v51_events_backup.metadata', 'relay_reconciliation_v51_jobs_backup.extracted_fields', 'relay_reconciliation_v51_jobs_backup.job_facts',

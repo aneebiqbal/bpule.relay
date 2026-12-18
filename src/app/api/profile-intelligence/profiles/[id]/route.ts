@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getAuthContext } from '@/lib/auth/organization'
 import { safeErrorResponse } from '@/lib/errors'
 import { recordHumanEdits } from '@/lib/profile-intelligence/enrichment-service'
+import { bumpProfileRevision } from '@/lib/profiles/revision'
 import { effectiveReadiness, liveCounts, profileDisplayName, profileDisplayRole } from '@/lib/profile-intelligence/legacy-display'
 import { canViewProfile, profileAccess } from '@/lib/profile-intelligence/access'
 
@@ -211,6 +212,13 @@ export async function PATCH(
   // Manual edits are HUMAN_VERIFIED: future imports can never override them.
   await recordHumanEdits(client, { orgId: authCtx.orgId, profileId: id, repId: authCtx.repId, before, after: updates })
     .catch((err) => console.warn('[profile-intelligence] failed to record human-verified claims:', err))
+  // A manual edit is material: invalidate the derived context and every cached
+  // match computed from the previous revision.
+  await bumpProfileRevision(client, authCtx.orgId, id, {
+    eventType: 'profile_manual_edit',
+    actorId: authCtx.repId,
+    metadata: { fields: Object.keys(updates).filter((field) => field !== 'updated_at') },
+  }).catch((err) => console.warn('[profile-intelligence] failed to bump profile revision:', err))
 
   return NextResponse.json({ profile: data })
 }

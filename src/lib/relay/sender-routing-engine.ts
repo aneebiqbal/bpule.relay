@@ -21,6 +21,8 @@ export interface SenderProfile {
   platform: string | null
   skills: string[]
   industries: string[]
+  /** Approved dossier positioning for the channel, when one is installed. */
+  positioning?: Record<string, unknown> | null
   proof: SenderProof[]
   holders: Array<{ repId: string; name: string }>
   accessibleToRep: boolean

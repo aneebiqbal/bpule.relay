@@ -102,6 +102,36 @@ export async function loadSenderProfiles(
     loadSenderCandidates(client, orgId, repId, eligibleProfileIds),
     computeHistoricalOutcomes(client, orgId).catch(() => new Map()),
   ])
+  // Approved Upwork dossiers are the canonical professional positioning for
+  // the channel. A draft is never allowed to override them. The read is
+  // best-effort: a caller with a narrow mock/scope still gets the base sender.
+  let dossierRows: Array<Record<string, unknown>> = []
+  try {
+    const { data } = await client
+      .from('upwork_os_profile_dossiers')
+      .select('profile_id, title, skills, positioning')
+      .eq('organization_id', orgId)
+      .eq('review_status', 'approved')
+      .is('superseded_at', null)
+      .limit(500)
+    dossierRows = (data ?? []) as Array<Record<string, unknown>>
+  } catch {
+    dossierRows = []
+  }
+  const dossierByProfile = new Map<string, { title: string | null; skills: string[]; positioning: Record<string, unknown> | null }>()
+  for (const row of dossierRows) {
+    const profileId = row.profile_id as string | null
+    if (!profileId) continue
+    const skills = Array.isArray(row.skills) ? row.skills.filter((skill): skill is string => typeof skill === 'string') : []
+    const positioning = row.positioning && typeof row.positioning === 'object'
+      ? row.positioning as Record<string, unknown>
+      : null
+    // First approved dossier wins deterministically; a later row for the same
+    // profile is a data error, not a silent overwrite.
+    if (!dossierByProfile.has(profileId)) {
+      dossierByProfile.set(profileId, { title: (row.title as string | null) ?? null, skills, positioning })
+    }
+  }
   const { data: industryRows } = await client
     .from('profiles')
     .select('id, person_id, industries')
@@ -116,11 +146,20 @@ export async function loadSenderProfiles(
     for (const industry of (row.industries ?? []).filter((x): x is string => typeof x === 'string')) set.add(industry)
     industriesByPerson.set(personId, set)
   }
-  return candidates.map((c) => ({
-    ...c,
-    industries: [...(industriesByPerson.get(c.personId) ?? new Set<string>())],
-    historicalOutcomes: toRoutingFormat(historicalMap.get(c.id)),
-  }))}
+  return candidates.map((c) => {
+    const dossier = dossierByProfile.get(c.id)
+    const skills = dossier && dossier.skills.length > 0
+      ? [...new Set([...dossier.skills, ...c.skills])]
+      : c.skills
+    return {
+      ...c,
+      role: dossier?.title ?? c.role,
+      skills,
+      positioning: dossier?.positioning ?? null,
+      industries: [...(industriesByPerson.get(c.personId) ?? new Set<string>())],
+      historicalOutcomes: toRoutingFormat(historicalMap.get(c.id)),
+    }
+  })}
 
 /** Rank the org's senders for a stored lead. The one call every surface makes. */
 export function routeLead(lead: RoutingLeadLike, packet: V3LeadDecisionPacket | null, senders: SenderProfile[], platform: string | null = null): RoutingResult {

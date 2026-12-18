@@ -43,6 +43,9 @@ async function clean() {
   await db.query(`delete from daily_accountability where organization_id = $1`, [ORG])
   await db.query(`delete from daily_plan_allocations where organization_id = $1`, [ORG])
   await db.query(`delete from daily_target_plans where organization_id = $1`, [ORG])
+  // Marketplace preparations reference reps with ON DELETE RESTRICT so the
+  // approval/apply audit chain survives; remove them before the reps.
+  await db.query(`delete from marketplace_preparations where organization_id = $1`, [ORG])
   await db.query(`delete from schedule_overrides where organization_id = $1`, [ORG])
   // Identities reference their channel with `on delete set null`; remove them
   // before the channel so the unique person/channel key never sees two rows

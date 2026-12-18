@@ -321,6 +321,21 @@ export function buildProposal(
     for (const person of people) {
       const facts = person.facts
 
+      // Conflicting CV detection: the person matches by name, but their stated
+      // role or employer contradicts the approved dossier. The import still
+      // classifies each field by authority, but a human sees the conflict
+      // before approving anything.
+      const approvedRole = norm(profile.current_role ?? profile.headline)
+      const approvedCompany = norm(profile.company)
+      const incomingRole = norm(facts.currentRole)
+      const incomingCompany = norm(facts.company)
+      if (approvedRole && incomingRole && jaccard(approvedRole, incomingRole) < 0.2) {
+        warnings.push(`${ex.filename}: the source describes "${facts.currentRole}", which conflicts with the approved role.`)
+      }
+      if (approvedCompany && incomingCompany && jaccard(approvedCompany, incomingCompany) < 0.2) {
+        warnings.push(`${ex.filename}: the source names "${facts.company}", which conflicts with the approved company.`)
+      }
+
       // Scalars
       for (const def of SCALAR_FIELDS) {
         let incoming = facts[def.key] as unknown

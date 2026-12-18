@@ -451,12 +451,24 @@ export function matchOrgWide(input: OrgMatchInput, now: Date = new Date()): OrgM
     }
   })
 
+  const knowledgeable = candidates.filter((c) => c.eligible && (c.evidence.length > 0 || c.confidence > 0.5))
+  const comparisonReady = knowledgeable.length >= 2
+  // A single knowledgeable candidate is an unbounded score against missing
+  // competitors: it can read as a flat 100% and auto-apply. Cap it and require
+  // human review instead of presenting the number as a meaningful comparison.
+  if (!comparisonReady) {
+    for (const candidate of candidates) {
+      if (!candidate.eligible) continue
+      candidate.suitability = Math.min(candidate.suitability, 85)
+      if (candidate.recommendation === 'apply') candidate.recommendation = 'consider'
+    }
+  }
+
   const ranked = [...candidates].sort((a, b) => {
     if (a.eligible !== b.eligible) return a.eligible ? -1 : 1
     return b.suitability - a.suitability || b.confidence - a.confidence
   })
 
-  const knowledgeable = ranked.filter((c) => c.eligible && (c.evidence.length > 0 || c.confidence > 0.5))
   const best = ranked.find((c) => c.recommendation === 'apply') ?? ranked.find((c) => c.recommendation === 'consider') ?? null
   const bestReason = best
     ? best.recommendation === 'apply'
@@ -469,7 +481,7 @@ export function matchOrgWide(input: OrgMatchInput, now: Date = new Date()): OrgM
     candidates: ranked,
     bestProfileId: best?.recommendation === 'apply' ? best.profileId : null,
     bestReason,
-    comparisonReady: knowledgeable.length >= 2,
+    comparisonReady,
     generatedAt: now.toISOString(),
   }
 }

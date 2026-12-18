@@ -29,6 +29,7 @@ import {
 import type { SourceExtractor } from './enrichment-extract'
 import { sanitizeFilename } from './parse-document'
 import { resolveIdentity } from './identity-resolution'
+import { bumpProfileRevision } from '@/lib/profiles/revision'
 
 export const ENRICH_MAX_FILES = 20
 export const ENRICH_MAX_BYTES = 20 * 1024 * 1024
@@ -301,6 +302,14 @@ export async function applyEnrichmentRun(
 
   const after = await loadProfileState(client, args.orgId, run.profile_id)
   if (!after || after.profile.id !== idBefore) throw new EnrichmentError('INVARIANT VIOLATION: profile id changed.', 500)
+  // The import changed the dossier: invalidate the derived context and every
+  // cached match from the previous revision. A fresh context (below) is stamped
+  // with the new revision so it is immediately current.
+  const revision = await bumpProfileRevision(client, args.orgId, run.profile_id, {
+    eventType: 'profile_enrichment_applied',
+    actorId: args.actorRepId,
+    metadata: { runId: run.id },
+  })
   const derived: Record<string, unknown> = {}
   const recomputed: string[] = ['source_count', 'proof_count']
   const readiness = computeReadiness(after.profile, after.profile.source_count ?? 0)
@@ -309,7 +318,12 @@ export async function applyEnrichmentRun(
   if (plan.audit.derived_to_recompute.includes('ai_context') && args.synthesize) {
     try {
       const ctx = await args.synthesize(after.profile, after, args.orgId)
-      if (ctx) { derived.ai_context = ctx; recomputed.push('ai_context') }
+      if (ctx) {
+        derived.ai_context = ctx
+        derived.ai_context_generated_at = new Date().toISOString()
+        derived.ai_context_revision = revision
+        recomputed.push('ai_context')
+      }
     } catch (err) {
       console.warn('[profile-enrichment] ai_context synthesis failed (profile facts already saved):', err instanceof Error ? err.message : err)
     }

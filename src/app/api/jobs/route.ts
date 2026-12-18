@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createScoutStore } from '@/lib/store'
 import { getAuthContext } from '@/lib/auth/organization'
-import { listJobs, type JobsView, type JobFilters } from '@/lib/job-discovery/service'
+import { listJobs, ensureJobMatches, type JobsView, type JobFilters } from '@/lib/job-discovery/service'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,6 +41,10 @@ export async function GET(request: Request) {
     verificationStatus: url.searchParams.get('verificationStatus') ?? undefined,
     matchCategory: url.searchParams.get('matchCategory') ?? undefined,
     sort: (url.searchParams.get('sort') as JobFilters['sort']) ?? undefined,
+  }
+
+  if ((view === 'for-you' || view === 'shortlist') && profileId) {
+    await ensureJobMatches(store.getSupabaseClient(), auth.orgId, profileId)
   }
 
   const result = await listJobs(store.getSupabaseClient(), auth.orgId, { view, profileId, search, filters, limit, offset })

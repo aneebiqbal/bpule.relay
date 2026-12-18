@@ -8,6 +8,7 @@ import { resolveIdentity } from '@/lib/profile-intelligence/identity-resolution'
 import { mergeSkillLists } from '@/lib/profile-intelligence/skill-normalization'
 import type { ExtractedFacts, ExtractedProject, ExtractedProof } from '@/lib/domain/types'
 import { profileAccess } from '@/lib/profile-intelligence/access'
+import { bumpProfileRevision } from '@/lib/profiles/revision'
 import {
   STUCK_AFTER_MS,
   TERMINAL_EXTRACTION,
@@ -432,7 +433,7 @@ function profilePlatform(facts: ExtractedFacts): 'linkedin' | 'upwork' {
   return /upwork\.com|\bupwork\b/i.test(text) && !/linkedin\.com|\blinkedin\b/i.test(text) ? 'upwork' : 'linkedin'
 }
 
-async function mergeIntoProfile(client: Db, profileId: string, facts: ExtractedFacts, projects: ExtractedProject[], proofs: ExtractedProof[], orgId: string): Promise<boolean> {
+async function mergeIntoProfile(client: Db, profileId: string, facts: ExtractedFacts, projects: ExtractedProject[], proofs: ExtractedProof[], orgId: string, actorRepId: string): Promise<boolean> {
   const { data: existing } = await client
     .from('profiles')
     .select('*')
@@ -463,6 +464,11 @@ async function mergeIntoProfile(client: Db, profileId: string, facts: ExtractedF
   if (error) return false
   await saveProjects(client, profileId, projects, orgId)
   await saveProofs(client, profileId, proofs, orgId)
+  await bumpProfileRevision(client, orgId, profileId, {
+    eventType: 'profile_import_merged',
+    actorId: actorRepId,
+    metadata: { sourceCount: updates.source_count },
+  }).catch(() => null)
   return true
 }
 
@@ -562,7 +568,7 @@ async function applyExtractionToProfiles(
 
     let profileId: string | null = null
     if (resolution.resolution === 'match_existing' && resolution.matchedProfileId) {
-      if (await mergeIntoProfile(client, resolution.matchedProfileId, facts, projects, proofs, orgId)) {
+      if (await mergeIntoProfile(client, resolution.matchedProfileId, facts, projects, proofs, orgId, repId)) {
         profileId = resolution.matchedProfileId
         merged++
       } else {

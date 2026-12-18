@@ -18,6 +18,7 @@ import {
   optimizationFieldsForChannel,
   type OptimizationItemRow,
   type OptimizationStatus,
+  type OptimizationVersionRow,
 } from '@/lib/operations/profile-optimization'
 
 interface IdentityRow {
@@ -55,6 +56,23 @@ export function ProfileOptimizationAdmin() {
   const [busy, setBusy] = useState(false)
   const [editorOpen, setEditorOpen] = useState(false)
   const [statusFilter, setStatusFilter] = useState<string>('')
+  const [historyFor, setHistoryFor] = useState<string | null>(null)
+  const [history, setHistory] = useState<OptimizationVersionRow[] | null>(null)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+
+  async function openHistory(id: string) {
+    setHistoryFor(id)
+    setHistory(null)
+    setHistoryError(null)
+    try {
+      const response = await fetch(`/api/profile-optimization/${id}`, { cache: 'no-store' })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error || 'Failed to load history')
+      setHistory(data.versions ?? [])
+    } catch (err) {
+      setHistoryError(err instanceof Error ? err.message : 'Failed to load history')
+    }
+  }
 
   const load = useCallback(async () => {
     setError(null)
@@ -191,6 +209,7 @@ export function ProfileOptimizationAdmin() {
                     Mark applied
                   </Button>
                 )}
+                <Button size="xs" variant="ghost" disabled={busy} onClick={() => void openHistory(item.id)}>History</Button>
               </div>
             </div>
           </V4Panel>
@@ -210,6 +229,27 @@ export function ProfileOptimizationAdmin() {
             await load()
           }}
         />
+      )}
+
+      {historyFor && (
+        <Dialog open onClose={() => setHistoryFor(null)} title="Optimization history" description="Append-only: every content or state change is preserved.">
+          <div className="space-y-2">
+            {historyError && <p className="text-[12px] text-status-danger">{historyError}</p>}
+            {!history && !historyError && <p className="text-[12px] text-stone">Loading…</p>}
+            {history && history.length === 0 && <p className="text-[12px] text-stone">No versions recorded.</p>}
+            {history && history.map((version) => (
+              <div key={version.id} className="rounded-lg border border-line bg-bone px-3 py-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[12px] font-medium text-ink">v{version.version} · {version.field_label}</p>
+                  <span className="text-[10px] uppercase tracking-wide text-stone">{version.status.replaceAll('_', ' ')}</span>
+                </div>
+                {version.proposed_value && <p className="mt-1 text-[12px] text-graphite">Proposed: {version.proposed_value}</p>}
+                {version.rejection_reason && <p className="mt-1 text-[12px] text-status-danger">Requested: {version.rejection_reason}</p>}
+                <p className="mt-1 text-[10px] text-stone">{new Date(version.created_at).toLocaleString()}</p>
+              </div>
+            ))}
+          </div>
+        </Dialog>
       )}
     </div>
   )
@@ -260,7 +300,7 @@ function AssignmentEditor({
     try {
       await onSave({
         profileId: effectiveProfileId,
-        identityId: identityId || undefined,
+        revenueIdentityId: identityId || undefined,
         channelId: effectiveChannelId || undefined,
         fieldKey,
         currentValue: currentValue.trim() || undefined,

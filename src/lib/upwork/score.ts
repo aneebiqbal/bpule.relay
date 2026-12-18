@@ -290,9 +290,11 @@ export function scoreUpworkJob(input: UpworkScoreInput): UpworkJobScore {
  * senders everywhere.
  *
  * `eligibleProfileIds` is the authoritative candidate set when supplied (the
- * acting rep's assigned Upwork profiles). Ranking by `profiles.platform` alone
- * dropped a profile that had an assigned Upwork identity but a `linkedin`
- * platform column, so the match list disagreed with the selector.
+ * acting rep's assigned Upwork profiles). The `profiles.platform` column is not
+ * an eligibility authority: it defaults to `linkedin` on import and has
+ * disagreed with the assignment that actually makes a profile executable on
+ * Upwork. Callers must pass the canonical executable set; when none is
+ * supplied the ranking does not guess from the platform column.
  */
 export function matchProfilesToJob(
   facts: UpworkJobFacts,
@@ -304,16 +306,15 @@ export function matchProfilesToJob(
   const industries = detectIndustries(facts.descriptionText)
   const candidates = eligibleProfileIds
     ? senders.filter((sender) => eligibleProfileIds.has(sender.id))
-    : senders.filter((sender) => !sender.platform || sender.platform === 'upwork')
+    : senders
   return rankSendersForLead({
     capabilities: facts.skills,
     industries,
     buyerRequestProbability: 0.9,
     fitLevel: facts.skills.length ? 'STRONG' : 'MEDIUM',
     rawTerms: [...new Set([...facts.skills, ...industries, ...title])],
-    // With an explicit eligible set the assignment is the authority; the
-    // profile's platform column is not (it defaults to linkedin on import).
-    platform: eligibleProfileIds ? null : 'upwork',
+    // The assignment is the authority; the platform column never filters.
+    platform: null,
   }, candidates, currentSenderId)
 }
 

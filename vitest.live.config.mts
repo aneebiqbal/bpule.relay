@@ -39,6 +39,8 @@ export const LIVE_TEST_FILES = [
   'tests/work-setup-allocations-live.test.ts',
   'tests/work-templates-live.test.ts',
   'tests/profile-optimization-live.test.ts',
+  'tests/profile-revision-live.test.ts',
+  'tests/job-match-recommendation-live.test.ts',
   'tests/marketplace-live.test.ts',
   'tests/bulk-edit-fail-closed-live.test.ts',
   'tests/admin-rep-journey-live.test.ts',

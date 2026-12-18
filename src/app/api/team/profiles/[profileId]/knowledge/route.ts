@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthContext, can } from '@/lib/auth/organization'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { recordHumanEdits } from '@/lib/profile-intelligence/enrichment-service'
+import { bumpProfileRevision } from '@/lib/profiles/revision'
 
 export const dynamic = 'force-dynamic'
 
@@ -205,6 +206,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pro
     for (const [index, operation] of operations.entries()) {
       await apply(operation, index)
     }
+    // Every accepted operation can change the dossier. One revision bump
+    // invalidates the derived context and cached matches for the whole request.
+    await bumpProfileRevision(client, ctx.orgId, id, {
+      eventType: 'profile_knowledge_update',
+      actorId: ctx.repId,
+      metadata: { operations: audit.length },
+    })
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Knowledge update failed.' }, { status: 400 })
   }

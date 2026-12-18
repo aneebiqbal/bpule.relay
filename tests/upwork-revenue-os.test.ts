@@ -172,7 +172,7 @@ describe('organization-wide matching', () => {
     expect(report.bestReason).toMatch(/no profile/i)
   })
 
-  it('recognizes a real leadership candidate and keeps the job score independent', () => {
+  it('recognizes a real leadership candidate but never auto-applies a single candidate', () => {
     const cto = sender({
       id: 'cto',
       name: 'Former CTO',
@@ -181,12 +181,28 @@ describe('organization-wide matching', () => {
       industries: ['healthcare', 'saas'],
       proof: [{ text: 'Owned the architecture and led the engineering team through a healthcare SaaS launch.', tags: ['architecture', 'leadership'], strong: true, verified: true }],
     })
-    const report = matchOrgWide({ job: job(), facts, profiles: [cto] })
-    expect(report.candidates[0].suitability).toBeGreaterThanOrEqual(70)
-    expect(report.candidates[0].recommendation).toBe('apply')
-    expect(report.bestProfileId).toBe('cto')
+    const alone = matchOrgWide({ job: job(), facts, profiles: [cto] })
+    expect(alone.comparisonReady).toBe(false)
+    expect(alone.candidates[0].suitability).toBeLessThanOrEqual(85)
+    expect(alone.candidates[0].recommendation).not.toBe('apply')
+    expect(alone.bestProfileId).toBeNull()
+
+    // A second knowledgeable candidate makes the comparison meaningful, so the
+    // strongest evidenced profile can be recommended for application.
+    const other = sender({
+      id: 'other',
+      name: 'Platform Lead',
+      role: 'Platform Lead',
+      skills: ['aws', 'devops', 'architecture'],
+      industries: ['saas'],
+      proof: [{ text: 'Led platform architecture on a B2B SaaS product.', tags: ['architecture'], strong: true, verified: true }],
+    })
+    const paired = matchOrgWide({ job: job(), facts, profiles: [cto, other] })
+    expect(paired.comparisonReady).toBe(true)
+    expect(paired.candidates[0].profileId).toBe('cto')
+    expect(paired.bestProfileId).toBe('cto')
     // Attractiveness is the canonical job score, identical for every candidate.
-    expect(report.candidates[0].attractiveness).toBe(job().canonicalScore ?? job().score! * 10)
+    expect(paired.candidates[0].attractiveness).toBe(job().canonicalScore ?? job().score! * 10)
   })
 
   it('blocks a total stack mismatch at the eligibility stage', () => {

@@ -16,7 +16,7 @@ import { extractJobRequirements } from './requirements'
 import { tokenizeSkill } from '@/lib/jobs/rank-jobs'
 import type { DiscoveryJob } from './types'
 
-export const MATCH_SCORE_VERSION = 3
+export const MATCH_SCORE_VERSION = 4
 
 export interface MatchProfile {
   profileId: string
@@ -24,6 +24,8 @@ export interface MatchProfile {
   location?: string | null
   timezone?: string | null
   preferredEngagementTypes?: string[]
+  revision?: number | null
+  yearsExperience?: number | null
   evidence: ProfileEvidence
 }
 
@@ -81,11 +83,18 @@ function toJob(job: DiscoveryJob, skillsOverride?: string[]): Job {
 
 function buildCv(profile: MatchProfile): CvProfile {
   const evidence = profile.evidence
+  const ai = evidence.aiContext ?? null
+  const asStringArray = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : []
   const skills = [
     ...evidence.proofCards.flatMap((card) => card.tags),
     ...evidence.proofCards.map((card) => card.capability),
     ...evidence.portfolioProjects.flatMap((project) => project.technologies ?? []),
     ...evidence.experience.map((experience) => experience.role).filter((role): role is string => Boolean(role)),
+    // Approved AI context is part of the current dossier. A stale context is
+    // null (see approvedAiContext), so it can never silently contribute.
+    ...asStringArray(ai?.capabilities),
+    ...asStringArray(ai?.technologies),
   ]
   const primaryRole = profile.headline?.trim() || evidence.proofCards[0]?.capability || 'Professional'
   return {
@@ -96,6 +105,25 @@ function buildCv(profile: MatchProfile): CvProfile {
     location: profile.location ?? undefined,
     country: countryFromLocation(profile.location) ?? undefined,
   }
+}
+
+/**
+ * Capability tokens that carry approved evidence only: verified or strong proof
+ * cards, plus recorded role history. Self-declared feed tags and unverified
+ * claims are deliberately excluded from the mandatory gate.
+ */
+function approvedCapabilityTokens(evidence: ProfileEvidence): Set<string> {
+  const tokens = new Set<string>()
+  for (const card of evidence.proofCards) {
+    if (!card.verified && card.strength !== 'strong') continue
+    for (const token of tokenizeSkill(card.capability)) tokens.add(token)
+    for (const tag of card.tags ?? []) for (const token of tokenizeSkill(tag)) tokens.add(token)
+  }
+  for (const role of evidence.experience) {
+    if (!role.role) continue
+    for (const token of tokenizeSkill(role.role)) tokens.add(token)
+  }
+  return tokens
 }
 
 function parseEligibility(value: unknown): JobEligibility | null {
@@ -123,6 +151,46 @@ export function computeJobMatch(job: DiscoveryJob, profile: MatchProfile, verifi
     .slice(0, 4)
     .map((card) => ({ id: card.id, title: card.capability, claim: card.safeClaim }))
 
+  // Mandatory requirement gates. A high heuristic score cannot promote a role
+  // whose required skills, seniority or experience are not supported by
+  // approved evidence. This is what keeps an irrelevant engineering role away
+  // from a digital-growth specialist: no approved overlap means no
+  // recommendation, whatever the raw feed tags say.
+  const approvedTokens = approvedCapabilityTokens(profile.evidence)
+  const gateReasons: string[] = []
+  let gateCap: number | null = null
+  const requiredForGate = requirements.requiredSkills
+  const approvedHits = requiredForGate.filter((skill) =>
+    tokenizeSkill(skill).some((token) => approvedTokens.has(token)),
+  )
+  if (requiredForGate.length > 0 && approvedHits.length === 0) {
+    gateCap = 45
+    gateReasons.push(`No required skill is supported by approved evidence (${requiredForGate.slice(0, 3).join(', ')}).`)
+  } else if (requiredForGate.length > 0 && approvedHits.length / requiredForGate.length < 0.25) {
+    gateCap = 55
+    gateReasons.push(`Only ${approvedHits.length} of ${requiredForGate.length} required skills are supported by approved evidence.`)
+  }
+
+  const SENIORITY_GATE_RANK: Record<string, number> = {
+    intern: 0, internship: 0, junior: 1, 'entry-level': 1, mid: 2, 'mid-level': 2, intermediate: 2,
+    senior: 3, 'senior-level': 3, lead: 4, staff: 4, manager: 4, principal: 5, architect: 5,
+    head: 5, executive: 6,
+  }
+  const jobSeniorityRank = requirements.seniority ? SENIORITY_GATE_RANK[requirements.seniority.toLowerCase()] ?? null : null
+  const cvSeniorityRank = cv.seniority ? SENIORITY_GATE_RANK[cv.seniority.toLowerCase()] ?? null : null
+  if (jobSeniorityRank != null && cvSeniorityRank != null && jobSeniorityRank > cvSeniorityRank + 2) {
+    gateCap = Math.min(gateCap ?? 100, 55)
+    gateReasons.push('The posting is significantly more senior than the approved experience.')
+  }
+  if (
+    requirements.yearsExperience.min != null
+    && profile.yearsExperience != null
+    && requirements.yearsExperience.min > profile.yearsExperience + 2
+  ) {
+    gateCap = Math.min(gateCap ?? 100, 60)
+    gateReasons.push('The posting requires more years of experience than the approved record.')
+  }
+
   let score = base.score
   let category: ComputedMatch['category']
   const reasons: string[] = []
@@ -147,6 +215,14 @@ export function computeJobMatch(job: DiscoveryJob, profile: MatchProfile, verifi
     category = 'possible'
   } else {
     category = 'stretch'
+  }
+
+  if (gateCap != null) {
+    score = Math.min(score, gateCap)
+    if (category !== 'not_eligible') {
+      category = gateCap <= 45 ? 'requires_verification' : 'stretch'
+    }
+    reasons.push(...gateReasons)
   }
 
   if (category !== 'not_eligible' && verdict.reasons.length > 0 && verdict.eligible) {

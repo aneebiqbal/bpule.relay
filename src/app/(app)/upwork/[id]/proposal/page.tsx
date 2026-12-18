@@ -22,8 +22,17 @@ export default async function ProposalStudioPage({ params }: { params: Promise<{
   const assigned = await listAssignedProfiles()
   const upworkAssigned = filterAssignedProfilesByChannel(assigned, 'upwork')
   const profileOptions = upworkAssigned.map((row) => ({ profileId: row.profile.id, name: assignedProfileName(row) }))
-
-  const allSenders = await matchJobOrgWide(store, job, await import('@/lib/relay/routing-context').then((m) => m.loadSenderProfiles(store.getSupabaseClient(), auth.orgId, auth.repId, null)))
+  // The candidate set must be the same executable Upwork scope the selector
+  // offers. Passing the whole org let a non-Upwork / unassigned profile win the
+  // ranking and become the preselected sender.
+  const eligibleProfileIds = new Set(upworkAssigned.map((row) => row.profile.id))
+  const allSenders = await matchJobOrgWide(
+    store,
+    job,
+    await import('@/lib/relay/routing-context').then((m) =>
+      m.loadSenderProfiles(store.getSupabaseClient(), auth.orgId, auth.repId, eligibleProfileIds),
+    ),
+  )
   const policy = await loadOrgPolicy(store, auth.orgId)
   const freshness = await freshnessForJob(store, job, policy)
 

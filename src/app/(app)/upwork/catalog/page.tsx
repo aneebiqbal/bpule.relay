@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createScoutStore } from '@/lib/store'
 import { getAuthContext } from '@/lib/auth/organization'
-import { loadSenderProfiles } from '@/lib/relay/routing-context'
+import { loadOrgUpworkSenders } from '@/lib/upwork-os/api-context'
 import { loadDemand, listCatalogProjects } from '@/lib/upwork-os/service'
 import { recommendCatalogProjects, type CatalogProfileInput } from '@/lib/upwork-os/catalog'
 import { OsNav, OsPageHeader } from '@/components/upwork-os/os-nav'
@@ -14,8 +14,7 @@ export default async function CatalogPage() {
   const auth = await getAuthContext()
   if (!auth) redirect('/login')
 
-  const senders = (await loadSenderProfiles(store.getSupabaseClient(), auth.orgId, auth.repId, null))
-    .filter((sender) => !sender.platform || sender.platform === 'upwork')
+  const senders = await loadOrgUpworkSenders(store, auth)
   const [demand, saved] = await Promise.all([
     loadDemand(store, auth.orgId, 30),
     listCatalogProjects(store, auth.orgId),

@@ -4,6 +4,11 @@
  *   RELAY_STAGING_DATABASE_URL=... V16_BASE=http://127.0.0.1:3200 \
  *     node scripts/qa/v16-journey.mjs
  *
+ * PREREQUISITE: provision a clean fixture first. The journey mutates coverage,
+ * conversation and opt-out state, so a second run against a used database
+ * fails steps 22/23/26 and the two communication security checks:
+ *   RELAY_STAGING_DATABASE_URL=... node scripts/qa/v15-fixtures.mjs
+ *
  * Covers every one of the 27 original V15 acceptance requirements (steps 1–27,
  * same ids) plus the V16 behaviours (steps 28–31):
  *   28 channel management from /team

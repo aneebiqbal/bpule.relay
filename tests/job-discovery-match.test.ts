@@ -116,8 +116,40 @@ describe('computeJobMatch', () => {
 
   it('exposes a versioned, explainable breakdown', () => {
     const match = computeJobMatch(job({}), profile)
-    expect(MATCH_SCORE_VERSION).toBe(3)
+    expect(MATCH_SCORE_VERSION).toBe(4)
     expect(Object.keys(match.breakdown)).toContain('freshness')
     expect(match.explanation.length).toBeGreaterThan(20)
+  })
+
+  it('does not recommend an irrelevant engineering role without approved evidence', () => {
+    const growthEvidence: ProfileEvidence = {
+      proofCards: [{
+        id: 'g1', organizationId: 'o1', profileId: 'p2',
+        capability: 'Growth Marketing', strength: 'strong', safeClaim: 'Ran paid acquisition for a D2C brand.',
+        sourceType: 'client_work', sourceReference: null, tags: ['SEO', 'Facebook Ads'], verified: true,
+        forbiddenClaims: [], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+      }],
+      proofItems: [],
+      portfolioProjects: [],
+      experience: [{ id: 'g2', role: 'Growth Marketing Manager', company: 'D2C', startDate: '2020-01-01', endDate: null, isCurrent: true }],
+      reviews: [],
+      claims: [],
+    }
+    const growthProfile: MatchProfile = {
+      profileId: 'p2', headline: 'Growth Marketing Manager', location: 'Berlin, Germany', timezone: 'UTC+1', evidence: growthEvidence,
+    }
+    const match = computeJobMatch(
+      job({ title: 'Senior Frontend Engineer', description: 'React, TypeScript, 5+ years.', skills: ['React', 'TypeScript'] }),
+      growthProfile,
+    )
+    expect(match.category).toBe('requires_verification')
+    expect(match.score).toBeLessThanOrEqual(45)
+    expect(match.explanation).toMatch(/approved evidence/i)
+  })
+
+  it('still recommends a role whose required skills are supported by approved proof', () => {
+    const match = computeJobMatch(job({ title: 'Senior Backend Engineer', description: 'Node.js, PostgreSQL.', skills: ['Node.js', 'PostgreSQL'] }), profile)
+    expect(['excellent', 'strong', 'possible']).toContain(match.category)
+    expect(match.score).toBeGreaterThan(45)
   })
 })

@@ -228,7 +228,11 @@ export async function listJobs(db: DbClient, orgId: string, options: ListJobsOpt
   }
 
   const feedView = options.view === 'latest' || options.view === 'verified-remote' || options.view === 'for-you' || options.view === 'shortlist'
-  if (options.view === 'shortlist') {
+  // For You and a profile-scoped Ready Today are driven by the stored match, not
+  // by the profile-agnostic inventory bucket. Without a profile there is no
+  // person to recommend for, so Ready Today falls back to the eligible feed.
+  const profileScopedRecommendations = Boolean(profileId) && (options.view === 'for-you' || options.view === 'shortlist')
+  if (options.view === 'shortlist' && !profileId) {
     // The daily shortlist is the strict recommended set plus the next-best
     // eligible roles, so a thin verified pipeline still shows a usable list.
     join = `join job_inventory_index ii on ii.job_id = j.id and ii.feed_bucket in ('recommended','eligible_low')`
@@ -236,6 +240,11 @@ export async function listJobs(db: DbClient, orgId: string, options: ListJobsOpt
   } else if (feedView) {
     join = `join job_inventory_index ii on ii.job_id = j.id and ii.include_in_feed`
     where += ` and ii.include_in_feed`
+  }
+  if (options.view === 'for-you') {
+    where += ` and m.category is distinct from 'not_eligible'`
+  } else if (options.view === 'shortlist' && profileId) {
+    where += ` and m.category in ('excellent','strong','possible')`
   }
 
   if (options.view === 'saved') {
@@ -354,7 +363,9 @@ export async function listJobs(db: DbClient, orgId: string, options: ListJobsOpt
       exists(select 1 from saved_jobs s2 where s2.job_id = j.id and s2.organization_id = ?) as saved,
       (select a2.status from applications a2 where a2.job_id = j.id and a2.organization_id = ? and a2.profile_id = ? limit 1) as application_status
     from jobs j
-    left join job_matches m on m.job_id = j.id and m.organization_id = ? and m.profile_id = ?
+    ${profileScopedRecommendations
+      ? 'join job_matches m on m.job_id = j.id and m.organization_id = ? and m.profile_id = ?'
+      : 'left join job_matches m on m.job_id = j.id and m.organization_id = ? and m.profile_id = ?'}
     ${join}
     where ${where}
     order by ${order}
@@ -395,9 +406,11 @@ export async function getJobDetail(db: DbClient, jobId: string): Promise<Record<
 }
 
 export async function ensureJobMatches(db: DbClient, orgId: string, profileId: string, jobIds?: string[]): Promise<number> {
-  const profileResult = await db.from('profile').select('*').eq('id', profileId).eq('organization_id', orgId).single()
+  const profileResult = await db.from('profiles').select('*').eq('id', profileId).eq('organization_id', orgId).maybeSingle()
   if (profileResult.error || !profileResult.data) return 0
   const profileRow = profileResult.data as Row
+  const revision = Number(profileRow.revision ?? 1)
+  const profileUpdatedAt = profileRow.updated_at ? String(profileRow.updated_at) : null
   const timezoneResult = await db.from('reps').select('timezone').eq('id', profileRow.rep_id).maybeSingle()
   const timezone = (timezoneResult.data?.timezone as string | null) ?? 'UTC'
   const evidence = await loadProfileEvidence(db, profileId)
@@ -427,14 +440,27 @@ export async function ensureJobMatches(db: DbClient, orgId: string, profileId: s
     preferredEngagementTypes: Array.isArray(profileRow.preferred_engagement_types)
       ? (profileRow.preferred_engagement_types as string[])
       : [],
+    revision,
+    yearsExperience: profileRow.years_experience != null ? Number(profileRow.years_experience) : null,
     evidence,
   }
 
-  // Only compute jobs that do not already have a current-version match. The
-  // first For You load does the bulk; later loads only handle new jobs.
-  const existingMatches = await db.from('job_matches').select('job_id')
+  // A match is current only when it was computed from the same dossier revision
+  // and the profile has not changed since. A new revision invalidates every
+  // cached row, so a material profile edit can never leave a stale score behind.
+  const existingMatches = await db.from('job_matches').select('job_id, profile_revision, profile_updated_at')
     .eq('organization_id', orgId).eq('profile_id', profileId).eq('score_version', MATCH_SCORE_VERSION)
-  const alreadyMatched = new Set((existingMatches.data ?? []).map((row) => row.job_id as string))
+  const alreadyMatched = new Set(
+    (existingMatches.data ?? [])
+      .filter((row) => {
+        const rowRevision = Number((row as Row).profile_revision ?? 0)
+        const rowProfileUpdatedAt = (row as Row).profile_updated_at ? String((row as Row).profile_updated_at) : null
+        if (rowRevision !== revision) return false
+        if (profileUpdatedAt && rowProfileUpdatedAt && rowProfileUpdatedAt < profileUpdatedAt) return false
+        return true
+      })
+      .map((row) => (row as Row).job_id as string),
+  )
   let computed = 0
   for (const job of jobs) {
     if (!job.id || alreadyMatched.has(job.id)) continue
@@ -450,6 +476,8 @@ export async function ensureJobMatches(db: DbClient, orgId: string, profileId: s
         evidence: match.evidence,
         explanation: match.explanation,
         score_version: MATCH_SCORE_VERSION,
+        profile_revision: revision,
+        profile_updated_at: profileUpdatedAt,
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'organization_id,job_id,profile_id' },
@@ -457,6 +485,27 @@ export async function ensureJobMatches(db: DbClient, orgId: string, profileId: s
     computed++
   }
   return computed
+}
+
+/**
+ * Continuously refresh the match cache for every active profile in an
+ * organization. Called by the scheduled inventory worker so For You / Ready
+ * Today are populated before a rep opens them, and so a new revision is picked
+ * up without waiting for a page view.
+ */
+export async function refreshJobMatches(db: DbClient, orgId: string, limit = 20): Promise<number> {
+  const { data: profiles, error } = await db
+    .from('profiles')
+    .select('id')
+    .eq('organization_id', orgId)
+    .is('archived_at', null)
+    .limit(limit)
+  if (error) throw error
+  let refreshed = 0
+  for (const row of (profiles ?? []) as Array<{ id: string }>) {
+    refreshed += await ensureJobMatches(db, orgId, row.id)
+  }
+  return refreshed
 }
 
 export async function setSavedJob(
@@ -771,12 +820,16 @@ export async function recommendProfilesForJob(
     const profileId = String(row.id)
     if (allowed && !allowed.has(profileId)) continue
     const evidence = await loadProfileEvidence(db, profileId)
+    const revision = Number(row.revision ?? 1)
+    const profileUpdatedAt = row.updated_at ? String(row.updated_at) : null
     const match = computeJobMatch(job, {
       profileId,
       headline: (row.headline as string | null) ?? null,
       location: (row.location as string | null) ?? null,
       timezone: 'UTC',
       preferredEngagementTypes: Array.isArray(row.preferred_engagement_types) ? row.preferred_engagement_types as string[] : [],
+      revision,
+      yearsExperience: row.years_experience != null ? Number(row.years_experience) : null,
       evidence,
     }, job.verificationStatus)
     await db.from('job_matches').upsert(
@@ -790,6 +843,8 @@ export async function recommendProfilesForJob(
         evidence: match.evidence,
         explanation: match.explanation,
         score_version: MATCH_SCORE_VERSION,
+        profile_revision: revision,
+        profile_updated_at: profileUpdatedAt,
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'organization_id,job_id,profile_id' },

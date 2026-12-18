@@ -17,6 +17,10 @@ import { resolveRecipientIdentity, type RecipientIdentity } from '@/lib/identity
 
 export type GenerationChannel = 'linkedin' | 'upwork' | 'email'
 
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : []
+}
+
 /**
  * Hard claim classification. UNKNOWN must never become a claim in an artifact;
  * the generator is told to reference only the VERIFIED_* / CLIENT_STATED /
@@ -77,6 +81,10 @@ export interface ProfileEvidence {
   experience: GenerationExperience[]
   reviews: GenerationReview[]
   claims: GenerationClaimRow[]
+  /** Approved AI context for the current dossier revision; null when stale/absent. */
+  aiContext?: Record<string, unknown> | null
+  positioning?: string | null
+  positioningByChannel?: Record<string, unknown> | null
 }
 
 export interface GenerationTarget {
@@ -388,7 +396,10 @@ export function classifyGenerationClaim(claim: string, context: SalesGenerationC
   const lower = norm(claim)
   if (lower.length === 0) return 'UNKNOWN'
 
-  for (const forbidden of context.evidence.proofCards.flatMap((c) => c.forbiddenClaims ?? [])) {
+  for (const forbidden of [
+    ...context.evidence.proofCards.flatMap((c) => c.forbiddenClaims ?? []),
+    ...asStringArray(context.evidence.aiContext?.prohibitedClaims),
+  ]) {
     if (forbidden && lower.includes(norm(forbidden))) return 'UNKNOWN'
   }
 
@@ -451,6 +462,8 @@ export function classifyGenerationClaim(claim: string, context: SalesGenerationC
     ...context.profile.serviceCapabilities,
     ...context.evidence.experience.map((e) => `${e.role ?? ''} ${e.company ?? ''}`),
     ...context.evidence.claims.filter((c) => !c.userRejected).map((c) => `${c.key} ${c.value}`),
+    ...asStringArray(context.evidence.aiContext?.identitySummary),
+    ...asStringArray(context.evidence.aiContext?.safeClaims),
   ].filter(Boolean).join(' ')
   const profileOverlap = overlap(profileText)
   if (profileOverlap.specificHits >= 1 && profileOverlap.ratio >= 0.6) return 'VERIFIED_PROFILE_FACT'
@@ -592,6 +605,19 @@ export function formatProfileBlock(context: SalesGenerationContext): string {
     p.yearsExperience != null ? `- Years experience: ${p.yearsExperience}` : null,
     p.serviceCapabilities.length > 0 ? `- Services: ${p.serviceCapabilities.join(', ')}` : null,
   ].filter((line): line is string => Boolean(line))
+  const ai = context.evidence.aiContext
+  if (ai) {
+    const summary = typeof ai.identitySummary === 'string' ? ai.identitySummary : null
+    const capabilities = asStringArray(ai.capabilities)
+    const technologies = asStringArray(ai.technologies)
+    const safeClaims = asStringArray(ai.safeClaims)
+    const prohibited = asStringArray(ai.prohibitedClaims)
+    if (summary) lines.push(`- Approved identity summary: ${clip(summary, 240)}`)
+    if (capabilities.length > 0) lines.push(`- Approved capabilities: ${capabilities.join(', ')}`)
+    if (technologies.length > 0) lines.push(`- Approved technologies: ${technologies.join(', ')}`)
+    if (safeClaims.length > 0) lines.push(`- Approved claims: ${safeClaims.join(' | ')}`)
+    if (prohibited.length > 0) lines.push(`- Never claim: ${prohibited.join(' | ')}`)
+  }
   return lines.join('\n')
 }
 
@@ -663,6 +689,10 @@ export function toClaimableText(context: SalesGenerationContext): string[] {
     ...context.evidence.experience.map((e) => `${e.role ?? ''} ${e.company ?? ''}`),
     ...context.evidence.reviews.map((r) => r.text),
     ...context.evidence.claims.filter((c) => !c.userRejected).map((c) => `${c.key} ${c.value}`),
+    ...asStringArray(context.evidence.aiContext?.identitySummary),
+    ...asStringArray(context.evidence.aiContext?.capabilities),
+    ...asStringArray(context.evidence.aiContext?.technologies),
+    ...asStringArray(context.evidence.aiContext?.safeClaims),
     // Approved company knowledge is claimable too; otherwise a true, approved
     // statement reads as unsupported at the gate.
     ...(context.knowledge?.entries ?? [])
