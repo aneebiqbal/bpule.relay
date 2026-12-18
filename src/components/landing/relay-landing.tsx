@@ -4,6 +4,7 @@ import './landing.css'
 import { HeroStage } from './hero-stage'
 import { SignalReader } from './signal-reader'
 import { ExecutionDemo } from './execution-demo'
+import { WorkspaceIndex } from './workspace-index'
 import { LandingMotion } from './landing-motion'
 
 /**
@@ -15,6 +16,8 @@ import { LandingMotion } from './landing-motion'
  *   03 Coordination   the workspaces, then profiles routed to owners
  *   04 Execution  AI prepares, a person approves and sends
  *   05 Growth     what changes, and for whom
+ *   Start         three steps and the free plan
+ *   FAQ           straight answers, with FAQPage structured data
  *   Close         the ask
  *
  * Server-rendered throughout. Two small client islands (SignalReader,
@@ -142,6 +145,12 @@ function Hero() {
 
         <div className="rx-hero__stage">
           <HeroStage />
+          <button type="button" className="rx-replay" data-rx-replay>
+            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">
+              <path d="M13.5 8a5.5 5.5 0 1 1-1.8-4.1M13.5 2v3h-3" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
+            Replay the sequence
+          </button>
         </div>
       </div>
     </section>
@@ -258,17 +267,6 @@ function Intelligence() {
 
 /* ── 03 Coordination · workspaces ──────────────────────────── */
 
-const WORKSPACES = [
-  { name: 'Today', text: 'The daily queue. What to do next, in order, with the reason beside it.', href: '/docs/bd-workflow', more: 'The daily workflow' },
-  { name: 'Inbox', text: 'Every conversation across channels, sorted by whose move it is.', href: '/docs/follow-ups', more: 'Follow-ups and replies' },
-  { name: 'Leads', text: 'Pipeline stages, scores and the evidence behind every qualification.', href: '/docs/leads', more: 'Leads and pipeline' },
-  { name: 'Prospect Check', text: 'Research a prospect against a published rubric, then decide: send, dig deeper or skip.', href: '/docs/prospect-check', more: 'Prospect Check' },
-  { name: 'Jobs & Proposals', text: 'Job discovery, fit matching and proposal preparation for freelance and agency work.', href: '/docs/jobs', more: 'Jobs and proposals' },
-  { name: 'Outreach', text: 'Drafts in your voice that reference only facts on file, reviewed by a person before anything sends.', href: '/docs/outreach', more: 'Outreach' },
-  { name: 'Studio', text: 'Turn your expertise into content, so demand arrives already warm.', href: '/docs/studio', more: 'Studio' },
-  { name: 'Team', text: 'Who owns what, how the work is spread, and what actually happened.', href: '/docs/oversight', more: 'Team oversight' },
-]
-
 function Workspaces() {
   return (
     <section
@@ -291,22 +289,7 @@ function Workspaces() {
           </p>
         </div>
 
-        <ol className="rx-index" data-rx-reveal>
-          {WORKSPACES.map((workspace, i) => (
-            <li key={workspace.name} data-rx-item style={{ '--n': i } as CSSProperties}>
-              <Link href={workspace.href} className="rx-index__row">
-                <span className="rx-index__n">{String(i + 1).padStart(2, '0')}</span>
-                <h3 className="rx-index__name">{workspace.name}</h3>
-                <p className="rx-index__text">{workspace.text}</p>
-                <span className="rx-index__more">
-                  <span className="rx-sr">Read about </span>
-                  {workspace.more}
-                  <Arrow />
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ol>
+        <WorkspaceIndex />
       </div>
     </section>
   )
@@ -543,6 +526,131 @@ function Growth() {
   )
 }
 
+/* ── Start ─────────────────────────────────────────────────── */
+
+const STEPS = [
+  ['Calibrate your voice', 'Answer a short quiz or paste messages you have already written. Real samples give the strongest calibration.'],
+  ['Check your first prospect', 'Relay researches them against the rubric and returns a verdict: send, research more or skip.'],
+  ['Make your first move', 'Review the draft, edit it, send it yourself and log what happened. The queue takes it from there.'],
+]
+
+const FREE = ['10 prospect checks', '15 sends a day', '3 Studio generations a day', 'Voice-calibrated drafts', 'Outcome tracking']
+
+function Start() {
+  return (
+    <section id="start-free" className="rx-start" data-section="start" data-stage="" aria-labelledby="rx-start-title">
+      <div className="rx-wrap rx-start__grid">
+        <div className="rx-start__steps" data-rx-reveal>
+          <Chapter n="→">Getting started</Chapter>
+          <h2 id="rx-start-title" className="rx-h2">
+            <Lines lines={['First value', <em key="e">in one sitting.</em>]} />
+          </h2>
+          <ol className="rx-steps">
+            {STEPS.map(([title, text], i) => (
+              <li key={title} data-rx-item style={{ '--n': i } as CSSProperties}>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </li>
+            ))}
+          </ol>
+          <Link href="/docs/getting-started" className="rx-link" data-rx-item style={{ '--n': 3 } as CSSProperties}>
+            Read the setup guide
+          </Link>
+        </div>
+
+        <aside className="rx-plan" aria-labelledby="rx-plan-title" data-rx-reveal>
+          <p className="rx-plan__tag">Free plan</p>
+          <h3 id="rx-plan-title" className="rx-plan__price">
+            $0 <span>forever</span>
+          </h3>
+          <ul className="rx-plan__list">
+            {FREE.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+          <PrimaryCta id="plan-primary" />
+          <p className="rx-plan__note">
+            No card required. Pro and Team plans are on the way.{' '}
+            <Link href="/pricing" className="rx-link rx-link--inline">
+              See pricing
+            </Link>
+          </p>
+        </aside>
+      </div>
+    </section>
+  )
+}
+
+/* ── FAQ ───────────────────────────────────────────────────── */
+
+const FAQ = [
+  [
+    'Does Relay send messages automatically?',
+    'No. Relay drafts messages. You review, edit and send them yourself, on LinkedIn, Upwork, email or anywhere else. This is by design.',
+  ],
+  [
+    'How does scoring work?',
+    'Scoring is plain arithmetic, with no AI model involved, so it is deterministic and instant. Signals (up to 7) plus completeness (up to 5) give a total out of 12, which maps to a verdict: send, research more or skip.',
+  ],
+  [
+    'Who can see my organization’s data?',
+    'Only members of your organization. Data is isolated at the database level, not just filtered in application code, so another organization can never see it.',
+  ],
+  [
+    'Is my data used to train AI models?',
+    'Content you paste for analysis is processed by AI models to generate recommendations. It is not used for third-party model training. The AI Policy has the full details.',
+  ],
+  [
+    'What are the free plan limits?',
+    '10 prospect checks in total, 15 sends a day, 20 connections a day and 3 Studio generations a day. Daily limits reset every 24 hours.',
+  ],
+  [
+    'What counts as a send?',
+    'Any message Relay drafts for you: connection notes, DMs, follow-ups, replies and Upwork proposals.',
+  ],
+]
+
+function Faq() {
+  const schema = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: FAQ.map(([question, answer]) => ({
+      '@type': 'Question',
+      name: question,
+      acceptedAnswer: { '@type': 'Answer', text: answer },
+    })),
+  }
+  return (
+    <section id="faq" className="rx-faq" data-section="faq" data-stage="" aria-labelledby="rx-faq-title">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
+      <div className="rx-wrap rx-faq__grid">
+        <div className="rx-faq__head" data-rx-reveal>
+          <h2 id="rx-faq-title" className="rx-h2">
+            <Lines lines={['Fair', 'questions.']} />
+          </h2>
+          <p className="rx-body" data-rx-item>
+            Straight answers about what Relay does, what it will not do, and what happens to your data.
+          </p>
+          <Link href="/docs/faq" className="rx-link" data-rx-item style={{ '--n': 1 } as CSSProperties}>
+            All questions
+          </Link>
+        </div>
+        <div className="rx-faq__list" data-rx-reveal>
+          {FAQ.map(([question, answer], i) => (
+            <details key={question} className="rx-faq__item" data-rx-item style={{ '--n': i } as CSSProperties} open={i === 0}>
+              <summary>
+                <h3>{question}</h3>
+                <span className="rx-faq__mark" aria-hidden="true" />
+              </summary>
+              <p>{answer}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
 /* ── Close ─────────────────────────────────────────────────── */
 
 function Close() {
@@ -608,8 +716,16 @@ export function RelayLanding() {
       <People />
       <Execution />
       <Growth />
+      <Start />
+      <Faq />
       <Close />
       <StoryRail />
+      <div className="rx-dock">
+        <span>AI prepares. People make the move.</span>
+        <Link href={SIGNUP} className="rx-dock__cta" data-landing-cta="dock">
+          Start free
+        </Link>
+      </div>
       <LandingMotion />
     </div>
   )

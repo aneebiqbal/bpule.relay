@@ -15,6 +15,7 @@ import { useEffect } from 'react'
  *                       viewport; CSS turns that into transform-only depth.
  *   [data-rx-magnetic]  leans a few pixels toward a fine pointer.
  *   [data-stage]        tells the story rail which chapter is on screen.
+ *   [data-rx-replay]    restarts the hero sequence.
  */
 export function LandingMotion() {
   useEffect(() => {
@@ -45,6 +46,19 @@ export function LandingMotion() {
       }
 
       if (reduced) return
+      root.dataset.rxReady = 'true'
+
+      /* ── Replay the hero sequence ── */
+      const replay = root.querySelector<HTMLButtonElement>('[data-rx-replay]')
+      if (replay) {
+        const onReplay = () => {
+          root.classList.add('rx-rewind')
+          void root.offsetWidth // restart every hero animation from zero
+          root.classList.remove('rx-rewind')
+        }
+        replay.addEventListener('click', onReplay)
+        cleanups.push(() => replay.removeEventListener('click', onReplay))
+      }
 
       /* ── Reveal on entry ── */
       const revealObserver = new IntersectionObserver(

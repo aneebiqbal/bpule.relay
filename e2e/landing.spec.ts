@@ -9,7 +9,7 @@ import { test, expect } from '@playwright/test'
  * shows the finished state.
  */
 
-const SECTIONS = ['hero', 'chaos', 'intelligence', 'workspaces', 'teams', 'execution', 'growth', 'close']
+const SECTIONS = ['hero', 'chaos', 'intelligence', 'workspaces', 'teams', 'execution', 'growth', 'start', 'faq', 'close']
 
 test.describe('Landing — renders', () => {
   for (const vp of [
@@ -37,7 +37,7 @@ test.describe('Landing — renders', () => {
     })
   }
 
-  test('all eight sections present, one h1', async ({ page }) => {
+  test('all sections present, one h1', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     for (const id of SECTIONS) {
       await expect(page.locator(`[data-section="${id}"]`)).toBeAttached()
@@ -49,7 +49,7 @@ test.describe('Landing — renders', () => {
 test.describe('Landing — CTAs and links', () => {
   test('every primary CTA links to signup', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' })
-    for (const id of ['nav', 'hero-primary', 'close-primary']) {
+    for (const id of ['nav', 'hero-primary', 'plan-primary', 'close-primary', 'dock']) {
       await expect(page.locator(`[data-landing-cta="${id}"]`)).toHaveAttribute('href', '/signup')
     }
   })
@@ -85,13 +85,13 @@ test.describe('Landing — interaction', () => {
     await demo.getByRole('button', { name: 'Shorter' }).click()
     await expect(demo.locator('.rx-exec__draft')).toContainText('We own a defined outcome')
 
-    await demo.getByRole('button', { name: 'Approve and send' }).click()
-    await expect(demo.getByRole('status')).toContainText('Sent by you')
+    await demo.getByRole('button', { name: 'Approve this draft' }).click()
+    await expect(demo.getByRole('status')).toContainText('Approved by you')
     const replay = demo.getByRole('button', { name: 'Replay' })
     await expect(replay).toBeFocused()
 
     await replay.click()
-    await expect(demo.getByRole('button', { name: 'Approve and send' })).toBeFocused()
+    await expect(demo.getByRole('button', { name: 'Approve this draft' })).toBeFocused()
   })
 })
 

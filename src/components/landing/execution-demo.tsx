@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
  * ExecutionDemo — the human review step, playable.
  *
  * Relay has prepared a reply. The visitor can reshape it and is the only one
- * who can send it. It is an illustration: nothing leaves the page, and the
+ * who can approve it. Relay drafts; the person sends. It is an illustration: nothing leaves the page, and the
  * caption says so.
  */
 
@@ -77,6 +77,14 @@ export function ExecutionDemo() {
         <span className="rx-exec__to">Reply to Sarah Chen · LinkedIn</span>
       </div>
 
+      <ol className="rx-exec__track" aria-label="How this reply was prepared">
+        {['Signal read', 'Proof matched', 'Draft written', 'Your approval', 'Outcome logged'].map((step, i) => (
+          <li key={step} data-done={i < 3 || sent} data-current={!sent && i === 3}>
+            <span>{step}</span>
+          </li>
+        ))}
+      </ol>
+
       <p className="rx-exec__draft" aria-live="polite">
         {draft.before}
         <mark className="rx-exec__claim">{draft.claim}</mark>
@@ -104,7 +112,7 @@ export function ExecutionDemo() {
           <>
             <p className="rx-exec__status" role="status">
               <span className="rx-exec__statusdot" aria-hidden="true" />
-              Sent by you. Outcome logged to the lead.
+              Approved by you. You send it; Relay logs the outcome.
             </p>
             <button
               ref={resetRef}
@@ -130,9 +138,9 @@ export function ExecutionDemo() {
                 setSent(true)
               }}
             >
-              Approve and send
+              Approve this draft
             </button>
-            <p className="rx-exec__wait">Waiting for a person. Relay never sends on its own.</p>
+            <p className="rx-exec__wait">Waiting for a person. Relay never sends for you.</p>
           </>
         )}
       </div>
