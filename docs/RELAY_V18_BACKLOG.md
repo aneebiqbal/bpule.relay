@@ -28,6 +28,14 @@ owner action is what keeps this release out of `main`.
 4. **PostgreSQL PITR** — owner restart window + offsite destination/passphrase.
 5. **Eval cron** — approve `RELAY_EVAL_ORGANIZATION_ID` + one pm2 restart.
 6. **Obsolete Vercel GitHub App integrations** — GitHub admin action.
+7. **ANEEB-UPWORK-V2.0 persona apply + conflicts.** Migration
+   `20261264000000_v21_aneeb_upwork_persona_v2.sql` and lock
+   `src/lib/upwork-os/persona-versions.ts` are prepared and validated
+   (`tests/aneeb-persona-v2.test.ts`, 12 checks). Apply with the owner DDL
+   credential, then confirm the six owner-approval conflicts in
+   `docs/ANEEB_UPWORK_PERSONA_V2.md` §6 (Breakthrough Pulse founding date,
+   Inovaqo date conflict, Codefinity overlap, catalog pricing approval, Noti.io
+   Web3 exclusion, BD assignees).
 
 ## Decisions resolved in V18.1
 
