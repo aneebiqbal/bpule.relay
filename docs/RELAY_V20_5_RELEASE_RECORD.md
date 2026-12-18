@@ -134,12 +134,18 @@ Migration rehearsals:
 
 ## Final release SHA and owner action
 
+**Certified release SHA: `c06b1e9f1fdc1959f9da3c5902a94292b1d8cdc0`**.
+`node scripts/release-gate-certification.mjs --sha c06b1e9f… --require
+lint-typecheck-build,test,release-gate` → **certified: all three succeeded**.
+A fresh clone of `main` at that SHA is clean and identical.
+
 Deploy remains owner-gated. `Deploy Relay` dispatch returns
 `HTTP 403 Must have admin rights to Repository` for the authenticated account
 (`push: false`, `admin: false`); it is not retried.
 
-Owner action: dispatch `Deploy Relay` on `aneebiqbal/bpule.relay` with the
-certified `release_sha` and `confirm_production_release = I APPROVE`.
+Owner action: dispatch `Deploy Relay` on `aneebiqbal/bpule.relay` with
+`release_sha = c06b1e9f1fdc1959f9da3c5902a94292b1d8cdc0` and
+`confirm_production_release = I APPROVE`.
 Link: https://github.com/aneebiqbal/bpule.relay/actions/workflows/deploy.yml
 
 After dispatch, verify: `/api/version` `sha` equals the dispatched SHA; `/login`
