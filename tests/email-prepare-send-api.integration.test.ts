@@ -703,11 +703,34 @@ describe('Email prepare/send API integration', () => {
 
     expect(h.fake.tables.email_messages).toHaveLength(1)
     expect(h.fake.tables.email_delivery_events).toHaveLength(1)
+    expect(h.fake.tables.email_send_attempts).toHaveLength(1)
     expect(h.counters.messages).toHaveLength(1)
     expect(h.counters.relayEvents).toHaveLength(1)
     expect(h.counters.accountabilityIncrements).toBe(1)
 
     expect(h.fake.tables.email_messages[0]?.message_id).toBe('msg-1')
+    // A successful send must transition the draft to SENT, or it reappears in
+    // the workspace's TO SEND queue.
+    const sentDraft = h.fake.tables.prepared_email_drafts.find((row) => row.id === 'draft-ok')
+    expect(sentDraft?.draft_status).toBe('SENT')
+  })
+
+  it('maps the send-only SENT_UNCHANGED disposition onto the draft column value', async () => {
+    const h = setupHarness({
+      seed: { prepared_email_drafts: [draftRow({ id: 'draft-saved-then-sent' })] },
+    })
+
+    const { res } = await postSend({
+      draftId: 'draft-saved-then-sent',
+      idempotencyKey: 'idem-saved-then-sent',
+      body: 'Hi Sarah, open to a quick exchange this week?',
+    })
+
+    expect(res.status).toBe(200)
+    const row = h.fake.tables.prepared_email_drafts.find((draft) => draft.id === 'draft-saved-then-sent')
+    expect(row?.draft_status).toBe('SENT')
+    // The draft column check constraint has no SENT_UNCHANGED value.
+    expect(row?.edit_disposition).toBe('UNCHANGED')
   })
 
   it('failed provider send records zero successful email activity', async () => {

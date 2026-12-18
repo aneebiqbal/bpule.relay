@@ -67,29 +67,59 @@ Prefix coordinated with the concurrent session (`20261264000000`) and the growth
 session (`20261260000000`, `20261262000000`); no collision. Applied to
 `relay_local_mac` and `relay_staging_local`.
 
+## Bug found and fixed during acceptance
+
+Sending a draft that had been **saved** first left the draft stuck in `READY`, so
+it reappeared in the workspace's TO SEND queue. Root cause: `sendPreparedEmail`
+wrote the *send* disposition `SENT_UNCHANGED` into the draft's
+`edit_disposition` column, whose check constraint only allows
+`UNCHANGED`/`LIGHT_EDIT`/`HEAVY_EDIT`/`REJECTED`. The update failed silently (the
+builder returns `{data, error}` and the call site did not check it), yet the
+send itself succeeded. `toDraftEditDisposition()` now maps the send-only state
+onto `UNCHANGED` at the boundary. The old lead-page flow hid this because it
+never saved before sending; the new composer's explicit Save step exposed it.
+
 ## Evidence
 
 - `tsc --noEmit` clean; eslint 0 errors on changed files (one pre-existing
   `set-state-in-effect` warning remains in the same file).
-- Full unit suite: **8310 passed / 0 failed** (89 skipped) — up from 8301.
+- Full unit suite: **8323 passed / 0 failed** (89 skipped) on the integrated
+  tree, plus the new disposition tests.
 - Live PostgreSQL suite: **260 passed / 0 failed** (17 skipped).
 - Contract coverage (release gate): **15 contracts, 0 failed, 0 skipped**.
 - `next build` compiles.
-- New tests: `tests/email-recipients.test.ts` (pure recipient normalization) and
-  five new cases in `tests/email-prepare-send-api.integration.test.ts`
-  (Cc/Bcc storage, forwarding, rejection, PATCH save, PATCH sent-draft refusal).
+- New tests: `tests/email-recipients.test.ts`, `tests/relay-edit-learning.test.ts`
+  and seven new cases in `tests/email-prepare-send-api.integration.test.ts`
+  (Cc/Bcc storage, forwarding, rejection, PATCH save, PATCH sent-draft refusal,
+  draft SENT transition, disposition mapping).
+
+## Browser acceptance
+
+`scripts/qa/v212-email-composer-journey.mjs` drives the real UI against a
+production build and the local database, using a `relay_noop` mailbox (no real
+external message). It signs in as a real Better Auth user, creates its own lead,
+verified contact, identity and mailbox through the canonical APIs, then:
+
+- opens the Compose tab, selects the lead, sender identity and recipient;
+- prepares with AI, edits subject/body, adds Cc and Bcc;
+- saves the draft and verifies **zero** sends were created;
+- confirms the send and verifies exactly one message with the recorded Cc/Bcc;
+- verifies the draft is `SENT` and the record appears under WAITING.
+
+Result: **PASS** (lead `bacf71c0-869a-4807-ad1f-6e0fa3f5daff`).
+
+Public landing page smoke: `/` renders title, description and canonical URL,
+`/sitemap.xml` returns 200 with canonical URLs, `/robots.txt` disallows
+`/login`, `/signup`, `/auth/` and friends, and eight JSON-LD blocks are present.
 
 ## Not done — honest gaps
 
-- **No real browser acceptance.** The authenticated Better Auth fixture could
-  not be established in this environment, so journeys A–I are unproven in a
-  browser. The existing gated email acceptance spec
-  (`e2e/email-outreach-v1.spec.ts`) was not run.
+- Journeys A–D and F–H (profile update, navigation, Upwork, Direct Apply,
+  competitor/admin) were not re-run in a browser this release; they are the
+  existing certified V20.5/V21/V21.1 surfaces.
 - The composer reuses the canonical mailbox send path; it does not add a new
   provider. Gmail Cc/Bcc headers are implemented; the noop provider ignores
   them (it is a test double).
-- Direct Apply, Upwork, profile-update and landing-page verification in this
-  document is a review of existing certified work, not new browser evidence.
 
 ## Owner action
 

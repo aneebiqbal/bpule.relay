@@ -29,6 +29,18 @@ export function classifySendDisposition(
   return 'HEAVY_EDIT'
 }
 
+/**
+ * The prepared-draft `edit_disposition` column records UNCHANGED, while the
+ * send disposition calls the same state SENT_UNCHANGED. Writing the send value
+ * straight into the column violates its check constraint and silently skips the
+ * draft's SENT transition, so map it at the boundary.
+ */
+export function toDraftEditDisposition(
+  disposition: SendDisposition,
+): 'UNCHANGED' | 'LIGHT_EDIT' | 'HEAVY_EDIT' | 'REJECTED' {
+  return disposition === 'SENT_UNCHANGED' ? 'UNCHANGED' : disposition
+}
+
 export function inferFeedbackReasons(
   originalText: string,
   sentText: string,

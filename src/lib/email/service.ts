@@ -24,7 +24,7 @@ import { getKnowledgeVersionBlock } from '@/lib/knowledge/service'
 import { generateEmailCopy } from '@/lib/email/writer'
 import { validateEmailClaims } from '@/lib/email/claim-safety'
 import { getEmailProvider, type EmailProvider } from '@/lib/email/providers/email-provider'
-import { classifySendDisposition, inferFeedbackReasons } from '@/lib/relay/edit-learning'
+import { classifySendDisposition, inferFeedbackReasons, toDraftEditDisposition } from '@/lib/relay/edit-learning'
 import type { DbClient } from '@/lib/db/types'
 import type { Profile } from '@/lib/domain/types'
 import { loadProfileEvidence } from '@/lib/generation/profile-evidence'
@@ -871,7 +871,7 @@ export async function sendPreparedEmail(input: {
 
   await input.client
     .from('prepared_email_drafts')
-    .update({ draft_status: 'SENT', edit_disposition: disposition, updated_at: nowIso })
+    .update({ draft_status: 'SENT', edit_disposition: toDraftEditDisposition(disposition), updated_at: nowIso })
     .eq('organization_id', input.orgId)
     .eq('id', draft.id)
 
