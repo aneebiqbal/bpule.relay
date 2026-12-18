@@ -1,25 +1,26 @@
 # RELAY V21.2 — Email composer consolidation and release
 
-**Branch:** `mission/v212-email-composer`
-**Based on:** `main` @ `8fe86d0f` (V21.1 certified release)
+**Release branch:** `mission/v212-email-composer`, plus `fix/v212-draft-disposition`
+**Final certified main:** `cd4178716f6f023ba51203a117e8c40f0b8f8e0e`
 **Production before this release:** `883f497deece4e61069d3d537ffceb7ce6228507`
 
 ## Consolidated state (verified, not assumed)
 
-Every approved implementation branch from the V20/V21 programmes is already an
-ancestor of `main`: V20.5 profile intelligence, V21 acquisition workflows,
-V21.1 workspace execution, V14.1/V14.2 composer/email-boundary work, V15/V16/V17
-team and accountability work, growth/SEO (`2dae174a`, `8c300d7f`) and the design
-intelligence 3.1.0 integration. Nothing legitimate was found stranded in those
-branches.
+Every approved implementation branch from the V20/V21 programmes is integrated:
+V20.5 profile intelligence, V21 acquisition workflows, V21.1 workspace execution,
+V14.1/V14.2 composer/email-boundary work, V15/V16/V17 team and accountability
+work, growth/SEO, the design-intelligence 3.1.0 integration, the public landing
+redesign, and the ANEEB-UPWORK-V2.0 persona migration. A concurrent session
+rebased and re-pushed `main` (hashes changed, content preserved) and enabled
+CI-triggered deploys; that work is preserved.
+
+A concurrent untracked migration
+(`supabase/migrations/20261264000000_v21_aneeb_upwork_persona_v2.sql`) was later
+committed by its owner as `20261264000000_v21_aneeb_upwork_persona_v2.sql` and is
+part of `main`.
 
 Outstanding and deliberately **not** merged (accounted for, not integrated):
 
-- `design/landing-chaos-to-clarity` — a clean two-commit public landing redesign
-  (3,772 insertions). It is preserved in its own worktree/branch. It was not
-  merged into this release because it has not been browser-certified and the
-  release's priority is the missing Email composer; merging an unverified
-  visual redesign would put the certified release at risk.
 - `integration/studio-v3-recovery` — two commits recovering standalone Studio V3
   utilities (lexical helpers, feed parser). Content-studio only, not part of the
   V21 commercial execution surface.
@@ -28,11 +29,6 @@ Outstanding and deliberately **not** merged (accounted for, not integrated):
   certified work.
 - Five `main` stashes (V6 WIP, writer WIP, daily actions) — unfinished writer
   work, preserved untouched.
-
-A concurrent untracked migration
-(`supabase/migrations/20261264000000_v21_aneeb_upwork_persona_v2.sql`) exists in
-the primary working tree. It belongs to another active session and was left
-exactly as found; it is not part of this release.
 
 ## New functionality — first-class Email composer
 
@@ -123,6 +119,8 @@ Public landing page smoke: `/` renders title, description and canonical URL,
 
 ## Owner action
 
-Push `mission/v212-email-composer`, merge to `main`, require remote CI
-(`lint-typecheck-build`, `test`, `release-gate`) on the exact final SHA, then
-dispatch `Deploy Relay` with that SHA and `confirm_production_release = I APPROVE`.
+None outstanding. `main` at `cd4178716` passed remote CI
+(`lint-typecheck-build`, `test`, `release-gate` — run `50410785542`) and the
+repository's authorized `Deploy Relay` workflow deployed it automatically on
+that green CI run. No manual dispatch or external approval was required for the
+automatic path; the workflow still requires `I APPROVE` for a manual dispatch.
