@@ -11,6 +11,7 @@
 
 import { detectSourceLanguage } from '@/lib/intelligence-v3/multilingual'
 import { normalizeExternalInput } from '@/lib/intelligence-v3/normalize-external-input'
+import type { ScreeningQuestionsState } from '@/lib/domain/types'
 
 export const UPWORK_FACTS_VERSION = 'upwork_facts_v1'
 
@@ -61,6 +62,8 @@ export interface UpworkJobFacts {
   }
   skills: string[]
   screeningQuestions: string[]
+  /** Whether the source actually showed the application form's questions. */
+  screeningQuestionsState: ScreeningQuestionsState
   applicationRequirements: string[]
   start: { urgency: StartUrgency; evidence: string | null }
   posted: { hoursAgo: number | null; evidence: string | null }
@@ -321,7 +324,7 @@ function parseSkills(text: string): string[] {
   return found
 }
 
-function parseScreeningQuestions(text: string): string[] {
+function parseScreeningQuestions(text: string): { questions: string[]; state: ScreeningQuestionsState } {
   const out: string[] = []
   const section = text.match(/(?:screening\s+questions?|you\s+will\s+be\s+asked\s+to\s+answer\s+the\s+following\s+questions?[^\n]*|questions?\s+to\s+answer\s+in\s+your\s+proposal)[^\n]*\n([\s\S]{0,2000}?)(?:\n\s*\n\s*\n|\n\s*(?:about\s+the\s+client|activity\s+on\s+this\s+job|skills\s+and\s+expertise)|$)/i)
   const lines = (section?.[1] ?? '').split('\n').map((l) => l.replace(/^\s*(?:\d+[.)]|[-•*])\s*/, '').trim()).filter((l) => l.length > 8)
@@ -329,7 +332,15 @@ function parseScreeningQuestions(text: string): string[] {
   if (out.length === 0) {
     for (const l of text.split('\n').map((s) => s.trim())) if (/^(?:\d+[.)]\s*)?(?:what|how|which|why|have\s+you|do\s+you|are\s+you|can\s+you|describe)\b[^?\n]{8,160}\?$/i.test(l)) out.push(l.replace(/^\d+[.)]\s*/, ''))
   }
-  return [...new Set(out)].slice(0, 10)
+  const questions = [...new Set(out)].slice(0, 10)
+  // A section header with nothing under it is a real "no questions" answer;
+  // no section at all means the paste never showed the application form.
+  const state: ScreeningQuestionsState = questions.length > 0
+    ? 'known_present'
+    : section
+      ? 'known_absent'
+      : 'unknown'
+  return { questions, state }
 }
 
 function parseApplicationRequirements(text: string): string[] {
@@ -421,7 +432,8 @@ export function readUpworkJobFacts(rawText: string): UpworkJobFacts {
   const rate = parseRate(text)
   const client = parseClient(text)
   const experience = parseExperience(text)
-  const screeningQuestions = parseScreeningQuestions(text)
+  const screening = parseScreeningQuestions(text)
+  const screeningQuestions = screening.questions
   const descriptionText = descriptionOf(text)
   const scope = parseScope(descriptionText, screeningQuestions)
   const rejectedSignals = [...rate.rejected]
@@ -452,6 +464,7 @@ export function readUpworkJobFacts(rawText: string): UpworkJobFacts {
     client,
     skills: parseSkills(text),
     screeningQuestions,
+    screeningQuestionsState: screening.state,
     applicationRequirements: parseApplicationRequirements(text),
     start: parseStart(text),
     posted: parsePosted(text),

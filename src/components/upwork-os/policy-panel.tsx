@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
+import { DEFAULT_FRESHNESS_POLICY } from '@/lib/upwork-os/freshness'
 
 interface Policy {
   enabled: boolean
@@ -18,7 +19,7 @@ interface Policy {
  */
 export function PolicyPanel({ canEdit }: { canEdit: boolean }) {
   const [policy, setPolicy] = useState<Policy | null>(null)
-  const [fresh, setFresh] = useState({ enabled: true, freshMinutes: 10, priorityMinutes: 25, dailyBudget: '', weeklyBudget: '', monthlyBudget: '', warningPercent: '', approvalThreshold: '' })
+  const [fresh, setFresh] = useState({ enabled: true, freshMinutes: DEFAULT_FRESHNESS_POLICY.freshMinutes, priorityMinutes: DEFAULT_FRESHNESS_POLICY.priorityMinutes, dailyBudget: '', weeklyBudget: '', monthlyBudget: '', warningPercent: '', approvalThreshold: '' })
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 

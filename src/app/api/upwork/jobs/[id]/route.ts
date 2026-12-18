@@ -54,11 +54,22 @@ export async function PATCH(
 ) {
   const { id } = await params
 
-  let body: { status?: string; decision?: string; reason?: string }
+  let body: { status?: string; decision?: string; reason?: string; screeningQuestions?: unknown }
   try {
     body = await request.json()
   } catch {
     return NextResponse.json({ error: 'Invalid JSON.' }, { status: 400 })
+  }
+
+  // Exact client questions may be recorded from the real application form when
+  // the paste never showed them. They are always a list of non-empty strings.
+  const screeningQuestions = body.screeningQuestions === undefined
+    ? undefined
+    : Array.isArray(body.screeningQuestions) && body.screeningQuestions.every((q) => typeof q === 'string')
+      ? (body.screeningQuestions as string[])
+      : null
+  if (screeningQuestions === null) {
+    return NextResponse.json({ error: 'screeningQuestions must be an array of strings.' }, { status: 400 })
   }
 
   const decision = body.decision === 'apply' || body.decision === 'skip' ? body.decision : null
@@ -138,6 +149,7 @@ export async function PATCH(
     decision: decision ?? undefined,
     decisionReason: decision ? decisionReason : undefined,
     decidedBy: decision ? authCtx.repId : undefined,
+    screeningQuestions,
   }, repScope)
   if (next === 'SAVED') {
     // BUG-44: the save itself is an action, counted immediately and once.

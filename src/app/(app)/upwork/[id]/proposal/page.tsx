@@ -61,6 +61,7 @@ export default async function ProposalStudioPage({ params }: { params: Promise<{
         jobDescription={job.description}
         requiredSkills={job.requiredSkills ?? []}
         screeningQuestions={job.screeningQuestions ?? []}
+        screeningQuestionsState={job.screeningQuestionsState ?? 'unknown'}
         applicationRequirements={job.applicationRequirements ?? []}
         freshness={freshness}
         candidates={allSenders.candidates.map((candidate) => ({

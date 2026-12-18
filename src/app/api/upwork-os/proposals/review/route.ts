@@ -3,6 +3,7 @@ import { osContext, unauthorized, serverError, badRequest } from '@/lib/upwork-o
 import { reviewProposalQuality } from '@/lib/upwork-os/quality'
 import { detectRole } from '@/lib/upwork-os/matching'
 import { readUpworkJobFacts } from '@/lib/upwork/facts'
+import { resolveScreeningQuestions } from '@/lib/upwork/screening-state'
 import type { UpworkScreeningAnswer } from '@/lib/domain/types'
 
 export const dynamic = 'force-dynamic'
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
       allowedNumbers,
       knownTerms,
       evidence,
-      screeningQuestions: job.screeningQuestions ?? [],
+      screeningQuestions: resolveScreeningQuestions(job.screeningQuestionsState, job.screeningQuestions).asked,
       screeningAnswers: body.screeningAnswers ?? [],
     })
     return NextResponse.json({ review, role: { key: role.key, label: role.label }, automated: true })

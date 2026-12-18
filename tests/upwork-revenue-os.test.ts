@@ -88,7 +88,10 @@ describe('freshness policy', () => {
   it('bands by the source-reported posting time', () => {
     expect(freshnessOf(iso(5), iso(5), NOW, DEFAULT_FRESHNESS_POLICY).state).toBe('fresh')
     expect(freshnessOf(iso(15), iso(15), NOW, DEFAULT_FRESHNESS_POLICY).state).toBe('priority')
-    expect(freshnessOf(iso(30), iso(30), NOW, DEFAULT_FRESHNESS_POLICY).state).toBe('stale')
+    // The cutoff is 30 minutes: the 30th minute is still actionable, the 31st
+    // is not. Jobs past it move to the research library by default.
+    expect(freshnessOf(iso(30), iso(30), NOW, DEFAULT_FRESHNESS_POLICY).state).toBe('priority')
+    expect(freshnessOf(iso(31), iso(31), NOW, DEFAULT_FRESHNESS_POLICY).state).toBe('stale')
   })
 
   it('never treats capture time as posting time', () => {
@@ -106,7 +109,7 @@ describe('freshness policy', () => {
   })
 
   it('requires requalification only for stale jobs without an override', () => {
-    const stale = freshnessOf(iso(30), iso(30), NOW, DEFAULT_FRESHNESS_POLICY)
+    const stale = freshnessOf(iso(31), iso(31), NOW, DEFAULT_FRESHNESS_POLICY)
     expect(requiresRequalification(stale, false)).toBe(true)
     expect(requiresRequalification(stale, true)).toBe(false)
     expect(isRapidEligible(stale, true)).toBe(true)
