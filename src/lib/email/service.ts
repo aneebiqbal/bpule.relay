@@ -11,6 +11,7 @@ import {
   isValidEmail,
   isBusinessEmail,
   isSendEligibleContact,
+  normalizeRecipientList,
   toVerificationStatus,
 } from '@/lib/email/contact-points'
 import { buildRevenueStrategy, shouldWriteMessage, sourceFromLead } from '@/lib/relay/revenue-strategy'
@@ -77,7 +78,7 @@ async function recordAttemptFailure(
 
 type Row = Record<string, unknown>
 
-async function listAssignedIdentityIds(
+export async function listAssignedIdentityIds(
   client: DbClient,
   orgId: string,
   repId: string,
@@ -239,11 +240,19 @@ export async function prepareEmailDraft(input: {
   contactPointId?: string | null
   followup?: boolean
   generationMode?: 'standard' | 'premium'
+  cc?: unknown
+  bcc?: unknown
 }): Promise<PreparedEmailDraft> {
   const lead = await input.store.getLead(input.leadId)
   if (!lead) throw new Error('Lead not found.')
   if (lead.status === 'no' || lead.status === 'dead') {
     throw new Error('Lead is locked and cannot be contacted.')
+  }
+
+  const cc = normalizeRecipientList(input.cc)
+  const bcc = normalizeRecipientList(input.bcc)
+  if (cc.invalid.length > 0 || bcc.invalid.length > 0) {
+    throw new Error(`Invalid Cc/Bcc address: ${[...cc.invalid, ...bcc.invalid].join(', ')}`)
   }
 
   const contacts = await listLeadContactPoints(input.client, input.orgId, input.leadId)
@@ -399,6 +408,8 @@ export async function prepareEmailDraft(input: {
       subject,
       subject_candidates: subjectCandidates,
       body,
+      cc: cc.recipients,
+      bcc: bcc.recipients,
       strategy,
       research_brief: brief,
       claim_safety: claimSafety,
@@ -428,6 +439,50 @@ async function loadDraftOrThrow(client: DbClient, orgId: string, draftId: string
   return mapPreparedEmailDraft(data as Row)
 }
 
+/**
+ * Save a rep's edits to a prepared draft without sending it. A saved draft is
+ * never counted as a send: only sendPreparedEmail writes an email_messages row.
+ */
+export async function savePreparedEmailDraft(input: {
+  client: DbClient
+  orgId: string
+  draftId: string
+  subject?: string | null
+  body?: string | null
+  cc?: unknown
+  bcc?: unknown
+}): Promise<PreparedEmailDraft> {
+  const draft = await loadDraftOrThrow(input.client, input.orgId, input.draftId)
+  if (draft.draftStatus === 'SENT') throw new Error('This draft has already been sent and cannot be edited.')
+
+  const cc = normalizeRecipientList(input.cc)
+  const bcc = normalizeRecipientList(input.bcc)
+  if (cc.invalid.length > 0 || bcc.invalid.length > 0) {
+    throw new Error(`Invalid Cc/Bcc address: ${[...cc.invalid, ...bcc.invalid].join(', ')}`)
+  }
+
+  const subject = input.subject === undefined ? draft.subject : input.subject?.trim() ?? ''
+  const bodyText = input.body === undefined ? draft.body : input.body?.trim() ?? ''
+  if (!subject || !bodyText) throw new Error('Email subject and body are required.')
+
+  const { data, error } = await input.client
+    .from('prepared_email_drafts')
+    .update({
+      subject,
+      body: bodyText,
+      cc: cc.recipients,
+      bcc: bcc.recipients,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('organization_id', input.orgId)
+    .eq('id', input.draftId)
+    .select('*')
+    .maybeSingle()
+  if (error) throw error
+  if (!data) throw new Error('Prepared draft not found.')
+  return mapPreparedEmailDraft(data as Row)
+}
+
 export async function sendPreparedEmail(input: {
   client: DbClient
   store: ScoutStore
@@ -438,9 +493,17 @@ export async function sendPreparedEmail(input: {
   idempotencyKey: string
   subject?: string | null
   body?: string | null
+  cc?: unknown
+  bcc?: unknown
 }): Promise<{ emailMessage: EmailMessageMeta; todaySends: number; idempotent: boolean }> {
   const idem = input.idempotencyKey.trim()
   if (!idem) throw new Error('Idempotency key is required.')
+
+  const cc = normalizeRecipientList(input.cc)
+  const bcc = normalizeRecipientList(input.bcc)
+  if (cc.invalid.length > 0 || bcc.invalid.length > 0) {
+    throw new Error(`Invalid Cc/Bcc address: ${[...cc.invalid, ...bcc.invalid].join(', ')}`)
+  }
 
   const lead = await input.store.getLead(input.leadId)
   if (!lead) throw new Error('Lead not found.')
@@ -665,6 +728,8 @@ export async function sendPreparedEmail(input: {
       toEmail: email,
       subject,
       body,
+      ccEmails: input.cc === undefined ? draft.cc : cc.recipients,
+      bccEmails: input.bcc === undefined ? draft.bcc : bcc.recipients,
       metadata: {
         organizationId: input.orgId,
         leadId: input.leadId,
@@ -742,6 +807,8 @@ export async function sendPreparedEmail(input: {
       idempotency_key: idem,
       subject,
       body,
+      cc: input.cc === undefined ? draft.cc : cc.recipients,
+      bcc: input.bcc === undefined ? draft.bcc : bcc.recipients,
       provider: sendResult.provider,
       provider_message_id: sendResult.providerMessageId,
       provider_thread_id: sendResult.providerThreadId,

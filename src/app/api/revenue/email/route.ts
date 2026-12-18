@@ -60,8 +60,9 @@ export async function GET() {
         .limit(300),
       client
         .from('leads')
-        .select('id, company, contact_name')
+        .select('id, company, contact_name, revenue_identity_id')
         .eq('organization_id', store.organizationId)
+        .in('revenue_identity_id', identityIds)
         .limit(1000),
       client
         .from('revenue_identities')
@@ -123,10 +124,14 @@ export async function GET() {
 
     // The execution funnel is deliberately separated: a prepared draft is not a
     // send, and a send is not a reply. Each stage has its own canonical source.
-    const leadIds = [...new Set([
-      ...(draftsResult.data ?? []).map((row) => row.lead_id as string),
-      ...(messagesResult.data ?? []).map((row) => row.lead_id as string),
-    ].filter(Boolean))]
+    // Every lead assigned to one of the rep's email identities is selectable in
+    // the composer, not only those that already have a draft or message.
+    const leadIds = (leadsResult.data ?? []).map((r) => r.id as string)
+    const knownLeadIds = new Set(leadIds)
+    for (const row of [...(draftsResult.data ?? []), ...(messagesResult.data ?? [])]) {
+      const leadId = (row.lead_id as string) ?? ''
+      if (leadId && !knownLeadIds.has(leadId)) leadIds.push(leadId)
+    }
 
     const contactRows = leadIds.length > 0
       ? ((await client
@@ -159,11 +164,13 @@ export async function GET() {
     for (const row of contactRows) {
       contactCountByLead.set(row.lead_id, (contactCountByLead.get(row.lead_id) ?? 0) + 1)
     }
-    const emailLeads = leadIds.map((leadId) => ({
-      id: leadId,
-      company: leadMap.get(leadId)?.company ?? 'Unknown company',
-      contactName: leadMap.get(leadId)?.contactName ?? null,
-      contactPoints: contactCountByLead.get(leadId) ?? 0,
+    const leadRows = (leadsResult.data ?? []) as Array<Record<string, unknown>>
+    const emailLeads = leadRows.map((row) => ({
+      id: row.id as string,
+      company: (row.company as string) ?? 'Unknown company',
+      contactName: (row.contact_name as string) ?? null,
+      revenueIdentityId: (row.revenue_identity_id as string) ?? null,
+      contactPoints: contactCountByLead.get(row.id as string) ?? 0,
     }))
 
     return NextResponse.json({

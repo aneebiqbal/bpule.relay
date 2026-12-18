@@ -35,6 +35,8 @@ function buildRawMessage(input: {
   subject: string
   body: string
   replyTo?: string | null
+  ccEmails?: string[]
+  bccEmails?: string[]
   threadId?: string | null
   inReplyTo?: string | null
   references?: string | null
@@ -46,6 +48,10 @@ function buildRawMessage(input: {
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset="UTF-8"',
   ]
+  const cc = (input.ccEmails ?? []).map((email) => email.trim()).filter(Boolean)
+  const bcc = (input.bccEmails ?? []).map((email) => email.trim()).filter(Boolean)
+  if (cc.length > 0) headers.push(`Cc: ${cc.join(', ')}`)
+  if (bcc.length > 0) headers.push(`Bcc: ${bcc.join(', ')}`)
   if (input.replyTo) headers.push(`Reply-To: ${input.replyTo}`)
   if (input.inReplyTo) headers.push(`In-Reply-To: ${input.inReplyTo}`)
   if (input.references) headers.push(`References: ${input.references}`)
@@ -101,6 +107,8 @@ export function createGmailProvider(credentials: GmailCredentials): EmailProvide
           subject: input.subject,
           body: input.body,
           replyTo: input.replyTo,
+          ccEmails: input.ccEmails,
+          bccEmails: input.bccEmails,
           threadId,
           inReplyTo,
           references,

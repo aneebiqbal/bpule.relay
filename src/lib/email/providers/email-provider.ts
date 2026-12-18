@@ -29,6 +29,8 @@ export interface EmailProvider {
     subject: string
     body: string
     replyTo?: string | null
+    ccEmails?: string[]
+    bccEmails?: string[]
     metadata?: Record<string, unknown>
   }): Promise<EmailSendResult>
   getDeliveryStatus(input: {

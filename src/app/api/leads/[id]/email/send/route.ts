@@ -17,6 +17,8 @@ export async function POST(
     idempotencyKey?: string
     subject?: string | null
     body?: string | null
+    cc?: unknown
+    bcc?: unknown
   }
   try {
     body = await request.json()
@@ -43,6 +45,8 @@ export async function POST(
       idempotencyKey,
       subject: body.subject ?? null,
       body: body.body ?? null,
+      cc: body.cc,
+      bcc: body.bcc,
     })
 
     return NextResponse.json({
@@ -70,6 +74,9 @@ export async function POST(
       }
       if (/Claim safety/i.test(error.message)) {
         return NextResponse.json({ error: error.message }, { status: 422 })
+      }
+      if (/Invalid Cc\/Bcc/i.test(error.message)) {
+        return NextResponse.json({ error: error.message }, { status: 400 })
       }
       if (/Recipient identity/i.test(error.message)) {
         return NextResponse.json({ error: error.message }, { status: 422 })
