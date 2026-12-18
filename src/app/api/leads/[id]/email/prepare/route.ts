@@ -17,6 +17,8 @@ export async function POST(
     contactPointId?: string | null
     followup?: boolean
     generationMode?: 'standard' | 'premium'
+    cc?: unknown
+    bcc?: unknown
   }
   try {
     body = await request.json()
@@ -38,6 +40,8 @@ export async function POST(
       contactPointId: body.contactPointId ?? null,
       followup: Boolean(body.followup),
       generationMode: body.generationMode === 'premium' ? 'premium' : 'standard',
+      cc: body.cc,
+      bcc: body.bcc,
     })
 
     return NextResponse.json({ draft })
@@ -51,6 +55,9 @@ export async function POST(
       }
       if (/locked/i.test(error.message)) {
         return NextResponse.json({ error: 'Lead is locked and cannot be contacted.' }, { status: 409 })
+      }
+      if (/Invalid Cc\/Bcc/i.test(error.message)) {
+        return NextResponse.json({ error: error.message }, { status: 400 })
       }
     }
     return safeErrorResponse(error, 500, 'Failed to prepare email draft.', 'leads/[id]/email/prepare')

@@ -180,6 +180,17 @@ async function postSend(payload: Record<string, unknown>, leadId = LEAD_ID) {
   return { res, data: await res.json() }
 }
 
+async function patchDraft(payload: Record<string, unknown>, leadId = LEAD_ID) {
+  const { PATCH } = await import('@/app/api/leads/[id]/email/draft/route')
+  const req = new Request(`http://localhost/api/leads/${leadId}/email/draft`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  const res = await PATCH(req, { params: Promise.resolve({ id: leadId }) })
+  return { res, data: await res.json() }
+}
+
 function setupHarness(opts: {
   leadAccess?: 'ok' | 'missing' | 'not_owner'
   sendAccepted?: boolean
@@ -777,5 +788,93 @@ describe('Email prepare/send API integration', () => {
       expect(result.res.status).toBe(409)
       expect(harness.send).not.toHaveBeenCalled()
     }
+  })
+
+  it('prepare stores normalized Cc/Bcc and rejects invalid addresses', async () => {
+    const h = setupHarness({ leadOverrides: EXPLICIT_NEED_LEAD_OVERRIDES })
+    const ok = await postPrepare({
+      revenueIdentityId: IDENTITY_ID,
+      cc: 'Team@AcmeHealth.com, other@acmehealth.com',
+      bcc: ['boss@acmehealth.com'],
+    })
+
+    expect(ok.res.status).toBe(200)
+    const stored = h.fake.tables.prepared_email_drafts[0]
+    expect(stored.cc).toEqual(['team@acmehealth.com', 'other@acmehealth.com'])
+    expect(stored.bcc).toEqual(['boss@acmehealth.com'])
+
+    const bad = await postPrepare({ revenueIdentityId: IDENTITY_ID, cc: 'not-an-email' })
+    expect(bad.res.status).toBe(400)
+    expect(bad.data.error).toMatch(/Invalid Cc/i)
+    expect(h.send).not.toHaveBeenCalled()
+  })
+
+  it('send forwards Cc/Bcc to the provider and records them on the message', async () => {
+    const h = setupHarness({
+      seed: { prepared_email_drafts: [draftRow({ id: 'draft-cc' })] },
+    })
+
+    const { res } = await postSend({
+      draftId: 'draft-cc',
+      idempotencyKey: 'idem-cc',
+      cc: 'cc@acmehealth.com',
+      bcc: 'bcc@acmehealth.com',
+    })
+
+    expect(res.status).toBe(200)
+    expect(h.send).toHaveBeenCalledWith(expect.objectContaining({
+      ccEmails: ['cc@acmehealth.com'],
+      bccEmails: ['bcc@acmehealth.com'],
+    }))
+    expect(h.fake.tables.email_messages[0].cc).toEqual(['cc@acmehealth.com'])
+    expect(h.fake.tables.email_messages[0].bcc).toEqual(['bcc@acmehealth.com'])
+  })
+
+  it('send rejects invalid Cc/Bcc without calling the provider', async () => {
+    const h = setupHarness({
+      seed: { prepared_email_drafts: [draftRow({ id: 'draft-bad-cc' })] },
+    })
+
+    const { res, data } = await postSend({
+      draftId: 'draft-bad-cc',
+      idempotencyKey: 'idem-bad-cc',
+      cc: 'nope',
+    })
+
+    expect(res.status).toBe(400)
+    expect(data.error).toMatch(/Invalid Cc/i)
+    expect(h.send).not.toHaveBeenCalled()
+    expect(h.fake.tables.email_messages).toHaveLength(0)
+  })
+
+  it('PATCH saves draft edits without creating a send', async () => {
+    const h = setupHarness({
+      seed: { prepared_email_drafts: [draftRow({ id: 'draft-edit' })] },
+    })
+
+    const { res, data } = await patchDraft({
+      draftId: 'draft-edit',
+      subject: 'Updated subject',
+      body: 'Updated body',
+      cc: 'cc@acmehealth.com',
+    })
+
+    expect(res.status).toBe(200)
+    expect(data.draft.subject).toBe('Updated subject')
+    const row = h.fake.tables.prepared_email_drafts.find((draft) => draft.id === 'draft-edit')
+    expect(row.subject).toBe('Updated subject')
+    expect(row.cc).toEqual(['cc@acmehealth.com'])
+    expect(h.fake.tables.email_messages).toHaveLength(0)
+    expect(h.send).not.toHaveBeenCalled()
+    expect(h.markContacted).not.toHaveBeenCalled()
+  })
+
+  it('PATCH refuses to edit a draft that was already sent', async () => {
+    setupHarness({
+      seed: { prepared_email_drafts: [draftRow({ id: 'draft-sent', draft_status: 'SENT' })] },
+    })
+
+    const { res } = await patchDraft({ draftId: 'draft-sent', subject: 'Too late' })
+    expect(res.status).toBe(409)
   })
 })

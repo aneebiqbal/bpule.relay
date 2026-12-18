@@ -36,6 +36,36 @@ export function isInferredEmailSource(source: string): boolean {
 }
 
 /**
+ * Normalize a Cc/Bcc input (array or comma/semicolon separated string) into
+ * unique lowercase addresses, separating anything that is not a valid address
+ * so the caller can reject it at the trust boundary instead of silently
+ * dropping or sending it.
+ */
+export function normalizeRecipientList(value: unknown): { recipients: string[]; invalid: string[] } {
+  const parts: string[] = []
+  const walk = (input: unknown): void => {
+    if (Array.isArray(input)) {
+      input.forEach(walk)
+      return
+    }
+    if (typeof input !== 'string') return
+    for (const part of input.split(/[,;]/)) {
+      const trimmed = part.trim()
+      if (trimmed) parts.push(trimmed)
+    }
+  }
+  walk(value)
+
+  const recipients = new Set<string>()
+  const invalid = new Set<string>()
+  for (const part of parts) {
+    if (isValidEmail(part)) recipients.add(normalizeEmail(part))
+    else invalid.add(part)
+  }
+  return { recipients: [...recipients], invalid: [...invalid] }
+}
+
+/**
  * CAN_SEND_EMAIL — the single, shared definition of "this contact is
  * verified enough to send to." Used by BOTH prepareEmailDraft (to decide
  * whether a generated draft is READY or NEEDS_VERIFIED_CONTACT) and

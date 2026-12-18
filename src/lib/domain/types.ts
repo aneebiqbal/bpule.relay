@@ -1513,6 +1513,9 @@ export interface PreparedEmailDraft {
   subject: string | null
   subjectCandidates: string[]
   body: string | null
+  /** Additional recipients. Stored normalized; empty means no Cc/Bcc. */
+  cc: string[]
+  bcc: string[]
   strategy: EmailStrategy | null
   researchBrief: ResearchBrief | null
   claimSafety: EmailClaimSafetyResult | null
@@ -1540,6 +1543,8 @@ export interface EmailMessageMeta {
   idempotencyKey: string
   subject: string
   body: string
+  cc: string[]
+  bcc: string[]
   provider: string
   providerMessageId: string | null
   providerThreadId: string | null
