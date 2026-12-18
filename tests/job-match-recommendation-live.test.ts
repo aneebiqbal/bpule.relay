@@ -51,8 +51,8 @@ describeLive('Job recommendations are computed from approved evidence (V20.5)', 
       [PROFILE, ORG, REP],
     )
     await service.raw(
-      `insert into proof_cards (id, organization_id, profile_id, capability, safe_claim, strength, verified, tags)
-       values ($1, $2, $3, 'Growth Marketing', 'Ran paid acquisition for a D2C brand.', 'strong', true, '["SEO","Facebook Ads"]')
+      `insert into proof_cards (id, organization_id, profile_id, capability, safe_claim, strength, source_type, verified, tags)
+       values ($1, $2, $3, 'Growth Marketing', 'Ran paid acquisition for a D2C brand.', 'strong', 'approved_fact', true, '{"SEO","Facebook Ads"}')
        on conflict (id) do nothing`,
       ['dadada00-0000-4000-8000-0000000000d7', ORG, PROFILE],
     )

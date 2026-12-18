@@ -24,7 +24,7 @@ function walk(dir: string): string[] {
 }
 
 function sender(id: string, platform: string | null = 'linkedin'): SenderProfile {
-  return { id, name: id, role: null, platform, skills: ['nextjs'], industries: [], proof: [], holders: [], accessibleToRep: true }
+  return { id, name: id, role: null, platform, channels: platform ? [platform as SenderProfile['channels'][number]] : [], skills: ['nextjs'], industries: [], proof: [], holders: [], accessibleToRep: true }
 }
 
 describe('Day 4 — routing comparison view', () => {

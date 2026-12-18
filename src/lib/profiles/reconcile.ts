@@ -304,6 +304,7 @@ export async function repairAssignmentDrift(
     await client.from('accountability_audit_log').insert({
       organization_id: orgId,
       rep_id: actorRepId,
+      actor_id: actorRepId,
       revenue_identity_id: match.identityId,
       event_type: 'assignment_reconciled',
       detail: { kind: match.kind, profile_id: match.profileId, rep_id: match.repId },

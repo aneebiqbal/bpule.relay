@@ -89,6 +89,7 @@ export async function setIdentityLifecycle(
   const { error: auditError } = await client.from('accountability_audit_log').insert({
     organization_id: input.organizationId,
     rep_id: input.actorRepId,
+    actor_id: input.actorRepId,
     revenue_identity_id: input.identityId,
     event_type: 'identity_lifecycle',
     detail: { from, to: input.to, reason: reason || null },

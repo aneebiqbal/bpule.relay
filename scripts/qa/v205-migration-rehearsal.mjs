@@ -23,6 +23,8 @@ if (/aivencloud|relay_prod/i.test(RAW)) {
 const MIGRATIONS = [
   '20261250000000_v205_profile_intelligence.sql',
   '20261251000000_v205_marketplace_apply_audit.sql',
+  '20261252000000_v205_profile_ai_context.sql',
+  '20261253000000_v205_divisions.sql',
 ]
 const results = []
 function check(name, ok, detail = '') {
@@ -73,6 +75,21 @@ try {
   )).rows
   const restricted = applyFk.filter((row) => row.confdeltype === 'r').length
   check('marketplace approval/apply audit survives rep deletion', restricted === 2, applyFk.map((r) => `${r.conname}=${r.confdeltype}`).join(','))
+
+  const tables = (await db.query(
+    `select table_name from information_schema.tables where table_schema = 'public'
+       and table_name in ('profile_ai_context_versions', 'organization_divisions') order by table_name`,
+  )).rows.map((row) => row.table_name)
+  check('AI-context version table and divisions table exist',
+    tables.includes('profile_ai_context_versions') && tables.includes('organization_divisions'), tables.join(','))
+
+  const aiColumns = (await db.query(
+    `select column_name from information_schema.columns where table_name = 'profiles'
+       and column_name in ('ai_context_freshness', 'ai_context_updated_at', 'ai_context_source_revision') order by column_name`,
+  )).rows.map((row) => row.column_name)
+  check('AI-context lifecycle columns exist',
+    ['ai_context_freshness', 'ai_context_source_revision', 'ai_context_updated_at'].every((name) => aiColumns.includes(name)),
+    aiColumns.join(','))
 
   // Idempotency: re-apply each V20.5 file twice in its own transactions.
   const before = await snapshot()

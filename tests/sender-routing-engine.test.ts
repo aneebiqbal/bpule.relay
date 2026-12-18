@@ -19,6 +19,7 @@ function makeSender(overrides: Partial<SenderProfile> = {}): SenderProfile {
     name: 'Default Sender',
     role: 'Full-stack Developer',
     platform: 'linkedin',
+    channels: ['linkedin'],
     skills: ['react', 'node.js', 'typescript'],
     industries: ['saas', 'fintech'],
     proof: [],
@@ -35,7 +36,7 @@ function makeLead(overrides: Partial<RoutingLeadContext> = {}): RoutingLeadConte
     buyerRequestProbability: 0.7,
     fitLevel: 'STRONG',
     rawTerms: ['Acme Corp', 'CTO'],
-    platform: 'linkedin',
+    channel: 'linkedin',
     ...overrides,
   }
 }
@@ -151,11 +152,11 @@ describe('Sender Routing Engine', () => {
     })
   })
 
-  describe('platform filtering', () => {
-    it('filters senders by platform when specified', () => {
-      const lead = makeLead({ platform: 'upwork' })
-      const linkedin = makeSender({ id: 'li', platform: 'linkedin' })
-      const upwork = makeSender({ id: 'uw', platform: 'upwork' })
+  describe('channel filtering', () => {
+    it('filters senders by active channel when specified', () => {
+      const lead = makeLead({ channel: 'upwork' })
+      const linkedin = makeSender({ id: 'li', platform: 'linkedin', channels: ['linkedin'] })
+      const upwork = makeSender({ id: 'uw', platform: 'upwork', channels: ['upwork'] })
 
       const result = rankSendersForLead(lead, [linkedin, upwork], null)
 
@@ -163,10 +164,10 @@ describe('Sender Routing Engine', () => {
       expect(result.rankings[0].senderId).toBe('uw')
     })
 
-    it('does not filter when platform is null', () => {
-      const lead = makeLead({ platform: undefined })
-      const s1 = makeSender({ id: 's1', platform: 'linkedin' })
-      const s2 = makeSender({ id: 's2', platform: 'upwork' })
+    it('does not filter when the lead has no channel', () => {
+      const lead = makeLead({ channel: undefined })
+      const s1 = makeSender({ id: 's1', platform: 'linkedin', channels: ['linkedin'] })
+      const s2 = makeSender({ id: 's2', platform: 'upwork', channels: ['upwork'] })
 
       const result = rankSendersForLead(lead, [s1, s2], null)
 

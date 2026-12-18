@@ -29,12 +29,22 @@ export function approvedAiContext(profile: {
   revision?: number | null
   ai_context_revision?: number | null
   ai_context_generated_at?: string | null
+  ai_context_freshness?: string | null
+  ai_context_updated_at?: string | null
   updated_at?: string | null
 } | null | undefined): Record<string, unknown> | null {
   if (!profile) return null
   const context = profile.ai_context
   if (!context || typeof context !== 'object' || Array.isArray(context)) return null
   if (Object.keys(context as Record<string, unknown>).length === 0) return null
+  // The canonical lifecycle stamps freshness. `stale`/`empty` is authoritative:
+  // the context must never outlive the dossier it describes.
+  if (typeof profile.ai_context_freshness === 'string') {
+    if (profile.ai_context_freshness !== 'fresh') return null
+    return context as Record<string, unknown>
+  }
+  // Legacy rows predate the freshness stamp: fall back to the revision and
+  // generation-time checks.
   const revision = Number(profile.revision ?? 1)
   const generatedRevision = profile.ai_context_revision == null ? null : Number(profile.ai_context_revision)
   if (generatedRevision != null && generatedRevision !== revision) return null
@@ -55,7 +65,7 @@ export async function loadProfileEvidence(
     client.from('profile_experience').select('*').eq('profile_id', profileId).limit(LIMIT),
     client.from('profile_reviews').select('*').eq('profile_id', profileId).limit(LIMIT),
     client.from('profile_claims').select('*').eq('profile_id', profileId).limit(LIMIT),
-    client.from('profiles').select('ai_context, positioning, positioning_by_channel, revision, ai_context_revision, ai_context_generated_at, updated_at')
+    client.from('profiles').select('ai_context, positioning, positioning_by_channel, revision, ai_context_revision, ai_context_generated_at, ai_context_freshness, ai_context_updated_at, updated_at')
       .eq('id', profileId).maybeSingle(),
   ])
 

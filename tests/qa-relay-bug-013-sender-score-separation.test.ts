@@ -27,6 +27,7 @@ function sender(overrides: Partial<SenderProfile>): SenderProfile {
     name: 'Default',
     role: 'Engineer',
     platform: 'linkedin',
+    channels: ['linkedin'],
     skills: ['react'],
     industries: ['saas'],
     proof: [],

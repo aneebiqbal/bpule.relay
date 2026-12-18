@@ -16,7 +16,12 @@ export interface UpworkJobMatchItem {
   name: string
   role: string | null
   platform: string | null
+  /** Relative ranking score (0–100) within this candidate set. */
   matchScore: number
+  /** Absolute suitability (0–100) for this role, independent of candidate count. */
+  suitability: number
+  /** False when a mandatory requirement is not evidenced. */
+  eligible: boolean
   confidence: number
   reasons: string[]
   risks: string[]
@@ -76,6 +81,8 @@ export function matchUpworkJob(
       role: entry.role,
       platform: entry.platform,
       matchScore: Math.round(entry.profileMatch ?? 0),
+      suitability: Math.round(entry.suitability ?? 0),
+      eligible: entry.eligible !== false,
       confidence: Math.round((entry.confidence ?? 0) * 100) / 100,
       reasons: entry.reasons,
       risks: entry.risks,

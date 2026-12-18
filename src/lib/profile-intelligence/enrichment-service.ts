@@ -320,6 +320,9 @@ export async function applyEnrichmentRun(
       const ctx = await args.synthesize(after.profile, after, args.orgId)
       if (ctx) {
         derived.ai_context = ctx
+        derived.ai_context_freshness = 'fresh'
+        derived.ai_context_updated_at = new Date().toISOString()
+        derived.ai_context_source_revision = (after.profile.updated_at as string | null) ?? null
         derived.ai_context_generated_at = new Date().toISOString()
         derived.ai_context_revision = revision
         recomputed.push('ai_context')

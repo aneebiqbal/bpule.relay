@@ -142,7 +142,7 @@ describe('computeJobMatch', () => {
       job({ title: 'Senior Frontend Engineer', description: 'React, TypeScript, 5+ years.', skills: ['React', 'TypeScript'] }),
       growthProfile,
     )
-    expect(match.category).toBe('requires_verification')
+    expect(match.category).toBe('not_eligible')
     expect(match.score).toBeLessThanOrEqual(45)
     expect(match.explanation).toMatch(/approved evidence/i)
   })

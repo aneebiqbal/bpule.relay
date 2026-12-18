@@ -64,6 +64,7 @@ export const LIVE_TEST_FILES = [
   'tests/v632-health-parity.test.ts',
   'tests/v632-live-discovery.test.ts',
   'tests/job-discovery-ingest.live.test.ts',
+  'tests/v205-matching-context.live.test.ts',
 ] as const
 
 export default defineConfig({

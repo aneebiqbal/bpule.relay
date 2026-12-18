@@ -115,6 +115,7 @@ export async function deleteIdentityIfEligible(
   await client.from('accountability_audit_log').insert({
     organization_id: orgId,
     rep_id: actorRepId,
+    actor_id: actorRepId,
     revenue_identity_id: identityId,
     event_type: 'identity_deleted',
     detail: { reason: 'no protected dependencies' },

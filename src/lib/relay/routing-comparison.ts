@@ -12,6 +12,7 @@ import { routeLead, parsePacket } from './routing-context'
 import { compareRouting } from '@/lib/scoring-v4/routing-compare'
 import { buildOpportunityFeatures } from '@/lib/scoring-v4/opportunity-features'
 import { buildSenderCapabilityProfile } from '@/lib/scoring-v4/sender-capability-profile'
+import { normalizeChannel } from '@/lib/profiles/channel'
 
 export type RoutingFlag =
   | 'V1_V2_DISAGREE'
@@ -56,7 +57,7 @@ export function buildRoutingComparison(input: {
     },
     packet,
     input.senders,
-    platform,
+    normalizeChannel(platform),
   )
   const v1Best = routing.rankings[0] ?? null
   const v1Sender = input.lead.senderProfileId

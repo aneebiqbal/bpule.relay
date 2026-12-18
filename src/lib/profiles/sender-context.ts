@@ -1,5 +1,4 @@
 import type { RevenueIdentityChannel } from '@/lib/domain/types'
-import { normalizeChannel } from '@/lib/profiles/channel'
 
 export interface SenderIdentityRef {
   id: string
@@ -8,14 +7,13 @@ export interface SenderIdentityRef {
 
 export interface SenderContextEntry {
   profileId: string
-  /** The channel this profile sends as. */
-  platform: string
+  /** Active channel identities on this profile. The eligibility authority. */
+  channels: RevenueIdentityChannel[]
   identities: SenderIdentityRef[]
 }
 
 export interface SenderContext {
   profileId: string
-  platform: string
   identity: SenderIdentityRef
   channel: RevenueIdentityChannel
 }
@@ -36,16 +34,22 @@ export function resolveSenderContext(
   profiles: ReadonlyArray<SenderContextEntry>,
   selectedProfileId: string | null,
   fallbackIdentityId?: string | null,
+  channel?: RevenueIdentityChannel | null,
 ): SenderContext | null {
+  const pick = (entry: SenderContextEntry) => {
+    const wanted = channel ?? null
+    return entry.identities.find((row) => row.channel === wanted)
+      ?? entry.identities.find((row) => (entry.channels ?? []).includes(row.channel))
+      ?? entry.identities[0]
+      ?? null
+  }
+
   if (selectedProfileId) {
     const entry = profiles.find((row) => row.profileId === selectedProfileId)
     if (entry) {
-      const platform = normalizeChannel(entry.platform)
-      const identity = entry.identities.find((row) => row.channel === platform)
-        ?? entry.identities[0]
-        ?? null
+      const identity = pick(entry)
       if (identity) {
-        return { profileId: entry.profileId, platform: entry.platform, identity, channel: identity.channel }
+        return { profileId: entry.profileId, identity, channel: identity.channel }
       }
     }
   }
@@ -54,7 +58,7 @@ export function resolveSenderContext(
     for (const entry of profiles) {
       const identity = entry.identities.find((row) => row.id === fallbackIdentityId)
       if (identity) {
-        return { profileId: entry.profileId, platform: entry.platform, identity, channel: identity.channel }
+        return { profileId: entry.profileId, identity, channel: identity.channel }
       }
     }
   }

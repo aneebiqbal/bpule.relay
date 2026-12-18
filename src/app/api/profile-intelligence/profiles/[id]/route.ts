@@ -4,6 +4,8 @@ import { getAuthContext } from '@/lib/auth/organization'
 import { safeErrorResponse } from '@/lib/errors'
 import { recordHumanEdits } from '@/lib/profile-intelligence/enrichment-service'
 import { bumpProfileRevision } from '@/lib/profiles/revision'
+import { markProfileAiContextStale, refreshProfileAiContext } from '@/lib/profile-intelligence/ai-context'
+import { invalidateJobMatches } from '@/lib/job-discovery/service'
 import { effectiveReadiness, liveCounts, profileDisplayName, profileDisplayRole } from '@/lib/profile-intelligence/legacy-display'
 import { canViewProfile, profileAccess } from '@/lib/profile-intelligence/access'
 
@@ -126,6 +128,8 @@ function toProfileDetail(p: any) {
     sourceCount: counts.sourceCount,
     proofCount: counts.proofCount,
     aiContext: p.ai_context ?? {},
+    aiContextFreshness: p.ai_context_freshness ?? 'empty',
+    aiContextRevision: p.ai_context_revision ?? 0,
     archivedAt: p.archived_at ?? null,
     mergedIntoProfileId: p.merged_into_profile_id ?? null,
     rep: p.rep ?? null,
@@ -220,7 +224,37 @@ export async function PATCH(
     metadata: { fields: Object.keys(updates).filter((field) => field !== 'updated_at') },
   }).catch((err) => console.warn('[profile-intelligence] failed to bump profile revision:', err))
 
+  // Approved dossier changed: derived context and cached matches are invalid.
+  await markProfileAiContextStale(client, id).catch(() => {})
+  await invalidateJobMatches(client, authCtx.orgId, id).catch(() => {})
+
   return NextResponse.json({ profile: data })
+}
+
+/**
+ * Rebuild the derived AI context from current approved evidence. Idempotent:
+ * a refresh of a fresh profile produces a new version with the same content.
+ */
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const authCtx = await getAuthContext()
+  if (!authCtx) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
+  if (!profileAccess(authCtx).canManage) {
+    return NextResponse.json({ error: 'Not authorized.' }, { status: 403 })
+  }
+  const { id } = await params
+  const client = createServiceSupabase()
+  const { data: profile, error } = await client.from('profiles').select('id').eq('id', id).eq('organization_id', authCtx.orgId).maybeSingle()
+  if (error) return safeErrorResponse(error, 500, 'Failed to load profile.', 'profile-intelligence/[id]')
+  if (!profile) return NextResponse.json({ error: 'Profile not found.' }, { status: 404 })
+  try {
+    await refreshProfileAiContext(client, id)
+    return NextResponse.json({ ok: true })
+  } catch (refreshError) {
+    return safeErrorResponse(refreshError, 500, 'Failed to rebuild AI context.', 'profile-intelligence/[id]')
+  }
 }
 
 export async function DELETE(

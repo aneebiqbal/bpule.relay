@@ -135,13 +135,15 @@ export function rankCandidateProfiles(
     buyerRequestProbability: 0,
     fitLevel: 'UNKNOWN',
     rawTerms: [person.company, person.title].filter(Boolean),
-    platform: 'linkedin',
+    // Provider search is channel-agnostic; eligibility is resolved by the
+    // caller's workspace, not by a hardcoded platform.
+    channel: null,
   }
   const ranked = rankSendersForLead(context, senders, null)
   const rankings: ProfileMatchSuggestion[] = ranked.rankings.map((entry) => ({
     profileId: entry.senderId,
     name: entry.name ?? entry.senderId,
-    channel: entry.platform ?? 'linkedin',
+    channel: entry.channels[0] ?? entry.platform ?? null,
     matchScore: Math.round(entry.profileMatch ?? 0),
     confidence: Math.round((entry.confidence ?? 0) * 100) / 100,
   }))

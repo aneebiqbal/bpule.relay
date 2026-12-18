@@ -148,6 +148,8 @@ const JSONB_COLUMNS = new Set([
   'upwork_os_outcomes.milestones',
   // Learning & release pass (mission/upwork-revenue-os).
   'upwork_os_learning_recommendations.evidence',
+  // V20.5 versioned professional AI context.
+  'profile_ai_context_versions.context', 'profile_ai_context_versions.source_evidence',
   'upwork_os_catalog_projects.skills', 'upwork_os_catalog_projects.tags',
   'upwork_os_catalog_projects.packages', 'upwork_os_catalog_projects.client_requirements',
   'upwork_os_catalog_projects.faqs', 'upwork_os_catalog_projects.evidence',

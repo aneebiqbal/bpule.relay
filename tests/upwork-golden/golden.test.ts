@@ -57,8 +57,8 @@ describe('upwork golden set', () => {
 })
 
 describe('job score is independent of the profile', () => {
-  const aneeb: SenderProfile = { id: 'aneeb', name: 'Aneeb', role: null, platform: 'upwork', skills: ['react', 'node', 'postgresql', 'aws', 'typescript'], industries: ['saas'], proof: [{ text: 'React/Node tenant portal for a property SaaS', tags: ['react', 'node', 'postgresql', 'saas'], strong: true, verified: true }], holders: [{ repId: 'r1', name: 'Rep' }], accessibleToRep: true }
-  const zaira: SenderProfile = { id: 'zaira', name: 'Zaira', role: null, platform: 'upwork', skills: ['flutter', 'react native', 'ios', 'android', 'firebase'], industries: ['healthcare'], proof: [{ text: 'Flutter telehealth app', tags: ['flutter', 'mobile', 'healthcare'], strong: true, verified: false }], holders: [{ repId: 'r2', name: 'Rep2' }], accessibleToRep: false }
+  const aneeb: SenderProfile = { id: 'aneeb', name: 'Aneeb', role: null, platform: 'upwork', channels: ['upwork'], skills: ['react', 'node', 'postgresql', 'aws', 'typescript'], industries: ['saas'], proof: [{ text: 'React/Node tenant portal for a property SaaS', tags: ['react', 'node', 'postgresql', 'saas'], strong: true, verified: true }], holders: [{ repId: 'r1', name: 'Rep' }], accessibleToRep: true }
+  const zaira: SenderProfile = { id: 'zaira', name: 'Zaira', role: null, platform: 'upwork', channels: ['upwork'], skills: ['flutter', 'react native', 'ios', 'android', 'firebase'], industries: ['healthcare'], proof: [{ text: 'Flutter telehealth app', tags: ['flutter', 'mobile', 'healthcare'], strong: true, verified: false }], holders: [{ repId: 'r2', name: 'Rep2' }], accessibleToRep: false }
   const f = UPWORK_GOLDEN.find((x) => x.id === 'hr-standard-40-70')!
   const facts = readUpworkJobFacts(f.rawText)
   it('changing the current sender never changes the job score', () => {

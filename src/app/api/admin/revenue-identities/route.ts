@@ -119,6 +119,7 @@ export async function POST(request: Request) {
   await supabase.from('accountability_audit_log').insert({
     organization_id: authCtx.orgId,
     rep_id: authCtx.repId,
+    actor_id: authCtx.repId,
     revenue_identity_id: data.id,
     event_type: 'identity_created',
     detail: { identity_name: identityName, slug },

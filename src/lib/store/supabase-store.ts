@@ -6970,7 +6970,7 @@ export class SupabaseStore implements ScoutStore {
       .select('*').single()
     if (error) throw error
     await this.client.from('accountability_audit_log').insert({
-      organization_id: this.orgId, rep_id: this.rep.id, revenue_identity_id: data.id,
+      organization_id: this.orgId, rep_id: this.rep.id, actor_id: this.rep.id, revenue_identity_id: data.id,
       event_type: 'identity_created', detail: { identity_name: input.identityName, slug: input.slug },
     })
     return this.mapRevenueIdentity(data as Record<string, unknown>)
@@ -6993,7 +6993,7 @@ export class SupabaseStore implements ScoutStore {
       .from('revenue_identities').update(update).eq('id', id).eq('organization_id', this.orgId).select('*').single()
     if (error) throw error
     await this.client.from('accountability_audit_log').insert({
-      organization_id: this.orgId, rep_id: this.rep.id, revenue_identity_id: id,
+      organization_id: this.orgId, rep_id: this.rep.id, actor_id: this.rep.id, revenue_identity_id: id,
       event_type: 'identity_edited', detail: { fields: Object.keys(patches) },
     })
     return this.mapRevenueIdentity(data as Record<string, unknown>)
@@ -7006,7 +7006,7 @@ export class SupabaseStore implements ScoutStore {
       .eq('id', id).eq('organization_id', this.orgId)
     if (error) throw error
     await this.client.from('accountability_audit_log').insert({
-      organization_id: this.orgId, rep_id: this.rep.id, revenue_identity_id: id,
+      organization_id: this.orgId, rep_id: this.rep.id, actor_id: this.rep.id, revenue_identity_id: id,
       event_type: 'identity_archived', detail: {},
     })
   }
@@ -7171,7 +7171,7 @@ export class SupabaseStore implements ScoutStore {
     if (writing.error) throw writing.error
     const data = writing.data as Record<string, unknown>
     await this.client.from('accountability_audit_log').insert({
-      organization_id: this.orgId, rep_id: this.rep.id, revenue_identity_id: input.revenueIdentityId,
+      organization_id: this.orgId, rep_id: this.rep.id, actor_id: this.rep.id, revenue_identity_id: input.revenueIdentityId,
       event_type: 'target_created', detail: { rep_id: input.repId, activity_type: input.activityType, target_count: input.targetCount },
     })
     await this.notifyPlanChanged(input.revenueIdentityId, `${input.activityType} ${input.targetCount}`)

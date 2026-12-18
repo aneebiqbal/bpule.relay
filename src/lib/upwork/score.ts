@@ -313,8 +313,9 @@ export function matchProfilesToJob(
     buyerRequestProbability: 0.9,
     fitLevel: facts.skills.length ? 'STRONG' : 'MEDIUM',
     rawTerms: [...new Set([...facts.skills, ...industries, ...title])],
-    // The assignment is the authority; the platform column never filters.
-    platform: null,
+    // Eligibility is the active Upwork channel identity, never the legacy
+    // `profiles.platform` column.
+    channel: 'upwork',
   }, candidates, currentSenderId)
 }
 

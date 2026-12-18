@@ -51,6 +51,8 @@ export default async function ProfileDetailPage({ params }: { params: Promise<{ 
     name: profile.displayName ?? profile.fullName ?? profile.label ?? 'Profile',
     role: profile.currentRole ?? profile.headline ?? dossierRow?.title ?? null,
     platform: profile.platform,
+    // Title suggestions are channel-agnostic; eligibility is resolved elsewhere.
+    channels: [],
     skills: [...(profile.primarySkills ?? []), ...(profile.secondarySkills ?? []), ...(profile.technologies ?? [])],
     industries: profile.industries ?? [],
     proof: (evidence.proofCards ?? []).map((card) => ({ text: card.safeClaim, tags: card.tags ?? [], strong: card.strength === 'strong', verified: card.verified })),

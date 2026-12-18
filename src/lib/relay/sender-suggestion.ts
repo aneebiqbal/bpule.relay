@@ -12,6 +12,8 @@ import type { DbClient } from '@/lib/db/types'
  */
 
 import { profileDisplayName, profileDisplayRole } from '@/lib/profile-intelligence/legacy-display'
+import { normalizeChannel } from '@/lib/profiles/channel'
+import type { RevenueIdentityChannel } from '@/lib/domain/types'
 
 export interface SenderCandidate {
   id: string
@@ -19,7 +21,10 @@ export interface SenderCandidate {
   personId: string
   name: string | null
   role: string | null
+  /** Legacy single-platform metadata. Never use for eligibility. */
   platform: string | null
+  /** Active channel identities on this profile. The eligibility authority. */
+  channels: RevenueIdentityChannel[]
   skills: string[]
   proof: Array<{ text: string; tags: string[]; strong: boolean; verified: boolean }>
   holders: Array<{ repId: string; name: string }>
@@ -43,7 +48,9 @@ export interface SenderSuggestion {
   profileId: string
   name: string | null
   role: string | null
+  /** Legacy metadata only. */
   platform: string | null
+  channels: RevenueIdentityChannel[]
   score: number
   currentBestScore: number
   /** The sender the rep is actually using, so the copy never says "your best". */
@@ -92,9 +99,11 @@ export function scoreSender(candidate: SenderCandidate, leadTerms: string[]): Se
 export function pickSuggestion(
   candidates: SenderCandidate[],
   leadTerms: string[],
-  opts: { platform?: string | null; currentProfileId?: string | null } = {},
+  opts: { channel?: RevenueIdentityChannel | null; currentProfileId?: string | null } = {},
 ): SenderSuggestion | null {
-  const eligible = candidates.filter((c) => !opts.platform || !c.platform || c.platform === opts.platform)
+  const eligible = !opts.channel
+    ? candidates
+    : candidates.filter((c) => (c.channels ?? []).includes(opts.channel!))
   const scored = eligible.map((c) => ({ c, s: scoreSender(c, leadTerms) }))
   const mine = scored.filter((x) => x.c.accessibleToRep)
   const current = opts.currentProfileId ? mine.find((x) => x.c.id === opts.currentProfileId) : null
@@ -112,6 +121,7 @@ export function pickSuggestion(
     name: top.c.name,
     role: top.c.role,
     platform: top.c.platform,
+    channels: top.c.channels,
     score: top.s.score,
     currentBestScore: bestMine,
     currentSenderName: current?.c.name ?? null,
@@ -154,7 +164,7 @@ export async function loadSenderCandidates(
   // The owner, the assignments, the identity holders and the proof tables used
   // to arrive as PostgREST embeds, which the Neon adapter cannot translate.
   // They are batched reads over the page's ids.
-  const [ownerRows, assignmentRows, proofCardRows, proofItemRows, portfolioRows, identityHolders] = await Promise.all([
+  const [ownerRows, assignmentRows, proofCardRows, proofItemRows, portfolioRows, identityHolders, profileIdentities] = await Promise.all([
     ownerIds.length > 0 ? client.from('reps').select('id, name').in('id', ownerIds) : Promise.resolve({ data: [] }),
     profileIds.length > 0 ? client.from('profile_assignments').select('rep_id, profile_id').in('profile_id', profileIds) : Promise.resolve({ data: [] }),
     profileIds.length > 0
@@ -170,6 +180,14 @@ export async function loadSenderCandidates(
       .from('identity_assignments')
       .select('rep_id, revenue_identity_id')
       .eq('organization_id', orgId),
+    // Channel capability lives on the identity, never on `profiles.platform`.
+    profileIds.length > 0
+      ? client
+          .from('revenue_identities')
+          .select('id, profile_id, channel, status')
+          .eq('organization_id', orgId)
+          .in('profile_id', profileIds)
+      : Promise.resolve({ data: [] }),
   ])
 
   const ownerNameById = new Map((ownerRows.data ?? []).map((r: any) => [r.id as string, r.name as string]))
@@ -195,6 +213,15 @@ export async function loadSenderCandidates(
   const itemsByProfile = groupByProfile(proofItemRows.data as any[])
   const portfolioByProfile = groupByProfile(portfolioRows.data as any[])
   const assignmentsByProfile = groupByProfile(assignmentRows.data as any[])
+
+  const channelsByProfile = new Map<string, RevenueIdentityChannel[]>()
+  for (const row of (profileIdentities.data ?? []) as Array<{ profile_id: string | null; channel: string; status: string }>) {
+    if (!row.profile_id || row.status === 'archived') continue
+    const list = channelsByProfile.get(row.profile_id) ?? []
+    const channel = normalizeChannel(row.channel)
+    if (!list.includes(channel)) list.push(channel)
+    channelsByProfile.set(row.profile_id, list)
+  }
 
   // Reps assigned a sending identity built from a profile can send as it too.
   const holdersByProfile = new Map<string, Array<{ id: string; name: string }>>()
@@ -266,6 +293,7 @@ export async function loadSenderCandidates(
       name: profileDisplayName({ ...p, rep: owner }),
       role: profileDisplayRole(p),
       platform: p.platform ?? null,
+      channels: channelsByProfile.get(p.id) ?? [],
       skills: [...(skillsByPerson.get(personId) ?? new Set<string>())],
       proof: (proofByPerson.get(personId) ?? []).filter((x) => x.text),
       holders: [...holders].map(([id, name]) => ({ repId: id, name })),

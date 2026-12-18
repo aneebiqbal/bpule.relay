@@ -37,7 +37,7 @@ describe('profile access by role', () => {
 })
 
 const cand = (over: Partial<SenderCandidate>): SenderCandidate => ({
-  id: 'x', name: 'X', role: null, platform: 'linkedin', skills: [], proof: [], holders: [], accessibleToRep: false, ...over,
+  id: 'x', name: 'X', role: null, platform: 'linkedin', channels: ['linkedin'], skills: [], proof: [], holders: [], accessibleToRep: false, ...over,
 })
 
 describe('org-wide sender suggestion', () => {
@@ -56,7 +56,7 @@ describe('org-wide sender suggestion', () => {
   })
 
   it('suggests a clearly stronger profile the rep does not hold, naming who holds it', () => {
-    const s = pickSuggestion([mine, devops], lead, { platform: 'linkedin', currentProfileId: 'mine' })
+    const s = pickSuggestion([mine, devops], lead, { channel: 'linkedin', currentProfileId: 'mine' })
     expect(s?.profileId).toBe('devops')
     expect(s?.holders).toEqual(['Dawood'])
     expect(s?.reason).toMatch(/ask Dawood/)
@@ -65,11 +65,11 @@ describe('org-wide sender suggestion', () => {
 
   it('stays quiet when the rep already has a comparable profile', () => {
     const strongMine = { ...devops, id: 'mine2', accessibleToRep: true }
-    expect(pickSuggestion([strongMine, devops], lead, { platform: 'linkedin' })).toBeNull()
+    expect(pickSuggestion([strongMine, devops], lead, { channel: 'linkedin' })).toBeNull()
   })
 
   it('never suggests a profile on the wrong channel', () => {
-    expect(pickSuggestion([mine, { ...devops, platform: 'upwork' }], lead, { platform: 'linkedin' })).toBeNull()
+    expect(pickSuggestion([mine, { ...devops, platform: 'upwork', channels: ['upwork'] }], lead, { channel: 'linkedin' })).toBeNull()
   })
 
   it('never suggests a profile with no relevant evidence', () => {
