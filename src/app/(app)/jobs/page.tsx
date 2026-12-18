@@ -104,7 +104,7 @@ export default async function JobsPage({
       applications={applications}
       documents={documents}
       prepared={prepared}
-      sources={sources as unknown as Array<Record<string, unknown>>}
+      sources={sources}
       isAdmin={Boolean(auth.isAdmin || auth.isOwner)}
       lastSyncAt={feedStatus.lastSyncAt}
     />
