@@ -85,6 +85,7 @@ import type {
   TrendInterestProfile,
   FieldConfidence,
   PersonaIntelligenceProfile,
+  ScreeningQuestionsState,
 } from '@/lib/domain/types'
 
 export interface StoreContext {
@@ -616,6 +617,7 @@ export interface ScoutStore {
     rawInput?: string | null
     tags?: string[]
     screeningQuestions?: string[]
+    screeningQuestionsState?: ScreeningQuestionsState
     applicationRequirements?: string[]
     engagementType?: string | null
     weeklyHours?: string | null
@@ -641,6 +643,7 @@ export interface ScoutStore {
     decision?: UpworkJob['decision']
     decisionReason?: string | null
     decidedBy?: string | null
+    screeningQuestions?: string[]
   }, actorScopeRepIds?: string[] | null): Promise<void>
   /** Canonical application submission: version + application + job status commit together. */
   submitUpworkApplication(input: {

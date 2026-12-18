@@ -24,6 +24,7 @@ import {
 import { getAuthContext } from '@/lib/auth/organization'
 import { getKnowledgeVersionBlock } from '@/lib/knowledge/service'
 import type { Profile } from '@/lib/domain/types'
+import { resolveScreeningQuestions } from '@/lib/upwork/screening-state'
 import {
   buildSalesGenerationContext,
   formatEvidenceBlock,
@@ -176,6 +177,7 @@ export async function POST(
       : `$${job.hourlyRateMin}–$${job.hourlyRateMax}/hr`
     : null
   const screeningQuestions = job.screeningQuestions ?? []
+  const { state: screeningState, asked: askedQuestions } = resolveScreeningQuestions(job.screeningQuestionsState, screeningQuestions)
   // Approved knowledge is the canonical company voice; a read failure must not
   // block a proposal, so it degrades to the profile-only context.
   const knowledge = await getKnowledgeVersionBlock(store.getSupabaseClient(), authCtx.orgId).catch(() => null)
@@ -192,7 +194,7 @@ export async function POST(
       requiredSkills: job.requiredSkills ?? [],
       budget,
       timeline: job.duration ?? job.weeklyHours ?? null,
-      screeningQuestions,
+      screeningQuestions: askedQuestions,
       applicationRequirements: job.applicationRequirements ?? [],
       tags: job.tags ?? [],
     },
@@ -264,7 +266,7 @@ export async function POST(
   const complexity = [
     (job.description ?? '').length > 1200,
     (job.requiredSkills ?? []).length > 6,
-    screeningQuestions.length > 2,
+    askedQuestions.length > 2,
     (job.applicationRequirements ?? []).length > 2,
   ].filter(Boolean).length
   const wordBand: [number, number] = complexity >= 2 ? [120, 220] : complexity === 1 ? [90, 180] : [60, 120]
@@ -397,9 +399,11 @@ export async function POST(
     `- No AI tells: ${AI_TELL_PHRASES.slice(0, 10).join(', ')}.`,
   ].filter(Boolean).join('\n\n')
 
-  const screeningBlock = screeningQuestions.length > 0
-    ? `\nSCREENING QUESTION(S) — answer each one in the questionAnswers array only. Do NOT put these answers in the proposal body:\n${screeningQuestions.map((q: string, i: number) => `  ${i + 1}. ${q}`).join('\n')}\n`
-    : ''
+  const screeningBlock = askedQuestions.length > 0
+    ? `\nSCREENING QUESTION(S) — answer each one in the questionAnswers array only. Do NOT put these answers in the proposal body:\n${askedQuestions.map((q: string, i: number) => `  ${i + 1}. ${q}`).join('\n')}\n`
+    : screeningState === 'unknown'
+      ? '\nSCREENING QUESTIONS: unknown — the source never showed the application form. Do NOT invent or guess any screening questions, and do not write answers for questions that were not asked.\n'
+      : ''
 
   const skillMatchBlock = currentProfileMatch
     ? `\nSKILL MATCH: ${currentProfileMatch.matchScore}% match. Matched: ${currentProfileMatch.matchingCapabilities.slice(0, 5).join(', ') || 'none'}. Missing: ${currentProfileMatch.missingCapabilities.slice(0, 3).join(', ') || 'none'}.\n`
@@ -489,7 +493,7 @@ export async function POST(
       temperature: generationMode === 'premium' ? 0.5 : 0.6,
       ...(generationMode === 'premium' ? { tier: 'sol' as const } : {}),
       feature: 'upwork_proposal',
-      callSite: screeningQuestions.length > 0 ? 'upwork:proposal+screening_answers' : 'upwork:proposal',
+      callSite: askedQuestions.length > 0 ? 'upwork:proposal+screening_answers' : 'upwork:proposal',
       jobId: id,
       // formatTargetBlock clips the description; salt with the full job content
       // so editing past the clip invalidates the cached proposal.
@@ -497,7 +501,7 @@ export async function POST(
         job.title ?? '',
         job.description ?? '',
         (job.requiredSkills ?? []).join('|'),
-        screeningQuestions.join('|'),
+        askedQuestions.join('|'),
         (job.applicationRequirements ?? []).join('|'),
       ].join('\n')),
     })
@@ -550,7 +554,7 @@ export async function POST(
     proof: generationContext.rankedProof.map((p) => `${p.title} ${p.claim}`),
     allowedNumbers: [...toAllowedNumbers(generationContext), ...facts.flatMap((f) => (`${f.value}`.match(/\d[\d,.]*\s*(?:%|k|x|\+)?/gi) ?? []).map((n) => n.replace(/\s+/g, '').toLowerCase()))],
   }
-  const jobCtx = { title: job.title, description: job.description, skills: job.requiredSkills ?? [], screeningQuestions }
+  const jobCtx = { title: job.title, description: job.description, skills: job.requiredSkills ?? [], screeningQuestions: askedQuestions }
   const letterGate = evaluateCoverLetter(humanized.text, jobCtx, profileCtx, wordBand)
   const answersGate = evaluateScreeningAnswers(best.questionAnswers ?? [], jobCtx, profileCtx, letterGate.text)
   // Unsupported claims are checked in the proposal AND in every screening
@@ -654,7 +658,8 @@ export async function POST(
       currentProfileScore: currentProfileMatch?.matchScore ?? null,
       reason: bestProfileSuggestion.reason,
     } : null,
-    screeningQuestions,
+    screeningQuestions: askedQuestions,
+    screeningQuestionsState: screeningState,
     // Generation speed + the identity actually used, so the workspace can show
     // what happened without guessing from list order.
     latencyMs: Date.now() - startedAt,

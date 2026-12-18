@@ -112,6 +112,7 @@ import type {
   PersonaIntelligenceProfile,
   ContentSource,
   VoiceSample,
+  ScreeningQuestionsState,
 } from '@/lib/domain/types'
 import type {
   CreateLeadResult,
@@ -3516,6 +3517,7 @@ export class SupabaseStore implements ScoutStore {
     rawInput?: string | null
     tags?: string[]
     screeningQuestions?: string[]
+    screeningQuestionsState?: ScreeningQuestionsState
     applicationRequirements?: string[]
     engagementType?: string | null
     weeklyHours?: string | null
@@ -3541,6 +3543,7 @@ export class SupabaseStore implements ScoutStore {
         raw_input: input.rawInput ?? null,
         tags: input.tags ?? [],
         screening_questions: input.screeningQuestions ?? [],
+        screening_questions_state: input.screeningQuestionsState ?? 'unknown',
         application_requirements: input.applicationRequirements ?? [],
         engagement_type: input.engagementType ?? null,
         weekly_hours: input.weeklyHours ?? null,
@@ -3636,7 +3639,12 @@ export class SupabaseStore implements ScoutStore {
     if (f.urgencySignal !== undefined) row.urgency_signal = f.urgencySignal ?? null
     if (f.rawInput !== undefined) row.raw_input = f.rawInput ?? null
     if (f.tags !== undefined) row.tags = f.tags ?? []
-    if (f.screeningQuestions !== undefined) row.screening_questions = f.screeningQuestions ?? []
+    if (f.screeningQuestions !== undefined) {
+      row.screening_questions = f.screeningQuestions ?? []
+      // Recording exact questions is an explicit human act: non-empty means the
+      // client asked them, empty means they were checked and there are none.
+      row.screening_questions_state = (f.screeningQuestions ?? []).length > 0 ? 'known_present' : 'known_absent'
+    }
     if (f.applicationRequirements !== undefined) row.application_requirements = f.applicationRequirements ?? []
     if (f.engagementType !== undefined) row.engagement_type = f.engagementType ?? null
     if (f.weeklyHours !== undefined) row.weekly_hours = f.weeklyHours ?? null
@@ -3683,6 +3691,7 @@ export class SupabaseStore implements ScoutStore {
       decision?: UpworkJob['decision']
       decisionReason?: string | null
       decidedBy?: string | null
+      screeningQuestions?: string[]
     },
     actorScopeRepIds?: string[] | null,
   ): Promise<void> {
@@ -3695,6 +3704,13 @@ export class SupabaseStore implements ScoutStore {
       payload.decision_reason = updates.decisionReason ?? null
       payload.decided_at = new Date().toISOString()
       payload.decided_by = updates.decidedBy ?? null
+    }
+    // Recording the exact questions is a human act, so an empty list means they
+    // were checked and there are none — never a silent "unknown".
+    if (updates.screeningQuestions !== undefined) {
+      const questions = updates.screeningQuestions.map((q) => q.trim()).filter(Boolean)
+      payload.screening_questions = questions
+      payload.screening_questions_state = questions.length > 0 ? 'known_present' : 'known_absent'
     }
     let query = this.client
       .from('upwork_jobs')
@@ -10100,6 +10116,9 @@ export function mapUpworkJob(r: Row): UpworkJob {
     rawInput: (r.raw_input as string) ?? null,
     tags: (r.tags as string[]) ?? [],
     screeningQuestions: (r.screening_questions as string[]) ?? [],
+    screeningQuestionsState: r.screening_questions_state === 'known_present' || r.screening_questions_state === 'known_absent'
+      ? r.screening_questions_state
+      : 'unknown',
     applicationRequirements: (r.application_requirements as string[]) ?? [],
     engagementType: (r.engagement_type as string) ?? null,
     weeklyHours: (r.weekly_hours as string) ?? null,

@@ -90,6 +90,9 @@ export async function POST(request: Request) {
         // Missing Connects is unknown, never zero (QA BUG-11-03).
         const connectsCost = facts.connects ?? job.connectsCost ?? null
         const screeningQuestions = (job.screeningQuestions?.length ? job.screeningQuestions : facts.screeningQuestions) ?? []
+        const screeningQuestionsState = job.screeningQuestions?.length
+          ? 'known_present' as const
+          : facts.screeningQuestionsState
         const applicationRequirements = (job.applicationRequirements?.length ? job.applicationRequirements : facts.applicationRequirements) ?? []
         const savedJob = await store.createUpworkJob({
           title: job.title,
@@ -105,6 +108,7 @@ export async function POST(request: Request) {
           rawInput: body.rawText,
           tags,
           screeningQuestions,
+          screeningQuestionsState,
           applicationRequirements,
           engagementType: job.engagementType ?? facts.engagement ?? null,
           weeklyHours: job.weeklyHours ?? facts.weeklyHours.label ?? null,
@@ -185,6 +189,7 @@ export async function POST(request: Request) {
             urgencySignal: urgencySignal ?? '',
             tags,
             screeningQuestions,
+            screeningQuestionsState,
             applicationRequirements,
             engagementType: job.engagementType ?? facts.engagement ?? '',
             weeklyHours: job.weeklyHours ?? facts.weeklyHours.label ?? '',

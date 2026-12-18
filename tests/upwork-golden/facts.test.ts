@@ -103,6 +103,17 @@ describe('screening, timing, suspicious, language', () => {
     const f = readUpworkJobFacts(`React dev\nPosted 1 day ago\n\nBuild a dashboard in React.\n\n$40 Hourly\n\nScreening questions\nYou will be asked to answer the following questions when submitting a proposal:\n1. Describe your recent experience with similar projects\n2. What is your hourly rate and availability?\n3. Have you worked with Stripe Connect before?\n\nActivity on this job\nProposals: 5 to 10`)
     expect(f.screeningQuestions).toHaveLength(3)
     expect(f.screeningQuestions[1]).toMatch(/hourly rate/i)
+    expect(f.screeningQuestionsState).toBe('known_present')
+  })
+  it('a screening-question section with nothing under it is known absent', () => {
+    const f = readUpworkJobFacts(`React dev\nPosted 1 day ago\n\nBuild a dashboard in React.\n\n$40 Hourly\n\nScreening questions\nNone provided.\n\nActivity on this job\nProposals: 5 to 10`)
+    expect(f.screeningQuestions).toHaveLength(0)
+    expect(f.screeningQuestionsState).toBe('known_absent')
+  })
+  it('no screening section at all stays unknown rather than claiming none', () => {
+    const f = readUpworkJobFacts(`React dev\nPosted 1 day ago\n\nBuild a dashboard in React. Must know Node and Postgres.\n\n$40.00 - $60.00 Hourly\nExpert\n\nProposals: 5 to 10`)
+    expect(f.screeningQuestions).toHaveLength(0)
+    expect(f.screeningQuestionsState).toBe('unknown')
   })
   it('start timing', () => {
     expect(readUpworkJobFacts('x\n\nWe need to start ASAP, this week ideally.\n').start.urgency).toBe('asap')

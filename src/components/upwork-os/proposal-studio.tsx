@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
   ArrowLeft,
   Wand2,
@@ -20,6 +21,8 @@ import {
   History,
 } from 'lucide-react'
 import { cn } from 'cn'
+import type { ScreeningQuestionsState } from '@/lib/domain/types'
+import { resolveScreeningQuestions } from '@/lib/upwork/screening-state'
 import { FreshnessBadge, ThreeConceptMatch, ScoreBar } from '@/components/upwork-os/display'
 
 interface Candidate {
@@ -56,6 +59,7 @@ interface Props {
   jobDescription: string
   requiredSkills: string[]
   screeningQuestions: string[]
+  screeningQuestionsState?: ScreeningQuestionsState
   applicationRequirements: string[]
   freshness: { state: string; reason: string; ageMinutes: number | null } | null
   candidates: Candidate[]
@@ -82,12 +86,16 @@ const APPROACH_LABEL = new Map(APPROACHES.map((a) => [a.key, a.label]))
 
 export function ProposalStudio(props: Props) {
   const { jobId, screeningQuestions } = props
+  const router = useRouter()
+  const screening = resolveScreeningQuestions(props.screeningQuestionsState, screeningQuestions)
   const [text, setText] = useState(props.savedDraft ?? '')
   const [answers, setAnswers] = useState<Array<{ question: string; answer: string }>>(
     props.savedScreeningAnswers.length > 0
       ? props.savedScreeningAnswers
       : screeningQuestions.map((question) => ({ question, answer: '' })),
   )
+  const [questionDraft, setQuestionDraft] = useState('')
+  const [savingQuestions, setSavingQuestions] = useState(false)
   const [profileId, setProfileId] = useState(props.bestProfileId ?? props.profileOptions[0]?.profileId ?? '')
   const [variantId, setVariantId] = useState('')
   const [agencyAuthorized, setAgencyAuthorized] = useState(false)
@@ -215,6 +223,28 @@ export function ProposalStudio(props: Props) {
       setMessage(error instanceof Error ? error.message : 'Review failed.')
     } finally {
       setBusy(null)
+    }
+  }
+
+  async function recordQuestions() {
+    const questions = questionDraft.split('\n').map((line) => line.trim()).filter(Boolean)
+    if (questions.length === 0 || savingQuestions) return
+    setSavingQuestions(true)
+    setMessage(null)
+    try {
+      const res = await fetch(`/api/upwork/jobs/${jobId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ screeningQuestions: questions }),
+      })
+      if (!res.ok) throw new Error('Save failed')
+      setAnswers(questions.map((question) => ({ question, answer: '' })))
+      setQuestionDraft('')
+      router.refresh()
+    } catch {
+      setMessage('Could not save the screening questions.')
+    } finally {
+      setSavingQuestions(false)
     }
   }
 
@@ -385,7 +415,7 @@ export function ProposalStudio(props: Props) {
                 <div className="flex gap-1 rounded-full bg-ops-surface p-0.5 ring-1 ring-ops-line" role="tablist" aria-label="Proposal editor">
                   <button type="button" role="tab" aria-selected={activeTab === 'write'} onClick={() => setActiveTab('write')} className={cn('rounded-full px-3 py-1 text-[12px] font-medium', activeTab === 'write' ? 'bg-ops-ink text-ops-surface' : 'text-ops-graphite')}>Proposal</button>
                   <button type="button" role="tab" aria-selected={activeTab === 'screening'} onClick={() => setActiveTab('screening')} className={cn('rounded-full px-3 py-1 text-[12px] font-medium', activeTab === 'screening' ? 'bg-ops-ink text-ops-surface' : 'text-ops-graphite')}>
-                    Screening {screeningQuestions.length > 0 ? `(${screeningQuestions.length})` : ''}
+                    Screening {screening.state === 'known_present' ? `(${screeningQuestions.length})` : ''}
                   </button>
                 </div>
                 <span className="text-[11px] tabular-nums text-ops-stone">{wordCount} words</span>
@@ -492,7 +522,40 @@ export function ProposalStudio(props: Props) {
                 </>
               ) : (
                 <div className="mt-3 space-y-3">
-                  {answers.length === 0 ? (
+                  {screening.state === 'unknown' ? (
+                    <div className="rounded-xl bg-ops-surface px-4 py-3 ring-1 ring-ops-line">
+                      <p className="text-[12px] font-medium text-ops-ink">Screening questions not captured</p>
+                      <p className="mt-1 text-[12px] leading-relaxed text-ops-graphite">
+                        Relay never saw this job&apos;s application form, so it will not invent questions or answers.
+                        Paste the exact questions from the real form and it will generate an answer for each one.
+                      </p>
+                      <textarea
+                        value={questionDraft}
+                        onChange={(e) => setQuestionDraft(e.target.value)}
+                        rows={4}
+                        placeholder={'One exact question per line'}
+                        aria-label="Exact screening questions from the application form"
+                        className="mt-2 w-full resize-y rounded-xl bg-ops-surface-2 px-3 py-2 text-[12px] text-ops-ink ring-1 ring-ops-line focus:outline-none focus:ring-2 focus:ring-ops-cobalt"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void recordQuestions()}
+                        disabled={savingQuestions || questionDraft.trim().length === 0}
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-ops-ink px-3.5 py-1.5 text-[12px] font-medium text-ops-surface transition-transform active:scale-[0.98] disabled:opacity-60"
+                      >
+                        <Save className="size-3.5" aria-hidden /> {savingQuestions ? 'Saving…' : 'Record questions'}
+                      </button>
+                    </div>
+                  ) : screening.state === 'known_absent' ? (
+                    <div className="rounded-xl bg-ops-surface px-4 py-3 ring-1 ring-ops-line">
+                      <p className="flex items-center gap-1.5 text-[12px] font-medium text-ops-success">
+                        <Check className="size-3.5" aria-hidden /> No separate screening answers generated.
+                      </p>
+                      <p className="mt-1 text-[12px] text-ops-graphite">
+                        The client&apos;s application form asked no screening questions, so this proposal stands alone.
+                      </p>
+                    </div>
+                  ) : answers.length === 0 ? (
                     <p className="text-[12px] text-ops-graphite">This job has no screening questions.</p>
                   ) : (
                     answers.map((row, index) => (
