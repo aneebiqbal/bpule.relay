@@ -1,17 +1,26 @@
 
 name: Deploy Relay
 
-# Deploy only on an explicit, approved manual dispatch.
+# Two ways to deploy:
 #
-# A merge to `main` no longer deploys by itself: that path let any merge (or any
-# push) reach production with no approval step. Deploys now require a person to
-# dispatch this workflow and type "I APPROVE" (see the gate below). Rollbacks
-# and pinned-SHA deploys are the same deliberate act.
+#   1. Automatically, when the CI workflow finishes successfully for a push to
+#      `main`. A merge to `main` therefore deploys itself, but only after CI is
+#      green for that exact commit. A failed or cancelled CI run never deploys.
+#   2. Manually, by dispatching this workflow and typing "I APPROVE". Rollbacks
+#      and pinned-SHA deploys use this path.
+#
+# Both paths run the release-gate certification below, which refuses to deploy
+# unless the exact commit being released passed the required check runs.
 #
 # Admin-only hardening still recommended in the GitHub settings:
-#   - Require branch protection on `main` (review + status checks).
+#   - Require branch protection on `main` (review + status checks), since a
+#     merge to `main` now reaches production without a second approval.
 #   - Restrict who can dispatch workflows / push to main.
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       confirm_production_release:
@@ -28,14 +37,22 @@ concurrency:
   cancel-in-progress: false
 
 # Least privilege: the deploy job only reads the repository. The SSH key and DDL
-# URL arrive as repository secrets, available only on a manual dispatch from the
-# default branch — never from untrusted pull-request code.
+# URL arrive as repository secrets. This workflow always runs from the default
+# branch (manual dispatch, or after CI for a push to main) — never from
+# untrusted pull-request code.
 permissions:
   contents: read
   checks: read
 
 jobs:
   deploy:
+    # Automatic path: only a successful CI run for a push to main. Pull-request
+    # CI runs (including forks) never reach this job.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -50,7 +67,7 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.release_sha || github.sha }}
+          ref: ${{ github.event.inputs.release_sha || github.event.workflow_run.head_sha || github.sha }}
 
       # The build identity and the release directory must name the commit that
       # was actually checked out. `github.sha` is the dispatch ref's HEAD, which
@@ -104,7 +121,7 @@ jobs:
       - name: Install and build on GitHub
         env:
           RELAY_GIT_SHA: ${{ env.RELEASE_SHA }}
-          BUILD_TIME: ${{ github.event.head_commit.timestamp }}
+          BUILD_TIME: ${{ github.event.workflow_run.head_commit.timestamp || github.event.head_commit.timestamp }}
         run: |
           pnpm install --frozen-lockfile
           pnpm build

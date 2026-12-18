@@ -1,8 +1,10 @@
 /**
  * Production deploy pipeline.
  *
- * Deploys require an explicit, approved manual dispatch ("I APPROVE"). A merge
- * or push to `main` must NOT deploy by itself. CI still runs on push/PR.
+ * A merge to `main` deploys itself, but only after the CI workflow has finished
+ * successfully for that push. The deploy workflow never triggers on a raw push,
+ * so nothing reaches production ahead of CI. Manual dispatch ("I APPROVE")
+ * remains for rollbacks and pinned-SHA deploys. CI still runs on push/PR.
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -15,10 +17,22 @@ describe('production deploy pipeline', () => {
   const deploy = read('.github/workflows/deploy.yml')
   const ci = read('.github/workflows/ci.yml')
 
-  it('deploy triggers only on manual dispatch — a merge never auto-deploys', () => {
+  it('deploy never triggers on a raw push — only after CI, or by manual dispatch', () => {
     expect(deploy).not.toMatch(/^\s*push:\s*$/m)
-    expect(deploy).not.toMatch(/^\s*branches:\s*\[main\]/m)
+    expect(deploy).not.toMatch(/^\s*pull_request:\s*$/m)
     expect(deploy).toMatch(/^\s*workflow_dispatch:\s*$/m)
+    expect(deploy).toMatch(/^\s*workflow_run:\s*$/m)
+    expect(deploy).toMatch(/workflows:\s*\[CI\]/)
+  })
+
+  it('the automatic path requires a successful CI run for a push to main', () => {
+    expect(deploy).toMatch(/github\.event\.workflow_run\.conclusion == 'success'/)
+    expect(deploy).toMatch(/github\.event\.workflow_run\.event == 'push'/)
+    expect(deploy).toMatch(/github\.event\.workflow_run\.head_branch == 'main'/)
+    // It releases the commit CI certified, not whatever main has moved to since.
+    expect(deploy).toMatch(/github\.event\.workflow_run\.head_sha/)
+    // The release-gate certification still runs on every path.
+    expect(deploy).toMatch(/release-gate-certification\.mjs/)
   })
 
   it('manual dispatch still requires the explicit confirmation', () => {

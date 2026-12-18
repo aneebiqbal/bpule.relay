@@ -31,7 +31,7 @@ describe('V14.2 — canonical deploy workflow', () => {
   const deploy = read('.github/workflows/deploy.yml')
   const ci = read('.github/workflows/ci.yml')
 
-  it('deploys only by approved manual dispatch and ships the ops scripts', () => {
+  it('deploys after CI or by approved manual dispatch and ships the ops scripts', () => {
     expect(deploy).toMatch(/^\s*workflow_dispatch:\s*$/m)
     expect(deploy).toMatch(/I APPROVE/)
     expect(deploy).toMatch(/git rev-parse HEAD/)
