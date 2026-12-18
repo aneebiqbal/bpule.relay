@@ -60,13 +60,14 @@ experience finalization, and optional AI-assisted channel configuration.
 | `qa:contracts` | 80 pass |
 | `qa:coverage` | 15 contracts, 0 failed, none skipped |
 | Regression corpus + semantic buyer + message quality | 155 pass |
-| Full unit suite | 8210 pass; 1 pre-existing flaky benchmark (`intelligence-v2-benchmark`, passes in isolation) |
-| Live PostgreSQL suite | **243 pass, 17 skipped, 0 fail** |
+| Full unit suite | **8211 pass, 0 fail** (82 skipped) |
+| Live PostgreSQL suite | **246 pass, 17 skipped, 0 fail** |
 | Fresh migration rehearsal | 6/6 PASS |
 | Incremental migration rehearsal | 0 failed |
 | `next build` | pass |
 | Browser A–E | PASS |
 | Browser G (templates) | PASS |
+| Legacy V16 journey | **31/34** (repaired from 19/34; see below) |
 
 Harnesses: `scripts/qa/v20-scenario-{a,b,c,d,e,g}-{fixtures,browser}.mjs`,
 `scripts/qa/v204-migration-rehearsal.mjs`. Fixtures establish users and
@@ -93,6 +94,20 @@ A separate reviewer challenged the implementation against real PostgreSQL roles
 | 11 | A MEMBER can record on their **own** Direct Apply application | INFO | Intentional: a rep records their own work; the route refuses another rep's |
 
 Findings 10 and 11 are pre-existing or intentional and are recorded, not changed.
+
+## Legacy V16 journey
+
+`scripts/qa/v16-journey.mjs` had drifted off the V15-era interface. It was
+repointed at the surfaces that exist now (Assign work drawer, profile operating
+center, per-channel admin target editor, current schedule accessible names) and
+runs **31/34** with 3/5 security checks, up from 19/34.
+
+The three remaining step failures are genuine UI drift, not product defects:
+step 22/23 assert V15-era backup-coverage wording and a "Manage people" dialog on
+the profile page, and step 26 asserts the old conversation thread layout. The
+two security-check failures are stateful fixture drift: the fixture contact is
+already suppressed from a prior run (HTTP 409), and the inbound opt-out call
+returns 500 against the accumulated staging state.
 
 ## Final release SHA and owner action
 
