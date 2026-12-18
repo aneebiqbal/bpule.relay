@@ -1,14 +1,20 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Founder & Admin Setup | ${siteConfig.name}`,
   description:
     "Configure your organization's scoring rubric, add company proof, set daily limits, and invite your team.",
   alternates: { canonical: canonicalUrl("/docs/founder-setup") },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/docs/founder-setup", baseMetadata)
+}
+
 
 export default function FounderSetupPage() {
   return (

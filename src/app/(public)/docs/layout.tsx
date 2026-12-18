@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { siteConfig } from "@/lib/site-config";
+import { DocsBreadcrumbStructuredData } from "@/components/seo/breadcrumb-structured-data";
 
 const DOC_SECTIONS = [
   { href: "/docs", label: "What is Relay?" },
@@ -26,6 +27,7 @@ const DOC_SECTIONS = [
 export default function DocsLayout({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto max-w-6xl section-padding py-12 lg:py-16">
+      <DocsBreadcrumbStructuredData />
       <div className="lg:grid lg:grid-cols-[14rem_1fr] lg:gap-12">
         {/* Sidebar */}
         <aside className="hidden lg:block">

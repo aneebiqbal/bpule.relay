@@ -8,7 +8,6 @@ import { createScoutStore } from "@/lib/store";
 import { getAuthProvider } from "@/lib/auth/provider";
 import { V4AppShell } from "@/components/v4/v4-app-shell";
 import { AppIdentifyWrapper } from "@/components/app-identify-wrapper";
-import { AnalyticsProvider } from "@/components/analytics-provider";
 import { ActiveIdentityProvider } from "@/components/workspace/active-identity-provider";
 import { ACTIVE_IDENTITY_COOKIE, isIdentityId, type WorkspaceIdentity } from "@/lib/workspace/active-identity";
 import { loadSidebarCounts, type SidebarCounts } from "@/lib/operations/sidebar-counts";
@@ -175,7 +174,6 @@ export default async function AppLayout({
           })}`,
         }}
       />
-      <AnalyticsProvider />
       <BusinessDayRefresh
         timezone={policy.timezone}
         dailyResetTime={policy.dailyResetTime}
@@ -196,6 +194,7 @@ export default async function AppLayout({
             isOwner={authCtx?.isOwner ?? false}
             isAdmin={authCtx?.isAdmin ?? false}
             isManager={authCtx?.isManager ?? false}
+            canGrowth={authCtx?.capabilities.has('ACCESS_RELAY_GROWTH') ?? false}
             demo={isDemoMode()}
             todaySends={sendSummary.todaySends}
             dailyLimit={sendSummary.dailyLimit}

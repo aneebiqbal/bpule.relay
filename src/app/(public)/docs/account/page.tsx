@@ -1,14 +1,20 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Account & Security | ${siteConfig.name}`,
   description:
     "Managing your Relay account: voice calibration, password, data access, and deletion.",
   alternates: { canonical: canonicalUrl("/docs/account") },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/docs/account", baseMetadata)
+}
+
 
 export default function AccountPage() {
   return (

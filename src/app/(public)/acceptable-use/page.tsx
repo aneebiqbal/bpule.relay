@@ -1,14 +1,20 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Acceptable Use Policy | ${siteConfig.name}`,
   description:
     "What you can and cannot do with Relay. Relay is a decision-support tool — you remain responsible for every message sent and every piece of content published.",
   alternates: { canonical: "/acceptable-use" },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/acceptable-use", baseMetadata)
+}
+
 
 export default function AcceptableUsePage() {
   return (

@@ -1,6 +1,12 @@
+import type { Metadata } from 'next'
 import { InboxFixture } from '@/components/inbox/inbox-fixture'
 
 export const dynamic = 'force-dynamic'
+
+export const metadata: Metadata = {
+  title: 'Inbox fixture',
+  robots: { index: false, follow: false },
+}
 
 /**
  * Visual-development fixture for the V4 Inbox. Deterministic, no auth, no

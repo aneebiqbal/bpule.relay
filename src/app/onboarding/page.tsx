@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Onboarding - Relay",
   description: "Assemble Relay around your role, goals, and first action.",
+  robots: { index: false, follow: false },
 };
 
 export default async function OnboardingPage() {

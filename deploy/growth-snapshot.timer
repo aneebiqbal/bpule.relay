@@ -1,0 +1,13 @@
+[Unit]
+Description=Run the Relay growth baseline snapshot once a day
+
+[Timer]
+OnBootSec=10min
+OnCalendar=*-*-* 02:17:00
+RandomizedDelaySec=5min
+AccuracySec=1min
+Persistent=true
+Unit=growth-snapshot.service
+
+[Install]
+WantedBy=timers.target

@@ -1,14 +1,20 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Team Oversight | ${siteConfig.name}`,
   description:
     "How admins monitor team activity, track metrics, and manage performance in Relay.",
   alternates: { canonical: canonicalUrl("/docs/oversight") },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/docs/oversight", baseMetadata)
+}
+
 
 export default function OversightPage() {
   return (

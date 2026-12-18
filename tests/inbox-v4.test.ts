@@ -22,8 +22,8 @@ import { INBOX_FIXTURE_ROWS } from '@/lib/operations/inbox-fixtures'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8')
 
-const repRole: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: false }
-const adminRole: RelayNavRoleFlags = { isOwner: false, isAdmin: true, isManager: true }
+const repRole: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: false, canGrowth: false }
+const adminRole: RelayNavRoleFlags = { isOwner: false, isAdmin: true, isManager: true, canGrowth: true }
 
 // InterventionMenu owns a dialog + router; the header only needs to show it.
 vi.mock('@/components/operations/intervention-menu', () => ({

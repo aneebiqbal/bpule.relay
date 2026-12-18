@@ -1,14 +1,20 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `BD Daily Workflow | ${siteConfig.name}`,
   description:
     "A business developer's daily workflow inside Relay: queue, prospect check, draft, send, log outcome.",
   alternates: { canonical: canonicalUrl("/docs/bd-workflow") },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/docs/bd-workflow", baseMetadata)
+}
+
 
 export default function BDWorkflowPage() {
   return (
