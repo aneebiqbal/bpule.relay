@@ -1,8 +1,9 @@
 # RELAY V21.1 — Workspace execution, profile updates and acquisition
 
 **Candidate branch:** `mission/v211-workspaces`
-**Based on:** `main` @ `2dae174a` (growth/SEO foundation) + the certified V21 base `2e496080`
-**Commits:** `60b4650d` → `87c4787b` (9 commits, 31 files, +2080/−86)
+**Pushed HEAD:** `59a42b3dddeefd93ef6bad994c24b8cd4eb693ff`
+**Based on:** `main` @ `8c300d7f` (growth/SEO foundation) + the certified V21 base `2e496080`
+**Commits:** `60b4650d` → `59a42b3d`
 
 ## Baseline (verified, not assumed)
 
