@@ -7,6 +7,9 @@ import { isRevenueIdentityAssignedToRep } from '@/lib/auth/workspace'
 import { createScoutStore } from '@/lib/store'
 import { loadOperatingPolicy } from '@/lib/org-clock/load'
 import type { OperatingPolicy } from '@/lib/org-clock'
+import { listAssignedTaskRows } from '@/lib/tasks/assigned-tasks'
+import { loadTimeline } from '@/lib/operations/activity'
+import { workspaceActions } from '@/lib/workspace/workspace-actions'
 import { ResponsibilityWorkspaceDetail } from '@/components/rep/responsibility-workspace-detail'
 import { ResponsibilityWorkspaceSkeleton } from '@/components/rep/responsibility-workspace-detail'
 
@@ -31,7 +34,7 @@ export default async function WorkspaceDetailPage({ params }: PageProps) {
   }
 
   const policy = await loadOperatingPolicy(user.organization.id)
-  const dataPromise = loadWorkspaceDetail(revenueIdentityId, admin, policy)
+  const dataPromise = loadWorkspaceDetail(revenueIdentityId, admin, policy, user, authCtx)
 
   return (
     <Suspense fallback={<ResponsibilityWorkspaceSkeleton />}>
@@ -40,7 +43,13 @@ export default async function WorkspaceDetailPage({ params }: PageProps) {
   )
 }
 
-async function loadWorkspaceDetail(identityId: string, admin: boolean, policy: OperatingPolicy) {
+async function loadWorkspaceDetail(
+  identityId: string,
+  admin: boolean,
+  policy: OperatingPolicy,
+  user: Awaited<ReturnType<typeof getCurrentUser>> & object,
+  authCtx: Awaited<ReturnType<typeof getAuthContext>>,
+) {
   const store = await createScoutStore()
 
   const identity = admin
@@ -82,12 +91,55 @@ async function loadWorkspaceDetail(identityId: string, admin: boolean, policy: O
       createdAt: lead.createdAt,
     }))
 
+  const client = store.getSupabaseClient()
+  const orgId = user.organization.id
+  // A workspace shows the work that belongs to this channel: open tasks, the
+  // recent operational timeline and the replies/outcomes already recorded.
+  const [taskRows, activityRows] = await Promise.all([
+    authCtx
+      ? listAssignedTaskRows(client, authCtx, { includeCompleted: false, revenueIdentityId: identityId }).catch(() => [])
+      : Promise.resolve([]),
+    leads.length > 0
+      ? loadTimeline(client, {
+          orgId,
+          repIds: admin ? null : [user.rep.id],
+          leadIds: leads.map((lead) => lead.id),
+          limit: 20,
+        }).catch(() => [])
+      : Promise.resolve([]),
+  ])
+
+  const tasks = taskRows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    kind: row.kind,
+    status: row.status,
+    priority: row.priority,
+    dueAt: row.due_at,
+    href: `/tasks?task=assigned:${row.id}`,
+  }))
+
+  const activity = activityRows.map((row) => ({
+    id: row.id,
+    at: row.at,
+    event: row.event,
+    category: row.category,
+    result: row.result,
+    href: row.href,
+  }))
+
+  const leadCounts = leads.reduce<Record<string, number>>((acc, lead) => {
+    acc[lead.status] = (acc[lead.status] ?? 0) + 1
+    return acc
+  }, {})
+
   return {
     identity: {
       id: identity.id,
       identityName: identity.identityName,
       title: identity.title,
       channel: identity.channel,
+      channelId: identity.channelId ?? null,
       positioning: identity.positioning,
       skills: identity.skills,
       expertise: identity.expertise,
@@ -99,6 +151,16 @@ async function loadWorkspaceDetail(identityId: string, admin: boolean, policy: O
     },
     targets: targetViews,
     leads,
+    leadCounts,
+    tasks,
+    activity,
+    actions: workspaceActions({
+      channel: identity.channel,
+      channelId: identity.channelId ?? null,
+      identityId: identity.id,
+      profileId: identity.profileId,
+      canManage: admin,
+    }),
     today: new Date().toISOString().slice(0, 10),
     policy,
   }

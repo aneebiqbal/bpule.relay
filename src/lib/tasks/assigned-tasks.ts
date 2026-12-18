@@ -112,7 +112,7 @@ export async function resolveTaskAssigneeScope(
 export async function listAssignedTaskRows(
   client: DbClient,
   auth: AuthContext,
-  opts?: { includeCompleted?: boolean; assigneeRepId?: string; leadId?: string },
+  opts?: { includeCompleted?: boolean; assigneeRepId?: string; leadId?: string; revenueIdentityId?: string },
 ): Promise<AssignedTaskRow[]> {
   let query = client
     .from('assigned_tasks')
@@ -128,6 +128,9 @@ export async function listAssignedTaskRows(
 
   if (opts?.leadId) {
     query = query.eq('lead_id', opts.leadId)
+  }
+  if (opts?.revenueIdentityId) {
+    query = query.eq('revenue_identity_id', opts.revenueIdentityId)
   }
 
   const scope = await resolveTaskAssigneeScope(client, auth)
