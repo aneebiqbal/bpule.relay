@@ -226,6 +226,12 @@ export async function listJobs(db: DbClient, orgId: string, options: ListJobsOpt
     // History is profile-scoped (a person's applications and saved jobs).
     return { jobs: [], hasMore: false }
   }
+  if (options.view === 'for-you' && !profileId) {
+    // For You recommends *for a person*. Without a profile the left join would
+    // emit every feed job with a NULL score, which reads as "0% match" rather
+    // than "not evaluated", so the view stays empty until one is chosen.
+    return { jobs: [], hasMore: false }
+  }
 
   const feedView = options.view === 'latest' || options.view === 'verified-remote' || options.view === 'for-you' || options.view === 'shortlist'
   // For You and a profile-scoped Ready Today are driven by the stored match, not

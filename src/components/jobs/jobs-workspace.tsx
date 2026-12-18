@@ -825,8 +825,28 @@ function SourcesView({ sources }: { sources: Array<Record<string, unknown>> }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sourceIds: [id] }),
       })
-      const data = (await response.json()) as { ok: boolean; summaries?: Array<Record<string, unknown>> }
-      setNotice(data.ok ? `Refreshed ${data.summaries?.length ?? 0} source(s).` : 'Refresh skipped (worker busy).')
+      const data = (await response.json()) as {
+        ok?: boolean
+        sources?: number
+        found?: number
+        inserted?: number
+        updated?: number
+        expired?: number
+        failedSources?: number
+        errors?: string[]
+      }
+      if (!response.ok) {
+        // A 423 means nothing usable was checked: no enabled source, or every
+        // source failed. Say that plainly instead of "refreshed".
+        setNotice(data.sources === 0
+          ? 'No enabled sources to check. Add or enable a source first.'
+          : `Sync failed · ${data.failedSources ?? 0} of ${data.sources ?? 0} source(s) failed${data.errors?.[0] ? ` · ${data.errors[0]}` : ''}`)
+        return
+      }
+      setNotice(
+        `Checked ${data.sources ?? 0} source(s) · ${data.inserted ?? 0} new · ${data.updated ?? 0} updated · ${data.expired ?? 0} closed` +
+        `${data.failedSources ? ` · ${data.failedSources} failed` : ''}`,
+      )
     } catch {
       setNotice('Refresh failed.')
     } finally {

@@ -35,6 +35,8 @@ export interface SyncResultSummary {
   updated: number
   expired: number
   failedSources: number
+  /** Sources that actually returned a result. Zero means nothing was checked. */
+  sourcesSucceeded: number
   errors: string[]
 }
 
@@ -54,6 +56,7 @@ export function summarizeSyncRun(run: {
     updated: rows.reduce((sum, row) => sum + (row.updated ?? 0), 0),
     expired: rows.reduce((sum, row) => sum + (row.expired ?? 0), 0),
     failedSources: rows.filter((row) => row.status === 'failed').length,
+    sourcesSucceeded: rows.filter((row) => row.status === 'ok').length,
     errors: rows.filter((row) => row.error).map((row) => String(row.error)),
   }
 }
@@ -225,7 +228,7 @@ export async function runQueuedManualSync(
       requestId: request.id,
       organizationId: request.organization_id,
       sourceIds: request.source_ids,
-      summary: { ok: false, locked: false, sources: 0, found: 0, inserted: 0, updated: 0, expired: 0, failedSources: 0, errors: [message] },
+      summary: { ok: false, locked: false, sources: 0, found: 0, inserted: 0, updated: 0, expired: 0, failedSources: 0, sourcesSucceeded: 0, errors: [message] },
     }
   }
 }

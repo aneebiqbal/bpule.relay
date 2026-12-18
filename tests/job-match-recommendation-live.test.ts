@@ -113,6 +113,11 @@ describeLive('Job recommendations are computed from approved evidence (V20.5)', 
     expect(shortlist.jobs.some((job) => job.id === JOB_IRRELEVANT && job.match?.category !== 'requires_verification')).toBe(false)
   })
 
+  it('returns no null-score rows when For You is requested without a profile', async () => {
+    const orphan = await listJobs(service, ORG, { view: 'for-you', limit: 20, offset: 0 })
+    expect(orphan.jobs).toEqual([])
+  })
+
   it('invalidates the cached match when the dossier revision changes', async () => {
     const first = await ensureJobMatches(service, ORG, PROFILE, [JOB_MATCH])
     expect(first).toBe(0) // already current
