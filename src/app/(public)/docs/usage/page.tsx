@@ -1,14 +1,20 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Usage & Limits | ${siteConfig.name}`,
   description:
     "Relay's free-plan limits: 10 prospect checks, 15 daily sends, 3 Studio generations per day. How they work.",
   alternates: { canonical: canonicalUrl("/docs/usage") },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/docs/usage", baseMetadata)
+}
+
 
 export default function UsagePage() {
   return (

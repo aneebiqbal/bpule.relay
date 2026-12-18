@@ -1,14 +1,20 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Analytics | ${siteConfig.name}`,
   description:
     "What Relay tracks: reply rates, pipeline metrics, AI costs, and extraction performance.",
   alternates: { canonical: canonicalUrl("/docs/analytics") },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/docs/analytics", baseMetadata)
+}
+
 
 export default function AnalyticsPage() {
   return (

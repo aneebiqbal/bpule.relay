@@ -1,14 +1,20 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Trust Center | ${siteConfig.name}`,
   description:
     "How Relay protects your data: tenant isolation, access controls, encryption, AI data flows, analytics privacy, and subprocessors.",
   alternates: { canonical: canonicalUrl("/trust") },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/trust", baseMetadata)
+}
+
 
 export default function TrustCenterPage() {
   return (

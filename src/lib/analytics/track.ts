@@ -23,6 +23,37 @@ import {
   posthogReset,
   posthogDistinctId,
 } from "./posthog";
+import { growthTrack, type GrowthTrackProperties } from "@/lib/growth/client";
+import { GROWTH_ORGANIZATION_ID } from "@/lib/growth/org";
+
+/**
+ * Product analytics and growth analytics are two consumers of one event.
+ * PostHog keeps the product view; the first-party growth sink keeps the
+ * acquisition view. Forwarding here means every existing `track()` call site
+ * feeds the Growth Dashboard without a per-call-site change.
+ *
+ * Identity and free-text fields stay out of the growth sink.
+ */
+const GROWTH_STRIP_KEYS = new Set([
+  "org_name",
+  "user_id",
+  "org_id",
+  "role",
+  "plan",
+  "anonymous_id",
+  "landing_page",
+  "referrer",
+]);
+
+function toGrowthProperties(props: AnalyticsProperties): GrowthTrackProperties {
+  const out: GrowthTrackProperties = {};
+  for (const [key, value] of Object.entries(props)) {
+    if (value === undefined || value === null) continue;
+    if (GROWTH_STRIP_KEYS.has(key)) continue;
+    out[key] = value as string | number | boolean;
+  }
+  return out;
+}
 
 // Internal state
 let initialized = false;
@@ -106,6 +137,10 @@ export function track(
   }
 
   posthogCapture(event, cleaned);
+  growthTrack(event, toGrowthProperties(cleaned), {
+    // The internal organization's own usage is not acquisition signal.
+    isTest: Boolean(currentUser && currentUser.orgId === GROWTH_ORGANIZATION_ID),
+  });
 }
 
 /**

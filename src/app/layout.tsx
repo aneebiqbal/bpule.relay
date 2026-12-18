@@ -3,6 +3,8 @@ import type { Metadata, Viewport } from "next";
 // live Google Fonts fetch; see src/app/fonts/OFL-IBM-Plex.txt.
 import localFont from "next/font/local";
 import { Providers } from "@/components/providers";
+import { AnalyticsProvider } from "@/components/analytics-provider";
+import { IntegrationScripts } from "@/components/analytics/integration-scripts";
 import { siteConfig, canonicalUrl } from "@/lib/site-config";
 import { resolveDbProvider } from "@/lib/db/types";
 import { resolveAuthProvider } from "@/lib/auth/contract";
@@ -112,6 +114,7 @@ export default function RootLayout({
       <head>
         <link rel="icon" type="image/svg+xml" href="/icon.svg" />
         <link rel="apple-touch-icon" href="/icon.svg" />
+        <IntegrationScripts />
       </head>
       <body suppressHydrationWarning className="min-h-full selection:bg-orange/25 selection:text-ink">
         <script
@@ -131,7 +134,10 @@ export default function RootLayout({
             }}
           />
         )}
-        <Providers>{children}</Providers>
+        <Providers>
+          <AnalyticsProvider />
+          {children}
+        </Providers>
       </body>
     </html>
   );

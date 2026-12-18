@@ -67,7 +67,9 @@ export function ensurePostHog(): Promise<void> {
           api_host: host,
           defaults: "2026-05-30",
           person_profiles: "identified_only",
-          capture_pageview: true,
+          // Page views are captured explicitly by AnalyticsProvider so the
+          // growth sink and PostHog count the same navigation once.
+          capture_pageview: false,
           capture_pageleave: true,
           autocapture: false,
           disable_session_recording: true,

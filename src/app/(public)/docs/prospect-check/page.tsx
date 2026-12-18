@@ -1,14 +1,20 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Prospect Check | ${siteConfig.name}`,
   description:
     "How Relay scores prospects against your organization's rubric — signals, completeness, and verdicts.",
   alternates: { canonical: canonicalUrl("/docs/prospect-check") },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/docs/prospect-check", baseMetadata)
+}
+
 
 export default function ProspectCheckPage() {
   return (

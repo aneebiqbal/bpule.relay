@@ -1,20 +1,41 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from './current'
-import { getAuthContext } from './organization'
+import { can, getAuthContext } from './organization'
+import { GROWTH_ORGANIZATION_ID } from '@/lib/growth/org'
 
 /**
  * Growth Engine Authorization
  *
- * The Relay Growth Engine is admin-only. These helpers enforce that
- * at the route level and API level.
+ * Growth analytics belong to the Breakthrough Pulse internal organization.
+ * Access requires BOTH membership of that organization and the
+ * `ACCESS_RELAY_GROWTH` capability, so a marketing specialist can work without
+ * unrestricted administrator or owner privileges. Every read is additionally
+ * constrained by the table RLS policy, which is the tenant-isolation boundary.
  */
 
+export const GROWTH_CAPABILITY = 'ACCESS_RELAY_GROWTH'
+
 export async function hasGrowthAccess(): Promise<boolean> {
+  return (await resolveGrowthAccess()) !== null
+}
+
+async function resolveGrowthAccess(): Promise<{
+  repId: string
+  orgId: string
+  orgName: string
+} | null> {
   const user = await getCurrentUser()
-  if (!user) return false
+  if (!user) return null
   // Auth context is canonical — never trust reps.role alone (may be stale after demotion)
-  const authCtx = await getAuthContext()
-  return Boolean(authCtx?.isOwner || authCtx?.isAdmin)
+  const authCtx = await getAuthContext().catch(() => null)
+  if (!authCtx) return null
+  if (authCtx.orgId !== GROWTH_ORGANIZATION_ID) return null
+  if (!can(authCtx, GROWTH_CAPABILITY)) return null
+  return {
+    repId: authCtx.repId,
+    orgId: authCtx.orgId,
+    orgName: authCtx.orgName,
+  }
 }
 
 export async function requireGrowthAccess(): Promise<{
@@ -25,15 +46,12 @@ export async function requireGrowthAccess(): Promise<{
   const user = await getCurrentUser()
   if (!user) redirect('/login')
 
-  if (!(await hasGrowthAccess())) {
+  const access = await resolveGrowthAccess()
+  if (!access) {
     redirect('/dashboard')
   }
 
-  return {
-    repId: user.rep.id,
-    orgId: user.organization.id,
-    orgName: user.organization.name,
-  }
+  return access
 }
 
 export async function assertGrowthAccessAPI(): Promise<{
@@ -44,12 +62,13 @@ export async function assertGrowthAccessAPI(): Promise<{
   if (!user) {
     throw new GrowthAuthError('Not signed in.', 401)
   }
-  if (!(await hasGrowthAccess())) {
-    throw new GrowthAuthError('Admin access required.', 403)
+  const access = await resolveGrowthAccess()
+  if (!access) {
+    throw new GrowthAuthError('Growth access required.', 403)
   }
   return {
-    repId: user.rep.id,
-    orgId: user.organization.id,
+    repId: access.repId,
+    orgId: access.orgId,
   }
 }
 

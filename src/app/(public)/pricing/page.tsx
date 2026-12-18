@@ -1,13 +1,15 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { canonicalUrl, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Pricing | ${siteConfig.name}`,
   description:
     "Simple, honest pricing. Start free with 10 prospect checks, 15 daily sends, and 3 Studio generations per day. Upgrade when you're ready.",
   alternates: { canonical: canonicalUrl("/pricing") },
+  robots: { index: true, follow: true },
   openGraph: {
     title: `Pricing | ${siteConfig.name}`,
     description:
@@ -28,6 +30,11 @@ export const metadata: Metadata = {
     images: [canonicalUrl("/og?title=Pricing&subtitle=Start free, upgrade when ready")],
   },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/pricing", baseMetadata)
+}
+
 
 const PLANS = [
   {

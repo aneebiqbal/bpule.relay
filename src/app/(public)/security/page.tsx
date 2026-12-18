@@ -1,14 +1,20 @@
+import { applySeoOverrides } from "@/lib/seo/overrides";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: `Security | ${siteConfig.name}`,
   description:
     "Relay's security posture: tenant isolation, access controls, encryption, secrets handling, and incident contact.",
   alternates: { canonical: "/security" },
   robots: { index: true, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return applySeoOverrides("/security", baseMetadata)
+}
+
 
 export default function SecurityPage() {
   return (

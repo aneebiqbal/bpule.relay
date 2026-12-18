@@ -47,6 +47,7 @@ export interface V4AppShellProps {
   isOwner: boolean
   isAdmin: boolean
   isManager: boolean
+  canGrowth: boolean
   demo: boolean
   todaySends: number
   dailyLimit: number
@@ -72,6 +73,7 @@ export function V4AppShell({
   isOwner,
   isAdmin,
   isManager,
+  canGrowth,
   demo,
   todaySends,
   dailyLimit,
@@ -91,8 +93,8 @@ export function V4AppShell({
   useModalA11y(moreOpen, () => setMoreOpen(false), morePanelRef)
 
   const roleFlags: RelayNavRoleFlags = useMemo(
-    () => ({ isOwner, isAdmin, isManager }),
-    [isOwner, isAdmin, isManager],
+    () => ({ isOwner, isAdmin, isManager, canGrowth }),
+    [isOwner, isAdmin, isManager, canGrowth],
   )
 
   const search = useMemo(() => new URLSearchParams(searchParams.toString()), [searchParams])

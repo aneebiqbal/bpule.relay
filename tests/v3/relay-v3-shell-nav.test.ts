@@ -12,9 +12,9 @@ import {
 } from '@/lib/navigation/relay-shell-nav'
 import { buildGlobalCreateItems } from '@/lib/navigation/global-create-items'
 
-const rep: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: false }
-const manager: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: true }
-const admin: RelayNavRoleFlags = { isOwner: false, isAdmin: true, isManager: true }
+const rep: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: false, canGrowth: false }
+const manager: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: true, canGrowth: true }
+const admin: RelayNavRoleFlags = { isOwner: false, isAdmin: true, isManager: true, canGrowth: true }
 
 const search = (query = '') => new URLSearchParams(query)
 
