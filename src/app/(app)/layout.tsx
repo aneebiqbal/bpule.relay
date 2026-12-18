@@ -14,6 +14,7 @@ import { ACTIVE_IDENTITY_COOKIE, isIdentityId, type WorkspaceIdentity } from "@/
 import { loadSidebarCounts, type SidebarCounts } from "@/lib/operations/sidebar-counts";
 import { loadOperatingPolicy } from "@/lib/org-clock/load";
 import { catalogChannelLabels, loadActivityCatalog } from "@/lib/execution/activity-catalog";
+import { workspaceNavItems, type WorkspaceNavItem } from "@/lib/navigation/workspace-nav";
 import { channelLabel } from "@/lib/profiles/channel";
 import { currentInstant, orgDate } from "@/lib/org-clock";
 import { BusinessDayRefresh } from "@/components/clock/business-day-refresh";
@@ -157,6 +158,7 @@ export default async function AppLayout({
     })(),
   ]);
   const revenueIdentities = identityData.identities;
+  const workspaceItems: WorkspaceNavItem[] = workspaceNavItems(revenueIdentities, channelLabels);
 
   const cookieStore = await cookies();
   const savedIdentityId = cookieStore.get(ACTIVE_IDENTITY_COOKIE)?.value ?? null;
@@ -200,6 +202,7 @@ export default async function AppLayout({
             todaySends={sendSummary.todaySends}
             dailyLimit={sendSummary.dailyLimit}
             sidebarCounts={sidebarCounts}
+            workspaces={workspaceItems}
           >
             <ChannelLabelRegistry labels={channelLabels}>{children}</ChannelLabelRegistry>
           </V4AppShell>

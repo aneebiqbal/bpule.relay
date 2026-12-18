@@ -35,6 +35,8 @@ import {
   type RelayNavRoleFlags,
 } from '@/lib/navigation/relay-shell-nav'
 import { sidebarBadge, type SidebarCounts } from '@/lib/operations/sidebar-counts'
+import type { WorkspaceNavItem } from '@/lib/navigation/workspace-nav'
+import { ChannelLogo } from '@/components/ui/channel-logo'
 import { useModalA11y } from '@/components/ui/use-modal-a11y'
 import type { RepRole } from '@/lib/domain/types'
 
@@ -49,6 +51,8 @@ export interface V4AppShellProps {
   todaySends: number
   dailyLimit: number
   sidebarCounts?: SidebarCounts
+  /** Assigned executable channels, derived server-side from canonical assignments. */
+  workspaces?: WorkspaceNavItem[]
   children: React.ReactNode
 }
 
@@ -72,6 +76,7 @@ export function V4AppShell({
   todaySends,
   dailyLimit,
   sidebarCounts,
+  workspaces = [],
   children,
 }: V4AppShellProps) {
   const pathname = usePathname()
@@ -104,6 +109,7 @@ export function V4AppShell({
     ? resolveSecondaryActiveId(activeDomain, pathname, search, roleFlags)
     : null
   const activeDomainConfig = domains.find((d) => d.id === activeDomain) ?? null
+  const activeWorkspace = workspaces.find((item) => pathname === item.href) ?? null
   const activeSecondary = activeSecondaryId
     ? secondary
         .flatMap((group) => group.items)
@@ -196,6 +202,7 @@ export function V4AppShell({
             {main.map(renderItem)}
           </>
         )}
+        {renderWorkspaceNav(onNavigate)}
         {utility.length > 0 && (
           <>
             <div className={cn('my-2 border-t border-line', collapsed && 'my-1')} aria-hidden />
@@ -211,6 +218,51 @@ export function V4AppShell({
           </>
         )}
       </nav>
+    )
+  }
+
+  function renderWorkspaceNav(onNavigate?: () => void) {
+    if (workspaces.length === 0) return null
+    return (
+      <>
+        <div className={cn('my-2 border-t border-line', collapsed && 'my-1')} aria-hidden />
+        <p
+          className={cn(
+            'px-2.5 pb-1 text-[9px] font-medium uppercase tracking-[0.16em] text-stone',
+            collapsed && 'sr-only',
+          )}
+        >
+          My workspaces
+        </p>
+        {workspaces.map((item) => {
+          const active = pathname === item.href
+          return (
+            <Link
+              key={item.id}
+              href={item.href}
+              onClick={onNavigate}
+              aria-current={active ? 'page' : undefined}
+              aria-label={collapsed ? `${item.label}, ${item.channelName}` : undefined}
+              title={collapsed ? `${item.label} · ${item.channelName}` : undefined}
+              className={cn(
+                'group relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors',
+                active ? 'bg-bone-raised text-ink shadow-sm' : 'text-graphite hover:bg-bone-raised hover:text-ink',
+              )}
+            >
+              {active && (
+                <span className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-orange" aria-hidden />
+              )}
+              <ChannelLogo channel={item.channel} className="size-4 shrink-0" />
+              <span className={cn('flex-1 truncate text-left', collapsed && 'hidden')}>{item.label}</span>
+              {!collapsed && (
+                <span className="max-w-[7rem] truncate text-[10px] text-stone group-hover:text-graphite">
+                  {item.channelName}
+                </span>
+              )}
+            </Link>
+          )
+        })}
+      </>
     )
   }
 
@@ -310,6 +362,26 @@ export function V4AppShell({
             </button>
           </div>
           <div className="px-4 py-3">
+            {workspaces.length > 0 && (
+              <div className="pb-4">
+                <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">My workspaces</p>
+                <div className="mt-1 flex flex-col">
+                  {workspaces.map((item) => (
+                    <Link
+                      key={item.id}
+                      href={item.href}
+                      onClick={() => setMoreOpen(false)}
+                      aria-current={pathname === item.href ? 'page' : undefined}
+                      className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-graphite hover:bg-bone-raised hover:text-ink"
+                    >
+                      <ChannelLogo channel={item.channel} className="size-3.5 shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      <span className="shrink-0 text-[10px] text-stone">{item.channelName}</span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
             {moreSections.map((section) => (
               <div key={section.id} className="pb-4">
                 <Link
@@ -360,7 +432,10 @@ export function V4AppShell({
             className="hidden min-w-0 items-center gap-1.5 border-l border-line pl-3 text-[12px] md:flex"
             aria-label="Current location"
           >
-            <span className="shrink-0 text-stone">{activeDomainConfig?.label ?? 'Relay'}</span>
+            <span className="shrink-0 text-stone">{activeDomainConfig?.label ?? (activeWorkspace ? 'Workspace' : 'Relay')}</span>
+            {activeWorkspace && (
+              <span className="truncate font-medium text-ink">{activeWorkspace.label}</span>
+            )}
             {activeSecondary && (
               <>
                 <span className="text-line" aria-hidden>

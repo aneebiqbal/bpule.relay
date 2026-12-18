@@ -260,9 +260,13 @@ export function domainForPathname(pathname: string): RelayNavDomain | null {
   ) {
     return 'sales'
   }
-  if (pathname.startsWith('/admin') || pathname.startsWith('/facts') || pathname.startsWith('/workspace')) {
+  // /workspace/[id] is a rep's assigned-channel workspace, not an Admin
+  // surface: the derived "My workspaces" rail owns its active state, so the
+  // domain resolver stays silent and never highlights Admin for a rep.
+  if (pathname.startsWith('/admin') || pathname.startsWith('/facts')) {
     return 'admin'
   }
+  if (pathname.startsWith('/workspace')) return null
   return null
 }
 
