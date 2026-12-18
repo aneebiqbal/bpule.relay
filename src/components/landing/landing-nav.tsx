@@ -2,38 +2,24 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
 import { Menu, X } from 'lucide-react'
-import { cn } from 'cn'
+import './landing.css'
 
 const NAV_ITEMS = [
-  { href: '/#product', label: 'Product' },
-  { href: '/#priority', label: 'Intelligence' },
-  { href: '/#conversation', label: 'Conversations' },
+  { href: '/#intelligence', label: 'Product' },
+  { href: '/#workspaces', label: 'Workspaces' },
+  { href: '/#growth', label: 'Who it’s for' },
   { href: '/pricing', label: 'Pricing' },
+  { href: '/docs', label: 'Docs' },
 ]
 
-/** Signal color shifts orange → cobalt inside the Studio chapter. */
-const SECTION_TONE: Record<string, 'orange' | 'cobalt'> = {
-  hero: 'orange',
-  product: 'orange',
-  priority: 'orange',
-  moves: 'orange',
-  conversation: 'orange',
-  'studio-relay': 'cobalt',
-  close: 'orange',
-}
-
 /**
- * LandingNav — dark, minimal, signal-aware.
- * Transparent over the hero; ink scrim once scrolled.
+ * LandingNav — quiet, fixed, ink.
+ * Transparent over the hero; an ink scrim once the page has moved.
  */
 export function LandingNav() {
-  const pathname = usePathname()
   const [scrolled, setScrolled] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const [tone, setTone] = useState<'orange' | 'cobalt'>('orange')
-  const onHome = pathname === '/'
+  const [open, setOpen] = useState(false)
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24)
@@ -43,93 +29,66 @@ export function LandingNav() {
   }, [])
 
   useEffect(() => {
-    if (!mobileOpen) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileOpen(false)
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [mobileOpen])
+  }, [open])
 
-  useEffect(() => {
-    if (!onHome) return
-    const sections = Object.keys(SECTION_TONE)
-      .map((id) => document.querySelector(`[data-section="${id}"]`))
-      .filter((el): el is Element => Boolean(el))
-    if (!sections.length) return
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const top = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0]
-        const id = top?.target.getAttribute('data-section')
-        if (id && SECTION_TONE[id]) setTone(SECTION_TONE[id])
-      },
-      { rootMargin: '-20% 0px -55% 0px', threshold: [0.1, 0.25, 0.5] },
-    )
-    sections.forEach((s) => observer.observe(s))
-    return () => observer.disconnect()
-  }, [onHome])
-
-  const signalColor = tone === 'orange' ? 'var(--orange-signal)' : 'var(--cobalt-signal)'
+  const className = ['rx-nav', scrolled && 'rx-nav--scrolled', open && 'rx-nav--open'].filter(Boolean).join(' ')
 
   return (
-    <header className={cn('lg3-nav', scrolled && 'lg3-nav--scrolled')}>
-      <div className="lg3-nav__inner">
-        <Link href="/" className="lg3-nav__logo" aria-label="Relay home">
-          <span className="lg3-nav__mark" aria-hidden="true">
-            <span className="lg3-nav__dot" style={{ background: signalColor }} />
-          </span>
-          <span className="lg3-nav__wordmark">RELAY</span>
+    <header className={className}>
+      <div className="rx-nav__inner">
+        <Link href="/" className="rx-nav__logo" aria-label="Relay home">
+          <span className="rx-dot" aria-hidden="true" />
+          RELAY
         </Link>
 
-        <nav className="lg3-nav__links" aria-label="Primary">
+        <nav className="rx-nav__links" aria-label="Primary">
           {NAV_ITEMS.map((item) => (
-            <Link key={item.href} href={item.href} className="lg3-nav__link">
+            <Link key={item.href} href={item.href} className="rx-nav__link">
               {item.label}
             </Link>
           ))}
         </nav>
 
-        <div className="lg3-nav__right">
-          <Link href="/login" className="lg3-nav__signin">
+        <div className="rx-nav__right">
+          <Link href="/login" className="rx-nav__signin">
             Sign in
           </Link>
-          <Link href="/signup" className="lg3-nav__cta" data-landing-cta="nav">
-            Start with Relay
+          <Link href="/signup" className="rx-nav__cta" data-landing-cta="nav">
+            Start free
           </Link>
         </div>
 
         <button
           type="button"
-          className="lg3-nav__toggle"
-          onClick={() => setMobileOpen(!mobileOpen)}
-          aria-expanded={mobileOpen}
-          aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+          className="rx-nav__toggle"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          aria-controls="rx-nav-mobile"
+          aria-label={open ? 'Close menu' : 'Open menu'}
         >
-          {mobileOpen ? <X className="size-5" /> : <Menu className="size-5" />}
+          {open ? <X className="size-5" /> : <Menu className="size-5" />}
         </button>
       </div>
 
-      {mobileOpen && (
-        <div className="lg3-nav__mobile">
+      {open && (
+        <div className="rx-nav__mobile" id="rx-nav-mobile">
           <nav aria-label="Mobile">
             {NAV_ITEMS.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="lg3-nav__mobile-link"
-                onClick={() => setMobileOpen(false)}
-              >
+              <Link key={item.href} href={item.href} onClick={() => setOpen(false)}>
                 {item.label}
               </Link>
             ))}
-            <hr className="lg3-nav__mobile-divider" />
-            <Link href="/login" className="lg3-nav__mobile-link" onClick={() => setMobileOpen(false)}>
+            <Link href="/login" onClick={() => setOpen(false)}>
               Sign in
             </Link>
-            <Link href="/signup" className="lg3-nav__mobile-cta" onClick={() => setMobileOpen(false)}>
-              Start with Relay
+            <Link href="/signup" className="rx-nav__mobile-cta" onClick={() => setOpen(false)}>
+              Start free
             </Link>
           </nav>
         </div>
