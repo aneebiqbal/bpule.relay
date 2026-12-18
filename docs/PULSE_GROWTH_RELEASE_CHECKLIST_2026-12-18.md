@@ -1,7 +1,32 @@
 # Pulse Growth — consolidated release checklist (2026-12-18)
 
-One coordinated production release across Relay, Clipdesk and Mythos. Nothing
-here is deployed yet. Every item below is an owner-controlled action.
+One coordinated production release across Relay, Clipdesk, Mythos and TreeWallet.
+Nothing here is deployed yet. Every item below is an owner-controlled action.
+
+---
+
+## 0. Certification addendum (final, 2026-12-18)
+
+Branches are **pushed**. Relay is already merged to `main` and CI-certified.
+
+| Product | Remote branch | Remote SHA | CI / build | Merge state |
+|---|---|---|---|---|
+| Relay | `origin/main` | `8fe86d0fb4258c8c28470a6ca5d1ffe03c114324` | `lint-typecheck-build`, `test`, `release-gate` all **success** | already on `main` |
+| Clipdesk | `origin/pulse/growth-activation` | `654a051be73206ea38bb1fe609008a31c6b36ae6` | web build green on `main`; growth tests pass | fast-forward from `origin/main` `458f1608` |
+| Mythos | `origin/feat/landing-museum-editorial` | `172eb0195bee8d9b7216787dc574bd0ac85f6f3d` | backend 198 tests, admin/landing/mythos-site builds green | fast-forward from `origin/main` `4358875` |
+| TreeWallet | `origin/feat/marketing-homepage` | `3343a89f0bd642bcb2d08a27a0295ced31a6c534` | api + admin typecheck, admin build + 14 tests green | fast-forward from `origin/main` `a7c2e7b` |
+| Mythos learning site | `origin/main` | `324113562380059762424b0dede739f61ba5180a` | static build green, JSON-LD present | already on `main` |
+
+**Verified Madiha journey** (production build, `madiha@scout.dev`, `MEMBER` of bpulse):
+Growth domain visible, Admin domain hidden; `/admin/growth-dashboard`,
+`/admin/marketing` render; `/admin/command`, `/admin/people`, `/admin/system`,
+`/admin/deployments` redirect to `/dashboard`; `/admin/knowledge` is intentionally
+read-only for signed-in users. No horizontal overflow at 390px.
+
+**Blocked merge/deploy instructions** (integration owner):
+- Clipdesk: `git checkout main && git merge --ff-only pulse/growth-activation` → CI → `Deploy to VPS`.
+- Mythos: `git checkout main && git merge --ff-only feat/landing-museum-editorial` → apply `20261218000001_aso_records.sql` → Railway deploy.
+- TreeWallet: `git checkout main && git merge --ff-only feat/marketing-homepage` → deploy.
 
 ---
 
