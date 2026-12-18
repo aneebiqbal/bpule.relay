@@ -74,8 +74,25 @@ prerequisites only; the work under test is performed through the real UI.
 
 ## Independent verification
 
-A separate reviewer was assigned to challenge the implementation against real
-PostgreSQL roles and API requests. Its report is attached below.
+A separate reviewer challenged the implementation against real PostgreSQL roles
+(`relay_app`, org-scoped RLS) and the real application libraries. It reported
+11 findings; every one in the new code was repaired and re-verified.
+
+| # | Finding | Severity | Resolution |
+|---|---|---|---|
+| 1 | `profile_optimization_versions` had no INSERT policy — every create/transition failed under the app role and left orphan items | HIGH | `20261249000000` adds `pov_insert` for the assignee or a manager |
+| 2 | Work Setup `expectedRevision` compare-and-set is a lost update (both concurrent saves committed, 5/5) | HIGH | Transaction-scoped advisory lock before the revision read; re-verified 0/5 lost updates |
+| 3 | `poi_update` / `mp_update` required a manager, blocking the assigned rep | MEDIUM | Policies now allow the assignee |
+| 4 | A manager could approve their own optimization item | MEDIUM | Approver may not be the assignee; covered by a live test |
+| 5 | `createPreparation` did not org-scope profile/channel | MEDIUM | Both are validated against the organization |
+| 6 | `bulkEditAssignedTasks` partially applied a mixed-validity selection | MEDIUM | Pre-flight existence check; a bad selection changes nothing (live test) |
+| 7 | A `manager_review` re-apply reported failure despite being idempotent | LOW-MED | The duplicate error is matched on its message, not `String(error)` |
+| 8 | Template lane keys were accepted without catalog validation | LOW | Validated against the channel's enabled activities at create/edit |
+| 9 | Preparation outcome kind / portfolio evidence unvalidated | LOW | Outcome kind allowlist; evidence reduced to non-empty strings |
+| 10 | `record_activity_event` has no seat guard (route enforces it) | LOW | Pre-existing; the HTTP boundary is the authority — not changed |
+| 11 | A MEMBER can record on their **own** Direct Apply application | INFO | Intentional: a rep records their own work; the route refuses another rep's |
+
+Findings 10 and 11 are pre-existing or intentional and are recorded, not changed.
 
 ## Final release SHA and owner action
 

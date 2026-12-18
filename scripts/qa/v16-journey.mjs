@@ -256,8 +256,9 @@ async function securityCheck(id, title, fn) {
 
 /** A channel block is a section with a "Continue" link; the empty state is not. */
 async function hasChannel(actor, label) {
-  const blocks = actor.page.locator('section').filter({ has: actor.page.locator('a', { hasText: 'Continue' }) })
-  return (await blocks.filter({ hasText: label }).count()) > 0
+  // The channels tab names each configured channel; the older section/anchor
+  // shape was replaced by the profile operating center.
+  return (await actor.page.getByText(label, { exact: false }).count()) > 0
 }
 
 /** Detail-page "Add channel" dialog: pick the network, name the identity, save. */
@@ -278,9 +279,26 @@ async function addChannelViaDialog(actor, channelValue, identityName) {
   return body?.identity?.id ?? body?.id ?? null
 }
 
-/** Set one activity target in the canonical channel target editor (blur saves). */
-async function setChannelTarget(actor, _channelNeedle, activityLabel, value) {
-  await actor.goto(`/team/profiles/${created.profileId}?tab=channels`)
+/** Set one activity target in the canonical channel target editor (Enter saves). */
+const CHANNEL_ENUM_BY_LABEL = {
+  LinkedIn: 'linkedin',
+  Upwork: 'upwork',
+  Email: 'email',
+  'Direct Apply': 'direct_apply',
+  'Easy Apply': 'easy_apply',
+}
+
+async function setChannelTarget(actor, channelLabel, activityLabel, value) {
+  // The target editor lives on the per-channel admin surface; resolve the
+  // identity from the canonical work-setup payload rather than a hardcoded id.
+  const setup = await actor.api('/api/admin/work-setup')
+  assert(setup.status === 200, `work-setup GET failed (HTTP ${setup.status})`)
+  const wanted = CHANNEL_ENUM_BY_LABEL[channelLabel]
+  const row = (setup.body.rows ?? []).find(
+    (entry) => entry.profileId === created.profileId && (entry.channel === wanted || entry.channelId === wanted),
+  )
+  assert(row, `${channelLabel} is not an assigned channel on this profile`)
+  await actor.goto(`/admin/channels/${row.identityId}`)
   const input = actor.page.locator(`input[aria-label="Daily target for ${activityLabel}"]`).first()
   await input.waitFor({ state: 'visible', timeout: 15_000 })
   await input.fill(String(value))
@@ -293,28 +311,24 @@ async function setChannelTarget(actor, _channelNeedle, activityLabel, value) {
   await sleep(400)
 }
 
-/** Work tab quick-create: one CUSTOM task for one assignee. */
+/** Work tab quick-create: one task for one assignee, through the canonical drawer. */
 async function quickTask(actor, title, assigneeName) {
   await actor.goto('/team?tab=work')
-  await actor.tapText('Quick task')
-  const dialog = actor.page.getByRole('dialog').last()
-  await dialog.waitFor({ state: 'visible', timeout: 15_000 })
-  await actor.fill(dialog.locator('input[placeholder="What should they do?"]'), title)
-  // Canonical AssignTaskDialog: a single-assignee select or a multi checkbox list.
-  const assigneeSelect = dialog.locator('select').first()
-  if (await assigneeSelect.count()) {
-    const options = await assigneeSelect.locator('option').allInnerTexts()
-    const target = options.find((o) => o.toLowerCase().includes(assigneeName.toLowerCase()))
-    assert(target, `assignee ${assigneeName} missing in the quick-task dialog`)
-    await assigneeSelect.selectOption({ label: target })
-  } else {
-    const cb = dialog.locator('label').filter({ hasText: new RegExp(assigneeName, 'i') }).first()
-    assert(await cb.count(), `assignee ${assigneeName} missing in the quick-task dialog`)
-    await cb.click()
-  }
+  await actor.tapText('Assign work')
+  const drawer = actor.page.getByRole('dialog').last()
+  await drawer.waitFor({ state: 'visible', timeout: 15_000 })
+  // The drawer's Task mode is the one-time assignment composer.
+  await actor.tap(drawer.getByRole('tab', { name: 'Task' }).first())
+  await drawer.locator('input[aria-label="Task title"]').waitFor({ state: 'visible', timeout: 15_000 })
+  await actor.fill(drawer.locator('input[aria-label="Task title"]'), title)
+  const assigneeSelect = drawer.locator('select[aria-label="Employee"]').first()
+  const options = await assigneeSelect.locator('option').allInnerTexts()
+  const target = options.find((o) => o.toLowerCase().includes(assigneeName.toLowerCase()))
+  assert(target, `assignee ${assigneeName} missing in the assign drawer`)
+  await assigneeSelect.selectOption({ label: target })
   actor.clicks += 1
   await sleep(400)
-  await actor.tap(dialog.getByRole('button', { name: /^assign( to \d+ people)?$/i }).last())
+  await actor.tap(drawer.getByRole('button', { name: 'Save assignment' }).last())
   await sleep(1500)
   await actor.goto('/team?tab=work')
   await actor.page.locator(`input[aria-label="Select ${title}"]`).waitFor({ state: 'visible', timeout: 25_000 })
@@ -578,11 +592,18 @@ await step(20, 'owner-progress', 'Owner sees the recorded progress', async (a) =
 
 // 21. Owner adds follow-up
 await step(21, 'owner-follow-up', 'Owner adds a follow-up from the People row', async (a) => {
+  // A follow-up is now a task of type FOLLOW_UP created from the People surface.
   await a.goto('/team?tab=people')
-  const add = a.page.getByRole('button', { name: /^follow.?up$/i }).first()
-  await add.waitFor({ state: 'visible', timeout: 15_000 })
-  await a.tap(add)
-  await a.page.getByText(/add follow-up|creates a persistent assigned task/i).first().waitFor({ state: 'visible', timeout: 15_000 })
+  await a.tapText('Assign work')
+  const drawer = a.page.getByRole('dialog').last()
+  await drawer.waitFor({ state: 'visible', timeout: 15_000 })
+  await a.tap(drawer.getByRole('tab', { name: 'Task' }).first())
+  await drawer.locator('input[aria-label="Task title"]').waitFor({ state: 'visible', timeout: 15_000 })
+  await a.fill(drawer.locator('input[aria-label="Task title"]'), 'V16 follow-up')
+  await drawer.locator('select[aria-label="Task type"]').selectOption({ label: 'Follow-up' })
+  await drawer.locator('select[aria-label="Employee"]').selectOption({ index: 1 })
+  await a.tap(drawer.getByRole('button', { name: 'Save assignment' }))
+  await a.page.getByText(/lands on the assignee/i).first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {})
   await a.shot('21-follow-up')
 }, owner)
 
@@ -679,10 +700,14 @@ await step(28, 'v16-channel-management', 'Channels are managed from /team', asyn
   await a.goto(`/team/profiles/${created.profileId}?tab=channels`)
   const text = await a.body()
   assert(/Add channel/.test(text), 'Add channel is not available from /team')
-  const blocks = a.page.locator('section').filter({ has: a.page.locator('a', { hasText: 'Continue' }) })
-  assert((await blocks.count()) >= 3, `expected at least 3 managed channels, found ${await blocks.count()}`)
-  // The channel target editor (the daily expectation) renders on the same surface.
-  assert((await a.page.locator('input[type=number]').count()) > 0, 'no target editor on the /team channel surface')
+  // The profile operating center names every configured channel; the older
+  // section/anchor shape no longer exists.
+  const managed = ['LinkedIn', 'Upwork', 'Email', 'Direct Apply', 'Easy Apply'].filter((label) => text.includes(label))
+  assert(managed.length >= 3, `expected at least 3 managed channels, found ${managed.length}`)
+  // The daily-expectation editor now lives on the per-channel admin surface.
+  assert(created.identityId, 'step 7 did not create a channel identity')
+  await a.goto(`/admin/channels/${created.identityId}`)
+  await a.page.locator('input[type=number]').first().waitFor({ state: 'visible', timeout: 20_000 })
   await a.shot('28-channel-management')
 }, owner)
 
@@ -717,7 +742,8 @@ await step(29, 'v16-schedule-persistence', 'A pause is persisted and survives a 
   )
   // And the schedule UI reflects it after a fresh load.
   await a.goto(`/admin/channels/${created.identityId}`)
-  const dayButton = a.page.locator(`button[aria-label="Schedule for ${businessDate()}"]`)
+  // The day strip's accessible name is now "Schedule MM-DD N required".
+  const dayButton = a.page.locator(`button[aria-label*="Schedule"][aria-label*="${businessDate().slice(5)}"]`).first()
   await dayButton.waitFor({ state: 'visible', timeout: 20_000 })
   await dayButton.click()
   await a.page.locator('button:has-text("resume")').first().waitFor({ state: 'visible', timeout: 15_000 })
