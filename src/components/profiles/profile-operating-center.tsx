@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowUpRight, MessageSquareText, Plus } from 'lucide-react'
+import { ArrowUpRight, MessageSquareText, Plus, Sparkles } from 'lucide-react'
 import { cn } from 'cn'
 import { Dialog, DialogActions } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -36,6 +36,7 @@ import { ManagePeopleDialog } from '@/components/coverage/manage-people-dialog'
 import { CoverageActions, type CoveragePending } from '@/components/coverage/coverage-actions'
 import { ScheduleTab, type OperatorStatus } from '@/components/team/schedule-tab'
 import { KnowledgeWorkspace } from '@/components/team/knowledge-workspace'
+import { EnrichPanel } from '@/components/profile-intelligence/enrich-panel'
 import { HistoryTimeline } from '@/components/team/history-timeline'
 import { AssignTaskButton } from '@/components/operations/assign-task-button'
 import { RequestUpdateButton } from '@/components/operations/request-update-button'
@@ -147,6 +148,7 @@ export function ProfileOperatingCenter({
   const [addChannelOpen, setAddChannelOpen] = useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
   const [quickAssignOpen, setQuickAssignOpen] = useState(false)
+  const [intelligenceOpen, setIntelligenceOpen] = useState(false)
   const [manage, setManage] = useState<{ profileId: string; identityId: string; identityName: string; channel: string; primaryRepId: string | null; operators: Array<{ repId: string; repName: string; priority: number }>; backups: Array<{ repId: string; repName: string; priority: number }> } | null>(null)
 
   const totalTarget = model.channels.reduce((sum, channel) => sum + channel.today.target, 0)
@@ -188,6 +190,18 @@ export function ProfileOperatingCenter({
         actions={
           canManage ? (
             <>
+              <button
+                type="button"
+                onClick={() => {
+                  setIntelligenceOpen((open) => !open)
+                  if (!intelligenceOpen) document.getElementById('profile-knowledge')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }}
+                aria-expanded={intelligenceOpen}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-ops-surface px-3 py-2 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line transition-colors hover:bg-ops-surface-2"
+              >
+                <Sparkles className="size-3.5" aria-hidden />
+                Update intelligence
+              </button>
               <button
                 type="button"
                 onClick={() => setQuickAssignOpen(true)}
@@ -301,7 +315,19 @@ export function ProfileOperatingCenter({
           <section id="profile-knowledge" className="scroll-mt-6">
             <V4Reveal>
               {canManage ? (
-                <KnowledgeWorkspace model={model} canManage={canManage} />
+                <>
+                  <KnowledgeWorkspace model={model} canManage={canManage} />
+                  {intelligenceOpen && (
+                    <div className="mt-4">
+                      <EnrichPanel
+                        profileId={model.personId}
+                        allowPaste
+                        onApplied={() => router.refresh()}
+                        onClose={() => setIntelligenceOpen(false)}
+                      />
+                    </div>
+                  )}
+                </>
               ) : (
                 <OpsPanel>
                   <OpsPanelHeader eyebrow="Knowledge" title="Shared across every channel" />
