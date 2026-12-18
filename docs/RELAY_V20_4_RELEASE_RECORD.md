@@ -111,9 +111,22 @@ returns 500 against the accumulated staging state.
 
 ## Final release SHA and owner action
 
-Deploy remains owner-gated. `Deploy Relay` dispatch returns
-`HTTP 403 Must have admin rights to Repository` for the authenticated account.
+**Certified code + record SHA: `304d8d833e883f8f81f00308a589f97edb717fa5`**
 
-Owner action: dispatch `Deploy Relay` on `aneebiqbal/bpule.relay` with the
-certified `release_sha` and `confirm_production_release = I APPROVE`.
+`node scripts/release-gate-certification.mjs --sha 304d8d83… --require
+lint-typecheck-build,test,release-gate` → **certified: all three succeeded**.
+Production is still `883f497d` (verified through `/api/version`); nothing was
+deployed.
+
+Deploy remains owner-gated. `Deploy Relay` dispatch returns
+`HTTP 403 Must have admin rights to Repository` for the authenticated account
+(`push: false`, `admin: false`). One attempt was made; it was not retried.
+
+Owner action: dispatch `Deploy Relay` on `aneebiqbal/bpule.relay` with
+`release_sha = 304d8d833e883f8f81f00308a589f97edb717fa5` and
+`confirm_production_release = I APPROVE`.
 Link: https://github.com/aneebiqbal/bpule.relay/actions/workflows/deploy.yml
+
+Production verification after dispatch: `/api/version` `sha` equals the
+dispatched SHA; `/login` 200; the rep Today lanes render; `/api/admin/assignments/removal`
+is still admin-only.
