@@ -13,6 +13,7 @@ import {
   postedAtFromHoursAgo,
   requiresRequalification,
   overrideActive,
+  submittedBeforeCutoff,
 } from '@/lib/upwork-os/freshness'
 import { canonicalJobIdentity, captureSourceHash, isDuplicateCapture } from '@/lib/upwork-os/identity'
 import { detectRole, matchOrgWide, evaluateEligibility, evaluateSuitability } from '@/lib/upwork-os/matching'
@@ -106,6 +107,25 @@ describe('freshness policy', () => {
     expect(freshness.ageMinutes).toBeNull()
     expect(isRapidEligible(freshness, false)).toBe(false)
     expect(requiresRequalification(freshness, false)).toBe(false)
+  })
+
+  it('counts down to the cutoff and stops at zero', () => {
+    expect(freshnessOf(iso(5), iso(5), NOW, DEFAULT_FRESHNESS_POLICY).minutesRemaining).toBe(25)
+    expect(freshnessOf(iso(30), iso(30), NOW, DEFAULT_FRESHNESS_POLICY).minutesRemaining).toBe(0)
+    expect(freshnessOf(iso(31), iso(31), NOW, DEFAULT_FRESHNESS_POLICY).minutesRemaining).toBeNull()
+    expect(freshnessOf(null, iso(0), NOW, DEFAULT_FRESHNESS_POLICY).minutesRemaining).toBeNull()
+  })
+
+  it('accepts an attested submission at or before the cutoff, never after it', () => {
+    const posted = new Date(NOW.getTime() - 40 * 60_000).toISOString()
+    expect(submittedBeforeCutoff(new Date(NOW.getTime() - 35 * 60_000).toISOString(), posted, NOW, DEFAULT_FRESHNESS_POLICY)).toBe(true)
+    // Exactly at the cutoff is still inside the window.
+    const cutoff = new Date(Date.parse(posted) + 30 * 60_000).toISOString()
+    expect(submittedBeforeCutoff(cutoff, posted, NOW, DEFAULT_FRESHNESS_POLICY)).toBe(true)
+    expect(submittedBeforeCutoff(new Date(Date.parse(cutoff) + 1000).toISOString(), posted, NOW, DEFAULT_FRESHNESS_POLICY)).toBe(false)
+    expect(submittedBeforeCutoff(new Date(NOW.getTime() + 60_000).toISOString(), posted, NOW, DEFAULT_FRESHNESS_POLICY)).toBe(false)
+    expect(submittedBeforeCutoff('not-a-time', posted, NOW, DEFAULT_FRESHNESS_POLICY)).toBe(false)
+    expect(submittedBeforeCutoff(cutoff, null, NOW, DEFAULT_FRESHNESS_POLICY)).toBe(false)
   })
 
   it('requires requalification only for stale jobs without an override', () => {

@@ -61,7 +61,7 @@ interface Props {
   screeningQuestions: string[]
   screeningQuestionsState?: ScreeningQuestionsState
   applicationRequirements: string[]
-  freshness: { state: string; reason: string; ageMinutes: number | null } | null
+  freshness: { state: string; reason: string; ageMinutes: number | null; postedAt?: string | null; minutesRemaining?: number | null } | null
   candidates: Candidate[]
   profileOptions: Array<{ profileId: string; name: string }>
   variants: VariantOption[]
@@ -110,6 +110,9 @@ export function ProposalStudio(props: Props) {
   const [undoStack, setUndoStack] = useState<string[]>([])
   const [versions, setVersions] = useState<HistoryVersion[]>([])
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [attestOpen, setAttestOpen] = useState(false)
+  const [attestError, setAttestError] = useState<string | null>(null)
+  const [attestAt, setAttestAt] = useState('')
   const [review, setReview] = useState<{ scores: Record<string, number>; issues: Array<{ code: string; message: string; action: string; severity: string }>; blocking: boolean; summary: string } | null>(null)
   const [activeTab, setActiveTab] = useState<'write' | 'screening'>('write')
 
@@ -271,7 +274,7 @@ export function ProposalStudio(props: Props) {
     }
   }
 
-  async function markApplied() {
+  async function markApplied(submittedAt?: string) {
     if (busy) return
     const connects = window.prompt('Connects actually spent on this submission (integer)', '0')
     if (connects == null) return
@@ -282,10 +285,31 @@ export function ProposalStudio(props: Props) {
       const res = await fetch(`/api/upwork/jobs/${jobId}/apply`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ proposalText: text, screeningAnswers: answers, connectsSpent: spent, profileId: profileId || undefined }),
+        body: JSON.stringify({
+          proposalText: text,
+          screeningAnswers: answers,
+          connectsSpent: spent,
+          profileId: profileId || undefined,
+          submittedAt: submittedAt ?? undefined,
+        }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error ?? 'Could not record the application.')
+      if (!res.ok) {
+        const errorText = data.error ?? 'Could not record the application.'
+        // A past-cutoff job is only recordable with the real submission time.
+        // Offer the attestation instead of silently dropping the confirmation.
+        if (res.status === 400 && /rapid window/.test(errorText)) {
+          const postedMs = props.freshness?.postedAt ? Date.parse(props.freshness.postedAt) : NaN
+          const fallback = Number.isFinite(postedMs)
+            ? new Date(postedMs + 20 * 60_000)
+            : new Date(Date.now() - 31 * 60_000)
+          setAttestAt(fallback.toISOString().slice(0, 16))
+          setAttestError(errorText)
+          setAttestOpen(true)
+          return
+        }
+        throw new Error(errorText)
+      }
       if (!data.alreadyApplied) {
         // Tie the confirmed submission to the profile version actually used.
         // A failure here must never undo the recorded application.
@@ -344,6 +368,47 @@ export function ProposalStudio(props: Props) {
 
       {message ? (
         <div role="status" className="rounded-xl bg-ops-cobalt/5 px-4 py-3 text-[13px] text-ops-cobalt ring-1 ring-ops-cobalt/20">{message}</div>
+      ) : null}
+
+      {attestOpen ? (
+        <div className="rounded-xl bg-ops-warning/5 px-4 py-3 ring-1 ring-ops-warning/20" role="alert">
+          <p className="text-[13px] text-ops-warning">{attestError}</p>
+          <p className="mt-1 text-[12px] text-ops-graphite">
+            If you already submitted on Upwork before the cutoff, record the actual submission time. A false time is a false claim.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <label htmlFor="attest-submitted-at" className="text-[11px] text-ops-graphite">Actual submission time</label>
+            <input
+              id="attest-submitted-at"
+              type="datetime-local"
+              value={attestAt}
+              onChange={(event) => setAttestAt(event.target.value)}
+              className="rounded-md border border-ops-line bg-ops-surface px-2 py-1 text-[12px] text-ops-ink"
+            />
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => {
+                const parsed = Date.parse(attestAt)
+                if (!Number.isFinite(parsed)) {
+                  setMessage('Enter a valid submission time.')
+                  return
+                }
+                void markApplied(new Date(parsed).toISOString())
+              }}
+              className="rounded-full bg-ops-ink px-3.5 py-1.5 text-[12px] font-medium text-ops-surface disabled:opacity-50"
+            >
+              Record with this time
+            </button>
+            <button
+              type="button"
+              onClick={() => { setAttestOpen(false); setAttestError(null) }}
+              className="rounded-full bg-ops-surface px-3.5 py-1.5 text-[12px] font-medium text-ops-ink ring-1 ring-ops-line"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
       ) : null}
 
       {pendingDraft != null ? (

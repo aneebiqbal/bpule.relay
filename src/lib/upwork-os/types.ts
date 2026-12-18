@@ -79,6 +79,8 @@ export interface Freshness {
   /** Capture time — never used as the posting time. */
   capturedAt: string | null
   reason: string
+  /** Minutes until the rapid cutoff closes; null when unknown or already past. */
+  minutesRemaining: number | null
 }
 
 export type MatchRecommendation = 'apply' | 'consider' | 'weak' | 'no_match'

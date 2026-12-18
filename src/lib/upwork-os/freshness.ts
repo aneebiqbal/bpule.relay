@@ -52,12 +52,14 @@ export function freshnessOf(
   const capturedMs = capturedAt ? Date.parse(capturedAt) : NaN
 
   if (!policy.enabled) {
+    const ageMinutes = Number.isFinite(postedMs) ? Math.max(0, Math.round((nowMs - postedMs) / MINUTE)) : null
     return {
       state: 'fresh',
-      ageMinutes: Number.isFinite(postedMs) ? Math.max(0, Math.round((nowMs - postedMs) / MINUTE)) : null,
+      ageMinutes,
       postedAt: Number.isFinite(postedMs) ? new Date(postedMs).toISOString() : null,
       capturedAt: Number.isFinite(capturedMs) ? new Date(capturedMs).toISOString() : null,
       reason: 'Freshness policy is disabled by your organization.',
+      minutesRemaining: null,
     }
   }
 
@@ -68,6 +70,7 @@ export function freshnessOf(
       postedAt: null,
       capturedAt: Number.isFinite(capturedMs) ? new Date(capturedMs).toISOString() : null,
       reason: 'The post did not state a posting time — freshness is unverified.',
+      minutesRemaining: null,
     }
   }
 
@@ -91,6 +94,8 @@ export function freshnessOf(
     postedAt: new Date(postedMs).toISOString(),
     capturedAt: Number.isFinite(capturedMs) ? new Date(capturedMs).toISOString() : null,
     reason,
+    // The cutoff is inclusive: a job exactly at the limit is still actionable.
+    minutesRemaining: state === 'stale' ? null : Math.max(0, policy.priorityMinutes - ageMinutes),
   }
 }
 
@@ -105,6 +110,25 @@ export function isRapidEligible(freshness: Freshness, overrideActive: boolean): 
 /** True when a deliberate requalification is required before preparation. */
 export function requiresRequalification(freshness: Freshness, overrideActive: boolean): boolean {
   return freshness.state === 'stale' && !overrideActive
+}
+
+/**
+ * True when an attested submission time proves the application went in before
+ * the rapid cutoff. Logging late is allowed; claiming a time after the cutoff
+ * (or in the future) is not.
+ */
+export function submittedBeforeCutoff(
+  attestedSubmittedAt: string | null | undefined,
+  postedAt: string | null | undefined,
+  now: Date | number,
+  policy: FreshnessPolicy = DEFAULT_FRESHNESS_POLICY,
+): boolean {
+  const submittedMs = attestedSubmittedAt ? Date.parse(attestedSubmittedAt) : NaN
+  const postedMs = postedAt ? Date.parse(postedAt) : NaN
+  if (!Number.isFinite(submittedMs) || !Number.isFinite(postedMs)) return false
+  const nowMs = typeof now === 'number' ? now : now.getTime()
+  const cutoffMs = postedMs + policy.priorityMinutes * 60_000
+  return submittedMs <= cutoffMs && submittedMs <= nowMs
 }
 
 export function overrideActive(overrideUntil: string | null | undefined, now: Date | number = Date.now()): boolean {
