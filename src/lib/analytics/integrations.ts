@@ -72,15 +72,25 @@ function formatOk(value: string | null, pattern: RegExp): boolean {
   return Boolean(value && pattern.test(value));
 }
 
-async function ping(url: string): Promise<{ ok: boolean; detail: string }> {
+async function ping(url: string, posthogKey?: string): Promise<{ ok: boolean; detail: string }> {
   try {
+    const isDecide = url.includes("/decide");
     const response = await fetch(url, {
+      method: isDecide ? "POST" : "GET",
       signal: AbortSignal.timeout(6_000),
-      headers: { accept: "application/json, text/plain, */*" },
+      headers: {
+        accept: "application/json, text/plain, */*",
+        ...(isDecide
+          ? { "content-type": "application/json", authorization: `Bearer ${posthogKey ?? ""}` }
+          : {}),
+      },
+      ...(isDecide
+        ? { body: JSON.stringify({ token: posthogKey ?? "", distinct_id: "growth-integration-check" }) }
+        : {}),
     });
     return response.ok
       ? { ok: true, detail: `reachable (HTTP ${response.status})` }
-      : { ok: false, detail: `HTTP ${response.status}` };
+      : { ok: false, detail: response.status === 401 ? "key rejected (HTTP 401)" : `HTTP ${response.status}` };
   } catch (error) {
     return { ok: false, detail: error instanceof Error ? error.message : "unreachable" };
   }
@@ -101,9 +111,16 @@ export async function verifyIntegrations(
   const checked = new Date().toISOString();
 
   const posthogHost = status.posthog.host ?? "https://us.i.posthog.com";
-  const posthogHealth = status.posthog.configured
-    ? await ping(`${posthogHost.replace(/\/$/, "")}/health`)
-    : null;
+  const posthogKey = clean(env.NEXT_POSTHOG_KEY);
+  // `/decide` validates the key against the host it is sent to: a stale key or a
+  // wrong region returns 401. That is the check that separates "configured" from
+  // "actually connected". `/health` is the fallback for hosts that gate decide.
+  let posthogHealth: { ok: boolean; detail: string } | null = null;
+  if (status.posthog.configured && posthogKey) {
+    const base = posthogHost.replace(/\/$/, "");
+    const decide = await ping(`${base}/decide/?v=3`, posthogKey);
+    posthogHealth = decide.ok ? decide : await ping(`${base}/health`);
+  }
 
   return [
     {
