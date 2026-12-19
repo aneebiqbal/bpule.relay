@@ -55,6 +55,8 @@ interface SenderRankView {
   name: string | null
   role: string | null
   profileMatch: number
+  /** Canonical professional suitability (0-100); identical across surfaces. */
+  suitability: number
   reasons: string[]
   accessibleToRep: boolean
   primaryProof: string | null

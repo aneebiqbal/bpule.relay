@@ -88,7 +88,7 @@ export async function GET(
     reasons: match.score.reasons,
     watchOut: match.score.watchOut,
     suspicious: match.score.suspicious,
-    profileMatchScore: match.matches[0]?.matchScore ?? null,
+    profileMatchScore: match.matches[0]?.suitability ?? null,
     jobAgeDays: postedAgeDays,
     jobStatus: job.status,
   })

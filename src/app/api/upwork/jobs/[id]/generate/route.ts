@@ -406,7 +406,7 @@ export async function POST(
       : ''
 
   const skillMatchBlock = currentProfileMatch
-    ? `\nSKILL MATCH: ${currentProfileMatch.matchScore}% match. Matched: ${currentProfileMatch.matchingCapabilities.slice(0, 5).join(', ') || 'none'}. Missing: ${currentProfileMatch.missingCapabilities.slice(0, 3).join(', ') || 'none'}.\n`
+    ? `\nPROFESSIONAL SUITABILITY: ${currentProfileMatch.matchScore}/100. Matched: ${currentProfileMatch.matchingCapabilities.slice(0, 5).join(', ') || 'none'}. Missing: ${currentProfileMatch.missingCapabilities.slice(0, 3).join(', ') || 'none'}.\n`
     : ''
 
   // Application requirements are the client's instructions; the target block
@@ -677,7 +677,7 @@ export async function POST(
  * Fetches profile intelligence data and ranks by skill overlap.
  */
 export async function rankProfilesForOpportunityForUpwork(
-  job: { requiredSkills: string[]; description: string },
+  job: { requiredSkills: string[]; description: string; title?: string | null },
   profiles: Profile[],
   store: Awaited<ReturnType<typeof createScoutStore>>,
 ): Promise<Array<import('@/lib/profile-match').ProfileMatchResult & { profileId: string; identityName: string }>> {
@@ -725,6 +725,8 @@ export async function rankProfilesForOpportunityForUpwork(
         opportunityCapabilities: job.requiredSkills ?? [],
         opportunityIndustries: [],
         opportunityType: 'upwork_job',
+        roleHint: job.title ?? null,
+        sourceText: `${job.title ?? ''}\n${job.description ?? ''}`,
       },
       [{ ...profileData, identityName: profileData.identityName ?? '' }],
     )

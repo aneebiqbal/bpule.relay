@@ -1,8 +1,9 @@
-import type { EmailStrategy, Lead, RevenueIdentity } from '@/lib/domain/types'
+import type { EmailStrategy, Lead, RevenueIdentity, StyleCard } from '@/lib/domain/types'
 import { generate } from '@/lib/ai/runtime'
 import { generateSubjectCandidates, selectPrimarySubject } from '@/lib/email/subject'
 import { correctRecipientGreeting, recipientFirstName } from '@/lib/identity/greeting'
 import { resolveRecipientIdentity } from '@/lib/identity/contract'
+import { injectStyleCard } from '@/lib/style/inject'
 
 interface GeneratedEmailCopy {
   subjectCandidates: string[]
@@ -60,6 +61,8 @@ export async function generateEmailCopy(input: {
   generationMode: 'standard' | 'premium'
   /** Canonical sender proof block, when the Revenue Identity maps to a profile. */
   profileEvidence?: string | null
+  /** Approved per-profile voice; email previously ignored it entirely. */
+  styleCard?: StyleCard | null
 }): Promise<GeneratedEmailCopy> {
   const seededSubjects = generateSubjectCandidates({ lead: input.lead, strategy: input.strategy })
 
@@ -71,7 +74,8 @@ export async function generateEmailCopy(input: {
     'Use only supplied allowed evidence. If evidence is weak, stay neutral and ask a lightweight question.',
     'Reference a past project only when it appears in the Sender proof block; never invent one.',
     'First cold email should optimize for a reply, not a meeting ask.',
-  ].join('\n')
+    injectStyleCard(input.styleCard),
+  ].filter(Boolean).join('\n')
 
   const user = [
     `Company: ${input.lead.company}`,

@@ -86,12 +86,90 @@ const SKILL_ALIASES: Record<string, string> = {
   'etl': 'ETL',
   'data pipeline': 'Data Pipelines',
   'pipelines': 'Data Pipelines',
+  // Growth, marketing and adjacent commercial capabilities. Without these the
+  // matcher cannot recognise a non-engineering specialist at all.
+  'seo': 'SEO',
+  'technical seo': 'Technical SEO',
+  'geo': 'GEO',
+  'aeo': 'AEO',
+  'aso': 'ASO',
+  'app store optimization': 'ASO',
+  'content marketing': 'Content Marketing',
+  'content strategy': 'Content Strategy',
+  'copywriting': 'Copywriting',
+  'content writing': 'Copywriting',
+  'social media': 'Social Media Marketing',
+  'social media marketing': 'Social Media Marketing',
+  'social media management': 'Social Media Marketing',
+  'paid ads': 'Paid Acquisition',
+  'paid acquisition': 'Paid Acquisition',
+  'ppc': 'Paid Acquisition',
+  'google ads': 'Google Ads',
+  'meta ads': 'Meta Ads',
+  'facebook ads': 'Meta Ads',
+  'instagram ads': 'Meta Ads',
+  'linkedin ads': 'LinkedIn Ads',
+  'email marketing': 'Email Marketing',
+  'email automation': 'Email Automation',
+  'marketing automation': 'Marketing Automation',
+  'marketing analytics': 'Marketing Analytics',
+  'google analytics': 'Google Analytics',
+  'git': 'Git',
+  'github': 'GitHub',
+  'gitlab': 'GitLab',
+  'ga4': 'Google Analytics',
+  'gtm': 'Google Tag Manager',
+  'conversion tracking': 'Conversion Tracking',
+  'conversion rate optimization': 'Conversion Rate Optimization',
+  'cro': 'Conversion Rate Optimization',
+  'landing pages': 'Landing Pages',
+  'growth marketing': 'Growth Marketing',
+  'growth hacking': 'Growth Marketing',
+  'demand generation': 'Demand Generation',
+  'lead generation': 'Lead Generation',
+  'brand strategy': 'Brand Strategy',
+  'brand management': 'Brand Management',
+  'public relations': 'Public Relations',
+  'community management': 'Community Management',
+  'influencer marketing': 'Influencer Marketing',
+  'affiliate marketing': 'Affiliate Marketing',
+  'market research': 'Market Research',
+  'competitor analysis': 'Competitor Analysis',
+  'product marketing': 'Product Marketing',
+  'data analysis': 'Data Analysis',
+  'business analysis': 'Business Analysis',
+  'business intelligence': 'Business Intelligence',
+  'power bi': 'Power BI',
+  'tableau': 'Tableau',
+  'salesforce': 'Salesforce',
+  'hubspot': 'HubSpot',
+  'mailchimp': 'Mailchimp',
+  'klaviyo': 'Klaviyo',
+  'canva': 'Canva',
+  'video editing': 'Video Editing',
+  'photography': 'Photography',
+  'sales': 'Sales',
+  'business development': 'Business Development',
+  'account management': 'Account Management',
+  'customer success': 'Customer Success',
+  'project management': 'Project Management',
+  'product management': 'Product Management',
+  'recruiting': 'Recruiting',
+  'operations': 'Operations',
 }
+
+const CANONICAL_VALUES = new Map<string, string>(
+  Object.values(SKILL_ALIASES).map((value) => [value.toLowerCase(), value]),
+)
 
 export function normalizeSkill(raw: string): string {
   if (!raw || typeof raw !== 'string') return ''
   const lower = raw.toLowerCase().trim()
   if (SKILL_ALIASES[lower]) return SKILL_ALIASES[lower]
+  // Already canonical: never title-case it again ("Google Tag Manager" must not
+  // become "Google TAG Manager").
+  const canonical = CANONICAL_VALUES.get(lower)
+  if (canonical) return canonical
   return titleCase(raw.trim())
 }
 

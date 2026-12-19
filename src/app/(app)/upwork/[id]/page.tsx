@@ -153,7 +153,7 @@ export default async function UpworkJobPage({
     reasons: score.canonical.reasons,
     watchOut: score.canonical.watchOut,
     suspicious: score.canonical.suspicious,
-    profileMatchScore: profileMatch?.matches[0]?.matchScore ?? null,
+    profileMatchScore: profileMatch?.matches[0]?.suitability ?? null,
     jobAgeDays: postedAgeDays,
     jobStatus: job.status,
   })
@@ -286,8 +286,8 @@ export default async function UpworkJobPage({
           {profileMatch && profileMatch.matches.length > 0 && (
             <div className="rounded-xl bg-bone px-4 py-3 ring-1 ring-line">
               <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">
-                Profile match (separate from the job score)
-                {profileMatch.comparisonReady ? '' : ' · incomplete — add more developer knowledge'}
+                Professional suitability (separate from the job score)
+                {profileMatch.comparisonReady ? '' : ' · incomplete — add more profile knowledge'}
               </p>
               <ul className="mt-2 space-y-1">
                 {profileMatch.matches.slice(0, 4).map((r, i) => (
@@ -295,8 +295,8 @@ export default async function UpworkJobPage({
                     <span className="truncate text-ink">
                       {i + 1}. {r.name ?? 'Unnamed'}{r.reasons[0] ? <span className="text-graphite"> · {r.reasons[0]}</span> : null}
                     </span>
-                    <span className={cn('shrink-0 font-mono font-medium', r.matchScore >= 70 ? 'text-status-success' : r.matchScore >= 40 ? 'text-orange-ink' : 'text-stone')}>
-                      {r.matchScore}%
+                    <span className={cn('shrink-0 font-mono font-medium', r.suitability >= 70 ? 'text-status-success' : r.suitability >= 40 ? 'text-orange-ink' : 'text-stone')}>
+                      {r.suitability}
                     </span>
                   </li>
                 ))}

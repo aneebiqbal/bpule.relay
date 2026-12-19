@@ -483,7 +483,7 @@ function SenderRankRow({
         {ranking.name ?? 'Unnamed'}
         {ranking.role ? <span className="font-normal"> · {ranking.role}</span> : null}
       </span>
-      <span className="shrink-0 tabular-nums">{ranking.profileMatch}%</span>
+      <span className="shrink-0 tabular-nums">{ranking.suitability}</span>
     </>
   )
 

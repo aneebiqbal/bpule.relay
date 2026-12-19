@@ -16,6 +16,7 @@ import { qualifyCanonicalScore, displayScoreForCanonical, type CanonicalQualific
 import { DEFAULT_ORG_CAPABILITIES } from '@/lib/intelligence-v3/dimensions'
 import { rankSendersForLead, type SenderProfile, type RoutingResult } from '@/lib/relay/sender-routing-engine'
 import type { UpworkJobVerdict } from '@/lib/domain/types'
+import { detectClientDomains } from '@/lib/professional-suitability/requirements'
 
 export const UPWORK_SCORING_VERSION = 'upwork_score_v1'
 
@@ -303,7 +304,7 @@ export function matchProfilesToJob(
   eligibleProfileIds?: Set<string> | null,
 ): RoutingResult {
   const title = (facts.title ?? '').toLowerCase().split(/[^a-z0-9.+#]+/).filter((t) => t.length > 2)
-  const industries = detectIndustries(facts.descriptionText)
+  const industries = detectClientDomains(facts.descriptionText)
   const candidates = eligibleProfileIds
     ? senders.filter((sender) => eligibleProfileIds.has(sender.id))
     : senders
@@ -313,6 +314,12 @@ export function matchProfilesToJob(
     buyerRequestProbability: 0.9,
     fitLevel: facts.skills.length ? 'STRONG' : 'MEDIUM',
     rawTerms: [...new Set([...facts.skills, ...industries, ...title])],
+    // Role and source text resolve ambiguous requirement terms identically to
+    // the org-wide matcher, so both surfaces report one suitability number.
+    roleHint: facts.title ?? null,
+    sourceText: `${facts.title ?? ''}\n${facts.descriptionText ?? ''}`,
+    yearsExperience: facts.experience?.yearsRequired,
+    experienceLevel: facts.experience?.level,
     // Eligibility is the active Upwork channel identity, never the legacy
     // `profiles.platform` column.
     channel: 'upwork',

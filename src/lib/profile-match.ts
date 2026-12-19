@@ -14,11 +14,18 @@
 
 // Profile match types defined locally
 
+import { buildRequirementFromCapabilities } from '@/lib/professional-suitability/requirements'
+import { evaluateProfessionalSuitability, type SuitableProfile } from '@/lib/professional-suitability/suitability'
+
 export interface ProfileMatchInput {
   opportunityCapabilities: string[]    // tech stack, skills needed
   opportunityIndustries: string[]      // industry context
   opportunitySeniority?: string        // seniority level
   opportunityType: 'lead' | 'upwork_job'
+  /** Role/title text so ambiguous requirement terms resolve consistently. */
+  roleHint?: string | null
+  /** Full source text for the same purpose. */
+  sourceText?: string | null
   leadId?: string
   jobId?: string
 }
@@ -64,68 +71,67 @@ export interface ProfileMatchResult {
 
 /**
  * Compute match between an opportunity and a single profile.
- * Deterministic + semantic. Fast path for obvious mismatches.
+ *
+ * The score is the canonical professional suitability from
+ * `src/lib/professional-suitability/` — the same number every other surface
+ * reports for this profile and opportunity. This module only adapts the local
+ * `ProfileData` shape to it.
  */
 export function computeProfileMatch(
   input: ProfileMatchInput,
   profile: ProfileData,
 ): ProfileMatchResult {
-  const oppCaps = normalizeCaps(input.opportunityCapabilities)
-  const profileSkills = [...profile.skills, ...profile.technologies, ...profile.expertise].map(normalize)
+  const requirement = buildRequirementFromCapabilities({
+    capabilities: input.opportunityCapabilities,
+    industries: input.opportunityIndustries,
+    roleHint: input.roleHint ?? null,
+    sourceText: input.sourceText ?? null,
+    yearsExperience: seniorityToYears(input.opportunitySeniority),
+  })
 
-  // Short-circuit: zero overlap
-  if (oppCaps.length > 0 && profileSkills.length === 0) {
+  const skills = [...profile.skills, ...profile.technologies, ...profile.expertise]
+  const proof = (profile.projects ?? []).map((proj) => ({
+    text: `${proj.title} ${proj.description ?? ''}`.trim(),
+    tags: proj.technologies ?? [],
+    strong: true,
+    verified: false,
+  }))
+  const suitable: SuitableProfile = {
+    id: profile.profileId,
+    name: profile.identityName,
+    role: null,
+    skills,
+    industries: profile.industries,
+    proof,
+  }
+
+  if (requirement.mandatoryCapabilities.length > 0 && skills.length === 0 && proof.length === 0) {
     return {
       profileId: profile.profileId,
       identityName: profile.identityName,
       matchScore: 0,
       matchingCapabilities: [],
-      missingCapabilities: oppCaps,
+      missingCapabilities: requirement.mandatoryCapabilities,
       relevantProof: [],
       confidence: 0.3,
       reason: 'No matching skills or technologies found.',
     }
   }
 
-  const matching = oppCaps.filter(cap =>
-    profileSkills.some(skill => skill.includes(cap) || cap.includes(skill) || fuzzyMatch(cap, skill))
-  )
-
-  const missing = oppCaps.filter(cap =>
-    !profileSkills.some(skill => skill.includes(cap) || cap.includes(skill) || fuzzyMatch(cap, skill))
-  )
-
-  // Industry bonus
-  const industryMatch = input.opportunityIndustries.filter(ind =>
-    profile.industries.some(pi => normalize(pi) === normalize(ind))
-  ).length
-
-  // Proof relevance: projects that use matching technologies
-  const relevantProof = (profile.projects || []).filter(proj =>
-    matching.some(m => proj.technologies.some(t => normalize(t) === normalize(m)))
+  const outcome = evaluateProfessionalSuitability(suitable, requirement)
+  const relevantProof = (profile.projects || []).filter((proj) =>
+    outcome.matchedCapabilities.some((m) => proj.technologies.some((t) => normalize(t) === normalize(m))),
   ).slice(0, 3)
-
-  const matchRatio = oppCaps.length > 0 ? matching.length / oppCaps.length : 0.5
-  const baseScore = Math.round(matchRatio * 70)  // Up to 70 from skills
-  const industryBonus = Math.min(20, industryMatch * 7)  // Up to 20 from industry
-  const proofBonus = Math.min(10, relevantProof.length * 3)  // Up to 10 from proof
-
-  const matchScore = Math.min(100, baseScore + industryBonus + proofBonus)
-
-  // Confidence based on evidence richness
-  const confidence = Math.min(1, 0.3 + (profileSkills.length > 5 ? 0.2 : 0) + (relevantProof.length > 0 ? 0.3 : 0) + (industryMatch > 0 ? 0.2 : 0))
-
-  const reason = buildMatchReason(matching, missing, industryMatch, relevantProof.length)
 
   return {
     profileId: profile.profileId,
     identityName: profile.identityName,
-    matchScore,
-    matchingCapabilities: matching,
-    missingCapabilities: missing,
+    matchScore: outcome.suitability,
+    matchingCapabilities: outcome.matchedCapabilities,
+    missingCapabilities: requirement.mandatoryCapabilities.filter((c) => !outcome.matchedCapabilities.includes(c)),
     relevantProof,
-    confidence,
-    reason,
+    confidence: outcome.confidence,
+    reason: outcome.reasons[0] ?? 'No specific match data.',
   }
 }
 
@@ -164,38 +170,14 @@ function normalize(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9.#+]/g, '').trim()
 }
 
-function normalizeCaps(caps: string[]): string[] {
-  return caps.map(normalize).filter(c => c.length > 1)
+/** Seniority label → years for the canonical requirement. Unknown stays null. */
+function seniorityToYears(seniority: string | undefined): number | null {
+  if (!seniority) return null
+  const m = seniority.match(/(\d{1,2})/)
+  if (m) return Number(m[1])
+  if (/senior|lead|principal|expert/i.test(seniority)) return 7
+  if (/mid|intermediate/i.test(seniority)) return 4
+  if (/junior|entry|graduate/i.test(seniority)) return 1
+  return null
 }
 
-function fuzzyMatch(a: string, b: string): boolean {
-  if (a.length < 3 || b.length < 3) return false
-  return a.includes(b) || b.includes(a)
-}
-
-function buildMatchReason(
-  matching: string[],
-  missing: string[],
-  industryMatch: number,
-  proofCount: number,
-): string {
-  const parts: string[] = []
-
-  if (matching.length > 0) {
-    parts.push(`Matches ${matching.length} capabilities: ${matching.slice(0, 3).join(', ')}${matching.length > 3 ? '…' : ''}`)
-  }
-
-  if (missing.length > 0) {
-    parts.push(`Missing: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}`)
-  }
-
-  if (industryMatch > 0) {
-    parts.push(`${industryMatch} industry match`)
-  }
-
-  if (proofCount > 0) {
-    parts.push(`${proofCount} relevant proof items`)
-  }
-
-  return parts.join('. ') || 'No specific match data.'
-}

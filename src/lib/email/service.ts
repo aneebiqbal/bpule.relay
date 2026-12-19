@@ -355,6 +355,7 @@ export async function prepareEmailDraft(input: {
       strategy,
       generationMode: input.generationMode === 'premium' ? 'premium' : 'standard',
       profileEvidence,
+      styleCard: (await input.store.getVoiceProfile(senderIdentity.profileId ?? undefined))?.styleCard ?? null,
     })
     subject = copy.subject
     body = copy.body

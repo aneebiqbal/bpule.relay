@@ -201,7 +201,7 @@ describe('V142 apply/skip reasoning', () => {
 
     expect(decision.action).toBe('apply')
     expect(decision.reason).toBe('Fixed budget $6,500')
-    expect(decision.reasons).toContain('Best profile match 82%')
+    expect(decision.reasons).toContain('Best profile suitability 82/100')
     expect(decision.risks).toContain('New client with no history')
   })
 

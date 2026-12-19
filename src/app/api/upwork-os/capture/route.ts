@@ -6,6 +6,7 @@ import { readUpworkJobFacts } from '@/lib/upwork/facts'
 import { computeUpworkScore } from '@/lib/score/upwork-rubric'
 import { canonicalJobIdentity } from '@/lib/upwork-os/identity'
 import { postedAtFromHoursAgo } from '@/lib/upwork-os/freshness'
+import { buildRequirement } from '@/lib/professional-suitability/requirements'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -42,10 +43,29 @@ export async function POST(request: Request) {
     const description = job.description ?? facts.descriptionText ?? ''
     const postedAt = postedAtFromHoursAgo(facts.posted.hoursAgo, new Date())
 
+    const extractedSkills = [...new Set([...(job.skills ?? []).map((s) => s.toLowerCase().trim()), ...facts.skills])].filter(Boolean)
+    // Requirements are classified before they are stored: product categories
+    // ("SaaS"), generic tooling ("Git") and ambiguous terms ("AI") never become
+    // mandatory capabilities unless the role and context actually require them.
+    const requirement = buildRequirement({
+      title,
+      description,
+      requiredSkills: extractedSkills,
+      yearsExperience: facts.experience.yearsRequired,
+      experienceLevel: facts.experience.level,
+    })
+
     const extractedFields: Record<string, unknown> = {
       title,
       description,
-      skills: [...new Set([...(job.skills ?? []).map((s) => s.toLowerCase().trim()), ...facts.skills])].filter(Boolean),
+      skills: requirement.mandatoryCapabilities,
+      preferredSkills: requirement.preferredCapabilities,
+      productCategories: requirement.productCategories,
+      requirementVersion: requirement.version,
+      businessObjectives: requirement.businessObjectives,
+      commercialConstraints: requirement.commercialConstraints,
+      exclusions: requirement.exclusions,
+      unknown: requirement.unknown,
       budget: job.budget ?? (facts.rate.type === 'fixed' ? facts.rate.fixedBudget : null),
       hourlyRateMin: job.hourlyRateMin ?? (facts.rate.type === 'hourly' ? facts.rate.hourlyMin : null),
       hourlyRateMax: job.hourlyRateMax ?? (facts.rate.type === 'hourly' ? facts.rate.hourlyMax : null),
@@ -93,7 +113,7 @@ export async function POST(request: Request) {
         budgetMax: (extractedFields.budget as number | null) ?? null,
         hourlyRateMin: (extractedFields.hourlyRateMin as number | null) ?? null,
         hourlyRateMax: (extractedFields.hourlyRateMax as number | null) ?? null,
-        requiredSkills: (extractedFields.skills as string[]) ?? [],
+        requiredSkills: requirement.mandatoryCapabilities,
         urgencySignal: facts.start.urgency === 'asap' ? 'urgent' : facts.start.urgency === 'soon' ? 'high' : null,
         rawInput: rawText,
         tags: buildTags(job, facts),

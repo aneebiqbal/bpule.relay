@@ -102,7 +102,7 @@ export async function getReferralRecommendations(
 
   const { data: lead } = await supabase
     .from('leads')
-    .select('canonical_intelligence, sender_profile_id')
+    .select('canonical_intelligence, sender_profile_id, title_raw, company, contact_title')
     .eq('id', leadId)
     .eq('organization_id', orgId)
     .single()
@@ -164,7 +164,14 @@ export async function getReferralRecommendations(
   // Rank profiles
   const { rankProfilesForOpportunity } = await import('@/lib/profile-match')
   const ranked = rankProfilesForOpportunity(
-    { opportunityCapabilities: capabilities, opportunityIndustries: [], opportunityType: 'lead', leadId },
+    {
+      opportunityCapabilities: capabilities,
+      opportunityIndustries: [],
+      opportunityType: 'lead',
+      leadId,
+      roleHint: (lead.title_raw as string | null) ?? (lead.contact_title as string | null),
+      sourceText: `${(lead.title_raw as string | null) ?? ''}\n${(lead.company as string | null) ?? ''}\n${capabilities.join('\n')}`,
+    },
     profiles,
   )
 

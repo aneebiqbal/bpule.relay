@@ -78,7 +78,7 @@ export function decideUpworkApplication(input: UpworkDecisionInput): UpworkApply
   }
 
   const reasons = [...(input.reasons ?? [])]
-  const matchNote = input.profileMatchScore != null ? `Best profile match ${Math.round(input.profileMatchScore)}%` : null
+  const matchNote = input.profileMatchScore != null ? `Best profile suitability ${Math.round(input.profileMatchScore)}/100` : null
   if (matchNote) reasons.push(matchNote)
   if (reasons.length === 0) reasons.push(`Meets the apply threshold at ${score}/10`)
 
