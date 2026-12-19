@@ -1,86 +1,102 @@
-# RELAY V22.1 — Operating Experience: verified progress
+# RELAY V22.1 — Admin operating experience: delivery record
 
 **Date:** 2026-12-19
-**Baseline:** `main` = production = `3ebbb15f5d6ea22822984108ef34ba905e86d420`
-(reported certified `93ecafc2` is four commits behind; `/api/version.sha` confirmed `3ebbb15f`).
-**Scope of this batch:** confirmed defects only. The full IA/Today/360 programme is
-not complete — see §5.
+**Baseline production:** `3ebbb15f` (`relay.bpulse.dev/api/version.sha`)
+**Checkpoint before this batch:** `bce74e7c`
 
-## 1. Verified facts
+## 1. Delivered and verified in this batch
 
-- Production reports the same SHA as local `main`; no drift.
-- The two supplied screenshots contain strings (`Search or select a profile`,
-  `Sales workspace`, `Team working`, `Needs your decision`) that exist in **no
-  ref** of this repository (`git log --all -S` empty, filesystem search empty).
-  They are treated as target direction for §1/§2, not literal production captures.
-- Local fixture database (Postgres `:5433`) and the `scripts/qa/v212-closure-journeys.mjs`
-  harness pattern were used for browser evidence.
+### Sidebar / information architecture
+- The global sidebar no longer lists individual professional profiles. It carries
+  exactly nine destinations: Today, Team, Sales, Projects, Studio, Profiles,
+  Reports, Integrations, Settings (Admin/Growth remain role-gated utilities).
+- Sales owns channel-level navigation: Overview, LinkedIn, Upwork, Email,
+  Direct Apply, Optimization, plus additional authorized channels derived from
+  the caller's identities. Each channel renders **once**, however many profiles
+  use it; accounts are selected inside `/sales` behind a searchable profile
+  selector. Deep links `/workspace/[id]` still resolve with their own auth,
+  URL and history.
+- `/sales` is a real route (also added to the proxy protected prefixes) and
+  scopes by role: admins see authorized organization workspaces, reps see
+  assigned workspaces.
+- 100+ profiles cannot expand the sidebar: there are no per-profile rows at all
+  (browser-asserted zero `/workspace/` anchors in the rail).
 
-## 2. Defects fixed
+### Today (mandatory redesign)
+- Replaced the executive composition with four signals: **Working team,
+  Completed work, Client replies, Needs decision**.
+- Main content is now: compact live team list (employee, profile, channel,
+  operational state, presence, last operation), an actionable attention queue,
+  and date-scoped recent activity.
+- Commercial analytics, hourly distribution and historical follow-up statistics
+  were removed from Today (Reports keeps the report family). Redundant counters
+  and the duplicate activity projections are gone from this surface.
+- Attention rows carry a concrete action and deep link: task → exact task,
+  commitment → exact lead, coverage gap → responsibility directory. Stale
+  commitments are separated under "Historical backlog · not same-day work".
+- Non-working days show an explicit banner and never imply attendance.
 
-| # | Defect | Root cause | Fix |
-|---|---|---|---|
-| 1 | Today "Yesterday"/"Today" showed today's snapshot | client sent `date=<today>` with every range change; server let an explicit date win | `resolveOwnerTodaySnapshotDate` is the one authority; range selection sends no date, calendar selection clears the range |
-| 2 | Date input ceiling was UTC | `max={new Date(now).toISOString().slice(0,10)}` | org-local `max` from `Asia/Karachi` policy |
-| 3 | Activity hour drill-down mixed 6 prior days into "today" | filter compared local hour only | compare the event's organisation business date |
-| 4 | Leave/offline/check-out invisible on Today | availability collapsed to `AVAILABLE`/`UNAVAILABLE` | canonical state passed through; presence vocabulary distinguishes Working / Checked in / Recently active / On leave / Unavailable / Not scheduled / Checked out / No activity recorded |
-| 5 | Manager Complete returned 403 | `completeAssignedTask` omitted `isManager` while the edit writer allowed it | permission parity |
-| 6 | Task drawer kept stale inputs and history after save | local state initialized once; events fetched once per id | sync on `updatedAt`; refetch events on `updatedAt` |
-| 7 | Team duplicate dropped job link and quantity target | quick-create copied a subset of fields | duplicate copies `lead_id`, `job_id`, `quantity_target` through the canonical writer |
-| 8 | Drawer hid channel and job relations | mapper discarded `job_id` / never set `channel` | `UnifiedTask.jobId`, `channel` enriched from `revenue_identities`; drawer shows Channel + Job links |
-| 9 | Drawer had no Edit action | only inline table edits existed | drawer Edit (title / what-to-do / priority) through `PATCH action:"edit"` |
-| 10 | Sidebar repeated a channel once per profile and had no search | flat per-identity list | `groupWorkspaceNavItems`: one row per channel, accounts nested; searchable, capped with "Show more" |
-| 11 | Coverage matrix rendered by default on Team | unconditional `<ProfileCoverageMap>` | collapsed behind an explicit toggle; "Open" renamed "Manage" |
-| 12 | Competing denominators unlabelled (875 vs 885 class) | personal allocations vs lane-once org units share a strip | labels + definitions now name the population and the full-plan coverage denominator |
+### Historical dates
+- One snapshot-date authority (`resolveOwnerTodaySnapshotDate`) drives the
+  selector; the range bug from V22.1 batch 1 stays fixed (browser-verified).
+- Activity drill-down and Recent activity are scoped to the selected business
+  date; a historical date cannot present today's operations as its own.
 
-## 3. Evidence
+### Tasks
+- Preserved: Edit action, manager completion permission, stale-state/history
+  refresh, relation-preserving duplicate, channel/job visibility.
+- Added safe **Delete**: only open tasks with no logged progress; the row and
+  its event history are retained in a terminal cancelled state.
 
-- `tsc --noEmit`: clean. ESLint: 0 errors (3 pre-existing hook warnings).
-- Focused unit suites: 242 tests passed across nav/team/task/clock/contract files
-  (`tests/workspace-nav`, `relay-shell-nav`, `manager-home`, `manager-presence`,
-  `owner-today-range`, `task-map-relations`, `task-execution-contracts`,
-  `qa-org-clock*`, `team-command-center`, `admin-team-command`,
-  `team-operating-contracts`, product contracts).
-- Browser (`scripts/qa/v221-verify.mjs`, real build on `:3231`, fixture DB):
-  - baseline business date `2026-12-19` → Period=Yesterday → `2026-12-18`,
-    `range=yesterday` with **no** stale `date`;
-  - Next-day returns to `2026-12-19` with an explicit date and clears the range;
-  - Period=Today clears a stale explicit date;
-  - sidebar groups channels (`Email`, `LinkedIn`, custom `System`) and search
-    narrows the account list;
-  - task drawer exposes Edit, Channel and Job; Edit opens title/description/priority;
-  - `/team` renders the directory with the coverage matrix collapsed.
-- Screenshots: `qa-artifacts/v221/01…07`.
+### Employee 360
+- Four primary views (Overview, Work, Profiles, Performance). Messages, Quality
+  & feedback, Schedule & access remain reachable as contextual secondary views
+  and keep their deep links.
 
-## 4. Acceptance items still open
+### Profile updates
+- "Update intelligence" is now reachable from the profile directory rows and from
+  each Sales account (`/team/profiles/<id>?intelligence=1` opens the extraction
+  pipeline immediately). PDF/DOCX/paste support, approval preview and revision
+  preservation were already present and are reused — no new ingestion database.
 
-- Sales channel-level navigation (Overview / LinkedIn / Upwork / Email /
-  Direct Apply / Optimization / additional enabled channels) is **not**
-  implemented. Channels are grouped in the sidebar and `/admin/channels`
-  configures them, but there is no Sales overview route and the migration's
-  `execution_channels.template` check excludes the researched library templates,
-  so "additional enabled channels" cannot be provisioned without a schema change
-  plus route mapping decisions.
-- Today is still the dense executive composition: redundant counters, hourly
-  chart and commercial panel remain; the four-signal simplification is not done.
-- Attention rows still deep-link to filtered lists, not exact records, and lack
-  resolve/reschedule/reassign/cancel actions.
-- Historical reads that are still now-based: inbox counts, commitments,
-  unassigned tasks, assigned-task list, commercial window.
-- Employee 360 keeps seven top-level tabs (messages/quality/schedule not folded
-  into Overview/Work/Profiles/Performance).
-- Profile "Update intelligence" is not yet on every profile view; paste support
-  differs between the two enrichment UIs; apply propagation misses lead
-  intelligence caches.
-- Per-channel individual performance view and per-record drill-downs are weak.
-- No automated test asserts the rendered sidebar grouping (component not unit
-  tested); the browser journey covers it.
+## 2. Evidence
 
-## 5. Release status
+- `tsc --noEmit` clean; ESLint 0 errors (only pre-existing hook warnings).
+- Unit suite: **8,360 passed / 0 failed** (638 files; 89 skipped).
+- Contract coverage: 80 passed. Live PostgreSQL suite: **260 passed / 0 failed**.
+- Production build: clean (`next build`).
+- Browser acceptance (`scripts/qa/v221b-verify.mjs`, real build + fixture DB):
+  four signals, zero profile rows in the rail, Yesterday resolves the prior
+  business date with no stale parameter, Sales renders each channel once with a
+  working profile search, Employee 360 shows four tabs + contextual views.
+- Mobile (390×844): 0px horizontal overflow on `/dashboard`, `/sales`, `/team`.
+- Screenshots: `qa-artifacts/v221/10…14` and `mobile-*.png`.
+- `scripts/qa/postgres-txn-integration.mjs` fails identically on the baseline
+  commit `bce74e7c` with a pre-existing `saveWorkSetup` environment failure
+  (unrelated code paths untouched); reproduced in a clean worktree of the
+  baseline, so it is not a regression from this batch.
 
-Code is committed locally on `main`. It is **not pushed**: pushing to `main`
-triggers the automatic CI-gated production deploy, and this batch is a partial
-delivery of a larger approved mission. Owner release authorization is the
-blocker.
+## 3. Genuine remaining blockers (not claimed as accepted)
 
-**Local release SHA:** `bce74e7c` (`fix(relay): V22.1 operating-experience correctness batch`), on `main`, one commit above `3ebbb15f`. Not pushed.
+1. **Historical scope is incomplete.** Inbox counts, commitments, commercial
+   window, unassigned-task counts and the assigned-task list still read current
+   state on a historical date. Attention and activity are date-scoped; those
+   payloads are not yet.
+2. **Attention exactness is partial.** Task/commitment/coverage rows open exact
+   records; client-reply rows still open the filtered inbox for that rep, not
+   the individual conversation.
+3. **Employee 360 secondary views are links, not embedded summaries.** They are
+   reachable contextually but not folded into the four panels.
+4. **Individual performance drill-downs** still lack per-identity/channel
+   record links in the personal `/performance` surface.
+5. **Extraction completeness** (employers, titles, dates, responsibilities,
+   education, projects, services) was not re-audited against source evidence;
+   the existing pipeline is reused unchanged.
+6. **Task end-to-end browser proof** covers drawer Edit/Delete presence and the
+   API contract; a full create→start→blocked→reschedule→reassign→duplicate→
+   cancel→delete journey was not executed against the fixture.
+
+## 4. Release status
+
+Committed locally on `main`; **not pushed**, because pushing auto-deploys after
+CI. Owner release authorization remains the blocker for V22.1.

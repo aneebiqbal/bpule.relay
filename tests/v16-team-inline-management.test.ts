@@ -365,9 +365,9 @@ describe('TEAM_INLINE_TRANSFER', () => {
       ),
     )
     expect(html).toContain('More actions for Dawood')
-    // The overflow holds the eight canonical actions; it mounts on demand, so
-    // the directory itself stays a compact seven-column scan.
-    expect(html).toContain('Open')
+    // The row's primary action was renamed from "Open" to "Manage" in V22.1;
+    // the overflow still holds the canonical actions and mounts on demand.
+    expect(html).toContain('Manage')
     expect(html).toContain('/team/rep-1')
   })
 

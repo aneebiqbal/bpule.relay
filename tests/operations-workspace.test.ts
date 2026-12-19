@@ -268,18 +268,14 @@ describe('ROLE_VISIBILITY', () => {
 
   it('ROLE_TEAM_RAIL: Team is operating surfaces plus Structure', () => {
     const hrefs = secondaryItems('team', manager).map((i) => i.href)
+    // Reports are their own primary destination since V22; the Team rail keeps
+    // people, work, performance and quality.
     expect(hrefs).toEqual([
       '/team',
-      '/team/profiles',
       '/team/training',
       '/team/groups',
       '/tasks',
       '/team/performance',
-      '/reports/business',
-      '/reports/sales',
-      '/reports/pipeline',
-      '/reports/revenue',
-      '/reports/activity',
       '/team/quality',
     ])
     expect(hrefs).not.toContain('/admin/command')

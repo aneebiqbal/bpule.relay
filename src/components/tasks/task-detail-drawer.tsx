@@ -609,6 +609,26 @@ export function TaskDetailDrawer({
               Cancel task
             </button>
           )}
+
+          {canManageTask && task.status !== 'DONE' && task.status !== 'CANCELLED' ? (
+            <button
+              type="button"
+              disabled={busy || (task.quantityCompleted ?? 0) > 0}
+              title={
+                (task.quantityCompleted ?? 0) > 0
+                  ? 'A task with logged progress cannot be deleted'
+                  : 'Remove this open task; its history is preserved'
+              }
+              className="text-[12px] text-status-danger hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:no-underline"
+              onClick={() => {
+                if (window.confirm('Delete this open task? Its recorded history is preserved.')) {
+                  void act({ action: 'delete' })
+                }
+              }}
+            >
+              Delete
+            </button>
+          ) : null}
         </div>
       ) : rawId && canManageTask ? (
         <div className="space-y-3 border-t border-line pt-3">

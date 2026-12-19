@@ -222,6 +222,7 @@ export default async function TeamProfileDetailPage({
       schedules={schedules}
       operatorStatus={operatorStatus}
       initialAnchor={initialAnchor}
+      autoIntelligence={sp.intelligence === '1'}
       conversationsByIdentity={conversationsByIdentity}
       feedback={feedback}
       outcomes={outcomes}

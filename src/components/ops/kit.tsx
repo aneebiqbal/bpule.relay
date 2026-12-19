@@ -127,15 +127,18 @@ export function OpsPanel({
   children,
   className,
   innerClassName,
+  id,
   padded = true,
 }: {
   children: ReactNode
   className?: string
   innerClassName?: string
+  id?: string
   padded?: boolean
 }) {
   return (
     <section
+      id={id}
       className={cn(
         'min-w-0 rounded-2xl bg-ops-surface p-1.5 shadow-[0_1px_2px_rgba(16,18,20,0.05),0_10px_30px_-18px_rgba(16,18,20,0.28)] ring-1 ring-ops-line',
         className,

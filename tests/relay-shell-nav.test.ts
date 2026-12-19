@@ -10,6 +10,7 @@ import {
   pageOwnsSubNav,
   resolvePrimaryActiveId,
   resolveSecondaryActiveId,
+  salesChannelItems,
   secondaryGroups,
   secondaryItems,
   visibleDomains,
@@ -31,9 +32,12 @@ describe('V15_IA_FIVE_DOMAINS', () => {
     expect(NAV_DOMAINS.map((d) => [d.label, d.href])).toEqual([
       ['Today', '/dashboard'],
       ['Team', '/team'],
-      ['Sales', '/leads'],
+      ['Sales', '/sales'],
       ['Projects', '/jobs'],
       ['Studio', '/content'],
+      ['Profiles', '/team/profiles'],
+      ['Reports', '/reports/business'],
+      ['Integrations', '/admin/integrations'],
       ['Settings', '/settings'],
       ['Admin', '/admin/command'],
       ['Growth', '/admin/growth'],
@@ -42,13 +46,26 @@ describe('V15_IA_FIVE_DOMAINS', () => {
 
   it('splits the five operating domains from the utility domains', () => {
     expect(PRIMARY_MAIN_IDS).toEqual(['home', 'team', 'sales', 'jobs', 'content'])
-    expect(PRIMARY_UTILITY_IDS).toEqual(['settings', 'admin', 'growth'])
+    expect(PRIMARY_UTILITY_IDS).toEqual([
+      'profiles',
+      'reports',
+      'integrations',
+      'settings',
+      'admin',
+      'growth',
+    ])
   })
 
   it('keeps every secondary destination inside its own domain', () => {
     const growth: RelayNavRoleFlags = { isOwner: false, isAdmin: false, isManager: false, canGrowth: true }
     const roleFor = (domain: RelayNavDomain): RelayNavRoleFlags =>
-      domain === 'team' ? manager : domain === 'admin' ? admin : domain === 'growth' ? growth : rep
+      domain === 'team' || domain === 'profiles' || domain === 'reports'
+        ? manager
+        : domain === 'admin' || domain === 'integrations'
+          ? admin
+          : domain === 'growth'
+            ? growth
+            : rep
     for (const domain of NAV_DOMAINS) {
       const role = roleFor(domain.id)
       for (const item of secondaryItems(domain.id, role)) {
@@ -62,7 +79,7 @@ describe('V15_IA_FIVE_DOMAINS', () => {
     const flat = NAV_DOMAINS.flatMap((d) => d.secondary)
     const byHref = (href: string) => flat.find((i) => i.href === href)
     expect(byHref('/tasks')).toMatchObject({ label: 'My Tasks' })
-    expect(byHref('/reports/sales')).toMatchObject({ label: 'Insights' })
+    expect(byHref('/reports/sales')).toMatchObject({ label: 'Sales' })
     expect(byHref('/reports/pipeline')).toMatchObject({ label: 'Pipeline' })
     expect(byHref('/training')).toMatchObject({ label: 'Training' })
     // Inbox is a labelled group of the four canonical queues under Today.
@@ -94,15 +111,15 @@ describe('V3_NAV_PRIMARY_SINGLE_ACTIVE', () => {
     ['/tasks', 'team'],
     ['/team', 'team'],
     ['/team/performance', 'team'],
-    ['/team/profiles', 'team'],
+    ['/team/profiles', 'profiles'],
     ['/team/targets', 'team'],
     ['/content', 'content'],
     ['/content/ideas', 'content'],
     ['/content/growth', 'content'],
-    ['/reports/sales', 'team'],
-    ['/reports/pipeline', 'team'],
+    ['/reports/sales', 'reports'],
+    ['/reports/pipeline', 'reports'],
     ['/performance', 'home'],
-    ['/profile-intelligence', 'team'],
+    ['/profile-intelligence', 'profiles'],
     ['/settings', 'settings'],
     ['/notifications', 'settings'],
     ['/admin/ai-usage', 'admin'],
@@ -186,14 +203,14 @@ describe('V3_NAV_SECONDARY_SINGLE_ACTIVE', () => {
 
   it('resolves Team surfaces to one item each', () => {
     expect(resolveSecondaryActiveId('team', '/team', search(''), manager)).toBe('people')
-    expect(resolveSecondaryActiveId('team', '/team/profiles', search(''), manager)).toBe('team-profiles')
+    expect(resolveSecondaryActiveId('profiles', '/team/profiles', search(''), manager)).toBe('profiles-directory')
     expect(resolveSecondaryActiveId('team', '/team/performance', search(''), manager)).toBe('performance')
     expect(resolveSecondaryActiveId('team', '/team/training', search(''), manager)).toBe('team-training')
     expect(resolveSecondaryActiveId('team', '/team/groups', search(''), manager)).toBe('groups')
-    expect(resolveSecondaryActiveId('team', '/reports/sales', search(''), admin)).toBe('insights-sales')
-    expect(resolveSecondaryActiveId('team', '/reports/pipeline', search(''), admin)).toBe('pipeline-report')
-    expect(resolveSecondaryActiveId('team', '/reports/revenue', search(''), admin)).toBe('revenue-report')
-    expect(resolveSecondaryActiveId('team', '/reports/activity', search(''), admin)).toBe('activity-report')
+    expect(resolveSecondaryActiveId('reports', '/reports/sales', search(''), admin)).toBe('report-sales')
+    expect(resolveSecondaryActiveId('reports', '/reports/pipeline', search(''), admin)).toBe('report-pipeline')
+    expect(resolveSecondaryActiveId('reports', '/reports/revenue', search(''), admin)).toBe('report-revenue')
+    expect(resolveSecondaryActiveId('reports', '/reports/activity', search(''), admin)).toBe('report-activity')
   })
 
   it('resolves exactly one active secondary item across the route matrix', () => {
@@ -271,12 +288,14 @@ describe('V3_NAV_CANONICAL_LABELS', () => {
     expect(byHref('/leads')).toBe('Leads')
     expect(byHref('/leads?view=pipeline')).toBe('Pipeline')
     expect(byHref('/team')).toBe('People')
-    expect(byHref('/team/profiles')).toBe('Profiles')
+    expect(byHref('/team/profiles')).toBe('Directory')
     expect(byHref('/content/ideas')).toBe('Ideas')
     expect(byHref('/content/growth')).toBe('Growth')
-    expect(byHref('/upwork')).toBe('Upwork')
+    expect(byHref('/sales?channel=upwork')).toBe('Upwork')
+    expect(byHref('/sales?channel=direct-apply')).toBe('Direct Apply')
+    expect(byHref('/admin/profile-optimization')).toBe('Optimization')
     expect(byHref('/prospect')).toBe('Prospects')
-    expect(byHref('/reports/sales')).toBe('Insights')
+    expect(byHref('/reports/sales')).toBe('Sales')
     const adminItem = (href: string) =>
       NAV_DOMAINS.find((d) => d.id === 'admin')!.secondary.find((i) => i.href === href)?.label
     expect(adminItem('/admin/command')).toBe('Overview')
@@ -315,7 +334,7 @@ describe('V3_NAV_ROLE_VISIBILITY', () => {
 
   it('Team carries the consolidated operating surfaces', () => {
     const hrefs = secondaryItems('team', owner).map((i) => i.href)
-    for (const href of ['/team', '/team/profiles', '/tasks', '/reports/sales', '/team/performance']) {
+    for (const href of ['/team', '/tasks', '/team/performance']) {
       expect(hrefs).toContain(href)
     }
   })
@@ -334,9 +353,9 @@ describe('V3_NAV_ROLE_VISIBILITY', () => {
     }
   })
 
-  it('profiles are a Team capability, not an owner-only admin extra', () => {
-    expect(secondaryItems('team', manager).map((i) => i.href)).toContain('/team/profiles')
-    expect(secondaryItems('team', admin).map((i) => i.href)).toContain('/team/profiles')
+  it('profiles are a primary management capability, not an owner-only admin extra', () => {
+    expect(secondaryItems('profiles', manager).map((i) => i.href)).toContain('/team/profiles')
+    expect(secondaryItems('profiles', admin).map((i) => i.href)).toContain('/team/profiles')
     expect(NAV_DOMAINS.find((d) => d.id === 'admin')!.secondary.map((i) => i.href)).not.toContain(
       '/manage-profiles',
     )
@@ -346,12 +365,12 @@ describe('V3_NAV_ROLE_VISIBILITY', () => {
 describe('V3_NAV_HIDDEN_FEATURES_EXPOSED', () => {
   const required: Array<[string, RelayNavRoleFlags]> = [
     ['/leads/import', rep],
-    ['/upwork', rep],
+    ['/sales?channel=upwork', rep],
     ['/team/groups', manager],
     ['/content/ideas', rep],
     ['/content/growth', admin],
     ['/admin/system', admin],
-    ['/revenue/email', rep],
+    ['/sales?channel=email', rep],
     ['/team/profiles', manager],
     ['/training', rep],
     ['/performance', rep],
@@ -400,8 +419,12 @@ describe('V3_NAV_BREADCRUMB', () => {
       itemLabel: 'Performance',
     })
     expect(navBreadcrumb('/reports/sales', search(''), admin)).toMatchObject({
-      domainLabel: 'Team',
-      itemLabel: 'Insights',
+      domainLabel: 'Reports',
+      itemLabel: 'Sales',
+    })
+    expect(navBreadcrumb('/sales', search('channel=linkedin'), rep)).toMatchObject({
+      domainLabel: 'Sales',
+      itemLabel: 'LinkedIn',
     })
     expect(navBreadcrumb('/tasks', search(''), rep)).toMatchObject({
       domainLabel: 'Today',
@@ -444,8 +467,23 @@ describe('V3_NAV_MOBILE', () => {
       expect(repBottomBar).not.toContain(id)
     }
 
-    expect(moreSheetSections(manager).map((s) => s.id)).toEqual(['jobs', 'content', 'settings'])
-    expect(moreSheetSections(owner).map((s) => s.id)).toEqual(['jobs', 'content', 'settings', 'admin', 'growth'])
+    expect(moreSheetSections(manager).map((s) => s.id)).toEqual([
+      'jobs',
+      'content',
+      'profiles',
+      'reports',
+      'settings',
+    ])
+    expect(moreSheetSections(owner).map((s) => s.id)).toEqual([
+      'jobs',
+      'content',
+      'profiles',
+      'reports',
+      'integrations',
+      'settings',
+      'admin',
+      'growth',
+    ])
   })
 
   it('More sheet never lists a domain the role cannot open', () => {
@@ -498,10 +536,10 @@ const ROUTE_MATRIX: Array<[string, string]> = [
   ['/content', 'content'],
   ['/content/ideas', 'content'],
   ['/content/growth', 'content'],
-  ['/reports/sales', 'team'],
-  ['/reports/pipeline', 'team'],
+  ['/reports/sales', 'reports'],
+  ['/reports/pipeline', 'reports'],
   ['/team/performance', 'team'],
-  ['/reports/revenue', 'team'],
+  ['/reports/revenue', 'reports'],
   ['/settings', 'settings'],
   ['/notifications', 'settings'],
   ['/admin/command', 'admin'],
@@ -557,10 +595,10 @@ describe('V3_NAV_ROUTE_MATRIX', () => {
     ['/content', 'content', null],
     ['/content/ideas', 'content', 'ideas'],
     ['/content/growth', 'content', 'growth'],
-    ['/reports/sales', 'team', 'insights-sales'],
-    ['/reports/pipeline', 'team', 'pipeline-report'],
+    ['/reports/sales', 'reports', 'report-sales'],
+    ['/reports/pipeline', 'reports', 'report-pipeline'],
     ['/team/performance', 'team', 'performance'],
-    ['/reports/revenue', 'team', 'revenue-report'],
+    ['/reports/revenue', 'reports', 'report-revenue'],
     ['/settings', 'settings', 'account'],
     ['/admin/people', 'admin', 'people-roles'],
   ]
@@ -590,7 +628,7 @@ describe('V3_NESTED_ROUTE_SELECTION', () => {
     expect(resolveSecondaryActiveId('sales', '/leads/l1', search(''), rep)).toBe('leads')
     expect(resolvePrimaryActiveId('/accounts/acme', admin)).toBe('sales')
     expect(resolveSecondaryActiveId('sales', '/accounts/acme', search(''), admin)).toBe('companies')
-    expect(resolvePrimaryActiveId('/profile-intelligence?tab=identities', admin)).toBe('team')
+    expect(resolvePrimaryActiveId('/profile-intelligence?tab=identities', admin)).toBe('profiles')
   })
 
   it('does not let a query-scoped alias claim a sibling route', () => {
@@ -633,5 +671,29 @@ describe('ADMIN_ENTRY_IS_REACHABLE', () => {
       const domain = domainForPathname(path)
       expect(domain === 'admin' || todayEntries.has(path), item.href).toBe(true)
     }
+  })
+})
+
+describe('V22 sales channel navigation', () => {
+  it('exposes the required channels exactly once each', () => {
+    const hrefs = secondaryItems('sales', rep).map((item) => item.href)
+    for (const key of ['linkedin', 'upwork', 'email', 'direct-apply']) {
+      expect(hrefs.filter((href) => href === `/sales?channel=${key}`)).toHaveLength(1)
+    }
+  })
+
+  it('appends additional authorized channels once, no matter how many profiles use them', () => {
+    const items = salesChannelItems([
+      { key: 'acme', label: 'Acme Outreach' },
+      { key: 'acme', label: 'Acme Outreach' },
+      { key: 'acme', label: 'Acme Outreach' },
+      { key: 'other', label: 'Other' },
+      { key: 'linkedin', label: 'LinkedIn' },
+    ])
+    expect(items.map((item) => item.id)).toEqual(['sales-channel-acme'])
+  })
+
+  it('the overview destination does not collide with a channel filter', () => {
+    expect(secondaryItems('sales', rep).find((item) => item.id === 'sales-overview')?.href).toBe('/sales')
   })
 })

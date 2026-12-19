@@ -35,7 +35,7 @@ describe('RELAY_V3_SINGLE_ACTIVE_NAV_ITEM', () => {
     expect(resolvePrimaryActiveId('/leads', rep)).toBe('sales')
     expect(resolvePrimaryActiveId('/chats', rep)).toBe('home')
     expect(resolvePrimaryActiveId('/tasks', rep)).toBe('home')
-    expect(resolvePrimaryActiveId('/reports/pipeline', admin)).toBe('team')
+    expect(resolvePrimaryActiveId('/reports/pipeline', admin)).toBe('reports')
     expect(resolvePrimaryActiveId('/admin/command', admin)).toBe('admin')
     expect(resolvePrimaryActiveId('/settings', rep)).toBe('settings')
   })
@@ -138,7 +138,7 @@ describe('V3_MOBILE_NAV', () => {
     const items = mobileNavItems(rep)
     const ids = items.map((i) => i.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(items.some((i) => i.label === 'Sales' && i.href === '/leads')).toBe(true)
+    expect(items.some((i) => i.label === 'Sales' && i.href === '/sales')).toBe(true)
   })
 })
 

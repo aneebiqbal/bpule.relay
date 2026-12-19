@@ -1069,6 +1069,59 @@ export async function cancelAssignedTask(
   return row
 }
 
+/**
+ * Safe delete. A completed or already-cancelled task is history and cannot be
+ * deleted; neither can a task with logged progress. The row is retained in a
+ * terminal CANCELLED state so the audit trail and every event survive.
+ */
+export async function deleteAssignedTask(
+  client: DbClient,
+  auth: AuthContext,
+  taskId: string,
+): Promise<AssignedTaskRow> {
+  const { data: current, error: loadError } = await client
+    .from('assigned_tasks')
+    .select('*')
+    .eq('id', taskId)
+    .eq('organization_id', auth.orgId)
+    .maybeSingle()
+  if (loadError || !current) throw new Error('Task not found')
+
+  const canDelete =
+    auth.isManager || auth.isAdmin || auth.isOwner || current.created_by_rep_id === auth.repId
+  if (!canDelete) throw new Error('Not allowed to delete this task')
+  if (current.status === 'DONE' || current.status === 'CANCELLED') {
+    throw new Error('Completed tasks are historical and cannot be deleted')
+  }
+  if ((current.quantity_completed ?? 0) > 0) {
+    throw new Error('A task with logged progress cannot be deleted')
+  }
+
+  const now = new Date().toISOString()
+  const { data, error } = await client
+    .from('assigned_tasks')
+    .update({
+      status: 'CANCELLED' satisfies UnifiedTaskStatus,
+      cancelled_at: now,
+      cancel_reason: 'Deleted',
+      updated_at: now,
+    })
+    .eq('id', taskId)
+    .eq('organization_id', auth.orgId)
+    .select('*')
+    .single()
+  if (error) throw error
+  const row = data as AssignedTaskRow
+  await emitTaskEvent(client, {
+    organizationId: auth.orgId,
+    taskId: row.id,
+    eventType: 'TASK_CANCELLED',
+    actorRepId: auth.repId,
+    metadata: { deleted: true },
+  })
+  return row
+}
+
 /** Overdue assigned-task counts keyed by assignee — one batched query. */
 export async function countOverdueAssignedByRep(
   client: DbClient,

@@ -46,7 +46,7 @@ describe('V4_SHELL_ACTIVE_STATE', () => {
   it('resolves active state through the centralized resolvers', () => {
     const shell = read(SHELL)
     expect(shell).toContain('resolvePrimaryActiveId(pathname, roleFlags)')
-    expect(shell).toContain('resolveSecondaryActiveId(activeDomain, pathname, search, roleFlags)')
+    expect(shell).toContain('resolveSecondaryActiveId(activeDomain, pathname, search, roleFlags, salesChannels)')
   })
 })
 

@@ -392,14 +392,16 @@ describe('REPORTS', () => {
     expect(r).toMatchObject({ won: 4, lost: 6, winRatePct: 40, knownRevenue: null })
   })
 
-  it('TEAM_REPORT: reports live under Team and the Insights domain is gone', () => {
+  it('REPORTS: the report family lives in its own primary destination and the Insights domain is gone', () => {
     const repIds = visibleDomains({ isOwner: false, isAdmin: false, isManager: false }).map((i) => i.id)
     expect(repIds).not.toContain('insights')
-    const team = secondaryItems('team', { isOwner: false, isAdmin: false, isManager: true }).map((i) => i.href)
-    // QA 7.3: the report family is reachable from the Team rail.
-    expect(team).toEqual(
+    const manager = { isOwner: false, isAdmin: false, isManager: true }
+    const reports = secondaryItems('reports', manager).map((i) => i.href)
+    expect(reports).toEqual(
       expect.arrayContaining(['/reports/sales', '/reports/pipeline', '/reports/revenue', '/reports/activity']),
     )
+    // Reports are no longer duplicated inside the Team rail.
+    expect(secondaryItems('team', manager).map((i) => i.href)).not.toContain('/reports/sales')
   })
 })
 

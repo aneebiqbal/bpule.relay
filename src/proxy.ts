@@ -22,6 +22,7 @@ const PROTECTED_PREFIXES = [
   "/home",
   "/activate",
   "/dashboard",
+  "/sales",
   "/prospect",
   "/settings",
   "/admin",

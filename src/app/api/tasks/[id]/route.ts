@@ -7,6 +7,7 @@ import {
   cancelAssignedTask,
   cancelAssignedTaskTransfer,
   completeAssignedTask,
+  deleteAssignedTask,
   loadAssignedTaskDetail,
   reassignAssignedTask,
   declineAssignedTaskTransfer,
@@ -56,7 +57,7 @@ export async function PATCH(
     action?: 'complete' | 'cancel' | 'reassign' | 'start' | 'reschedule'
       | 'waiting' | 'resume' | 'reopen'
       | 'requestTransfer' | 'approveTransfer' | 'declineTransfer' | 'cancelTransfer'
-      | 'edit' | 'duplicate'
+      | 'edit' | 'duplicate' | 'delete'
     assigneeRepId?: string
     reason?: string
     dueAt?: string | null
@@ -82,6 +83,10 @@ export async function PATCH(
     if (action === 'duplicate') {
       const row = await duplicateAssignedTask(client, auth, id)
       return NextResponse.json({ task: toUnifiedTaskFromAssigned(row) }, { status: 201 })
+    }
+    if (action === 'delete') {
+      const row = await deleteAssignedTask(client, auth, id)
+      return NextResponse.json({ task: toUnifiedTaskFromAssigned(row) })
     }
     if (action === 'complete') {
       const row = await completeAssignedTask(client, auth, id)

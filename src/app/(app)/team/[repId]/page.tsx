@@ -36,8 +36,9 @@ import { personNameFromProfile } from '@/lib/profiles/person-name'
 
 export const dynamic = 'force-dynamic'
 
-const TABS = ['overview', 'work', 'profiles', 'performance', 'messages', 'quality', 'schedule'] as const
-type Tab = (typeof TABS)[number]
+/** Four coherent primary views; the rest are contextual secondary views. */
+const TABS = ['overview', 'work', 'profiles', 'performance'] as const
+type Tab = (typeof TABS)[number] | 'messages' | 'quality' | 'schedule'
 const TAB_LABEL: Record<Tab, string> = {
   overview: 'Overview',
   work: 'Work',
@@ -47,6 +48,11 @@ const TAB_LABEL: Record<Tab, string> = {
   quality: 'Quality & feedback',
   schedule: 'Schedule & access',
 }
+const SECONDARY_TABS: Array<{ value: Tab; label: string }> = [
+  { value: 'messages', label: TAB_LABEL.messages },
+  { value: 'quality', label: TAB_LABEL.quality },
+  { value: 'schedule', label: TAB_LABEL.schedule },
+]
 
 /** Retired sections resolve to their canonical replacement. */
 const LEGACY_TAB: Record<string, Tab> = {
@@ -61,6 +67,8 @@ function resolveRepTab(raw: string | null | undefined): Tab {
   if (!raw) return 'overview'
   if (LEGACY_TAB[raw]) return LEGACY_TAB[raw]
   if ((TABS as readonly string[]).includes(raw)) return raw as Tab
+  // Secondary views stay deep-linkable but are not primary navigation.
+  if ((SECONDARY_TABS as readonly { value: string }[]).some((item) => item.value === raw)) return raw as Tab
   return 'overview'
 }
 
@@ -148,6 +156,21 @@ export default async function Rep360Page({
         wrap
         tabs={TABS.map((t) => ({ value: t, label: TAB_LABEL[t], href: t === 'overview' ? base : `${base}?tab=${t}` }))}
       />
+
+      {tab === 'overview' ? (
+        <div className="flex flex-wrap items-center gap-2 text-[12px] text-graphite">
+          <span className="text-ops-stone">Contextual views</span>
+          {SECONDARY_TABS.map((item) => (
+            <Link
+              key={item.value}
+              href={`${base}?tab=${item.value}`}
+              className="rounded-md bg-ops-surface px-2 py-1 font-medium text-ops-graphite ring-1 ring-ops-line transition-colors hover:text-ops-ink"
+            >
+              {item.label}
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
       <Suspense key={`${tab}:${JSON.stringify(sp)}`} fallback={<TabSkeleton />}>
         {tab === 'overview' && <RepOverview ctx={ctx} basics={basics} canAssign={canAssign} />}

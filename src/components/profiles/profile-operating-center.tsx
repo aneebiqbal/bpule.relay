@@ -71,6 +71,8 @@ export interface ProfileOperatingCenterProps {
   operatorStatus?: Record<string, OperatorStatus>
   /** Deep-link anchor (overview · channels · conversations · knowledge · …). */
   initialAnchor?: string
+  /** Open the extraction pipeline immediately (deep link from a profile row). */
+  autoIntelligence?: boolean
   /** Recent conversations per channel identity, from the canonical chat queue. */
   conversationsByIdentity?: Record<string, ChatRow[]>
   /** Weak-message flags on this person's conversations. */
@@ -139,6 +141,7 @@ export function ProfileOperatingCenter({
   schedules = [],
   operatorStatus = {},
   initialAnchor,
+  autoIntelligence = false,
   conversationsByIdentity = {},
   feedback = [],
   outcomes,
@@ -148,7 +151,7 @@ export function ProfileOperatingCenter({
   const [addChannelOpen, setAddChannelOpen] = useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
   const [quickAssignOpen, setQuickAssignOpen] = useState(false)
-  const [intelligenceOpen, setIntelligenceOpen] = useState(false)
+  const [intelligenceOpen, setIntelligenceOpen] = useState(autoIntelligence)
   const [manage, setManage] = useState<{ profileId: string; identityId: string; identityName: string; channel: string; primaryRepId: string | null; operators: Array<{ repId: string; repName: string; priority: number }>; backups: Array<{ repId: string; repName: string; priority: number }> } | null>(null)
 
   const totalTarget = model.channels.reduce((sum, channel) => sum + channel.today.target, 0)

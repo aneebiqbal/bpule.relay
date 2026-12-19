@@ -16,6 +16,9 @@ import {
   ShieldCheck,
   Briefcase,
   ChartLine,
+  ChartColumn,
+  IdCard,
+  Plug,
   type LucideIcon,
 } from 'lucide-react'
 import { INBOX_PRIMARY_VIEWS, inboxViewHref } from '@/lib/navigation/inbox-nav'
@@ -26,9 +29,19 @@ export type RelayNavDomain =
   | 'sales'
   | 'jobs'
   | 'content'
+  | 'profiles'
+  | 'reports'
+  | 'integrations'
   | 'growth'
   | 'settings'
   | 'admin'
+
+/** A channel the organization actually operates, derived from its identities. */
+export interface SalesChannelRef {
+  /** Canonical channel key (registry id when configured). */
+  key: string
+  label: string
+}
 
 export interface RelayNavRoleFlags {
   isOwner: boolean
@@ -100,16 +113,10 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
     visible: managerUp,
     secondary: [
       { id: 'people', label: 'People', href: '/team', group: 'People' },
-      { id: 'team-profiles', label: 'Profiles', href: '/team/profiles', group: 'People' },
       { id: 'team-training', label: 'Training', href: '/team/training', group: 'People' },
       { id: 'groups', label: 'Structure', href: '/team/groups', group: 'People' },
       { id: 'work', label: 'Work', href: '/tasks', group: 'Work' },
       { id: 'performance', label: 'Performance', href: '/team/performance', group: 'Insights' },
-      { id: 'business-report', label: 'Business', href: '/reports/business', group: 'Insights' },
-      { id: 'insights-sales', label: 'Insights', href: '/reports/sales', group: 'Insights' },
-      { id: 'pipeline-report', label: 'Pipeline', href: '/reports/pipeline', group: 'Insights' },
-      { id: 'revenue-report', label: 'Revenue', href: '/reports/revenue', group: 'Insights' },
-      { id: 'activity-report', label: 'Activity', href: '/reports/activity', group: 'Insights' },
       // Organization-wide communication quality: directory, flags, review,
       // coaching and approved learning. Replaces the old /manager/feedback.
       { id: 'quality', label: 'Quality', href: '/team/quality', group: 'Insights' },
@@ -118,10 +125,11 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
   {
     id: 'sales',
     label: 'Sales',
-    href: '/leads',
+    href: '/sales',
     icon: Target,
     visible: everyone,
     secondary: [
+      { id: 'sales-overview', label: 'Overview', href: '/sales' },
       { id: 'prospects', label: 'Prospects', href: '/prospect', group: 'Prospecting' },
       { id: 'leads', label: 'Leads', href: '/leads', group: 'Prospecting' },
       { id: 'pipeline', label: 'Pipeline', href: '/leads?view=pipeline', group: 'Prospecting' },
@@ -129,8 +137,14 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       { id: 'opportunities', label: 'Opportunities', href: '/opportunities', group: 'Prospecting' },
       { id: 'companies', label: 'Companies', href: '/accounts', visible: adminUp, group: 'Prospecting' },
       { id: 'import', label: 'Import Leads', href: '/leads/import', group: 'Prospecting' },
-      { id: 'upwork', label: 'Upwork', href: '/upwork', group: 'Channels' },
-      { id: 'email', label: 'Email', href: '/revenue/email', group: 'Channels' },
+      // Channel-level navigation: each channel appears exactly once, no matter
+      // how many professional profiles sit on it. The accounts live inside the
+      // channel workspace behind a searchable selector.
+      { id: 'channel-linkedin', label: 'LinkedIn', href: '/sales?channel=linkedin', group: 'Channels' },
+      { id: 'channel-upwork', label: 'Upwork', href: '/sales?channel=upwork', group: 'Channels' },
+      { id: 'channel-email', label: 'Email', href: '/sales?channel=email', group: 'Channels' },
+      { id: 'channel-direct-apply', label: 'Direct Apply', href: '/sales?channel=direct-apply', group: 'Channels' },
+      { id: 'channel-optimization', label: 'Optimization', href: '/admin/profile-optimization', visible: adminUp, group: 'Channels' },
     ],
   },
   {
@@ -161,6 +175,40 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       { id: 'review', label: 'Review', href: '/content/review' },
       { id: 'research', label: 'Research', href: '/content/research' },
     ],
+  },
+  {
+    id: 'profiles',
+    label: 'Profiles',
+    href: '/team/profiles',
+    icon: IdCard,
+    visible: managerUp,
+    secondary: [
+      { id: 'profiles-directory', label: 'Directory', href: '/team/profiles' },
+      { id: 'profiles-intelligence', label: 'Intelligence', href: '/profile-intelligence' },
+      { id: 'profiles-optimization', label: 'Optimization', href: '/admin/profile-optimization', visible: adminUp },
+    ],
+  },
+  {
+    id: 'reports',
+    label: 'Reports',
+    href: '/reports/business',
+    icon: ChartColumn,
+    visible: managerUp,
+    secondary: [
+      { id: 'report-business', label: 'Business', href: '/reports/business' },
+      { id: 'report-sales', label: 'Sales', href: '/reports/sales' },
+      { id: 'report-pipeline', label: 'Pipeline', href: '/reports/pipeline' },
+      { id: 'report-revenue', label: 'Revenue', href: '/reports/revenue' },
+      { id: 'report-activity', label: 'Activity', href: '/reports/activity' },
+    ],
+  },
+  {
+    id: 'integrations',
+    label: 'Integrations',
+    href: '/admin/integrations',
+    icon: Plug,
+    visible: adminUp,
+    secondary: [{ id: 'integrations-connections', label: 'Connections', href: '/admin/integrations' }],
   },
   {
     id: 'settings',
@@ -224,14 +272,53 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
       { id: 'growth-dashboard', label: 'Analytics', href: '/admin/growth-dashboard', group: 'Analytics' },
       { id: 'growth-marketing', label: 'Marketing Ops', href: '/admin/marketing', group: 'Analytics' },
       { id: 'seo', label: 'SEO Metadata', href: '/admin/seo', group: 'Analytics' },
-      { id: 'integrations', label: 'Integrations', href: '/admin/integrations', group: 'Analytics' },
     ],
   },
 ]
 
 /** Primary domains shown above the divider; Settings, Admin and Growth sit below it. */
 export const PRIMARY_MAIN_IDS: RelayNavDomain[] = ['home', 'team', 'sales', 'jobs', 'content']
-export const PRIMARY_UTILITY_IDS: RelayNavDomain[] = ['settings', 'admin', 'growth']
+export const PRIMARY_UTILITY_IDS: RelayNavDomain[] = [
+  'profiles',
+  'reports',
+  'integrations',
+  'settings',
+  'admin',
+  'growth',
+]
+
+/** Channels that always lead Sales when the organization operates them. */
+const STATIC_SALES_CHANNEL_KEYS = ['linkedin', 'upwork', 'email', 'direct-apply']
+
+/** Channels that are represented by a static Sales destination already. */
+const RESERVED_SALES_CHANNELS = new Set([
+  ...STATIC_SALES_CHANNEL_KEYS,
+  'other',
+  'general',
+  'direct_replies',
+])
+
+/**
+ * Additional enabled channels, each rendered exactly once at the end of the
+ * Sales rail. Derived from the identities the caller is authorized to work, so
+ * a custom channel appears once no matter how many profiles use it.
+ */
+export function salesChannelItems(channels: readonly SalesChannelRef[] = []): RelaySecondaryItem[] {
+  const seen = new Set<string>()
+  const items: RelaySecondaryItem[] = []
+  for (const channel of channels) {
+    const key = channel.key.trim()
+    if (!key || seen.has(key) || RESERVED_SALES_CHANNELS.has(key)) continue
+    seen.add(key)
+    items.push({
+      id: `sales-channel-${key}`,
+      label: channel.label || key,
+      href: `/sales?channel=${encodeURIComponent(key)}`,
+      group: 'Channels',
+    })
+  }
+  return items
+}
 
 // ─── Domain resolution ──────────────────────────────────────────────────────
 
@@ -250,7 +337,19 @@ export function domainForPathname(pathname: string): RelayNavDomain | null {
   // /tasks is Today for reps and Team for managers — see resolvePrimaryActiveId.
   if (pathname === '/tasks' || pathname.startsWith('/tasks/')) return 'home'
   if (pathname === '/training') return 'home'
+  if (pathname === '/sales' || pathname.startsWith('/sales/')) return 'sales'
   if (pathname === '/opportunities' || pathname.startsWith('/opportunities/')) return 'sales'
+  // Profile management is its own primary destination; the legacy routes keep
+  // their deep links but resolve to Profiles.
+  if (
+    pathname === '/team/profiles' ||
+    pathname.startsWith('/team/profiles/') ||
+    pathname.startsWith('/profile-intelligence') ||
+    pathname.startsWith('/profiles') ||
+    pathname.startsWith('/manage-profiles')
+  ) {
+    return 'profiles'
+  }
   if (pathname === '/jobs' || pathname.startsWith('/jobs/')) return 'jobs'
   // Profiles and identities are Team capabilities; /profile-intelligence is the
   // implementation route behind Team → Profiles, and the legacy /profiles and
@@ -266,8 +365,8 @@ export function domainForPathname(pathname: string): RelayNavDomain | null {
     return 'team'
   }
   if (pathname.startsWith('/content') || pathname.startsWith('/studio')) return 'content'
-  // Reports are Team insight surfaces, not a fifth operating domain.
-  if (pathname.startsWith('/reports')) return 'team'
+  // Analytics live in their own primary destination, out of Today's first viewport.
+  if (pathname.startsWith('/reports')) return 'reports'
   // /performance is the rep's personal consistency view; managers reach team
   // performance through /team/performance.
   if (pathname.startsWith('/performance')) return 'home'
@@ -283,12 +382,12 @@ export function domainForPathname(pathname: string): RelayNavDomain | null {
   ) {
     return 'sales'
   }
+  if (pathname === '/admin/integrations') return 'integrations'
   if (
     pathname === '/admin/growth' ||
     pathname === '/admin/growth-dashboard' ||
     pathname === '/admin/marketing' ||
-    pathname === '/admin/seo' ||
-    pathname === '/admin/integrations'
+    pathname === '/admin/seo'
   ) {
     return 'growth'
   }
@@ -337,10 +436,15 @@ export function visibleDomains(role: RelayNavRoleFlags): RelayPrimaryDomain[] {
   return NAV_DOMAINS.filter((d) => d.visible(role))
 }
 
-export function secondaryItems(domain: RelayNavDomain, role: RelayNavRoleFlags): RelaySecondaryItem[] {
+export function secondaryItems(
+  domain: RelayNavDomain,
+  role: RelayNavRoleFlags,
+  channels?: readonly SalesChannelRef[],
+): RelaySecondaryItem[] {
   const config = NAV_DOMAINS.find((d) => d.id === domain)
   if (!config || !config.visible(role)) return []
-  return config.secondary.filter((item) => !item.visible || item.visible(role))
+  const items = config.secondary.filter((item) => !item.visible || item.visible(role))
+  return domain === 'sales' ? [...items, ...salesChannelItems(channels)] : items
 }
 
 export interface RelaySecondaryGroup {
@@ -349,8 +453,12 @@ export interface RelaySecondaryGroup {
 }
 
 /** Secondary items grouped for the contextual rail. Consecutive `group` values merge. */
-export function secondaryGroups(domain: RelayNavDomain, role: RelayNavRoleFlags): RelaySecondaryGroup[] {
-  const items = secondaryItems(domain, role)
+export function secondaryGroups(
+  domain: RelayNavDomain,
+  role: RelayNavRoleFlags,
+  channels?: readonly SalesChannelRef[],
+): RelaySecondaryGroup[] {
+  const items = secondaryItems(domain, role, channels)
   const groups: RelaySecondaryGroup[] = []
   for (const item of items) {
     const label = item.group ?? null
@@ -419,9 +527,10 @@ export function resolveSecondaryActiveId(
   pathname: string,
   search: URLSearchParams,
   role: RelayNavRoleFlags,
+  channels?: readonly SalesChannelRef[],
 ): string | null {
   let best: { id: string; pathLen: number; paramCount: number } | null = null
-  const items = secondaryItems(domain, role)
+  const items = secondaryItems(domain, role, channels)
   for (const item of items) {
     const match = matchesHref(item.href, pathname, search)
     if (!match) continue

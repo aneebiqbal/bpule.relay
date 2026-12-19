@@ -23,32 +23,22 @@ const admin = { isOwner: false, isAdmin: true, isManager: true }
 describe('TEAM_NAV_MAX_FIVE_PRIMARY_SURFACES', () => {
   it('Team exposes its operating surfaces plus Structure', () => {
     const items = secondaryItems('team', manager)
+    // V22 moved Profiles and Reports to primary destinations; Team keeps its
+    // own operating surfaces.
     expect(items.map((item) => item.href)).toEqual([
       '/team',
-      '/team/profiles',
       '/team/training',
       '/team/groups',
       '/tasks',
       '/team/performance',
-      '/reports/business',
-      '/reports/sales',
-      '/reports/pipeline',
-      '/reports/revenue',
-      '/reports/activity',
       '/team/quality',
     ])
     expect(items.map((item) => item.label)).toEqual([
       'People',
-      'Profiles',
       'Training',
       'Structure',
       'Work',
       'Performance',
-      'Business',
-      'Insights',
-      'Pipeline',
-      'Revenue',
-      'Activity',
       'Quality',
     ])
   })
@@ -176,8 +166,8 @@ describe('PERFORMANCE_HISTORICAL_ONLY', () => {
 })
 
 describe('NO_DUPLICATE_PROFILE_MANAGEMENT', () => {
-  it('Team has one Profiles destination', () => {
-    const hrefs = secondaryItems('team', manager).map((item) => item.href)
+  it('Profiles owns exactly one directory destination', () => {
+    const hrefs = secondaryItems('profiles', manager).map((item) => item.href)
     expect(hrefs.filter((href) => href.startsWith('/team/profiles')).length).toBe(1)
   })
 

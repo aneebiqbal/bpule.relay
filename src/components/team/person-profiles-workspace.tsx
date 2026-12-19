@@ -410,6 +410,14 @@ function PersonCard({
                   </dl>
                   <div className="mt-2.5 flex flex-wrap gap-1.5">
                     {canManageIdentities && (
+                      <Link
+                        href={`/team/profiles/${profile.profileId}?intelligence=1`}
+                        className="rounded-md border border-line px-2.5 py-1 text-[11px] font-medium text-graphite transition-colors hover:text-ink"
+                      >
+                        Update intelligence
+                      </Link>
+                    )}
+                    {canManageIdentities && (
                       <button
                         type="button"
                         onClick={() => onAssign(channel)}
