@@ -28,7 +28,11 @@ import {
   type ManagerOverview,
   type ManagerProfileCoverageRow,
 } from '@/lib/team/manager-overview'
-import { resolveOwnerTodayRange, type OwnerTodayRange } from '@/lib/team/owner-today-range'
+import {
+  resolveOwnerTodayRange,
+  resolveOwnerTodaySnapshotDate,
+  type OwnerTodayRange,
+} from '@/lib/team/owner-today-range'
 
 export interface ManagerHomePayload {
   data: ManagerHomeTeamData
@@ -268,12 +272,7 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
     policy?.timezone ?? 'UTC',
     policy?.dailyResetTime ?? '00:00',
   )
-  const requestedDate =
-    options.date && /^\d{4}-\d{2}-\d{2}$/.test(options.date)
-      ? options.date
-      : range === 'yesterday'
-        ? addDays(todayBusinessDate, -1)
-        : undefined
+  const requestedDate = resolveOwnerTodaySnapshotDate(range, todayBusinessDate, options.date)
   // loadTeamLive derives its business date from `now`; noon UTC keeps the
   // requested calendar day in every realistic org timezone.
   // shortcut: UTC+14 orgs can roll to the next day, upgrade to a tz-aware instant.
@@ -412,10 +411,12 @@ export async function loadManagerHomeTeam(options: { date?: string; range?: Owne
       overdueTasksByRep,
       outcomeEventsByRep: outcomeEvents.byActor,
       inboxCountsByRep,
+      // Pass the canonical availability state through verbatim. Collapsing
+      // ON_LEAVE/OFFLINE/CHECKED_OUT to AVAILABLE made leave invisible on Today.
       availabilityByRep: new Map(
         ((availabilityRows?.data ?? []) as Array<{ rep_id: string; state: string }>).map((row) => [
           row.rep_id,
-          row.state === 'UNAVAILABLE' ? ('UNAVAILABLE' as const) : ('AVAILABLE' as const),
+          row.state,
         ]),
       ),
       currentWorkByRep,

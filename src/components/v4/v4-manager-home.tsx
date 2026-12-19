@@ -16,6 +16,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   AlertTriangle,
+  ChevronLeft,
   ChevronRight,
   Clock3,
   Inbox,
@@ -24,6 +25,7 @@ import {
 import { cn } from 'cn'
 import type { RepWorkspaceData } from '@/lib/rep-home/rep-workspace-data'
 import type { ManagerHomeTeamData } from '@/lib/team/manager-home-summary'
+import { managerPresence } from '@/lib/team/manager-presence'
 import type { ManagerOverview, ManagerRepOverviewRow } from '@/lib/team/manager-overview'
 import type { ManagerActivityTimeline } from '@/lib/team/load-manager-home'
 import { OWNER_TODAY_RANGES, type OwnerTodayRange } from '@/lib/team/owner-today-range'
@@ -58,25 +60,7 @@ import {
 
 // ── Vocabulary ───────────────────────────────────────────────────────────────
 
-type Presence = { tone: OpsTone; label: string; detail: string }
-
-/**
- * Presence is a different dimension from the rep-day state: check-in and
- * recorded activity only. An open browser tab is never evidence of work.
- */
-function presenceOf(row: ManagerRepOverviewRow, now: number, isWorkingDay: boolean): Presence {
-  if (row.availability === 'UNAVAILABLE') return { tone: 'cobalt', label: 'On leave', detail: 'Unavailable today' }
-  if (row.checkInAt && Number.isFinite(Date.parse(row.checkInAt))) {
-    return { tone: 'success', label: 'Checked in', detail: relativeWait(row.checkInAt, now) }
-  }
-  if (row.lastActivityAt && Number.isFinite(Date.parse(row.lastActivityAt))) {
-    const age = now - Date.parse(row.lastActivityAt)
-    if (age < 5 * 60_000) return { tone: 'accent', label: 'Active now', detail: 'Recorded just now' }
-    if (age < 60 * 60_000) return { tone: 'cobalt', label: 'Recently active', detail: relativeWait(row.lastActivityAt, now) }
-    return { tone: 'neutral', label: 'Last active', detail: relativeWait(row.lastActivityAt, now) }
-  }
-  return { tone: 'neutral', label: isWorkingDay ? 'Not checked in' : 'Not working', detail: 'No check-in recorded' }
-}
+const MS_PER_DAY = 86_400_000
 
 /** Operational state — the canonical rep-day machine, independent of presence. */
 function operationalState(row: ManagerRepOverviewRow, isWorkingDay: boolean): { label: string; tone: OpsTone } {
@@ -163,6 +147,31 @@ function localHourOf(iso: string, timeZone: string): number {
   }
 }
 
+/** Organization-local calendar date for an instant. Never the browser's zone. */
+function orgDateInZone(instantMs: number, timeZone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date(instantMs))
+    const map: Record<string, string> = {}
+    for (const part of parts) {
+      if (part.type !== 'literal') map[part.type] = part.value
+    }
+    return `${map.year}-${map.month}-${map.day}`
+  } catch {
+    return ''
+  }
+}
+
+/** True when an event instant falls on the selected business date. */
+function isOnBusinessDate(iso: string, timeZone: string, businessDate: string): boolean {
+  if (!businessDate) return true
+  return orgDateInZone(Date.parse(iso), timeZone) === businessDate
+}
+
 // ── Executive strip ──────────────────────────────────────────────────────────
 
 function ExecutiveStrip({
@@ -241,7 +250,7 @@ function ExecutiveStrip({
                 key: 'completion',
                 label: 'Daily completion',
                 value: `${pct}%`,
-                hint: `${overview.targetCompleted} of ${overview.targetTotal} assigned`,
+                hint: `${overview.targetCompleted} of ${overview.targetTotal} personal allocations`,
                 href: '/tasks?source=ASSIGNED&view=all',
                 definition: 'Completed daily-target units versus personal allocations across the managed team.',
               },
@@ -262,7 +271,7 @@ function ExecutiveStrip({
                 hint: `${overview.missingCoverage} missing`,
                 href: '/team?tab=profiles',
                 tone: overview.missingCoverage > 0 ? 'danger' : 'success',
-                definition: 'Profiles in the coverage plan with a seated primary operator.',
+                definition: 'Denominator is the full coverage plan, not the team-filtered list: profiles in the plan with a seated primary operator.',
               },
               {
                 key: 'replies',
@@ -303,7 +312,7 @@ function ExecutiveStrip({
             ]}
           />
           <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-ops-stone">
-            <span>
+            <span title="Organization lanes are counted once no matter how many reps contribute; personal allocations above count each rep's share.">
               Organization requirement{' '}
               <span className="font-medium tabular-nums text-ops-ink">
                 {organization.available ? `${organization.completed} / ${organization.requirement}` : '—'}
@@ -337,7 +346,7 @@ function TeamRoster({
   const [filter, setFilter] = useState<'all' | 'attention' | 'inactive'>('all')
   const visible = useMemo(() => {
     if (filter === 'attention') return rows.filter((row) => row.overdue > 0 || row.repliesWaiting > 0 || row.commitments > 0)
-    if (filter === 'inactive') return rows.filter((row) => presenceOf(row, now, isWorkingDay).tone === 'neutral')
+    if (filter === 'inactive') return rows.filter((row) => managerPresence(row, now, isWorkingDay).tone === 'neutral')
     return rows
   }, [rows, filter, now, isWorkingDay])
 
@@ -382,7 +391,7 @@ function TeamRoster({
           <>
             <ul className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
               {visible.map((row) => {
-                const presence = presenceOf(row, now, isWorkingDay)
+                const presence = managerPresence(row, now, isWorkingDay)
                 const state = operationalState(row, isWorkingDay)
                 const attention: Array<{ label: string; tone: OpsTone }> = []
                 if (row.repliesWaiting > 0) attention.push({ label: `${row.repliesWaiting} replies`, tone: 'warning' })
@@ -461,9 +470,9 @@ function TeamRoster({
             ) : null}
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-ops-line/70 pt-3 text-[10px] text-ops-stone">
               <span className="inline-flex items-center gap-1.5"><OpsDot tone="success" /> Checked in</span>
-              <span className="inline-flex items-center gap-1.5"><OpsDot tone="accent" /> Active now</span>
+              <span className="inline-flex items-center gap-1.5"><OpsDot tone="accent" /> Working · active now</span>
               <span className="inline-flex items-center gap-1.5"><OpsDot tone="cobalt" /> Recently active · leave</span>
-              <span className="inline-flex items-center gap-1.5"><OpsDot tone="neutral" /> No recorded activity</span>
+              <span className="inline-flex items-center gap-1.5"><OpsDot tone="neutral" /> No activity recorded · not scheduled</span>
             </div>
           </>
         )}
@@ -479,11 +488,13 @@ function ActivityTimelinePanel({
   timeline,
   timeZone,
   now,
+  businessDate,
 }: {
   team: ManagerHomeTeamData
   timeline: ManagerActivityTimeline | null
   timeZone: string
   now: number
+  businessDate: string
 }) {
   const [mode, setMode] = useState<'channel' | 'prep'>('channel')
   const [repId, setRepId] = useState('all')
@@ -549,12 +560,13 @@ function ActivityTimelinePanel({
   const records = useMemo(() => {
     if (selectedHour === null) return []
     return team.activity.filter((item) => {
+      if (!isOnBusinessDate(item.occurredAt, timeZone, businessDate)) return false
       if (localHourOf(item.occurredAt, timeZone) !== selectedHour) return false
       if (repId !== 'all' && item.actorName !== repId) return false
       if (channel !== 'all' && item.channel !== channel) return false
       return true
     })
-  }, [team.activity, selectedHour, repId, channel, timeZone])
+  }, [team.activity, selectedHour, repId, channel, timeZone, businessDate])
 
   const total = data.reduce((sum, point) => sum + (Number(point.total) || 0), 0)
 
@@ -990,7 +1002,7 @@ function CommercialPanel({
 
 // ── Activity feed ────────────────────────────────────────────────────────────
 
-function ActivityFeed({ team, now }: { team: ManagerHomeTeamData; now: number }) {
+function ActivityFeed({ team, now, timeZone, businessDate }: { team: ManagerHomeTeamData; now: number; timeZone: string; businessDate: string }) {
   const [actor, setActor] = useState('all')
   const [channel, setChannel] = useState('all')
   const [category, setCategory] = useState('all')
@@ -999,11 +1011,14 @@ function ActivityFeed({ team, now }: { team: ManagerHomeTeamData; now: number })
   const categories = useMemo(() => [...new Set(team.activity.map((item) => item.category).filter((value): value is string => Boolean(value)))].sort(), [team.activity])
 
   const items = useMemo(() => team.activity.filter((item) => {
+    // The payload spans the trend window; a selected business date must show
+    // only that day's events, never the last seven days.
+    if (!isOnBusinessDate(item.occurredAt, timeZone, businessDate)) return false
     if (actor !== 'all' && item.actorName !== actor) return false
     if (channel !== 'all' && item.channel !== channel) return false
     if (category !== 'all' && item.category !== category) return false
     return true
-  }), [team.activity, actor, channel, category])
+  }), [team.activity, actor, channel, category, timeZone, businessDate])
 
   const grouped = useMemo(() => {
     // Related sequence: same actor and same company within 10 minutes.
@@ -1363,10 +1378,13 @@ export function V4ManagerHome({
     return () => clearInterval(id)
   }, [router])
 
+  // The snapshot date is the single authority: a range selection resolves its
+  // own date server-side, and a calendar selection replaces the range. Sending
+  // the current date along with "yesterday" made the selector label a date it
+  // never showed.
   function selectRange(value: string) {
     const params = new URLSearchParams()
     if (value !== 'today') params.set('range', value)
-    if (businessDate) params.set('date', businessDate)
     const query = params.toString()
     router.push(query ? `/dashboard?${query}` : '/dashboard')
   }
@@ -1374,13 +1392,24 @@ export function V4ManagerHome({
   function changeDate(value: string) {
     const params = new URLSearchParams()
     if (value) params.set('date', value)
-    if (range !== 'today') params.set('range', range)
     const query = params.toString()
     router.push(query ? `/dashboard?${query}` : '/dashboard')
   }
 
+  function shiftDate(delta: number) {
+    if (!businessDate) return
+    const [year, month, day] = businessDate.split('-').map(Number)
+    const next = new Date(Date.UTC(year, month - 1, day) + delta * MS_PER_DAY)
+    changeDate(
+      `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`,
+    )
+  }
+
   const isWorkingDay = team.workday?.isWorkingDay ?? true
   const zone = timeZone ?? 'UTC'
+  // Organization-local "today", never the browser's UTC date: in Asia/Karachi a
+  // UTC ceiling blocked selecting the current business date late in the evening.
+  const todayOrgDate = orgDateInZone(now, zone)
 
   return (
     <div className="space-y-5">
@@ -1396,7 +1425,7 @@ export function V4ManagerHome({
         meta={
           <span className="inline-flex flex-wrap items-center gap-1.5 text-[12px] text-ops-graphite">
             <span className="text-ops-stone">Business date</span>
-            <span className="font-medium text-ops-ink">{businessDate || '—'}</span>
+            <span className="font-medium text-ops-ink" data-testid="business-date">{businessDate || '—'}</span>
             <span className="text-ops-stone">· {zone}</span>
             <span className="text-ops-stone">
               · auto-refresh 60s
@@ -1406,31 +1435,50 @@ export function V4ManagerHome({
         }
         action={
           <>
-            <label className="inline-flex items-center gap-1.5 text-[12px] text-ops-graphite">
-              <span>Period</span>
-              <select
-                aria-label="Period"
-                className="h-9 rounded-lg bg-ops-surface px-2 text-[12px] text-ops-ink ring-1 ring-ops-line"
-                value={range}
-                onChange={(event) => selectRange(event.target.value)}
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Previous day"
+                onClick={() => shiftDate(-1)}
+                className="flex size-9 items-center justify-center rounded-lg bg-ops-surface text-ops-graphite ring-1 ring-ops-line transition-colors hover:text-ops-ink active:scale-[0.98]"
               >
-                {OWNER_TODAY_RANGES.map((value) => (
-                  <option key={value} value={value}>{RANGE_LABEL[value]}</option>
-                ))}
-              </select>
-            </label>
-            {businessDate ? (
+                <ChevronLeft className="size-4" aria-hidden />
+              </button>
               <label className="inline-flex items-center gap-1.5 text-[12px] text-ops-graphite">
-                <span>Date</span>
-                <input
-                  type="date"
+                <span>Period</span>
+                <select
+                  aria-label="Period"
                   className="h-9 rounded-lg bg-ops-surface px-2 text-[12px] text-ops-ink ring-1 ring-ops-line"
-                  value={businessDate}
-                  max={new Date(now).toISOString().slice(0, 10)}
-                  onChange={(event) => changeDate(event.target.value)}
-                />
+                  value={range}
+                  onChange={(event) => selectRange(event.target.value)}
+                >
+                  {OWNER_TODAY_RANGES.map((value) => (
+                    <option key={value} value={value}>{RANGE_LABEL[value]}</option>
+                  ))}
+                </select>
               </label>
-            ) : null}
+              {businessDate ? (
+                <label className="inline-flex items-center gap-1.5 text-[12px] text-ops-graphite">
+                  <span>Date</span>
+                  <input
+                    type="date"
+                    className="h-9 rounded-lg bg-ops-surface px-2 text-[12px] text-ops-ink ring-1 ring-ops-line"
+                    value={businessDate}
+                    max={todayOrgDate || undefined}
+                    onChange={(event) => changeDate(event.target.value)}
+                  />
+                </label>
+              ) : null}
+              <button
+                type="button"
+                aria-label="Next day"
+                onClick={() => shiftDate(1)}
+                disabled={!businessDate || !todayOrgDate || businessDate >= todayOrgDate}
+                className="flex size-9 items-center justify-center rounded-lg bg-ops-surface text-ops-graphite ring-1 ring-ops-line transition-colors hover:text-ops-ink active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronRight className="size-4" aria-hidden />
+              </button>
+            </div>
             {reps.length > 0 ? <TeamFollowUp reps={reps} label="Add follow-up" onCreated={() => router.refresh()} /> : null}
             <Link
               href="/tasks?assign=1"
@@ -1466,10 +1514,10 @@ export function V4ManagerHome({
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,1fr)] xl:items-start">
             <div className="min-w-0 space-y-5">
               <AttentionCenter team={team} reps={reps} onCreated={() => router.refresh()} />
-              <ActivityFeed team={team} now={now} />
+              <ActivityFeed team={team} now={now} timeZone={zone} businessDate={businessDate ?? ''} />
             </div>
             <div className="min-w-0 space-y-5">
-              <ActivityTimelinePanel team={team} timeline={activityTimeline} timeZone={zone} now={now} />
+              <ActivityTimelinePanel team={team} timeline={activityTimeline} timeZone={zone} now={now} businessDate={businessDate ?? ''} />
               <CommercialPanel overview={overview} range={range} rangeTotals={rangeTotals} commercial={commercial} />
               <PersonalNextActions personal={personal} />
             </div>

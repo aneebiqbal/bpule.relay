@@ -35,7 +35,10 @@ import {
   type RelayNavRoleFlags,
 } from '@/lib/navigation/relay-shell-nav'
 import { sidebarBadge, type SidebarCounts } from '@/lib/operations/sidebar-counts'
-import type { WorkspaceNavItem } from '@/lib/navigation/workspace-nav'
+import {
+  groupWorkspaceNavItems,
+  type WorkspaceNavItem,
+} from '@/lib/navigation/workspace-nav'
 import { ChannelLogo } from '@/components/ui/channel-logo'
 import { useModalA11y } from '@/components/ui/use-modal-a11y'
 import type { RepRole } from '@/lib/domain/types'
@@ -58,6 +61,8 @@ export interface V4AppShellProps {
 }
 
 const COLLAPSE_KEY = 'relay.v4.collapsed'
+/** Sidebar cap before "Show more"; search always sees the full list. */
+const WORKSPACE_RENDER_CAP = 24
 
 function domainBadge(id: RelayNavDomain, counts?: SidebarCounts) {
   // Inbox and tasks both live in Today; one badge slot shows whichever needs
@@ -86,6 +91,8 @@ export function V4AppShell({
   const [navOpen, setNavOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
+  const [workspaceQuery, setWorkspaceQuery] = useState('')
+  const [showAllWorkspaces, setShowAllWorkspaces] = useState(false)
   const { setOpen: openPalette } = useCommandPalette()
   const navPanelRef = useRef<HTMLDivElement | null>(null)
   const morePanelRef = useRef<HTMLDivElement | null>(null)
@@ -225,6 +232,37 @@ export function V4AppShell({
 
   function renderWorkspaceNav(onNavigate?: () => void) {
     if (workspaces.length === 0) return null
+    const query = workspaceQuery.trim().toLowerCase()
+    // One row per channel: a custom channel used by ten profiles is still one
+    // destination, with its accounts nested underneath.
+    const matches = groupWorkspaceNavItems(workspaces)
+      .map((group) => ({
+        ...group,
+        items: query
+          ? group.items.filter(
+              (item) =>
+                item.label.toLowerCase().includes(query) ||
+                item.channelName.toLowerCase().includes(query),
+            )
+          : group.items,
+      }))
+      .filter((group) => group.items.length > 0)
+
+    const limited: typeof matches = []
+    let rendered = 0
+    for (const group of matches) {
+      if (!showAllWorkspaces) {
+        const remaining = WORKSPACE_RENDER_CAP - rendered
+        if (remaining <= 0) break
+        limited.push({ ...group, items: group.items.slice(0, remaining) })
+        rendered += Math.min(group.items.length, remaining)
+      } else {
+        limited.push(group)
+        rendered += group.items.length
+      }
+    }
+    const hidden = matches.reduce((sum, group) => sum + group.items.length, 0) - rendered
+
     return (
       <>
         <div className={cn('my-2 border-t border-line', collapsed && 'my-1')} aria-hidden />
@@ -236,34 +274,83 @@ export function V4AppShell({
         >
           My workspaces
         </p>
-        {workspaces.map((item) => {
-          const active = pathname === item.href
-          return (
-            <Link
-              key={item.id}
-              href={item.href}
-              onClick={onNavigate}
-              aria-current={active ? 'page' : undefined}
-              aria-label={collapsed ? `${item.label}, ${item.channelName}` : undefined}
-              title={collapsed ? `${item.label} · ${item.channelName}` : undefined}
+        {!collapsed && (
+          <div className="px-2 pb-1.5">
+            <input
+              type="search"
+              value={workspaceQuery}
+              onChange={(event) => setWorkspaceQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setWorkspaceQuery('')
+              }}
+              placeholder="Search workspaces"
+              aria-label="Search workspaces"
+              className="h-8 w-full rounded-md bg-bone-raised px-2 text-[12px] text-ink ring-1 ring-line placeholder:text-stone focus:outline-none focus:ring-2 focus:ring-orange/40"
+            />
+          </div>
+        )}
+        {limited.map((group) => (
+          <div key={group.channel}>
+            <p
               className={cn(
-                'group relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors',
-                active ? 'bg-bone-raised text-ink shadow-sm' : 'text-graphite hover:bg-bone-raised hover:text-ink',
+                'truncate px-2.5 pb-0.5 pt-1.5 text-[9px] font-medium uppercase tracking-[0.16em] text-stone',
+                collapsed && 'sr-only',
               )}
+              title={group.channelName}
             >
-              {active && (
-                <span className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-orange" aria-hidden />
-              )}
-              <ChannelLogo channel={item.channel} className="size-4 shrink-0" />
-              <span className={cn('flex-1 truncate text-left', collapsed && 'hidden')}>{item.label}</span>
-              {!collapsed && (
-                <span className="max-w-[7rem] truncate text-[10px] text-stone group-hover:text-graphite">
-                  {item.channelName}
-                </span>
-              )}
-            </Link>
-          )
-        })}
+              {group.channelName}
+            </p>
+            {group.items.map((item) => {
+              const active = pathname === item.href
+              return (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  onClick={onNavigate}
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={collapsed ? `${item.label}, ${group.channelName}` : undefined}
+                  title={collapsed ? `${item.label} · ${group.channelName}` : undefined}
+                  className={cn(
+                    'group relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors',
+                    active ? 'bg-bone-raised text-ink shadow-sm' : 'text-graphite hover:bg-bone-raised hover:text-ink',
+                  )}
+                >
+                  {active && (
+                    <span className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-orange" aria-hidden />
+                  )}
+                  <ChannelLogo channel={item.channel} className="size-4 shrink-0" />
+                  <span className={cn('flex-1 truncate text-left', collapsed && 'hidden')}>{item.label}</span>
+                  {!collapsed && (
+                    <span className="max-w-[7rem] truncate text-[10px] text-stone group-hover:text-graphite">
+                      {item.access === 'coverage' ? 'coverage' : 'assigned'}
+                    </span>
+                  )}
+                </Link>
+              )
+            })}
+          </div>
+        ))}
+        {!collapsed && limited.length === 0 ? (
+          <p className="px-2.5 pb-1 text-[11px] text-stone">No workspace matches that search.</p>
+        ) : null}
+        {!collapsed && hidden > 0 ? (
+          <button
+            type="button"
+            onClick={() => setShowAllWorkspaces(true)}
+            className="mt-1 w-full rounded-md px-2.5 py-1.5 text-left text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
+          >
+            Show {hidden} more workspace{hidden === 1 ? '' : 's'}
+          </button>
+        ) : null}
+        {!collapsed && showAllWorkspaces && hidden === 0 && matches.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => setShowAllWorkspaces(false)}
+            className="mt-1 w-full rounded-md px-2.5 py-1.5 text-left text-[11px] font-medium text-graphite transition-colors hover:bg-bone-raised hover:text-ink"
+          >
+            Show fewer
+          </button>
+        ) : null}
       </>
     )
   }
@@ -368,18 +455,27 @@ export function V4AppShell({
               <div className="pb-4">
                 <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone">My workspaces</p>
                 <div className="mt-1 flex flex-col">
-                  {workspaces.map((item) => (
-                    <Link
-                      key={item.id}
-                      href={item.href}
-                      onClick={() => setMoreOpen(false)}
-                      aria-current={pathname === item.href ? 'page' : undefined}
-                      className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-graphite hover:bg-bone-raised hover:text-ink"
-                    >
-                      <ChannelLogo channel={item.channel} className="size-3.5 shrink-0" />
-                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                      <span className="shrink-0 text-[10px] text-stone">{item.channelName}</span>
-                    </Link>
+                  {groupWorkspaceNavItems(workspaces).map((group) => (
+                    <div key={group.channel}>
+                      <p className="px-2 pt-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-stone">
+                        {group.channelName}
+                      </p>
+                      {group.items.map((item) => (
+                        <Link
+                          key={item.id}
+                          href={item.href}
+                          onClick={() => setMoreOpen(false)}
+                          aria-current={pathname === item.href ? 'page' : undefined}
+                          className="flex items-center gap-2 rounded-md px-2 py-1.5 pl-4 text-[13px] text-graphite hover:bg-bone-raised hover:text-ink"
+                        >
+                          <ChannelLogo channel={item.channel} className="size-3.5 shrink-0" />
+                          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                          <span className="shrink-0 text-[10px] text-stone">
+                            {item.access === 'coverage' ? 'coverage' : 'assigned'}
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
                   ))}
                 </div>
               </div>

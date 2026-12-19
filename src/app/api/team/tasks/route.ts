@@ -68,21 +68,27 @@ export async function POST(request: Request) {
     kind: AssignedTaskKind
     priority: UnifiedTaskPriority
     dueAt: string | null
+    leadId: string | null
+    jobId: string | null
     profileId: string | null
     revenueIdentityId: string | null
+    quantityTarget: number | null
   } = {
     title: value.title,
     description: value.description,
     kind: value.kind as AssignedTaskKind,
     priority: value.priority as UnifiedTaskPriority,
     dueAt: value.dueAt,
+    leadId: null,
+    jobId: null,
     profileId: value.profileId,
     revenueIdentityId: value.revenueIdentityId,
+    quantityTarget: null,
   }
   if (typeof body.duplicateOf === 'string' && body.duplicateOf) {
     const { data: source } = await client
       .from('assigned_tasks')
-      .select('id, title, description, kind, priority, due_at, profile_id, revenue_identity_id')
+      .select('id, title, description, kind, priority, due_at, lead_id, job_id, profile_id, revenue_identity_id, quantity_target')
       .eq('id', body.duplicateOf)
       .eq('organization_id', auth.orgId)
       .maybeSingle()
@@ -93,8 +99,11 @@ export async function POST(request: Request) {
       kind: source.kind as AssignedTaskKind,
       priority: source.priority as UnifiedTaskPriority,
       dueAt: source.due_at,
+      leadId: source.lead_id,
+      jobId: source.job_id,
       profileId: source.profile_id,
       revenueIdentityId: source.revenue_identity_id,
+      quantityTarget: source.quantity_target,
     }
   }
 
@@ -113,8 +122,11 @@ export async function POST(request: Request) {
         description: fields.description,
         priority: fields.priority,
         dueAt: fields.dueAt,
+        leadId: fields.leadId,
+        jobId: fields.jobId,
         profileId: fields.profileId,
         revenueIdentityId: fields.revenueIdentityId,
+        quantityTarget: fields.quantityTarget,
       })
       results.push({ assigneeRepId, taskId: row.id, duplicate: false, error: null })
     } catch (error) {

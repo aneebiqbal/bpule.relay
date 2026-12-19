@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { workspaceNavItems, workspaceChannelName } from '@/lib/navigation/workspace-nav'
+import {
+  workspaceNavGroups,
+  workspaceNavItems,
+  workspaceChannelName,
+} from '@/lib/navigation/workspace-nav'
 import type { RevenueIdentity } from '@/lib/domain/types'
 
 function identity(patch: Partial<RevenueIdentity> & { id: string }): RevenueIdentity {
@@ -76,5 +80,38 @@ describe('workspaceNavItems', () => {
 describe('workspaceChannelName', () => {
   it('falls back to the canonical enum label when the registry has no entry', () => {
     expect(workspaceChannelName({ channel: 'direct_apply' })).toBe('Direct Apply')
+  })
+})
+
+describe('workspaceNavGroups', () => {
+  it('shows a custom channel once, not once per profile', () => {
+    const groups = workspaceNavGroups([
+      identity({ id: 'a1', channel: 'other', identityName: 'Acme · Aneeb', channelId: 'acme' }),
+      identity({ id: 'a2', channel: 'other', identityName: 'Acme · Madiha', channelId: 'acme' }),
+      identity({ id: 'a3', channel: 'other', identityName: 'Acme · Ahmad', channelId: 'acme' }),
+    ], { acme: 'Acme Outreach Co.' })
+    expect(groups).toHaveLength(1)
+    expect(groups[0].channelName).toBe('Acme Outreach Co.')
+    expect(groups[0].items).toHaveLength(3)
+    expect(groups[0].items.map((item) => item.href).sort()).toEqual([
+      '/workspace/a1',
+      '/workspace/a2',
+      '/workspace/a3',
+    ])
+  })
+
+  it('keeps every account deep link while grouping by channel', () => {
+    const groups = workspaceNavGroups([
+      identity({ id: 'li1', channel: 'linkedin', identityName: 'Aneeb · LinkedIn' }),
+      identity({ id: 'up1', channel: 'upwork', identityName: 'Aneeb · Upwork' }),
+      identity({ id: 'up2', channel: 'upwork', identityName: 'Madiha · Upwork' }),
+    ])
+    expect(groups.map((group) => group.channel)).toEqual(['upwork', 'linkedin'])
+    expect(groups[0].items).toHaveLength(2)
+    expect(groups[1].items).toHaveLength(1)
+  })
+
+  it('returns no groups when nothing is assigned', () => {
+    expect(workspaceNavGroups([])).toEqual([])
   })
 })

@@ -43,6 +43,42 @@ export interface WorkspaceNavItem {
 const CHANNEL_RANK: Record<string, number> = { upwork: 0, email: 1 }
 const DEFAULT_RANK = 2
 
+export interface WorkspaceNavGroup {
+  /** Normalized channel key — the grouping identity. */
+  channel: string
+  channelName: string
+  rank: number
+  items: WorkspaceNavItem[]
+}
+
+/** Group resolved nav items by channel, preserving channel rank order. */
+export function groupWorkspaceNavItems(items: readonly WorkspaceNavItem[]): WorkspaceNavGroup[] {
+  const groups: WorkspaceNavGroup[] = []
+  const byChannel = new Map<string, WorkspaceNavGroup>()
+  for (const item of items) {
+    let group = byChannel.get(item.channel)
+    if (!group) {
+      group = { channel: item.channel, channelName: item.channelName, rank: item.rank, items: [] }
+      byChannel.set(item.channel, group)
+      groups.push(group)
+    }
+    group.items.push(item)
+  }
+  return groups.sort((a, b) => a.rank - b.rank || a.channelName.localeCompare(b.channelName))
+}
+
+/**
+ * Group accounts by channel so a channel appears once in navigation no matter
+ * how many professional profiles sit on it. Every account keeps its own href,
+ * authorization and history; grouping is presentation only.
+ */
+export function workspaceNavGroups(
+  identities: readonly WorkspaceNavIdentity[],
+  labels?: Record<string, string>,
+): WorkspaceNavGroup[] {
+  return groupWorkspaceNavItems(workspaceNavItems(identities, labels))
+}
+
 export function workspaceChannelName(
   identity: Pick<WorkspaceNavIdentity, 'channel' | 'channelId'>,
   labels?: Record<string, string>,

@@ -243,8 +243,8 @@ export function assembleManagerHomeTeamData(input: {
   overdueTasksByRep?: Map<string, number>
   outcomeEventsByRep?: Map<string, { meetings: number; wins: number }>
   inboxCountsByRep?: Map<string, { needsReply: number; waitingOnClient: number; followups: number; staleFollowups: number }>
-  /** Explicit availability per rep for the business date. */
-  availabilityByRep?: Map<string, 'AVAILABLE' | 'UNAVAILABLE'>
+  /** Explicit canonical availability state per rep for the business date. */
+  availabilityByRep?: Map<string, string>
   /** Explicitly started task title per rep (status IN_PROGRESS). */
   currentWorkByRep?: Map<string, string>
   /** Open quality-flag count per rep. */

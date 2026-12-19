@@ -74,6 +74,7 @@ export function toUnifiedTaskFromAssigned(
   enrich?: {
     companyName?: string | null
     profileName?: string | null
+    channel?: string | null
     createdByName?: string | null
     assigneeName?: string | null
     transferToName?: string | null
@@ -113,6 +114,8 @@ export function toUnifiedTaskFromAssigned(
     companyName: enrich?.companyName ?? null,
     profileId: row.profile_id,
     profileName: enrich?.profileName ?? null,
+    jobId: row.job_id ?? null,
+    channel: enrich?.channel ?? null,
     priority: row.priority,
     dueAt: row.due_at,
     status: row.status,

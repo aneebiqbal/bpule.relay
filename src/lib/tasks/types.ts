@@ -48,6 +48,8 @@ export interface UnifiedTask {
   companyName?: string | null
   profileId?: string | null
   profileName?: string | null
+  /** Linked Upwork job, when the task is job-scoped. */
+  jobId?: string | null
   /** Canonical channel of the sender identity, when one is linked. */
   channel?: string | null
   priority: UnifiedTaskPriority

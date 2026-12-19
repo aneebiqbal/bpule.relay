@@ -62,10 +62,10 @@ export async function loadUnifiedTasks(input: {
     identityIds.length
       ? client
           .from('revenue_identities')
-          .select('id, identity_name')
+          .select('id, identity_name, channel')
           .eq('organization_id', auth.orgId)
           .in('id', identityIds)
-      : Promise.resolve({ data: [] as Array<{ id: string; identity_name: string }> }),
+      : Promise.resolve({ data: [] as Array<{ id: string; identity_name: string; channel: string | null }> }),
     // Canonical ownership + today's temporary execution, so a task can show
     // "Primary: Dawood · Current execution: Madiha" without moving ownership.
     profileIds.length
@@ -143,6 +143,7 @@ export async function loadUnifiedTasks(input: {
   const companyByLead = new Map((leadsRes.data ?? []).map((l) => [l.id, l.company]))
   const nameByRep = new Map(repsRes.map((r) => [r.id, r.name]))
   const nameByIdentity = new Map((profilesRes.data ?? []).map((p) => [p.id, p.identity_name]))
+  const channelByIdentity = new Map((profilesRes.data ?? []).map((p) => [p.id, p.channel]))
 
   // Bounded list projections: one latest comment + unread count per task, never
   // a full thread read.
@@ -159,6 +160,7 @@ export async function loadUnifiedTasks(input: {
     toUnifiedTaskFromAssigned(row, {
       companyName: row.lead_id ? companyByLead.get(row.lead_id) ?? null : null,
       profileName: row.revenue_identity_id ? nameByIdentity.get(row.revenue_identity_id) ?? null : null,
+      channel: row.revenue_identity_id ? channelByIdentity.get(row.revenue_identity_id) ?? null : null,
       createdByName: nameByRep.get(row.created_by_rep_id) ?? null,
       assigneeName: nameByRep.get(row.assignee_rep_id) ?? null,
       transferToName: row.transfer_requested_to ? nameByRep.get(row.transfer_requested_to) ?? null : null,

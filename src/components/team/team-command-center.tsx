@@ -600,6 +600,8 @@ function PeopleTab({
     mode: 'edit' | 'access'
   } | null>(null)
   const [transferFor, setTransferFor] = useState<string | null>(null)
+  // The full person × profile matrix is detail, not the directory default.
+  const [coverageOpen, setCoverageOpen] = useState(false)
 
   /** Canonical coverage-plan status per profile id; never an invented state. */
   const coverageByProfileId = useMemo<Record<string, ProfileCoverage>>(() => {
@@ -746,14 +748,32 @@ function PeopleTab({
               href={`/team/${row.repId}`}
               className="rounded-md bg-ops-surface px-2 py-1 text-[11px] font-medium text-ops-graphite ring-1 ring-ops-line transition-colors hover:text-ops-ink"
             >
-              Open
+              Manage
             </Link>
             <RosterOverflow row={row} renderMenu={(close) => menuFor(row, close)} />
           </span>
         )}
       />
 
-      <ProfileCoverageMap data={data} onManage={onManageProfiles} />
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setCoverageOpen((value) => !value)}
+          aria-expanded={coverageOpen}
+          className="inline-flex items-center gap-1 text-[12px] font-medium text-ops-graphite transition-colors hover:text-ops-ink"
+        >
+          <ChevronRight className={cn('size-3.5 transition-transform', coverageOpen && 'rotate-90')} aria-hidden />
+          Coverage matrix
+        </button>
+        <button
+          type="button"
+          onClick={onManageProfiles}
+          className="text-[12px] font-medium text-ops-graphite transition-colors hover:text-ops-ink"
+        >
+          Manage profiles
+        </button>
+      </div>
+      {coverageOpen ? <ProfileCoverageMap data={data} onManage={onManageProfiles} /> : null}
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2 xl:items-start">
         <WorkloadComparison data={data} period={period} progressByRep={progressByRep} commercialByRep={commercialByRep} />

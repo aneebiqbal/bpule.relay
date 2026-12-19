@@ -949,9 +949,12 @@ export async function completeAssignedTask(
     .maybeSingle()
   if (loadError || !current) throw new Error('Task not found')
 
+  // Managers may close their team's tasks: the Team Work table already allows
+  // it through the shared edit writer, so the drawer must not 403.
   const canComplete =
     current.assignee_rep_id === auth.repId
     || current.created_by_rep_id === auth.repId
+    || auth.isManager
     || auth.isAdmin
     || auth.isOwner
   if (!canComplete) throw new Error('Not allowed to complete this task')

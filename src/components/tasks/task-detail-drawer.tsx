@@ -102,6 +102,10 @@ export function TaskDetailDrawer({
   const [reassignReason, setReassignReason] = useState('')
   const [progress, setProgress] = useState(String(task.quantityCompleted ?? 0))
   const [reminder, setReminder] = useState(toLocalInput(task.reminderAt))
+  const [editing, setEditing] = useState(false)
+  const [editTitle, setEditTitle] = useState(task.title)
+  const [editNote, setEditNote] = useState(task.note ?? '')
+  const [editPriority, setEditPriority] = useState<UnifiedTaskPriority>(task.priority)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const open = task.status === 'OPEN' || task.status === 'IN_PROGRESS' || task.status === 'WAITING'
@@ -109,6 +113,32 @@ export function TaskDetailDrawer({
   const isCreator = task.createdBy === currentRepId
   const canManageTask = canManage || isCreator
   const pendingTransfer = task.transfer ?? null
+
+  // Local form state follows the canonical record. After Start/Complete/Edit/
+  // Reschedule the parent refreshes with new values; without this the inputs
+  // keep pre-save text even though the task itself changed.
+  useEffect(() => {
+    setAssignee(task.assigneeRepId)
+    setDue(toLocalInput(task.dueAt))
+    setWaitingOn(task.waitingOn ?? 'ADMIN')
+    setWaitingNote(task.waitingNote ?? '')
+    setProgress(String(task.quantityCompleted ?? 0))
+    setReminder(toLocalInput(task.reminderAt))
+    setEditTitle(task.title)
+    setEditNote(task.note ?? '')
+    setEditPriority(task.priority)
+  }, [
+    task.updatedAt,
+    task.assigneeRepId,
+    task.dueAt,
+    task.waitingOn,
+    task.waitingNote,
+    task.quantityCompleted,
+    task.reminderAt,
+    task.title,
+    task.note,
+    task.priority,
+  ])
 
   useEffect(() => {
     if (!rawId) return
@@ -120,7 +150,7 @@ export function TaskDetailDrawer({
     return () => {
       cancelled = true
     }
-  }, [rawId])
+  }, [rawId, task.updatedAt])
 
   // Opening the conversation clears its unread comments (canonical read flag).
   useEffect(() => {
@@ -177,6 +207,17 @@ export function TaskDetailDrawer({
     ],
     ['Company', task.companyName ?? '—'],
     ['Profile', task.profileName ?? '—'],
+    ['Channel', task.channel ?? '—'],
+    [
+      'Job',
+      task.jobId ? (
+        <Link key="job" href={`/upwork/${task.jobId}`} className="text-ink underline-offset-2 hover:underline">
+          Open job
+        </Link>
+      ) : (
+        '—'
+      ),
+    ],
     ...profileFacts,
     ['Priority', PRIORITY_LABEL[task.priority]],
     ['Due', task.dueAt ? `${new Date(task.dueAt).toLocaleString()}${isOverdue(task, now) ? ' · overdue' : ''}` : 'No due date'],
@@ -296,12 +337,87 @@ export function TaskDetailDrawer({
                 type="button"
                 disabled={busy}
                 className={button}
+                onClick={() => setEditing((value) => !value)}
+                aria-expanded={editing}
+              >
+                {editing ? 'Close edit' : 'Edit'}
+              </button>
+            )}
+            {canManageTask && (
+              <button
+                type="button"
+                disabled={busy}
+                className={button}
                 onClick={() => act({ action: 'duplicate' })}
               >
                 Duplicate
               </button>
             )}
           </div>
+
+          {editing && canManageTask ? (
+            <div className="space-y-2 rounded-lg border border-line bg-bone p-3">
+              <label className="block text-[12px] text-graphite">
+                Title
+                <input
+                  value={editTitle}
+                  onChange={(event) => setEditTitle(event.target.value)}
+                  className="mt-1 h-8 w-full rounded-md border border-line bg-bone-raised px-2 text-[13px] text-ink"
+                />
+              </label>
+              <label className="block text-[12px] text-graphite">
+                What needs to be done
+                <textarea
+                  value={editNote}
+                  onChange={(event) => setEditNote(event.target.value)}
+                  rows={3}
+                  className="mt-1 w-full resize-y rounded-md border border-line bg-bone-raised px-2 py-1.5 text-[13px] text-ink"
+                />
+              </label>
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="text-[12px] text-graphite">
+                  Priority
+                  <select
+                    value={editPriority}
+                    onChange={(event) => setEditPriority(event.target.value as UnifiedTaskPriority)}
+                    className="ml-1 h-8 rounded-md border border-line bg-bone-raised px-2 text-[13px] text-ink"
+                  >
+                    {Object.entries(PRIORITY_LABEL).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  disabled={busy || !editTitle.trim()}
+                  className={cn(button, 'bg-solid text-on-solid hover:bg-solid/90')}
+                  onClick={() =>
+                    act({
+                      action: 'edit',
+                      title: editTitle.trim(),
+                      description: editNote.trim() || null,
+                      priority: editPriority,
+                    })
+                  }
+                >
+                  Save changes
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className={button}
+                  onClick={() => {
+                    setEditTitle(task.title)
+                    setEditNote(task.note ?? '')
+                    setEditPriority(task.priority)
+                    setEditing(false)
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           {task.quantityTarget != null && (isAssignee || canManageTask) && (
             <div className="flex flex-wrap items-end gap-2">
