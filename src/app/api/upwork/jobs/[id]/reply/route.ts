@@ -4,6 +4,7 @@ import { getAuthContext } from '@/lib/auth/organization'
 import { getKnowledgeVersionBlock } from '@/lib/knowledge/service'
 import { resolveScreeningQuestions } from '@/lib/upwork/screening-state'
 import { createScoutStore } from '@/lib/store'
+import { getConversation, conversationContext } from '@/lib/upwork-os/service'
 import { generate } from '@/lib/ai/runtime'
 import { simpleHash } from '@/lib/ai/cache'
 import { injectStyleCard } from '@/lib/style/inject'
@@ -189,6 +190,8 @@ export async function POST(
     '',
     formatConversationBlock(generationContext),
     '',
+    await conversationMemoryBlock(store, id),
+    '',
     body.proposalContext ? `### YOUR ORIGINAL PROPOSAL:\n${body.proposalContext.slice(0, 1200)}` : '',
   ].filter(Boolean).join('\n\n')
 
@@ -296,4 +299,20 @@ export async function POST(
 
 function extractQuestions(text: string): string[] {
   return (text.match(/[^?\n]+\?/g) ?? []).map((q) => q.trim()).filter((q) => q.length >= 6).slice(0, 3)
+}
+
+/** Approved conversation memory for the reply path; empty when none is stored. */
+async function conversationMemoryBlock(
+  store: Awaited<ReturnType<typeof createScoutStore>>,
+  jobId: string,
+): Promise<string> {
+  const memory = conversationContext(await getConversation(store, jobId).catch(() => null))
+  if (!memory) return ''
+  return [
+    '## CLIENT CONVERSATION MEMORY (authoritative — do not contradict it)',
+    `Relationship state: ${memory.relationshipState}`,
+    memory.agreedRequirements.length ? `Agreed requirements: ${memory.agreedRequirements.join('; ')}` : null,
+    memory.unresolvedQuestions.length ? `Still unresolved: ${memory.unresolvedQuestions.join('; ')}` : null,
+    memory.promises.length ? `Promises already made: ${memory.promises.join('; ')} — never promise these again.` : null,
+  ].filter(Boolean).join('\n')
 }

@@ -1,4 +1,5 @@
 import type { DbClient } from '@/lib/db/types'
+import { fetchPreflightError } from '@/lib/research/safe-fetch'
 
 /**
  * Bounded employer-source verification.
@@ -72,6 +73,8 @@ function appendEvidence(existing: unknown, entry: Record<string, unknown>): unkn
 }
 
 async function checkUrl(url: string, timeoutMs: number, fetchFn: typeof fetch): Promise<{ status: number | null; finalUrl: string }> {
+  const preflightError = await fetchPreflightError(url)
+  if (preflightError) return { status: null, finalUrl: url }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {

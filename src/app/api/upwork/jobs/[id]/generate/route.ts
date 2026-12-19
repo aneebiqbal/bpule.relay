@@ -25,6 +25,7 @@ import { getAuthContext } from '@/lib/auth/organization'
 import { getKnowledgeVersionBlock } from '@/lib/knowledge/service'
 import type { Profile } from '@/lib/domain/types'
 import { resolveScreeningQuestions } from '@/lib/upwork/screening-state'
+import { getConversation, conversationContext } from '@/lib/upwork-os/service'
 import {
   buildSalesGenerationContext,
   formatEvidenceBlock,
@@ -261,6 +262,21 @@ export async function POST(
   const evidenceBlock = formatEvidenceBlock(generationContext)
   const targetBlock = formatTargetBlock(generationContext)
 
+  // Approved conversation memory: requirements, unanswered questions and
+  // promises already made. The writer must not repeat a question the client has
+  // answered or contradict an earlier commitment.
+  const conversationRow = await getConversation(store, id).catch(() => null)
+  const memory = conversationContext(conversationRow)
+  const memoryBlock = memory
+    ? [
+        '\n## CLIENT CONVERSATION MEMORY (authoritative — do not contradict it)',
+        `Relationship state: ${memory.relationshipState}`,
+        memory.agreedRequirements.length ? `Agreed requirements: ${memory.agreedRequirements.join('; ')}` : null,
+        memory.unresolvedQuestions.length ? `Still unresolved: ${memory.unresolvedQuestions.join('; ')}` : null,
+        memory.promises.length ? `Promises already made: ${memory.promises.join('; ')} — never promise these again.` : null,
+      ].filter(Boolean).join('\n')
+    : ''
+
   // Length follows the job, not a fixed band: a two-line bug fix and a complex
   // architecture role should not read the same length.
   const complexity = [
@@ -420,6 +436,8 @@ export async function POST(
     `Write a world-class Upwork proposal for this job. Make it impossible to ignore.`,
     '',
     targetBlock,
+    '',
+    memoryBlock,
     '',
     skillMatchBlock,
     screeningBlock,

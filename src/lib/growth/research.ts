@@ -18,6 +18,7 @@
 import { generate, type ShapeSchema } from "@/lib/ai/runtime";
 import type { GrowthProduct } from "./products";
 import { sanitizeOpportunity, type OpportunityInput } from "./opportunities";
+import { fetchPublic } from "@/lib/research/safe-fetch";
 
 export interface ResearchSource {
   url: string;
@@ -53,28 +54,10 @@ function stripHtml(html: string): string {
 
 /** Fetch a public page and return a short text excerpt. Never throws. */
 async function fetchSource(url: string, label: string): Promise<ResearchSource> {
-  try {
-    const response = await fetch(url, {
-      signal: AbortSignal.timeout(8_000),
-      headers: {
-        "user-agent":
-          "Mozilla/5.0 (compatible; RelayGrowthResearch/1.0; +https://relay.bpulse.dev)",
-        accept: "text/html,application/xhtml+xml",
-      },
-      redirect: "follow",
-    });
-    if (!response.ok) {
-      return { url, label, ok: false, excerpt: "", error: `HTTP ${response.status}` };
-    }
-    const body = await response.text();
-    if (body.length > 400_000) {
-      return { url, label, ok: false, excerpt: "", error: "page too large" };
-    }
-    const text = stripHtml(body).slice(0, MAX_CHARS);
-    return { url, label, ok: Boolean(text), excerpt: text, error: text ? undefined : "no readable text" };
-  } catch (error) {
-    return { url, label, ok: false, excerpt: "", error: error instanceof Error ? error.message : "fetch failed" };
-  }
+  const result = await fetchPublic(url)
+  if (!result.ok) return { url, label, ok: false, excerpt: "", error: result.error }
+  const text = stripHtml(result.text).slice(0, MAX_CHARS)
+  return { url, label, ok: Boolean(text), excerpt: text, error: text ? undefined : "no readable text" }
 }
 
 /** Product site first, then competitor sites that record a public URL. */
