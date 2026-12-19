@@ -98,8 +98,14 @@
 
 ## 4. Release status
 
-Committed locally on `main`; **not pushed**, because pushing auto-deploys after
-CI. Owner release authorization remains the blocker for V22.1.
+**Owner approved production release.** Pushed to `main`; CI green; the
+authorized Deploy Relay workflow released the exact certified SHA.
 
-**Code SHA:** `f27557a7` (`feat(relay): V22.1 admin operating experience`), two
-commits above checkpoint `bce74e7c`. Not pushed.
+- Release tip: **`2adffc708753c9e2929ed13010e9629d3f2164fa`** (includes code
+  `f27557a7`, delivery record `68640a96`).
+- CI run: success for `2adffc7` (push event).
+- Deploy run: **success**, `actions/runs/50507426924` (release gate required
+  lint-typecheck-build, test, release-gate).
+- Production verified: `https://relay.bpulse.dev/api/version.sha` returns
+  `2adffc708753c9e2929ed13010e9629d3f2164fa`; `/api/version` reports
+  `env=production`.

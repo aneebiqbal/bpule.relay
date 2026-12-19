@@ -98,3 +98,22 @@ Carried into V22.3 unless scheduled earlier:
 4. Individual performance drill-downs lack per-identity/channel record links.
 5. Employment-history extraction completeness not re-audited against source.
 6. Full task lifecycle browser journey (create→…→delete) not executed end to end.
+
+## 5. V22.1 production release — 2026-12-19
+
+Owner approved release. Pushed to `main`; CI and the authorized Deploy Relay
+workflow both succeeded for the exact SHA, and production was verified against it.
+
+| Item | Value |
+|---|---|
+| Release tip / production SHA | `2adffc708753c9e2929ed13010e9629d3f2164fa` (`2adffc7`) |
+| Code commit | `f27557a7` — feat(relay): V22.1 admin operating experience |
+| Delivery record | `68640a96` |
+| CI run (push) | success for `2adffc7` |
+| Deploy run | **success** — `actions/runs/50507426924` |
+| Production check | `/api/version.sha` → `2adffc708753c9e2929ed13010e9629d3f2164fa`, `env=production` |
+| Unit suite at release | 8,360 passed / 0 failed |
+| Live PostgreSQL suite | 260 passed / 0 failed |
+| Browser acceptance | `scripts/qa/v221b-verify.mjs` PASS; mobile 0px overflow |
+
+The blockers in §4 remain open and are carried into this ledger unchanged.
