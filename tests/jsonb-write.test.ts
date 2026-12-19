@@ -33,4 +33,11 @@ describe('JSONB_WRITE_SERIALIZATION', () => {
     expect(writeValue('profile_import_batches', 'detected_people', 3)).toBe(3)
     expect(writeValue('content_profiles', 'technologies', ['SaaS'])).toBe('["SaaS"]')
   })
+
+  it('stringifies the competitor research jsonb arrays', () => {
+    // Regression: capturing a competitor 500'd with "invalid input syntax for
+    // type json" until these columns were registered.
+    expect(writeValue('upwork_os_competitor_research', 'services', ['CRO', 'paid ads'])).toBe('["CRO","paid ads"]')
+    expect(writeValue('upwork_os_competitor_research', 'public_pricing', ['$5k/mo'])).toBe('["$5k/mo"]')
+  })
 })

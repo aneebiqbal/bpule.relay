@@ -146,6 +146,8 @@ const JSONB_COLUMNS = new Set([
   'upwork_os_conversations.agreed_requirements', 'upwork_os_conversations.unresolved_questions',
   'upwork_os_conversations.promises',
   'upwork_os_outcomes.milestones',
+  // V21.1 competitor research (20261263000000_upwork_competitor_research.sql).
+  'upwork_os_competitor_research.services', 'upwork_os_competitor_research.public_pricing',
   // Learning & release pass (mission/upwork-revenue-os).
   'upwork_os_learning_recommendations.evidence',
   // V20.5 versioned professional AI context.
