@@ -100,3 +100,6 @@
 
 Committed locally on `main`; **not pushed**, because pushing auto-deploys after
 CI. Owner release authorization remains the blocker for V22.1.
+
+**Code SHA:** `f27557a7` (`feat(relay): V22.1 admin operating experience`), two
+commits above checkpoint `bce74e7c`. Not pushed.
