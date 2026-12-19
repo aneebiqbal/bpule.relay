@@ -74,9 +74,17 @@ export async function POST(request: Request) {
     landingPath: typeof body.landingPath === "string" ? body.landingPath : null,
     utm: body.utm && typeof body.utm === "object" ? (body.utm as Record<string, unknown>) : null,
     isTest: body.isTest === true,
+    productKey: typeof body.product === "string" ? body.product : null,
     headers: request.headers,
     occurredAt: typeof body.occurredAt === "string" ? body.occurredAt : undefined,
   });
+
+  if (result.notConfigured) {
+    return NextResponse.json(
+      { ok: false, error: "growth_hash_secret_missing" },
+      { status: 503 },
+    );
+  }
 
   return NextResponse.json(
     { ok: result.inserted, excluded: result.excludedReason ?? undefined },

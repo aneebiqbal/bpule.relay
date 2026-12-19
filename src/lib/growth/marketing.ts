@@ -37,6 +37,7 @@ const COLUMNS: Record<MarketingTable, string[]> = {
     "end_date",
     "baseline_value",
     "result_value",
+    "learning",
     "evidence_url",
     "notes",
   ],
@@ -91,12 +92,15 @@ export function sanitizeMarketingRow(
 export async function listMarketingRows(
   client: DbClient,
   table: MarketingTable,
+  productKey?: string,
 ): Promise<Record<string, unknown>[]> {
-  const { data, error } = await client
+  const builder = client
     .from(table)
     .select("*")
     .eq("organization_id", GROWTH_ORGANIZATION_ID)
     .order("created_at", { ascending: false });
+  if (productKey) builder.eq("product_key", productKey);
+  const { data, error } = await builder;
   if (error) {
     console.error(`[marketing] ${table} read failed:`, error.message);
     return [];
@@ -104,11 +108,12 @@ export async function listMarketingRows(
   return (data ?? []) as Record<string, unknown>[];
 }
 
-export async function listAllMarketingRows(client: DbClient): Promise<
-  Record<MarketingTable, Record<string, unknown>[]>
-> {
+export async function listAllMarketingRows(
+  client: DbClient,
+  productKey?: string,
+): Promise<Record<MarketingTable, Record<string, unknown>[]>> {
   const entries = await Promise.all(
-    MARKETING_TABLES.map(async (table) => [table, await listMarketingRows(client, table)] as const),
+    MARKETING_TABLES.map(async (table) => [table, await listMarketingRows(client, table, productKey)] as const),
   );
   return Object.fromEntries(entries) as Record<MarketingTable, Record<string, unknown>[]>;
 }
@@ -120,6 +125,7 @@ export async function upsertMarketingRow(
   repId: string,
   id: string | null,
   input: Record<string, unknown>,
+  productKey = "relay",
 ): Promise<boolean> {
   const row = sanitizeMarketingRow(table, input);
   const required = table === "marketing_keywords" ? "keyword" : "title";
@@ -134,7 +140,8 @@ export async function upsertMarketingRow(
       .from(table)
       .update({ ...row, updated_at: new Date().toISOString() })
       .eq("id", id)
-      .eq("organization_id", GROWTH_ORGANIZATION_ID);
+      .eq("organization_id", GROWTH_ORGANIZATION_ID)
+      .eq("product_key", productKey);
     if (error) {
       console.error(`[marketing] ${table} update failed:`, error.message);
       return false;
@@ -145,6 +152,7 @@ export async function upsertMarketingRow(
   const { error } = await client.from(table).insert({
     ...row,
     organization_id: GROWTH_ORGANIZATION_ID,
+    product_key: productKey,
     ...(table === "marketing_experiments" ? { created_by: repId } : {}),
   });
   if (error) {
@@ -158,12 +166,14 @@ export async function deleteMarketingRow(
   client: DbClient,
   table: MarketingTable,
   id: string,
+  productKey = "relay",
 ): Promise<boolean> {
   const { error } = await client
     .from(table)
     .delete()
     .eq("id", id)
-    .eq("organization_id", GROWTH_ORGANIZATION_ID);
+    .eq("organization_id", GROWTH_ORGANIZATION_ID)
+    .eq("product_key", productKey);
   if (error) {
     console.error(`[marketing] ${table} delete failed:`, error.message);
     return false;

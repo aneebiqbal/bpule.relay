@@ -1,68 +1,113 @@
-# Relay Growth Operating Guide
+# Growth Workspace Operating Guide
 
 For Madiha (Digital Growth Specialist). Everything here is doable from the UI.
-Engineering is only needed for the one-time setup in section 8.
+Engineering is only needed for the one-time setup in section 9.
 
 ---
 
 ## 1. Where to work
 
-| Surface | URL | Access |
+All surfaces live under the **Growth** domain in the sidebar. Access needs the
+`ACCESS_RELAY_GROWTH` capability — an Admin/Owner has it, and a Member can be
+granted it (Madiha is a Member, not an Admin).
+
+| Surface | URL | What it is |
 |---|---|---|
-| Growth Dashboard | `https://relay.bpulse.dev/admin/growth-dashboard` | Admin / Owner |
-| SEO Metadata | `https://relay.bpulse.dev/admin/seo` | Admin / Owner |
-| Integrations | `https://relay.bpulse.dev/admin/integrations` | Admin / Owner |
-| Docs (public) | `https://relay.bpulse.dev/docs` | Anyone |
+| Growth Home | `https://relay.bpulse.dev/admin/growth` | Today's plan, opportunities, products, daily report |
+| Analytics | `https://relay.bpulse.dev/admin/growth-dashboard` | Funnel, sources, campaigns, retention, product comparison |
+| Marketing Ops | `https://relay.bpulse.dev/admin/marketing` | Keywords, experiments, AI visibility, calendar, UTM |
+| SEO Metadata | `https://relay.bpulse.dev/admin/seo` | Titles, descriptions, canonical, social previews |
+| Integrations | `https://relay.bpulse.dev/admin/integrations` | Connection checks and setup guidance |
 
-All three admin surfaces are under **Admin → Intelligence** in the sidebar.
+Every surface has a **product switcher** (Breakthrough Pulse, Relay, Clipdesk,
+Mythos Archive, TreeWallet). Each product has its own website, positioning,
+audience, competitors, goals, channels, opportunities and queue.
 
 ---
 
-## 2. Reading the Growth Dashboard
+## 2. The daily workflow
 
-The dashboard counts **first-party** events. Nothing is purchased, scraped or
-estimated. If a number is zero, it means no real traffic was recorded.
+1. Open **Growth Home**. The **Today** tab is your prioritized queue, built from
+   approved opportunities, planned experiments and due content.
+2. Open an action, do the work, then record **completion evidence** (a URL or a
+   measurement) and mark it done. Done is only allowed with evidence.
+3. New work arrives from **Run AI research** (Opportunities tab). Research is a
+   draft: every finding cites a public source and carries an effort, priority
+   and execution steps. **You approve or dismiss it** — nothing executes itself.
+4. Approved opportunities enter the queue automatically.
+5. The **Report** tab shows the daily outcome: visitors, signups, activations,
+   page views, opportunity counts, experiment status, visitor return and funnel.
+   The nightly cron writes the same report for every product.
 
-| Metric | Meaning |
+---
+
+## 3. Running AI research
+
+**Growth Home → Run AI research** (or Opportunities tab). For the selected
+product it:
+
+- reads the product's own public site and the public sites of its recorded
+  competitors (up to six pages, bounded excerpts);
+- asks the model for keyword, competitor, content-gap, SEO, GEO, AEO and ASO
+  opportunities;
+- stores each finding as `new`, with its sources, expected impact, effort,
+  priority, confidence and execution steps.
+
+The model is forbidden from inventing rankings, traffic or citations. If a
+source could not be read, the result says so. A thin-evidence finding is marked
+`confidence: low` rather than presented as fact.
+
+Add a competitor's URL in **Growth Home → Products** to give the research real
+pages to read. A bare name is used as context only.
+
+---
+
+## 4. Marketing Ops workflow
+
+Marketing Ops is the execution side. The experiment lifecycle is:
+
+| Status | Meaning |
 |---|---|
-| Visitors | Distinct hashed visitors (cookie-less, DNT respected) |
-| Sessions | Distinct browsing sessions |
-| Signups | Completed account creation |
-| Activations | First real work: onboarding complete, first lead saved, or first outreach generated |
-| Revenue events | Subscription started / renewed |
-| Page views | Client-side page navigations |
+| `draft` | Started, not ready for review |
+| `awaiting_approval` | Prepared (often by AI) and waiting for a human |
+| `planned` | Approved; ready to run |
+| `running` | Live, collecting a result |
+| `won` / `lost` / `abandoned` | Measured outcome |
 
-**Traffic sources** groups by `source / medium`. **(direct) / (none)** is
-traffic with no UTM and no external referrer.
-
-**Campaign performance** groups by `utm_campaign`. A campaign row only appears
-once a link carrying `utm_campaign` has been visited.
-
-**Week-1 retention** cohorts visitors by the week they first appeared and counts
-how many returned within 7 days.
-
-### Ranges and comparisons
-
-- **7 / 30 / 90 days** changes the window.
-- **vs previous** compares against the immediately preceding period of the same
-  length.
-- **vs baseline** compares against the most recent stored weekly snapshot before
-  the window. Baselines are written nightly by the `growth-snapshot` cron. If no
-  baseline exists yet, the dashboard says so.
-
-### Exports
-
-- **Export CSV** — one file with `daily`, `source`, `campaign` and `retention`
-  sections. Import it into Sheets or a portfolio appendix.
-- **Portfolio report** — a Markdown summary with the headline numbers, source
-  and campaign tables, retention cohorts, and the comparison deltas. Paste it
-  into a doc or send it as-is.
+- **Prepare with AI** drafts one experiment from the product profile. It lands in
+  `awaiting_approval`; review it, edit if needed, then **Approve**.
+- Record a **baseline** before it runs, then the **result** and a **learning**
+  afterwards. The learning field is what the next experiment inherits.
+- Keywords, AI-visibility observations and the calendar work the same way:
+  human records, honest empty states, no invented citations.
 
 ---
 
-## 3. Campaign links (UTM)
+## 5. Reading the Analytics dashboard
 
-Use this shape:
+First-party events only. Nothing is purchased, scraped or estimated. A zero
+means no included traffic was recorded — the **Data freshness** panel separates
+a real zero from a collector that has not received anything.
+
+- **Acquisition funnel** — visitors → signups → activations → revenue, with the
+  step rates. A signup or revenue event is counted only when it is tied to a
+  real account; unverified events are refused and surfaced in the **Conversion
+  verification** panel.
+- **Daily trend** — visitors and signups per day.
+- **Traffic sources** / **Campaign performance** — by `source / medium` and
+  `utm_campaign`.
+- **Visitor return (7 days)** — cohorts by a visitor's real first appearance,
+  counting a later distinct day within 7 days. Cohorts without a full window are
+  marked **immature**. This is site return, not product-user retention.
+- **Product comparison** — every product on the same range and rules. Products
+  with no collected events say **No data yet**.
+
+Ranges: 7 / 30 / 90 days, compared with the previous period or a stored weekly
+baseline. Exports: CSV and a Markdown portfolio report.
+
+---
+
+## 6. Campaign links (UTM)
 
 ```
 https://relay.bpulse.dev/pricing?utm_source=linkedin&utm_medium=social&utm_campaign=launch-2026
@@ -76,121 +121,63 @@ https://relay.bpulse.dev/pricing?utm_source=linkedin&utm_medium=social&utm_campa
 | `utm_content` | A/B variant or asset | `variant-b`, `hero-video` |
 | `utm_term` | Paid keyword | `sales+outreach` |
 
-Attribution is **first-touch**: the first UTM a visitor arrives with is stored
-and credited to their signup, even if they return through another channel.
+Attribution is **first-touch**. The UTM builder is in Marketing Ops.
 
 ---
 
-## 4. Managing SEO metadata
+## 7. SEO metadata
 
-Open **Admin → SEO Metadata**. You see every public page (home, pricing, all
-docs, and the legal pages).
-
-- **Edit** a page to change its title, description, canonical path, Open Graph
-  title/description/image, and whether search engines may index it.
-- **Save**. The change applies on the next page render (within about five
-  minutes). No deploy, no engineer.
-- **Customized** means the page uses your override. **Default** means it uses
-  the built-in value.
-
-Guidelines:
-
-- Title: 50-60 characters. Put the primary keyword near the front.
-- Description: 140-160 characters. One clear promise, no filler.
-- Canonical: leave empty unless the page is a duplicate of another URL.
-- OG image: leave empty to use the shared Relay OG image, or set
-  `/og?title=...&subtitle=...` for a page-specific card.
-- Index toggle: turn off only for a page that should not rank.
-
-The page list is also the sitemap. `robots.txt` and `sitemap.xml` are generated
-from the same registry, so a page cannot be in the sitemap while being
-disallowed.
+Open **SEO Metadata**, pick a page, edit title / description / canonical / Open
+Graph / index toggle, save. The change applies on the next render; no deploy.
+The page list is the same registry that generates `sitemap.xml` and `robots.txt`.
 
 ---
 
-## 5. What is excluded automatically
+## 8. What is excluded automatically
 
-Every report excludes:
+- **Bots** — known crawlers and headless clients.
+- **Internal traffic** — `RELAY_INTERNAL_IPS` and
+  `RELAY_ANALYTICS_EXCLUDE_HOSTNAMES`. Product usage by the internal
+  organization is excluded through the test flag.
+- **Test accounts** — `RELAY_GROWTH_TEST_EMAIL_DOMAINS` (default `bpulse.dev`).
 
-- **Bots** — known crawlers and headless clients (Googlebot, curl, Playwright,
-  monitoring probes, empty user agents).
-- **Internal traffic** — hostnames listed in `RELAY_ANALYTICS_EXCLUDE_HOSTNAMES`
-  (staging hosts) and IP ranges in `RELAY_INTERNAL_IPS`.
-- **Test accounts** — email domains in `RELAY_GROWTH_TEST_EMAIL_DOMAINS`
-  (default `bpulse.dev`) and sessions flagged as tests.
-
-Excluded hits are dropped before storage, so they can never inflate a number.
-Do **not** exclude `relay.bpulse.dev` — that is your real audience.
+The Growth Home shows a warning panel if internal exclusions are not configured,
+so a zero is never silently blamed on the audience.
 
 ---
 
-## 6. Verified analytics events
+## 9. One-time setup (engineering / owner)
 
-The following events are emitted by the product today. Each flows into the
-Growth Dashboard.
-
-**Acquisition:** `landing_viewed`, `pricing_viewed`, `start_free_clicked`
-**Conversion:** `signup_started`, `signup_completed`, `login_completed`
-**Activation:** `activation_started`, `activation_completed`, `first_lead_saved`,
-`first_outreach_generated`
-**Retention / usage:** `page_view`, `home_opened`, `prospect_analysis_completed`,
-`lead_saved`, `outreach_generated`, `content_published`
-**Revenue:** `subscription_started`, `subscription_renewed`,
-`subscription_cancelled`
-
-Product telemetry that already exists (PostHog) is mirrored into the growth sink
-at `src/lib/analytics/track.ts`, so a new `track(...)` call site is captured
-automatically.
-
-**Privacy:** events carry enums, counts and hashed visitor ids. No message
-bodies, drafts, email addresses, passwords or tokens are ever sent.
-
----
-
-## 7. Interpreting honestly
-
-- No rankings, reviews, backlinks or AI citations are tracked or implied.
-- A source with traffic but zero signups is a targeting or landing-page problem,
-  not a tracking problem.
-- Retention is only meaningful once a cohort has had 7 days to return.
-- If an integration is "Not configured", its numbers simply do not exist yet.
-
----
-
-## 8. One-time setup (engineering / owner)
-
-These are environment variables. Set them in `.env.production` and redeploy
-through the approved workflow.
+Set in the production environment and redeploy through the approved workflow.
 
 | Variable | Purpose |
 |---|---|
-| `RELAY_GROWTH_HASH_SECRET` | Salt for visitor hashes. Set once, never rotate. |
-| `RELAY_ANALYTICS_EXCLUDE_HOSTNAMES` | Staging/internal hostnames to exclude. |
+| `RELAY_GROWTH_HASH_SECRET` | Salt for visitor hashes. **Required in production** — ingestion fails closed without it. Set once, never rotate. |
 | `RELAY_INTERNAL_IPS` | Internal IPv4 ranges (CIDR) to exclude. |
+| `RELAY_ANALYTICS_EXCLUDE_HOSTNAMES` | Staging/internal hostnames to exclude. |
 | `RELAY_GROWTH_TEST_EMAIL_DOMAINS` | Test account domains. |
 | `NEXT_PUBLIC_GA4_MEASUREMENT_ID` | GA4 web stream id. |
 | `NEXT_PUBLIC_GTM_CONTAINER_ID` | Google Tag Manager container id. |
 | `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` | Search Console meta token. |
 | `NEXT_PUBLIC_BING_SITE_VERIFICATION` | Bing Webmaster meta token. |
-| `NEXT_POSTHOG_KEY` / `NEXT_POSTHOG_HOST` | Product analytics (already present). |
+| `NEXT_POSTHOG_KEY` / `NEXT_POSTHOG_HOST` | Product analytics. |
 
-Database: migration `20261260000000_growth_analytics_foundation.sql` creates
-`growth_events`, `growth_snapshots` and `seo_page_metadata`. It is applied by
-`scripts/apply-migrations.mjs` during a normal deploy.
+Database: migration `20261266000000_growth_v2_workspace.sql` adds the product
+registry, opportunities, queue and daily reports, and a `product_key` axis on
+the growth tables. `scripts/apply-migrations.mjs` applies it during a normal
+deploy.
 
-Cron: `deploy/growth-snapshot.timer` writes the daily and weekly baseline
-snapshots. Install it with `sudo bash deploy/install-job-discovery.sh`.
-
-Search Console: verify the domain, then submit `/sitemap.xml`. Bing can import
-from Search Console.
+Cron: `deploy/growth-snapshot.timer` writes the daily and weekly snapshots, the
+per-product queue and the daily report for every product. Install it with
+`sudo bash deploy/install-job-discovery.sh`.
 
 ---
 
-## 9. Quick checklist
+## 10. Interpreting honestly
 
-1. Open the Growth Dashboard. Confirm real traffic appears after a campaign.
-2. Build campaign links with UTM. Check **Campaign performance** the next day.
-3. Edit page titles/descriptions in **SEO Metadata**; verify in the rendered HTML.
-4. Export the CSV and the portfolio report for the weekly review.
-5. Set a baseline snapshot, then compare the next week against it.
-6. If a new integration is needed, set its env var and redeploy.
+- No rankings, reviews, backlinks or AI citations are tracked or implied.
+- A source with traffic but zero signups is a targeting or landing-page problem.
+- Visitor return is only meaningful for a cohort with a full 7-day window.
+- "Not configured" means the numbers do not exist yet, not zero.
+- AI research is a brief for a human. The human approves, executes and records
+  the evidence.

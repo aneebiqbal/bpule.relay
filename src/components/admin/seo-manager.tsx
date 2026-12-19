@@ -36,7 +36,7 @@ function emptyForm(page: SeoPage): FormState {
   };
 }
 
-export function SeoManager({ pages }: { pages: SeoPage[] }) {
+export function SeoManager({ pages, productKey = "relay" }: { pages: SeoPage[]; productKey?: string }) {
   const [filter, setFilter] = useState("");
   const [group, setGroup] = useState<string>("all");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -77,7 +77,7 @@ export function SeoManager({ pages }: { pages: SeoPage[] }) {
       const response = await fetch("/api/admin/seo", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pagePath: page.path, ...form }),
+        body: JSON.stringify({ pagePath: page.path, product: productKey, ...form }),
       });
       const json = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string };
       if (response.ok && json.ok) {

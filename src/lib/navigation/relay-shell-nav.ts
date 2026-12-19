@@ -216,11 +216,12 @@ export const NAV_DOMAINS: RelayPrimaryDomain[] = [
     // capability, so a marketing specialist never needs admin rights.
     id: 'growth',
     label: 'Growth',
-    href: '/admin/growth-dashboard',
+    href: '/admin/growth',
     icon: ChartLine,
     visible: (role) => role.canGrowth,
     secondary: [
-      { id: 'growth-dashboard', label: 'Growth Dashboard', href: '/admin/growth-dashboard', group: 'Analytics' },
+      { id: 'growth-home', label: 'Growth Home', href: '/admin/growth', group: 'Analytics' },
+      { id: 'growth-dashboard', label: 'Analytics', href: '/admin/growth-dashboard', group: 'Analytics' },
       { id: 'growth-marketing', label: 'Marketing Ops', href: '/admin/marketing', group: 'Analytics' },
       { id: 'seo', label: 'SEO Metadata', href: '/admin/seo', group: 'Analytics' },
       { id: 'integrations', label: 'Integrations', href: '/admin/integrations', group: 'Analytics' },
@@ -283,6 +284,7 @@ export function domainForPathname(pathname: string): RelayNavDomain | null {
     return 'sales'
   }
   if (
+    pathname === '/admin/growth' ||
     pathname === '/admin/growth-dashboard' ||
     pathname === '/admin/marketing' ||
     pathname === '/admin/seo' ||

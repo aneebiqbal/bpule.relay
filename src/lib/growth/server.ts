@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { createServiceSupabase } from "@/lib/supabase/service";
 import type { DbClient } from "@/lib/db/types";
 import { GROWTH_ORGANIZATION_ID } from "./org";
-import { toGrowthEventName } from "./events";
+import { CONVERSION_EVENTS, REVENUE_EVENTS, toGrowthEventName } from "./events";
 import {
   deviceClassFromUserAgent,
   exclusionConfigFromEnv,
@@ -21,13 +21,45 @@ import {
 } from "./filter";
 import type { GrowthEventRow } from "./metrics";
 
-/** Stable salt for visitor hashes. Set once in production and never rotate. */
-export function growthHashSecret(env: NodeJS.ProcessEnv = process.env): string {
-  return env.RELAY_GROWTH_HASH_SECRET ?? "relay-growth-dev-salt";
+/**
+ * Stable salt for visitor hashes. Set once in production and never rotate.
+ *
+ * Production fails closed: without `RELAY_GROWTH_HASH_SECRET` there is no salt,
+ * so ingestion refuses rather than silently using a public dev value. Local
+ * development keeps the dev salt so the app runs without extra setup.
+ */
+export function growthHashSecret(env: NodeJS.ProcessEnv = process.env): string | null {
+  const configured = env.RELAY_GROWTH_HASH_SECRET?.trim();
+  if (configured) return configured;
+  if (env.NODE_ENV !== "production") return "relay-growth-dev-salt";
+  return null;
 }
 
-export function hashIdentity(raw: string, secret = growthHashSecret()): string {
-  return createHash("sha256").update(`${secret}:${raw}`).digest("hex").slice(0, 32);
+export function hashIdentity(raw: string, secret?: string): string {
+  // Ingestion resolves the secret first and refuses when production has none;
+  // this fallback only exists so the pure helper stays usable in isolation.
+  const salt = secret ?? growthHashSecret() ?? "relay-growth-dev-salt";
+  return createHash("sha256").update(`${salt}:${raw}`).digest("hex").slice(0, 32);
+}
+
+export interface GrowthConfigStatus {
+  /** configured = real secret; development = local dev salt; missing = production without one. */
+  hashSecret: "configured" | "development" | "missing";
+  internalIps: boolean;
+  internalHostnames: boolean;
+  testEmailDomains: string[];
+}
+
+/** Surface whether the ingestion guards are actually armed in this environment. */
+export function growthConfigStatus(env: NodeJS.ProcessEnv = process.env): GrowthConfigStatus {
+  const secret = growthHashSecret(env);
+  const config = exclusionConfigFromEnv(env);
+  return {
+    hashSecret: secret === null ? "missing" : secret === "relay-growth-dev-salt" ? "development" : "configured",
+    internalIps: config.internalIps.length > 0,
+    internalHostnames: config.internalHostnames.length > 0,
+    testEmailDomains: config.testEmailDomains,
+  };
 }
 
 /** Client IP from the proxy headers the deployment already terminates. */
@@ -55,12 +87,16 @@ export interface IngestInput {
   utm?: Record<string, unknown> | null;
   headers?: Headers;
   occurredAt?: string;
+  /** Which product this event belongs to. Defaults to Relay. */
+  productKey?: string | null;
 }
 
 export interface IngestResult {
   inserted: boolean;
   excludedReason: ExclusionReason | null;
   event: string;
+  /** True when production has no hashing secret and the event was refused. */
+  notConfigured?: boolean;
 }
 
 const MAX_PROPERTIES = 500;
@@ -85,6 +121,13 @@ function sanitizeProperties(
 /** Validate and persist one growth event. Never throws for bad input. */
 export async function ingestGrowthEvent(input: IngestInput): Promise<IngestResult> {
   const eventName = toGrowthEventName(input.event);
+  const secret = growthHashSecret();
+  if (!secret) {
+    // Fail closed: a production deploy without the secret must not hash with a
+    // public fallback. The route reports the configuration error.
+    return { inserted: false, excludedReason: null, event: eventName, notConfigured: true };
+  }
+
   const config = exclusionConfigFromEnv();
   const headers = input.headers;
   const exclusion = resolveExclusion({
@@ -99,12 +142,26 @@ export async function ingestGrowthEvent(input: IngestInput): Promise<IngestResul
   });
 
   const visitorRaw = input.visitorId ?? input.sessionId ?? "anonymous";
-  const visitorHash = hashIdentity(visitorRaw);
-  const sessionHash = input.sessionId ? hashIdentity(`session:${input.sessionId}`) : null;
+  const visitorHash = hashIdentity(visitorRaw, secret);
+  const sessionHash = input.sessionId ? hashIdentity(`session:${input.sessionId}`, secret) : null;
   const utm = normalizeUtm(input.utm ?? input.properties);
+
+  // A conversion or revenue event is only counted when it is tied to a real
+  // account. Anonymous clients can post any event name; the funnel must not.
+  const repId =
+    input.repId ??
+    (typeof input.properties?.user_id === "string" && input.properties.user_id.trim()
+      ? input.properties.user_id.trim()
+      : null);
+  const requiresVerification =
+    (CONVERSION_EVENTS as readonly string[]).includes(eventName) ||
+    (REVENUE_EVENTS as readonly string[]).includes(eventName);
+  const verified = requiresVerification ? Boolean(repId) : true;
+  const productKey = input.productKey?.trim().slice(0, 80) || "relay";
 
   const row: Record<string, unknown> = {
     organization_id: GROWTH_ORGANIZATION_ID,
+    product_key: productKey,
     occurred_at: input.occurredAt ?? new Date().toISOString(),
     event_name: eventName,
     visitor_hash: visitorHash,
@@ -112,10 +169,11 @@ export async function ingestGrowthEvent(input: IngestInput): Promise<IngestResul
     page_path: input.pagePath ?? input.properties?.page_path ?? null,
     landing_path: input.landingPath ?? input.properties?.landing_path ?? null,
     device_class: deviceClassFromUserAgent(input.userAgent ?? headers?.get("user-agent") ?? null),
-    rep_id: input.repId ?? null,
+    rep_id: repId,
     metadata: sanitizeProperties(input.properties),
     excluded: exclusion !== null,
     excluded_reason: exclusion,
+    verified,
     ...utm,
     referrer_host: referrerHost(input.referrer ?? null),
   };
@@ -144,6 +202,7 @@ export interface GrowthQuery {
   from: string;
   to: string;
   organizationId?: string;
+  productKey?: string;
   limit?: number;
 }
 
@@ -156,13 +215,15 @@ export async function listGrowthEventRows(
   const builder = client
     .from("growth_events")
     .select(
-      "event_name, occurred_at, visitor_hash, session_hash, utm_source, utm_medium, utm_campaign, utm_content, utm_term, referrer_host, page_path, landing_path, device_class, metadata",
+      "event_name, occurred_at, visitor_hash, session_hash, utm_source, utm_medium, utm_campaign, utm_content, utm_term, referrer_host, page_path, landing_path, device_class, metadata, verified",
     )
     .eq("organization_id", orgId)
     .eq("excluded", false)
     .gte("occurred_at", `${query.from}T00:00:00.000Z`)
     .lte("occurred_at", `${query.to}T23:59:59.999Z`)
     .order("occurred_at", { ascending: true });
+
+  if (query.productKey) builder.eq("product_key", query.productKey);
 
   const { data, error } = await (query.limit ? builder.limit(query.limit) : builder);
   if (error) {
@@ -184,15 +245,19 @@ export interface GrowthFreshness {
  * because nothing is being collected". The dashboard surfaces this instead of
  * presenting an empty chart as a real zero.
  */
-export async function getGrowthFreshness(client: DbClient): Promise<GrowthFreshness> {
-  const { data, error } = await client
+export async function getGrowthFreshness(
+  client: DbClient,
+  productKey?: string,
+): Promise<GrowthFreshness> {
+  const builder = client
     .from("growth_events")
     .select("occurred_at, received_at")
     .eq("organization_id", GROWTH_ORGANIZATION_ID)
     .eq("excluded", false)
     .order("received_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(1);
+  if (productKey) builder.eq("product_key", productKey);
+  const { data, error } = await builder.maybeSingle();
   if (error) {
     console.error("[growth] freshness read failed:", error.message);
     return { lastEventAt: null, lastReceivedAt: null };
@@ -215,12 +280,17 @@ export interface SeoMetadataRow {
   robots_index: boolean;
 }
 
-export async function listSeoMetadata(client: DbClient): Promise<SeoMetadataRow[]> {
-  const { data, error } = await client
+export async function listSeoMetadata(
+  client: DbClient,
+  productKey?: string,
+): Promise<SeoMetadataRow[]> {
+  const builder = client
     .from("seo_page_metadata")
     .select("page_path, title, description, canonical_path, og_title, og_description, og_image, robots_index")
     .eq("organization_id", GROWTH_ORGANIZATION_ID)
     .order("page_path", { ascending: true });
+  if (productKey) builder.eq("product_key", productKey);
+  const { data, error } = await builder;
   if (error) {
     console.error("[seo] metadata read failed:", error.message);
     return [];
@@ -243,10 +313,12 @@ export async function upsertSeoMetadata(
   client: DbClient,
   repId: string,
   update: SeoMetadataUpdate,
+  productKey = "relay",
 ): Promise<boolean> {
   const { error } = await client.from("seo_page_metadata").upsert(
     {
       organization_id: GROWTH_ORGANIZATION_ID,
+      product_key: productKey,
       page_path: update.pagePath,
       title: update.title ?? null,
       description: update.description ?? null,
@@ -258,7 +330,7 @@ export async function upsertSeoMetadata(
       updated_by: repId,
       updated_at: new Date().toISOString(),
     },
-    { onConflict: "organization_id,page_path" },
+    { onConflict: "organization_id,product_key,page_path" },
   );
   if (error) {
     console.error("[seo] metadata write failed:", error.message);

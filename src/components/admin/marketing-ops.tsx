@@ -29,12 +29,13 @@ const EXPERIMENT_FIELDS: FieldDef[] = [
   { name: "title", label: "Experiment", required: true, placeholder: "Rewrite pricing H1 around outcome" },
   { name: "hypothesis", label: "Hypothesis", type: "textarea" },
   { name: "change_summary", label: "Change made", type: "textarea" },
-  { name: "status", label: "Status", type: "select", options: ["planned", "running", "won", "lost", "abandoned"] },
+  { name: "status", label: "Status", type: "select", options: ["draft", "awaiting_approval", "planned", "running", "won", "lost", "abandoned"] },
   { name: "metric", label: "Metric", placeholder: "visitor-to-signup" },
   { name: "start_date", label: "Start", type: "date" },
   { name: "end_date", label: "End", type: "date" },
   { name: "baseline_value", label: "Baseline", placeholder: "12.4%" },
   { name: "result_value", label: "Result", placeholder: "14.1%" },
+  { name: "learning", label: "Learning", type: "textarea" },
   { name: "evidence_url", label: "Evidence URL", type: "url" },
   { name: "notes", label: "Notes", type: "textarea" },
 ];
@@ -118,9 +119,13 @@ function Field({ field, value, onChange }: { field: FieldDef; value: unknown; on
 function EntitySection({
   section,
   rows,
+  productKey = "relay",
+  action,
 }: {
   section: (typeof SECTIONS)[number];
   rows: Record<string, unknown>[];
+  productKey?: string;
+  action?: React.ReactNode;
 }) {
   const router = useRouter();
   const [form, setForm] = useState<Record<string, unknown>>(blank(section.fields));
@@ -149,7 +154,7 @@ function EntitySection({
     const response = await fetch("/api/admin/marketing", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ table: section.table, id: editingId, ...form }),
+      body: JSON.stringify({ table: section.table, id: editingId, product: productKey, ...form }),
     });
     setBusy(false);
     if (response.ok) {
@@ -165,14 +170,32 @@ function EntitySection({
     await fetch("/api/admin/marketing", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ table: section.table, id }),
+      body: JSON.stringify({ table: section.table, id, product: productKey }),
+    });
+    setBusy(false);
+    router.refresh();
+  }
+
+  /** Human approval gate: draft / awaiting_approval → planned. */
+  async function approve(row: Record<string, unknown>) {
+    setBusy(true);
+    await fetch("/api/admin/marketing", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        table: section.table,
+        id: String(row.id),
+        product: productKey,
+        status: "planned",
+        approve: true,
+      }),
     });
     setBusy(false);
     router.refresh();
   }
 
   return (
-    <Panel title={section.label} subtitle={section.subtitle}>
+    <Panel title={section.label} subtitle={section.subtitle} action={action}>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {section.fields.map((field) => (
           <Field
@@ -226,6 +249,17 @@ function EntitySection({
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <Pill tone="neutral">{String(row.status ?? row.platform ?? "")}</Pill>
+                  {section.table === "marketing_experiments" &&
+                    (row.status === "draft" || row.status === "awaiting_approval") && (
+                      <button
+                        type="button"
+                        onClick={() => approve(row)}
+                        disabled={busy}
+                        className="rounded-lg border border-line px-2.5 py-1 text-[11px] font-medium text-ink hover:border-ink/20 disabled:opacity-50"
+                      >
+                        Approve
+                      </button>
+                    )}
                   <button
                     type="button"
                     onClick={() => edit(row)}
@@ -300,8 +334,33 @@ function UtmBuilder() {
   );
 }
 
-export function MarketingOps({ rows }: { rows: Rows }) {
+export function MarketingOps({ rows, productKey = "relay" }: { rows: Rows; productKey?: string }) {
+  const router = useRouter();
   const [tab, setTab] = useState<string>("keywords");
+  const [preparing, setPreparing] = useState(false);
+  const [prepareMessage, setPrepareMessage] = useState<string | null>(null);
+
+  async function prepareExperiment() {
+    setPreparing(true);
+    setPrepareMessage(null);
+    try {
+      const response = await fetch("/api/admin/growth/prepare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ product: productKey, kind: "experiment" }),
+      });
+      const json = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (response.ok && json.ok) {
+        setPrepareMessage("Draft experiment prepared. Review it and approve before it runs.");
+        router.refresh();
+      } else {
+        setPrepareMessage(json.error ?? "Could not prepare a draft. Check the AI provider.");
+      }
+    } finally {
+      setPreparing(false);
+    }
+  }
+
   const tabs = [
     { id: "keywords", label: "Keywords" },
     { id: "experiments", label: "Experiments" },
@@ -332,26 +391,50 @@ export function MarketingOps({ rows }: { rows: Rows }) {
         ))}
       </div>
 
-      {tab === "keywords" && <EntitySection section={SECTIONS[0]} rows={rows.marketing_keywords} />}
-      {tab === "experiments" && <EntitySection section={SECTIONS[1]} rows={rows.marketing_experiments} />}
-      {tab === "visibility" && <EntitySection section={SECTIONS[2]} rows={rows.marketing_observations} />}
-      {tab === "calendar" && <EntitySection section={SECTIONS[3]} rows={rows.marketing_calendar} />}
+      {prepareMessage && <p className="text-[12px] text-graphite">{prepareMessage}</p>}
+
+      {tab === "keywords" && (
+        <EntitySection section={SECTIONS[0]} rows={rows.marketing_keywords} productKey={productKey} />
+      )}
+      {tab === "experiments" && (
+        <EntitySection
+          section={SECTIONS[1]}
+          rows={rows.marketing_experiments}
+          productKey={productKey}
+          action={
+            <button
+              type="button"
+              onClick={prepareExperiment}
+              disabled={preparing}
+              className="rounded-lg bg-ink px-3 py-1.5 text-[12px] font-medium text-bone transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {preparing ? "Preparing…" : "Prepare with AI"}
+            </button>
+          }
+        />
+      )}
+      {tab === "visibility" && (
+        <EntitySection section={SECTIONS[2]} rows={rows.marketing_observations} productKey={productKey} />
+      )}
+      {tab === "calendar" && (
+        <EntitySection section={SECTIONS[3]} rows={rows.marketing_calendar} productKey={productKey} />
+      )}
       {tab === "utm" && <UtmBuilder />}
       {tab === "report" && (
         <Panel title="Portfolio report" subtitle="Measured funnel plus recorded experiments and observations. Nothing is projected.">
           <ul className="space-y-2 text-[13px] text-graphite">
             <li>
-              <a className="font-medium text-ink underline" href="/api/admin/marketing/report?range=30">
+              <a className="font-medium text-ink underline" href={`/api/admin/marketing/report?range=30&product=${productKey}`}>
                 Export 30-day portfolio report (Markdown)
               </a>
             </li>
             <li>
-              <a className="font-medium text-ink underline" href="/api/growth/report?range=30&format=csv">
+              <a className="font-medium text-ink underline" href={`/api/growth/report?range=30&format=csv&product=${productKey}`}>
                 Export 30-day growth CSV
               </a>
             </li>
             <li>
-              <a className="font-medium text-ink underline" href="/api/growth/report?range=90&format=markdown">
+              <a className="font-medium text-ink underline" href={`/api/growth/report?range=90&format=markdown&product=${productKey}`}>
                 Export 90-day growth report
               </a>
             </li>

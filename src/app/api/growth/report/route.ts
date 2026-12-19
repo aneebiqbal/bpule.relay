@@ -41,18 +41,20 @@ export async function GET(request: Request) {
 
   const from = url.searchParams.get("from") ?? dateString(rangeDays - 1);
   const to = url.searchParams.get("to") ?? dateString(0);
+  const productKey = url.searchParams.get("product") ?? "relay";
 
   const store = await createScoutStore();
   const client = store.getSupabaseClient();
 
-  const baseline = compare === "baseline" ? await getBaselineSnapshot(client, from) : null;
+  const baseline = compare === "baseline" ? await getBaselineSnapshot(client, from, productKey) : null;
 
   const [currentRows, previousRows] = await Promise.all([
-    listGrowthEventRows(client, { from, to }),
+    listGrowthEventRows(client, { from, to, productKey }),
     compare === "previous"
       ? listGrowthEventRows(client, {
           from: dateString(rangeDays * 2 - 1),
           to: dateString(rangeDays),
+          productKey,
         })
       : Promise.resolve([]),
   ]);

@@ -27,6 +27,18 @@ export interface GrowthEventRow {
   landing_path: string | null;
   device_class: string | null;
   metadata: Record<string, unknown>;
+  /** Conversion/revenue events are counted only when verified. Absent = legacy row. */
+  verified?: boolean;
+}
+
+export interface GrowthFunnel {
+  visitors: number;
+  signups: number;
+  activations: number;
+  revenue: number;
+  visitorToSignup: number | null;
+  signupToActivation: number | null;
+  activationToRevenue: number | null;
 }
 
 export interface GrowthMetrics {
@@ -38,8 +50,11 @@ export interface GrowthMetrics {
   signups: number;
   activations: number;
   revenueEvents: number;
+  /** Conversion/revenue events refused because they were not tied to an account. */
+  unverifiedConversions: number;
   conversionRate: number | null;
   activationRate: number | null;
+  funnel: GrowthFunnel;
   bySource: SourceMetric[];
   byCampaign: CampaignMetric[];
   byDay: DayMetric[];
@@ -137,6 +152,13 @@ export function summarizeGrowth(
   let signups = 0;
   let activations = 0;
   let revenueEvents = 0;
+  let unverifiedConversions = 0;
+
+  /** A conversion/revenue event is only real when the ingestion layer tied it to an account. */
+  const countsAsConversion = (row: GrowthEventRow) =>
+    (CONVERSION_EVENTS as readonly string[]).includes(row.event_name) && row.verified !== false;
+  const countsAsRevenue = (row: GrowthEventRow) =>
+    (REVENUE_EVENTS as readonly string[]).includes(row.event_name) && row.verified !== false;
 
   for (const row of inRange) {
     visitors.add(row.visitor_hash);
@@ -144,14 +166,20 @@ export function summarizeGrowth(
     byEvent.set(row.event_name, (byEvent.get(row.event_name) ?? 0) + 1);
 
     if (row.event_name === GrowthEvents.PAGE_VIEW) pageviews += 1;
-    if ((CONVERSION_EVENTS as readonly string[]).includes(row.event_name)) signups += 1;
+    if (countsAsConversion(row)) signups += 1;
+    else if (
+      (CONVERSION_EVENTS as readonly string[]).includes(row.event_name) ||
+      (REVENUE_EVENTS as readonly string[]).includes(row.event_name)
+    ) {
+      unverifiedConversions += 1;
+    }
     if ((ACTIVATION_EVENTS as readonly string[]).includes(row.event_name)) activations += 1;
-    if ((REVENUE_EVENTS as readonly string[]).includes(row.event_name)) revenueEvents += 1;
+    if (countsAsRevenue(row)) revenueEvents += 1;
 
     const utm = utmOf(row);
     const label = sourceLabel(utm);
     const source = bySource.get(label) ?? { source: label, visitors: 0, signups: 0, activations: 0 };
-    source.signups += (CONVERSION_EVENTS as readonly string[]).includes(row.event_name) ? 1 : 0;
+    source.signups += countsAsConversion(row) ? 1 : 0;
     source.activations += (ACTIVATION_EVENTS as readonly string[]).includes(row.event_name) ? 1 : 0;
     bySource.set(label, source);
     if (!sourceVisitors.has(label)) sourceVisitors.set(label, new Set());
@@ -166,7 +194,7 @@ export function summarizeGrowth(
         signups: 0,
         activations: 0,
       };
-      campaign.signups += (CONVERSION_EVENTS as readonly string[]).includes(row.event_name) ? 1 : 0;
+      campaign.signups += countsAsConversion(row) ? 1 : 0;
       campaign.activations += (ACTIVATION_EVENTS as readonly string[]).includes(row.event_name) ? 1 : 0;
       byCampaign.set(row.utm_campaign, campaign);
       if (!campaignVisitors.has(row.utm_campaign)) campaignVisitors.set(row.utm_campaign, new Set());
@@ -183,7 +211,7 @@ export function summarizeGrowth(
       activations: 0,
     };
     if (row.event_name === GrowthEvents.PAGE_VIEW) bucket.pageviews += 1;
-    if ((CONVERSION_EVENTS as readonly string[]).includes(row.event_name)) bucket.signups += 1;
+    if (countsAsConversion(row)) bucket.signups += 1;
     if ((ACTIVATION_EVENTS as readonly string[]).includes(row.event_name)) bucket.activations += 1;
     byDay.set(day, bucket);
     if (!dayVisitors.has(day)) dayVisitors.set(day, new Set());
@@ -215,8 +243,18 @@ export function summarizeGrowth(
     signups,
     activations,
     revenueEvents,
+    unverifiedConversions,
     conversionRate: rate(signups, visitors.size),
     activationRate: rate(activations, visitors.size),
+    funnel: {
+      visitors: visitors.size,
+      signups,
+      activations,
+      revenue: revenueEvents,
+      visitorToSignup: rate(signups, visitors.size),
+      signupToActivation: rate(activations, signups),
+      activationToRevenue: rate(revenueEvents, activations),
+    },
     bySource: [...bySource.values()].sort((a, b) => b.visitors - a.visitors),
     byCampaign: [...byCampaign.values()].sort((a, b) => b.visitors - a.visitors),
     byDay: dayMetrics,

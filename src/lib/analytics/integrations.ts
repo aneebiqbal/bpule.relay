@@ -55,6 +55,147 @@ export function shouldLoadMarketingScripts(): boolean {
   return process.env.NODE_ENV === "production";
 }
 
+export interface IntegrationVerification {
+  key: string;
+  name: string;
+  purpose: string;
+  env: string[];
+  configured: boolean;
+  /** null when the service has no unauthenticated reachability check. */
+  reachable: boolean | null;
+  detail: string;
+  setup: string[];
+  lastCheckedAt: string;
+}
+
+function formatOk(value: string | null, pattern: RegExp): boolean {
+  return Boolean(value && pattern.test(value));
+}
+
+async function ping(url: string): Promise<{ ok: boolean; detail: string }> {
+  try {
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(6_000),
+      headers: { accept: "application/json, text/plain, */*" },
+    });
+    return response.ok
+      ? { ok: true, detail: `reachable (HTTP ${response.status})` }
+      : { ok: false, detail: `HTTP ${response.status}` };
+  } catch (error) {
+    return { ok: false, detail: error instanceof Error ? error.message : "unreachable" };
+  }
+}
+
+/**
+ * Configuration plus a real connection check where the service allows one.
+ *
+ * V1 showed "Configured" whenever an env var existed, which could not tell a
+ * working integration from a stale key or a wrong host. This separates
+ * "configured" (value present) from "reachable" (the service answered), and
+ * says "not configured" rather than implying a zero when nothing is set.
+ */
+export async function verifyIntegrations(
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<IntegrationVerification[]> {
+  const status = integrationStatus(env);
+  const checked = new Date().toISOString();
+
+  const posthogHost = status.posthog.host ?? "https://us.i.posthog.com";
+  const posthogHealth = status.posthog.configured
+    ? await ping(`${posthogHost.replace(/\/$/, "")}/health`)
+    : null;
+
+  return [
+    {
+      key: "posthog",
+      name: "PostHog",
+      purpose: "Product analytics and Web Vitals",
+      env: ["NEXT_POSTHOG_KEY", "NEXT_POSTHOG_HOST"],
+      configured: status.posthog.configured,
+      reachable: posthogHealth ? posthogHealth.ok : null,
+      detail: status.posthog.configured
+        ? `${posthogHost} — ${posthogHealth?.detail ?? "check failed"}`
+        : "Set NEXT_POSTHOG_KEY",
+      setup: [
+        "Create a PostHog project and copy the project API key.",
+        "Set NEXT_POSTHOG_KEY and NEXT_POSTHOG_HOST (https://us.i.posthog.com or https://eu.i.posthog.com).",
+        "Redeploy. Product analytics stay identified-only, autocapture off, DNT respected.",
+      ],
+      lastCheckedAt: checked,
+    },
+    {
+      key: "ga4",
+      name: "Google Analytics 4",
+      purpose: "Visitors, traffic sources, campaign measurement",
+      env: ["NEXT_PUBLIC_GA4_MEASUREMENT_ID"],
+      configured: status.ga4.configured,
+      reachable: null,
+      detail: status.ga4.configured
+        ? formatOk(status.ga4.measurementId, /^G-[A-Z0-9]{6,}$/i)
+          ? (status.ga4.measurementId ?? "")
+          : "The id is set but does not look like G-XXXXXXX."
+        : "Set NEXT_PUBLIC_GA4_MEASUREMENT_ID",
+      setup: [
+        "In analytics.google.com create a web stream and copy the measurement id (G-XXXXXXX).",
+        "Set NEXT_PUBLIC_GA4_MEASUREMENT_ID and redeploy. gtag.js loads in production only.",
+        "Use the same id inside GTM if you also install GTM, to avoid double page views.",
+      ],
+      lastCheckedAt: checked,
+    },
+    {
+      key: "gtm",
+      name: "Google Tag Manager",
+      purpose: "Tag management and marketing pixels",
+      env: ["NEXT_PUBLIC_GTM_CONTAINER_ID"],
+      configured: status.gtm.configured,
+      reachable: null,
+      detail: status.gtm.configured
+        ? formatOk(status.gtm.containerId, /^GTM-[A-Z0-9]+$/i)
+          ? (status.gtm.containerId ?? "")
+          : "The id is set but does not look like GTM-XXXXXXX."
+        : "Set NEXT_PUBLIC_GTM_CONTAINER_ID",
+      setup: [
+        "Create a container in tagmanager.google.com and copy the container id (GTM-XXXXXXX).",
+        "Set NEXT_PUBLIC_GTM_CONTAINER_ID and redeploy.",
+      ],
+      lastCheckedAt: checked,
+    },
+    {
+      key: "gsc",
+      name: "Google Search Console",
+      purpose: "Indexing, queries and sitemap submission",
+      env: ["NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION"],
+      configured: status.googleSearchConsole.configured,
+      reachable: null,
+      detail: status.googleSearchConsole.configured
+        ? "Verification meta tag active"
+        : "Set NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION",
+      setup: [
+        "Add the domain property in search.google.com and choose the HTML tag method.",
+        "Copy the token, set NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION and redeploy.",
+        "Submit https://relay.bpulse.dev/sitemap.xml from the Sitemaps page.",
+      ],
+      lastCheckedAt: checked,
+    },
+    {
+      key: "bing",
+      name: "Bing Webmaster Tools",
+      purpose: "Indexing and query coverage",
+      env: ["NEXT_PUBLIC_BING_SITE_VERIFICATION"],
+      configured: status.bingWebmaster.configured,
+      reachable: null,
+      detail: status.bingWebmaster.configured
+        ? "Verification meta tag active"
+        : "Set NEXT_PUBLIC_BING_SITE_VERIFICATION",
+      setup: [
+        "Add the site in bing.com/webmasters, or import the property from Search Console.",
+        "Copy the verification token, set NEXT_PUBLIC_BING_SITE_VERIFICATION and redeploy.",
+      ],
+      lastCheckedAt: checked,
+    },
+  ];
+}
+
 const GTAG_SNIPPET = (measurementId: string) => `
 window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}

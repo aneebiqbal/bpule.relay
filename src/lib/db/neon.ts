@@ -155,6 +155,11 @@ const JSONB_COLUMNS = new Set([
   'upwork_os_catalog_projects.faqs', 'upwork_os_catalog_projects.evidence',
   'upwork_os_catalog_projects.missing',
   'upwork_os_lifecycle_recovery.provenance',
+  // Growth V2 product workspace. jsonb columns must be sent as JSON strings.
+  'growth_events.metadata', 'growth_snapshots.metrics',
+  'growth_products.competitors', 'growth_products.goals', 'growth_products.channels',
+  'growth_opportunities.evidence', 'growth_opportunities.execution_steps',
+  'growth_daily_reports.summary',
 ])
 
 /** Arrays/objects bound for a jsonb column must be sent as a JSON string. */

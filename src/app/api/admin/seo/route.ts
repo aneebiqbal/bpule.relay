@@ -8,7 +8,7 @@ import { PUBLIC_PAGES } from "@/lib/seo/public-pages";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     await assertGrowthAccessAPI();
   } catch (error) {
@@ -18,8 +18,9 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
+  const productKey = new URL(request.url).searchParams.get("product") ?? "relay";
   const store = await createScoutStore();
-  const rows = await listSeoMetadata(store.getSupabaseClient());
+  const rows = await listSeoMetadata(store.getSupabaseClient(), productKey);
   const byPath: Record<string, SeoMetadataRow> = {};
   for (const row of rows) {
     byPath[row.page_path] = row;
@@ -32,6 +33,7 @@ export async function GET() {
 
 interface PutBody {
   pagePath?: string;
+  product?: string;
   title?: string;
   description?: string;
   canonicalPath?: string;
@@ -63,6 +65,7 @@ export async function PUT(request: Request) {
   if (!PUBLIC_PAGES.some((page) => page.path === pagePath)) {
     return NextResponse.json({ error: "Unknown page." }, { status: 400 });
   }
+  const productKey = typeof body.product === "string" && body.product ? body.product : "relay";
 
   // Empty text means "clear the override", so a field can be returned to the
   // built-in default without a separate delete action.
@@ -82,7 +85,7 @@ export async function PUT(request: Request) {
     ogDescription: text(body.ogDescription, 300),
     ogImage: text(body.ogImage, 500),
     robotsIndex: typeof body.robotsIndex === "boolean" ? body.robotsIndex : undefined,
-  });
+  }, productKey);
 
   if (!ok) {
     return NextResponse.json({ error: "Save failed." }, { status: 500 });

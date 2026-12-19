@@ -32,16 +32,17 @@ export async function GET(request: Request) {
   const rangeDays = Number(url.searchParams.get("range")) === 90 ? 90 : 30;
   const from = url.searchParams.get("from") ?? dateString(rangeDays - 1);
   const to = url.searchParams.get("to") ?? dateString(0);
+  const productKey = url.searchParams.get("product") ?? "relay";
 
   const store = await createScoutStore();
   const client = store.getSupabaseClient();
-  const rows = await listGrowthEventRows(client, { from, to });
+  const rows = await listGrowthEventRows(client, { from, to, productKey });
   const metrics = summarizeGrowth(rows, { from, to });
 
   const [experiments, observations, keywords] = await Promise.all([
-    listMarketingRows(client, "marketing_experiments"),
-    listMarketingRows(client, "marketing_observations"),
-    listMarketingRows(client, "marketing_keywords"),
+    listMarketingRows(client, "marketing_experiments", productKey),
+    listMarketingRows(client, "marketing_observations", productKey),
+    listMarketingRows(client, "marketing_keywords", productKey),
   ]);
 
   const lines: string[] = [
