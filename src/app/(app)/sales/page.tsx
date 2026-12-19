@@ -6,6 +6,8 @@ import { channelLabel } from '@/lib/profiles/channel'
 import { catalogChannelLabels, loadActivityCatalog } from '@/lib/execution/activity-catalog'
 import { normalizeChannel } from '@/lib/profiles/channel'
 import { SalesWorkspace, type SalesAccount } from '@/components/sales/sales-workspace'
+import { SalesOverviewView } from '@/components/sales/sales-overview'
+import { loadSalesOverview } from '@/lib/sales/overview'
 
 export const dynamic = 'force-dynamic'
 
@@ -58,11 +60,26 @@ export default async function SalesPage({
   const { channel } = await searchParams
   const selected = channel && channels.some((entry) => entry.key === channel) ? channel : null
 
+  // A channel deep link opens its profile workspace; the default Sales view is
+  // the acquisition overview, so the first answer is "what should happen next".
+  if (selected) {
+    return (
+      <SalesWorkspace
+        accounts={accounts}
+        channels={channels}
+        selectedChannel={selected}
+        organizationName={user.organization.name}
+        scopeNote={authCtx.isOwner || authCtx.isAdmin ? 'authorized organization workspaces' : 'your assigned workspaces'}
+      />
+    )
+  }
+
+  const overview = await loadSalesOverview(authCtx)
+
   return (
-    <SalesWorkspace
-      accounts={accounts}
+    <SalesOverviewView
+      overview={overview}
       channels={channels}
-      selectedChannel={selected}
       organizationName={user.organization.name}
       scopeNote={authCtx.isOwner || authCtx.isAdmin ? 'authorized organization workspaces' : 'your assigned workspaces'}
     />

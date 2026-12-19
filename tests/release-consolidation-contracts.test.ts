@@ -32,12 +32,17 @@ describe('SIDEBAR_WORK_SHARED_CLASSIFIER', () => {
 })
 
 describe('WORK_SCOPE_PARITY', () => {
-  it('/tasks and /dashboard use the same whole-day scope', () => {
+  it('/tasks, /dashboard and /sales use the same whole-day scope', () => {
     const tasks = read('src/app/(app)/tasks/page.tsx')
     const dash = read('src/app/(app)/dashboard/page.tsx')
-    expect(tasks).toMatch(/filterLeadsByWorkspace\([^,]+, null\)/)
-    expect(tasks).toMatch(/filterActionsByWorkspace\([^,]+, [^,]+, null\)/)
-    expect(dash).toMatch(/filterLeadsByWorkspace\([^,]+, null\)/)
+    const sales = read('src/app/(app)/sales/page.tsx')
+    // One canonical loader owns the scope rule, so the three surfaces cannot drift.
+    for (const page of [tasks, dash, sales]) {
+      expect(page).toMatch(/loadRelayTodayActions|loadSalesOverview/)
+    }
+    const loader = read('src/lib/relay/today-actions.ts')
+    expect(loader).toMatch(/filterLeadsByWorkspace\([^,]+, null\)/)
+    expect(loader).toMatch(/filterActionsByWorkspace\([^,]+, [^,]+, null\)/)
   })
 })
 

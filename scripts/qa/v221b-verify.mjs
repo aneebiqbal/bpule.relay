@@ -86,8 +86,27 @@ try {
   await page.getByLabel('Period').selectOption('today')
   await page.waitForTimeout(600)
 
-  // ── Sales: channels once, searchable profiles inside ────────────────────
+  // ── Sales: the default view answers "what should happen next" ───────────
   await sidebar.getByRole('link', { name: 'Sales' }).first().click()
+  await page.getByRole('heading', { name: 'What should happen next' }).waitFor({ timeout: 30_000 })
+  const signalLabels = [
+    'Fresh qualified opportunities',
+    'Client replies',
+    'Prepared work awaiting review',
+    'Active applications',
+    'Interviews',
+    'Assigned activities',
+    'Commercial commitments',
+  ]
+  for (const label of signalLabels) {
+    assert.ok(await page.getByText(label, { exact: false }).first().isVisible(), `missing signal: ${label}`)
+  }
+  assert.ok(await page.getByLabel('Next action').isVisible(), 'no next-action decision block')
+  log('Sales overview shows the seven acquisition signals and one next action')
+  await page.screenshot({ path: `${SHOTS}/12-sales-overview.png`, fullPage: false })
+
+  // ── Channel workspace: channels once, searchable profiles inside ─────────
+  await page.goto('/sales?channel=linkedin', { waitUntil: 'domcontentloaded' })
   await page.getByRole('heading', { name: 'Sales workspace' }).waitFor({ timeout: 30_000 })
   const headers = await page.locator('section[aria-label] h2').allTextContents()
   const unique = new Set(headers)
@@ -96,9 +115,8 @@ try {
   const accountRows = await page.locator('a[href^="/workspace/"]').count()
   assert.ok(accountRows > 0, 'no selectable professional profiles')
   log('Sales renders each channel once with selectable profiles', `${headers.length} channel(s), ${accountRows} account(s)`)
-  await page.screenshot({ path: `${SHOTS}/12-sales-channels.png`, fullPage: false })
 
-  await page.getByPlaceholder('Search profiles').fill(headers.length ? 'a' : 'a')
+  await page.getByPlaceholder('Search profiles').fill('a')
   await page.waitForTimeout(300)
   const filtered = await page.locator('a[href^="/workspace/"]').count()
   assert.ok(filtered <= accountRows, 'search did not narrow the account list')
@@ -106,7 +124,6 @@ try {
   await page.screenshot({ path: `${SHOTS}/13-sales-search.png`, fullPage: false })
 
   // Channel deep link resolves to the same workspace with the channel selected.
-  await page.goto('/sales?channel=linkedin', { waitUntil: 'domcontentloaded' })
   await page.getByText('Channel:', { exact: false }).first().waitFor({ timeout: 30_000 })
   log('channel deep link selects exactly one channel')
 

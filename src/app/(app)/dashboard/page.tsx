@@ -4,13 +4,9 @@ import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth/current'
 import { getAuthContext } from '@/lib/auth/organization'
 import { createScoutStore } from '@/lib/store'
-import { buildRoleContext } from '@/lib/relay/role-intelligence'
-import { buildRelayQueue } from '@/lib/relay/queue-engine'
-import { rankNextActions, type NextBestAction } from '@/lib/relay/next-best-action'
 import { getInboxCountsForRep, type InboxCounts } from '@/lib/operations/inbox-counts'
 import { logRecommendation } from '@/lib/action-ledger'
-import type { RelayTodayAction } from '@/lib/tasks/relay-today-action'
-import type { RelayTaskKind } from '@/lib/domain/types'
+import { loadRelayTodayActions } from '@/lib/relay/today-actions'
 import type { RepWorkspaceData } from '@/lib/rep-home/rep-workspace-data'
 import { V4RepHome } from '@/components/v4/v4-rep-home'
 import { NextActionBanner } from '@/components/execution/next-action-banner'
@@ -22,12 +18,10 @@ import { resolveOwnerTodayRange } from '@/lib/team/owner-today-range'
 import { qualifyCanonicalScore, displayScoreForCanonical } from '@/lib/scoring/qualification'
 import { resolveActiveWorkspace } from '@/lib/workspace/resolve-active-identity'
 import {
-  filterActionsByWorkspace,
   filterLeadsByWorkspace,
   sliceTargetSummaryForWorkspace,
   sumTargets,
 } from '@/lib/rep-home/profile-scope'
-import { actionDeepLink } from '@/lib/rep-home/action-presentation'
 import { REP_V3_ACTIVITY_LIMIT } from '@/lib/rep-home/v3-present'
 import { buildProfilesToday } from '@/lib/rep-home/profile-completion'
 import { upworkDailyAction } from '@/lib/daily-actions/project'
@@ -166,35 +160,10 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
   const [workspace, activeWorkspace] = workspaceResult
   const [dash, relayData, repDay] = dashboardResult
 
-  // The dashboard is the rep's whole day, not one sending profile: scoping these
-  // by the active workspace meant forgetting to switch profiles showed no work.
+  // The dashboard is the rep's whole day, not one sending profile. The scoped
+  // lead set still feeds the pipeline funnel below; the action ranking lives in
+  // the shared canonical loader used by Today, /tasks and Sales.
   const scopedLeads = filterLeadsByWorkspace(dash.mine?.queue ?? [], null)
-  const scopedFollowups = dash.followupsDue.filter((row) =>
-    filterLeadsByWorkspace([row.lead], null).length > 0,
-  )
-  const leadsById = new Map(scopedLeads.map((lead) => [lead.id, lead]))
-
-  const roleContext = buildRoleContext(user.rep, user.organization)
-  // One suppression read feeds both the queue and the ranking layer, so the
-  // raw-lead fallback in rankNextActions can never bypass it.
-  const suppressedLeadIds = await perfTrace('rep:suppressedLeadIds', () =>
-    store.getSuppressedLeadIds().catch(() => new Set<string>()))
-  const queue = buildRelayQueue({
-    roleContext,
-    queueData: dash.mine ? { ...dash.mine, queue: scopedLeads } : dash.mine,
-    followupsDue: scopedFollowups,
-    upwork: dash.upwork,
-    conversations: relayData.conversations,
-    messagesByLead: relayData.messagesByLead,
-    messagesByJob: relayData.messagesByJob,
-    assignedProfiles: relayData.assignedProfiles,
-    allReps: undefined,
-    allLeads: [],
-    suppressedLeadIds,
-  })
-
-  const { filterQueueByRole } = await import('@/lib/relay/queue-engine')
-  const visibleTasks = filterQueueByRole(queue, roleContext.role)
 
   const profilesPulled = await perfTrace('rep:countProfilesPulled', () =>
     countProfilesPulled(user.organization.id, user.rep.id).catch(() => 0))
@@ -372,71 +341,9 @@ async function loadRepWorkspaceData(repId: string): Promise<RepWorkspaceData> {
       state: (l as any).status === 'new' ? 'Draft started' : 'In progress',
     }))
 
-  // Canonical ranking via next-best-action.ts — single source of truth
-  // Use role-filtered queue so reps don't see admin tasks
-  const filteredQueue: typeof queue = {
-    ...queue,
-    tasks: visibleTasks,
-    summary: {
-      total: visibleTasks.length,
-      urgent: visibleTasks.filter(t => t.priority === 'urgent').length,
-      byKind: queue.summary.byKind,
-    },
-  }
-  const rankedActions = rankNextActions({
-    queue: filteredQueue,
-    leads: scopedLeads,
-    messagesByLead: relayData.messagesByLead,
-    suppressedLeadIds,
-  })
-
-  // Apply live conversation override — active conversations supersede cold prospect score
-  const { evaluateLiveOpportunity } = await import('@/lib/relay/live-opportunity')
   // The full canonical action list. The Today KPI card and the section lists both
   // read this, so they cannot disagree (REL-QA-003/004).
-  const allActionsRaw: RelayTodayAction[] = rankedActions.map((nba) => {
-    const action = nbaToRelayAction(nbaToActionKind, workspace, activeWorkspace)(nba)
-
-    // Check if this lead has an active live conversation that should override
-    const leadId = action.id.replace(/^(reply-|followup-|highfit-|opportunity-|connection-dm-)/, '')
-    const messages = (relayData.messagesByLead.get(leadId) ?? []).map((m: {
-      direction?: 'inbound' | 'outbound' | null
-      sentText?: string | null
-      sentAt?: string | null
-    }) => ({
-      direction: m.direction ?? 'outbound',
-      sentText: m.sentText,
-      sentAt: m.sentAt,
-    }))
-    const lead = scopedLeads.find(l => l.id === leadId)
-
-    if (lead && messages.length > 0) {
-      const liveState = evaluateLiveOpportunity({
-        leadId,
-        messages,
-        initialAction: action.humanAction,
-        initialScore: lead.canonicalScore ?? lead.score ?? 0,
-      })
-
-      // A canonical progression action is the more specific truth (a meeting
-      // request is still a reply, but "reply now" would hide the coordination
-      // job). Never let the generic live override flatten it.
-      const isProgression =
-        action.humanAction === 'MEETING_COORDINATION' || action.humanAction === 'OPPORTUNITY_ASSESSMENT'
-      if (!isProgression && liveState.supersedesInitialScore && liveState.liveAction === 'REPLY_NOW') {
-        action.priority = 'urgent'
-        action.humanAction = 'REPLY_NOW'
-        action.whatHappened = liveState.reason
-      }
-    }
-
-    return action
-  })
-
-  const allActions = filterActionsByWorkspace(allActionsRaw, leadsById, null).map((action) => ({
-    ...action,
-    href: actionDeepLink(action),
-  }))
+  const allActions = await loadRelayTodayActions()
   const actions = allActions.slice(0, 10)
 
   // Canonical Inbox counts over the rep's executable profiles. Rep Home and
@@ -825,61 +732,6 @@ function workingDaysBetween(start: string, end: string, policy: OperatingPolicy)
     if (isOrgWorkingDay(policy, cursor)) count++
   }
   return count
-}
-
-/**
- * Maps canonical NextBestAction to RelayTaskKind for UI compatibility.
- * Preserves existing kind values that BdDailyDesk / DoThisNext / UpNext expect.
- */
-function nbaToActionKind(action: NextBestAction['action']): RelayTaskKind {
-  switch (action) {
-    case 'REPLY_NOW': return 'reply_needed'
-    case 'SEND_CONNECTION': return 'connection_dm_due'
-    case 'SEND_FIRST_DM': return 'connection_dm_due'
-    case 'SEND_FOLLOWUP': return 'followup_due'
-    case 'RESEARCH': return 'high_fit_lead'
-    case 'REVIEW_REFERRAL': return 'admin_review'
-    case 'APPLY_UPWORK': return 'job_worth_apply'
-    case 'RESUME_DRAFT': return 'proposal_ready'
-    case 'MEETING_COORDINATION': return 'meeting_coordination'
-    case 'OPPORTUNITY_ASSESSMENT': return 'opportunity_assessment'
-    case 'WAIT': return 'lead_going_cold'
-    default: return 'new_opportunity'
-  }
-}
-
-/**
- * Maps a NextBestAction to the RelayTodayAction format consumed by BdDailyDesk.
- * No new state model — pure presentation mapping over canonical ranking.
- */
-function nbaToRelayAction(
-  toKind: typeof nbaToActionKind,
-  workspace: { identities: Array<{ identityName: string; title: string | null; channel: string | null }> },
-  activeWorkspace: { identityName: string; title: string | null; channel: string } | null,
-) {
-  return (nba: NextBestAction): RelayTodayAction => ({
-    id: nba.leadId ?? nba.jobId ?? 'unknown',
-    kind: toKind(nba.action),
-    priority: nba.priority >= 80 ? 'urgent' as const : nba.priority >= 60 ? 'high' as const : nba.priority >= 40 ? 'medium' as const : 'low' as const,
-    title: nba.title,
-    subtitle: nba.subtitle,
-    href: nba.leadId ? `/leads/${nba.leadId}` : nba.jobId ? `/upwork/${nba.jobId}` : '/dashboard',
-    whatHappened: nba.reason,
-    whyItMatters: nba.reason,
-    whyLines: [nba.reason],
-    prepared: null,
-    humanAction: nba.action,
-    createdAt: nba.dueAt ?? new Date().toISOString(),
-    fitScore: null,
-    identity: {
-      id: null,
-      name: activeWorkspace?.identityName ?? workspace.identities[0]?.identityName ?? '',
-      title: activeWorkspace?.title ?? workspace.identities[0]?.title ?? null,
-      channel: activeWorkspace?.channel ?? workspace.identities[0]?.channel ?? null,
-    },
-    proof: null,
-    inbound: nba.channel === 'INBOUND',
-  })
 }
 
 /**
