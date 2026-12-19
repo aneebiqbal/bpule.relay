@@ -36,7 +36,7 @@ describe('V15_IA_FIVE_DOMAINS', () => {
       ['Studio', '/content'],
       ['Settings', '/settings'],
       ['Admin', '/admin/command'],
-      ['Growth', '/admin/growth-dashboard'],
+      ['Growth', '/admin/growth'],
     ])
   })
 
