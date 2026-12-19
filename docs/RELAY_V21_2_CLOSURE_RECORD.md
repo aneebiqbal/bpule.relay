@@ -1,6 +1,7 @@
 # RELAY V21.2 — Final operational closure
 
 **Closure baseline:** `main` = `origin/main` = production = `93ecafc2b9fbfe82693517123df672a1776283a5`
+**Final production / main after the closure fix:** `026b553d4c101f4b4266e565cd592d72d7d2df77`
 **Feature development:** frozen. One confirmed defect was found and fixed; no redesign, no new features.
 
 ## 1. Synchronization (verified)
