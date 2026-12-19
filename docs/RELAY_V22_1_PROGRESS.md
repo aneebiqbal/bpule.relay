@@ -83,4 +83,4 @@ triggers the automatic CI-gated production deploy, and this batch is a partial
 delivery of a larger approved mission. Owner release authorization is the
 blocker.
 
-**Local release SHA:** `5ac8f975` (`fix(relay): V22.1 operating-experience correctness batch`), on `main`, one commit above `3ebbb15f`. Not pushed.
+**Local release SHA:** `bce74e7c` (`fix(relay): V22.1 operating-experience correctness batch`), on `main`, one commit above `3ebbb15f`. Not pushed.
