@@ -115,10 +115,14 @@ hostname, so DNS rebinding is not fully excluded (documented in the module).
 - Targeted suites green: sender routing, V20.5 matching regression, Upwork job
   match, Upwork revenue OS, job-match recommendation, sender comparison
   readiness, email prepare/send integration.
-- Full unit suite: 8,363 passed / 5 failed before the final email-store guard;
-  after the guard the affected integration file passes. Re-run pending below.
+- Full unit suite (post-guard): **8,371 passed / 1 failed / 89 skipped**. The single
+  failure is `tests/hardening-regression-daria.test.ts`, a live-provider draft
+  test that passes in isolation (4/4, ~40 s) and fails only under full-suite
+  parallel load when the provider call aborts. It exercises `streamDraft`,
+  which this workstream did not modify; the earlier email-store guard failure
+  is fixed and its integration file passes (20/20).
 - `tsc --noEmit` clean; ESLint 0 errors on changed files (pre-existing warnings
-  untouched); production build running.
+  untouched); production build clean (`next build`).
 
 ## 7. Honest remaining gaps (not implemented)
 
